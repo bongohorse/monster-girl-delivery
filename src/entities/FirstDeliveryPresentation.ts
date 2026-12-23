@@ -122,10 +122,8 @@ export class FirstDeliveryPresentation {
   private departed: {
     mood: StopMood;
     route: Readonly<ParcelDeliveryRoute>;
-    variant: number;
   } | null = null;
   private route: Readonly<ParcelDeliveryRoute> | null = null;
-  private variant = 0;
 
   constructor(scene: Scene) {
     this.departing = new CustomerStop(scene);
@@ -173,7 +171,7 @@ export class FirstDeliveryPresentation {
     const departedX = departed ? toScreenX(departed.route.recipient.runDistance) : Number.NaN;
     if (departed && isVisible(departedX)) {
       this.departing.show(
-        departed.variant,
+        departed.route.customerIndex,
         departed.mood,
         departedX,
         projectLogicalYToScreen(departed.route.recipient.y, projection),
@@ -188,7 +186,14 @@ export class FirstDeliveryPresentation {
     const recipientX = toScreenX(route.recipient.runDistance);
     const recipientY = projectLogicalYToScreen(route.recipient.y, projection);
     if (carrying && isVisible(recipientX)) {
-      this.current.show(this.variant, 'waiting', recipientX, recipientY, projection.scaleY, beat);
+      this.current.show(
+        route.customerIndex,
+        'waiting',
+        recipientX,
+        recipientY,
+        projection.scaleY,
+        beat,
+      );
     } else {
       this.current.hide();
     }
@@ -216,7 +221,7 @@ export class FirstDeliveryPresentation {
       distanceToDrop <= PROTOTYPE_DELIVERY_TUNING.dropCueLeadDistance;
     this.edgeCue
       .setVisible(announcing)
-      .setTexture(customerTextureKey(this.variant))
+      .setTexture(customerTextureKey(route.customerIndex))
       .setPosition(viewportWidth - EDGE_CUE_INSET + Math.sin(beat * 2) * 5, recipientY)
       .setAlpha(Math.sin(beat * 2) > -0.4 ? 1 : 0.45);
   }
@@ -241,14 +246,12 @@ export class FirstDeliveryPresentation {
     this.route = route;
     if (!previous || route.pickup.runDistance < previous.pickup.runDistance) {
       this.departed = null;
-      this.variant = 0;
       return;
     }
     const mood = delivery?.phase === 'delivered' ? 'happy' : 'sad';
     this.departed =
       previous.recipient.runDistance > runDistance + PARCEL_HANDOFF_HALF_WIDTH * 2
         ? null
-        : { mood, route: previous, variant: this.variant };
-    this.variant += 1;
+        : { mood, route: previous };
   }
 }

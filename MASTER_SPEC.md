@@ -385,11 +385,13 @@ The recent-history variety policy retains the last four accepted variety-family 
 
 M4 active readability policy reserves each pending/active encounter's profile pressure and readability costs across explicit relative simulation-time windows, with separate warning-channel and lethal-window concurrency. The default **PROTOTYPE** hard budget allows six combined pressure units, six combined readability units, two simultaneous warnings, two simultaneous lethal windows, and at most 32 tracked encounters. Higher requested pressure cannot raise those caps; a breather may request zero. Over-budget candidates are deferred with structured metric/time evidence and do not change occupancy. Half-open windows permit exact handoffs, expiry releases budget only through TimeService-normalized delta, and zero delta leaves state unchanged. The bounded serializable state has no Phaser, physical viewport, wall-clock, GPU, or audio-mixing input; live interval construction and combined encounter scheduling landed in #120.
 
-### PROTOTYPE — M5 authored AUTO vocabulary
+### PROTOTYPE — Endless delivery waves and live AUTO vocabulary
 
-The M5 gameplay-feel pass replaces the mixed demo/proxy AUTO catalog with eleven explicit authored encounter segments: six single-decision patterns and five tier-2+ High/Peak pressure patterns. Each live pattern has its own variety-family identity and remains subject to the existing difficulty, pacing, readability, transition, reachability, and seeded scheduling authorities. Older line/corridor/offset demos and the earlier Phase-2 combination trio remain focused reference/test content rather than normal AUTO selection.
+The live run repeats one **delivery wave** of 5,400 logical units: pressure, pickup, more pressure, then a calm handoff. The pacing cycle spans two waves (10,800 units), so its breathers land on the handoff approach, and difficulty tiers change only inside those breathers. `PROTOTYPE_DELIVERY_TUNING`, the default pacing phases and the default difficulty tiers are tuned as one set.
 
-A twelfth authored Missile bait/dodge segment remains intentionally outside AUTO. Its current 2.2 s scan + 0.8 s lock + 3.2 s active lifecycle crosses the mandatory breather boundary of the present pressure windows, so the readability authority correctly defers it. M5 does not weaken recovery guarantees merely to force that content live; Missile lifecycle/pacing integration remains a separate prototype tuning decision.
+The live AUTO catalog in `EndlessEncounterCatalog` replaces the M5 single-decision segments. It holds 24 authored segments with Zappers, spikes, screen lasers and Missiles under three authoring rules: the floor and ceiling lanes are attacked like every other lane, so resting there is never safe; every segment asks for a movement decision; coins trace the intended arc. All segments remain subject to the existing fairness, difficulty, pacing, readability, transition, reachability and seeded scheduling authorities. Taller screens keep edge hazards at their authored distance from floor or ceiling and spread the added room across the middle. A live Missile uses a shorter lifecycle than the Director baseline, 1.2 s scan, 0.5 s lock and 1.9 s flight, so it fits between two breathers. It commits to one height, so route checks skip its target range and rely on warning and lock instead; Missiles are also what makes hovering in the middle of a tall screen fail.
+
+Five M5 pressure patterns and the M6 spike trial stay live beside it. The other M5 segments, line/corridor/offset demos and Phase-2 combinations remain focused reference/test content. `tests/generation/LiveRunRhythm.test.ts` protects the rhythm with simulated play styles: never touching, always holding and hovering must fail, while attentive play on a phone and on a tablet must survive, deliver and keep meeting encounters. It also requires every authored segment to be admitted by the live policy.
 
 ### FUTURE
 
@@ -460,9 +462,13 @@ Random paid rewards/gacha are not approved current roadmap requirements.
 
 ## 13. Persistence
 
+### PROTOTYPE — local record
+
+`SaveManager` stores the best run distance and the sound choice in local storage with a schema version. This is the small local-first record permitted in section 11, not the M7 meta architecture. A run that used god mode or switched AUTO hazards off at any point never counts.
+
 ### FUTURE
 
-Initial persistence target: local storage through a centralized `SaveManager` boundary.
+Everything beyond that record extends the same `SaveManager` boundary.
 
 Requirements when implemented:
 
@@ -531,18 +537,14 @@ Visual references, scoped acceptance and working profiles live in [`docs/ART_DIR
 
 ## 16. Audio
 
+### PROTOTYPE — synthesized sound
+
+`AudioService` is the application-level audio boundary. It synthesizes a short looping run theme and sound effects at runtime, starts after the first user gesture, pauses with the application and has a saved mute. These sounds are placeholders for the release identity, not accepted production audio.
+
 ### FUTURE
 
-Audio should eventually be centralized behind an application-level audio boundary/service.
-
-Plan for:
-
-- BGM;
-- SFX;
-- UI audio;
-- volume categories;
-- mute;
-- browser/mobile user-gesture restrictions.
+- produced BGM, SFX and UI audio;
+- volume categories.
 
 Exact codecs, mastering, and production workflow remain **TBD**.
 

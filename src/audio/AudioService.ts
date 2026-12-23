@@ -119,7 +119,7 @@ export class AudioService {
   /** Schedules the next slice of music; call once per rendered frame. */
   update(): void {
     const graph = this.graph;
-    if (!graph || this.paused || graph.context.state !== 'running') return;
+    if (!graph || this.muted || this.paused || graph.context.state !== 'running') return;
     const now = graph.context.currentTime;
     if (this.nextStepTime < now) this.nextStepTime = now + 0.04;
     const beatsPerMinute =

@@ -22,7 +22,9 @@ import {
   createSkilledBot,
   hoverBot,
   idleBot,
+  PHONE_VIEWPORT,
   runLiveBot,
+  TABLET_VIEWPORT,
 } from '../support/LiveRunBotHarness';
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
@@ -74,9 +76,12 @@ describe('Endless delivery waves', () => {
     }
   });
 
-  it('keeps scheduling encounters after the first speed-up', () => {
-    // Regression: the stream compared applied flight tuning against an outdated formula, treated
-    // it as a pending change forever, and withheld encounters for the rest of the run.
+  // Regressions: a tuning comparison once withheld every encounter after the first speed-up, and a
+  // transition check that read a missile's target range as a wall once kept missiles out for good.
+  it('fills every wave up to the last tier and uses the whole vocabulary', {
+    timeout: 30_000,
+  }, () => {
+    const used = new Set<string>();
     const domain = createPrototypeHazardVerticalDomain(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
     const context: GeneratedHazardStreamContext = {
       baseFlightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
@@ -84,28 +89,35 @@ describe('Endless delivery waves', () => {
       constraints: domain.constraints,
       policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
       protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
+      observeEncounter: ({ kind, schedule }) => {
+        if (kind === 'accepted' && schedule?.status === 'accepted') used.add(schedule.patternId);
+      },
       reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
     };
     const step = 60;
-    let stream = createGeneratedHazardStream(9, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
-    const scheduledAt = (targetDistance: number): number => {
-      while (stream.runDistance < targetDistance) {
-        stream = advanceGeneratedHazardStream(
-          stream,
-          stream.runDistance + step,
-          context,
-          PROTOTYPE_RUN_MOTION_DEFAULTS,
-          step / stream.schedulingWindow.scrollSpeed,
-        );
+    const waveLength = PROTOTYPE_DELIVERY_TUNING.routeRepeatDistance;
+    for (const seed of SEEDS) {
+      let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
+      for (let wave = 1; wave <= 12; wave += 1) {
+        const before = stream.scheduledPatternCount;
+        while (stream.runDistance < wave * waveLength) {
+          stream = advanceGeneratedHazardStream(
+            stream,
+            stream.runDistance + step,
+            context,
+            PROTOTYPE_RUN_MOTION_DEFAULTS,
+            step / stream.schedulingWindow.scrollSpeed,
+          );
+        }
+        expect(stream.scheduledPatternCount - before).toBeGreaterThanOrEqual(4);
       }
-      return stream.scheduledPatternCount;
-    };
-    const firstWave = scheduledAt(5_400);
-    const secondWave = scheduledAt(10_800) - firstWave;
-    const thirdWave = scheduledAt(16_200) - firstWave - secondWave;
-    expect(firstWave).toBeGreaterThanOrEqual(4);
-    expect(secondWave).toBeGreaterThanOrEqual(4);
-    expect(thirdWave).toBeGreaterThanOrEqual(4);
+      expect(stream.policy?.difficulty.tierIndex).toBe(
+        PROTOTYPE_DIFFICULTY_CONFIG.tiers.length - 1,
+      );
+    }
+    expect(ENDLESS_ENCOUNTER_SEGMENTS.map(({ id }) => id).filter((id) => !used.has(id))).toEqual(
+      [],
+    );
   });
 });
 
@@ -121,15 +133,27 @@ describe('Endless play styles', () => {
     }
   });
 
-  // Six simulated runs of the real loop take seconds, so slow runners get explicit headroom.
-  it('lets attentive play survive, deliver and stay busy', { timeout: 30_000 }, () => {
-    const reports = SEEDS.map((seed) => runLiveBot(seed, createSkilledBot(seed), 40));
-    const survivors = reports.filter((report) => !report.died);
-    expect(survivors.length).toBeGreaterThanOrEqual(4);
-    for (const report of survivors) {
-      expect(report.deliveries).toBeGreaterThanOrEqual(1);
-      expect(report.encounterCount).toBeGreaterThanOrEqual(18);
-      expect(report.longestQuietSeconds).toBeLessThan(7);
-    }
+  it('does not leave a safe middle on tall screens', { timeout: 30_000 }, () => {
+    const reports = SEEDS.map((seed) => runLiveBot(seed, hoverBot, 60, TABLET_VIEWPORT));
+    expect(reports.filter((report) => report.died).length).toBeGreaterThanOrEqual(5);
   });
+
+  // Six simulated runs of the real loop take seconds, so slow runners get explicit headroom.
+  it.each([
+    ['a phone', PHONE_VIEWPORT],
+    ['a tablet', TABLET_VIEWPORT],
+  ])(
+    'lets attentive play on %s survive, deliver and stay busy',
+    { timeout: 30_000 },
+    (_name, viewport) => {
+      const reports = SEEDS.map((seed) => runLiveBot(seed, createSkilledBot(seed), 40, viewport));
+      const survivors = reports.filter((report) => !report.died);
+      expect(survivors.length).toBeGreaterThanOrEqual(4);
+      for (const report of survivors) {
+        expect(report.deliveries).toBeGreaterThanOrEqual(1);
+        expect(report.encounterCount).toBeGreaterThanOrEqual(18);
+        expect(report.longestQuietSeconds).toBeLessThan(7);
+      }
+    },
+  );
 });

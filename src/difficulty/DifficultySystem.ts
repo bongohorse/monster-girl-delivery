@@ -52,9 +52,9 @@ const createTier = (definition: DifficultyTierDefinition): Readonly<DifficultyTi
   Object.freeze({ ...definition });
 
 /**
- * PROTOTYPE progression. Each speed-up starts as a handoff approach begins (`DeliveryTuning`), when
- * the previous wave has already cleared: a change can apply immediately instead of holding back new
- * encounters until the screen is empty.
+ * PROTOTYPE progression. Each tier starts as a handoff approach begins (`DeliveryTuning`), where no
+ * new encounter is due. The stream still holds the old speed until the previous wave has cleared, so
+ * the run gets faster a few seconds later; anything announcing it must watch the applied speed.
  */
 export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.freeze({
   tiers: Object.freeze([

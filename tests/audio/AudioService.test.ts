@@ -110,6 +110,17 @@ describe('AudioService', () => {
     expect(oscillators.length).toBeLessThan(firstSlice * 3);
   });
 
+  it('synthesizes no music while muted and picks it up again when unmuted', () => {
+    const { audio, oscillators } = createService();
+    audio.unlock();
+    audio.setMuted(true);
+    audio.update();
+    expect(oscillators).toHaveLength(0);
+    audio.setMuted(false);
+    audio.update();
+    expect(oscillators.length).toBeGreaterThan(0);
+  });
+
   it('raises the pitch of a quick coin chain and resets it after a gap', () => {
     const { audio, context, oscillators } = createService();
     audio.unlock();

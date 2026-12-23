@@ -26,6 +26,8 @@ export interface RunShowcaseFrame {
   readonly courierY: number;
   readonly deliveryRoute: Readonly<ParcelDeliveryRoute> | undefined;
   readonly runState: Readonly<PrototypeRunState>;
+  /** Applied speed, which trails the tier until older encounters have cleared. */
+  readonly scrollSpeed: number;
   readonly thrustHeld: boolean;
   readonly tierIndex: number;
   /** Identities of hazards whose telegraph is currently announcing danger. */
@@ -45,7 +47,7 @@ export class RunShowcase {
   private bestBeforeRun: number;
   private newRecord = false;
   private observed: Readonly<PrototypeRunState> | null = null;
-  private tierIndex = 0;
+  private scrollSpeed = Number.POSITIVE_INFINITY;
   private viewport: Readonly<ViewportSnapshot> | null = null;
   private warningCount = 0;
 
@@ -88,7 +90,7 @@ export class RunShowcase {
     this.bestBeforeRun = this.services.save.getSnapshot().bestDistance;
     this.newRecord = false;
     this.observed = null;
-    this.tierIndex = 0;
+    this.scrollSpeed = Number.POSITIVE_INFINITY;
     this.warningCount = 0;
     this.hud.setRunning(true);
     this.services.audio.setMood('run', 0);
@@ -111,14 +113,14 @@ export class RunShowcase {
     this.observed = runState;
     if (frame.warningCount > this.warningCount) this.services.audio.play('warning');
     this.warningCount = frame.warningCount;
-    if (frame.tierIndex > this.tierIndex) {
+    if (frame.scrollSpeed > this.scrollSpeed) {
       this.services.audio.setMood('run', frame.tierIndex);
       this.services.audio.play('speed-up');
       if (this.viewport) {
         this.effects.speedUp(this.viewport.width, this.viewport.height, GAME_TEXT.speedUp);
       }
     }
-    this.tierIndex = frame.tierIndex;
+    this.scrollSpeed = frame.scrollSpeed;
 
     const { delivery, motion } = runState;
     const carrying = delivery?.phase === 'carrying';
@@ -128,6 +130,7 @@ export class RunShowcase {
       bestDistance: this.bestBeforeRun,
       carrying,
       coins: (runState.collectibles?.earnedReward ?? 0) + calculateDeliveryReward(deliveries),
+      customerIndex: deliveryRoute?.customerIndex ?? 0,
       deliveries,
       distanceToStop: stop ? stop.runDistance - motion.distance : null,
       runDistance: motion.distance,

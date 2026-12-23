@@ -469,6 +469,48 @@ describe('Foundation M5 death-to-retry flow', () => {
     expect(services.time.getDeltaSeconds()).toBe(0.05);
   });
 
+  it('lets diagnostics leave the title for a run but never end a run behind it', () => {
+    const { foundation, showcase } = createHarness();
+    Reflect.set(foundation, 'awaitingStart', true);
+    (Reflect.get(foundation, 'handleDirectorDeath') as () => void)();
+    expect(getRunState(foundation).phase).toBe('running');
+    expect(showcase.endRun).not.toHaveBeenCalled();
+
+    (Reflect.get(foundation, 'handleRestartSameSeed') as () => void)();
+    expect(showcase.beginRun).toHaveBeenCalledExactlyOnceWith(true);
+    foundation.update(0, 50);
+    expect(getRunState(foundation).motion.distance).toBeGreaterThan(0);
+  });
+
+  it.each(['directorGodModeEnabled', 'directorAutoHazardsEnabled'])(
+    'keeps a run out of the records once %s helped, until the next run',
+    (setting) => {
+      const { foundation, showcase } = createHarness();
+      const normal = Reflect.get(foundation, setting) as boolean;
+      Reflect.set(foundation, setting, !normal);
+      foundation.update(0, 16);
+      Reflect.set(foundation, setting, normal);
+      forceLethalCollision(foundation);
+      expect(showcase.endRun).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.any(Number),
+        expect.any(Number),
+        false,
+      );
+
+      vi.restoreAllMocks();
+      (Reflect.get(foundation, 'handleRestartSameSeed') as () => void)();
+      foundation.update(0, 16);
+      (Reflect.get(foundation, 'handleDirectorDeath') as () => void)();
+      expect(showcase.endRun).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.any(Number),
+        expect.any(Number),
+        true,
+      );
+    },
+  );
+
   it('keeps Director same-seed restart distinct from ordinary new-seed retry', () => {
     const { foundation } = createHarness();
     const currentSeed = getHazardStream(foundation).generationState.seed;

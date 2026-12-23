@@ -76,6 +76,7 @@ const createZapperSpawn = () =>
 describe('DirectorDebugOverlay geometry', () => {
   it('shows the real parcel pickup and handoff footprints only while they are interactive', () => {
     const route = {
+      customerIndex: 0,
       id: 'debug-delivery',
       pickup: { runDistance: 300, y: 100 },
       recipient: { runDistance: 550, y: 130 },

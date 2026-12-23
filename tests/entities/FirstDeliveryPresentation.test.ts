@@ -23,6 +23,7 @@ const carrying: Readonly<ParcelDeliveryRunState> = {
 
 const nextRoute: Readonly<ParcelDeliveryRoute> = {
   ...route,
+  customerIndex: 1,
   id: 'delivery-2',
   pickup: { ...route.pickup, runDistance: DROP + 2_000 },
   recipient: { ...route.recipient, runDistance: DROP + 5_000 },
@@ -52,6 +53,18 @@ const createPresentation = () => {
 };
 
 describe('delivery presentation', () => {
+  it('sends the next customer in the queue after a missed handoff', () => {
+    const { render, shown } = createPresentation();
+    render(route, carrying, DROP - 20, 200);
+    render(nextRoute, { ...carrying, phase: 'missed' }, DROP + 80, 200);
+    render(
+      nextRoute,
+      { ...carrying, routeId: nextRoute.id },
+      nextRoute.recipient.runDistance - 300,
+    );
+    expect(shown(customerTextureKey(1))).toHaveLength(1);
+  });
+
   it('shows the waiting parcel at its contact point and removes it once aboard', () => {
     const { render, shown } = createPresentation();
     render(route, undefined, PICKUP - 200);

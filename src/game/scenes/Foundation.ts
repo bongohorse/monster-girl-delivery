@@ -232,6 +232,8 @@ const createDirectorManualSpawns = (
 };
 
 export class Foundation extends Scene {
+  /** Latched as soon as a run was easier than a player's run; such runs never set a record. */
+  private assistedRun = false;
   private awaitingStart = false;
   private resultShown = false;
   private showcase?: RunShowcase;
@@ -396,6 +398,7 @@ export class Foundation extends Scene {
     this.services.lifecycle.setListener(this.handleLifecycleChange);
     this.resultShown = false;
     this.titleSeconds = 0;
+    this.assistedRun = false;
     // Director sessions start in the run; players get the title once and retry without it.
     this.awaitingStart = !this.directorMode;
     if (this.awaitingStart) this.showcase.showTitle();
@@ -564,6 +567,7 @@ export class Foundation extends Scene {
         simulationDeltaSeconds,
       );
       let enteredDead = false;
+      this.assistedRun ||= this.directorGodModeEnabled || !this.directorAutoHazardsEnabled;
 
       // Run each constant-parameter slice through the existing authoritative simulation. This
       // preserves continuous collision/Graze/collectible math while making difficulty/safety speed
@@ -1670,7 +1674,7 @@ export class Foundation extends Scene {
   }
 
   private readonly handleDirectorDeath = (): void => {
-    if (!this.viewportService || this.runState.phase !== 'running') {
+    if (!this.viewportService || this.awaitingStart || this.runState.phase !== 'running') {
       return;
     }
 
@@ -1720,7 +1724,7 @@ export class Foundation extends Scene {
         finalResult,
         getPrototypePlayerX(viewport),
         this.getCourierScreenY(viewport),
-        !this.directorGodModeEnabled,
+        !this.assistedRun,
       );
     }
   }
@@ -1777,7 +1781,10 @@ export class Foundation extends Scene {
     }
     this.services.input.releaseAll();
     this.resultShown = false;
-    this.showcase?.beginRun(false);
+    // Diagnostics can start a run while the title is still up.
+    this.showcase?.beginRun(this.awaitingStart);
+    this.awaitingStart = false;
+    this.assistedRun = false;
   }
 
   private getCachedFlightBounds(
@@ -1938,6 +1945,7 @@ export class Foundation extends Scene {
         courierY: courierScreenY,
         deliveryRoute: this.deliveryRoute,
         runState: this.runState,
+        scrollSpeed: this.hazardStream?.schedulingWindow.scrollSpeed ?? 0,
         thrustHeld: this.services.input.isThrustHeld() && !this.services.lifecycle.isPaused(),
         tierIndex,
         warningCount: countShownWarnings(this.telegraphedHazardState),
@@ -1978,12 +1986,12 @@ export class Foundation extends Scene {
   };
 
   /**
-   * Runs outside the frame loop, which sleeps in the background. Leaving the app during a run turns
-   * into an ordinary pause, so nobody returns straight into a hazard.
+   * Runs outside the frame loop, which sleeps in the background. Losing focus or leaving the app
+   * during a run turns into an ordinary pause, so nobody returns straight into a hazard.
    */
   private readonly handleLifecycleChange: LifecycleListener = (paused, reason) => {
     const running = !this.awaitingStart && this.runState.phase === 'running';
-    if (paused && (reason === 'hidden' || reason === 'suspended')) {
+    if (paused && reason !== 'user') {
       if (running && !this.directorMode && !this.services.lifecycle.isPausedBy('user')) {
         this.services.lifecycle.pause('user');
         return;

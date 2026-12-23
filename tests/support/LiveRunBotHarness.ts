@@ -70,6 +70,8 @@ export interface BotView {
   readonly scrollSpeed: number;
   readonly state: Readonly<PrototypeRunState>;
   readonly telegraphed: Readonly<TelegraphedHazardSimulationState>;
+  /** Screen distance between the courier and the edge a missile enters from. */
+  readonly viewAhead: number;
 }
 
 export type BotPolicy = (view: Readonly<BotView>) => boolean;
@@ -79,6 +81,8 @@ export interface BotRunReport {
   readonly died: boolean;
   readonly distance: number;
   readonly encounterCount: number;
+  /** Accepted encounters by pattern, including those still ahead of the player. */
+  readonly encounters: Readonly<Record<string, number>>;
   readonly grazes: number;
   /** Longest wait between two hazards reaching the player, including the opening. */
   readonly longestQuietSeconds: number;
@@ -87,11 +91,14 @@ export interface BotRunReport {
 }
 
 const FRAME_SECONDS = 1 / 60;
-const VIEWPORT = Object.freeze({
-  width: 844,
-  height: 390,
-  safeArea: Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 }),
-});
+const createBotViewport = (width: number, height: number) =>
+  Object.freeze({
+    width,
+    height,
+    safeArea: Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 }),
+  });
+export const PHONE_VIEWPORT = createBotViewport(844, 390);
+export const TABLET_VIEWPORT = createBotViewport(1_280, 800);
 
 /** Never touches the screen: the run must not reward this. */
 export const idleBot: BotPolicy = () => false;
@@ -108,8 +115,10 @@ const LANE_COUNT = 9;
 /** Lanes a careful player currently treats as dangerous, from what the telegraph already shows. */
 const readThreats = ({
   hazards,
+  scrollSpeed,
   state,
   telegraphed,
+  viewAhead,
 }: Readonly<BotView>): ReadonlyArray<Readonly<LogicalHitbox>> =>
   hazards.flatMap((hazard): Readonly<LogicalHitbox>[] => {
     const everywhere = { left: state.motion.distance - 400, right: state.motion.distance + 4_000 };
@@ -122,11 +131,20 @@ const readThreats = ({
     if (isTargetLockStrikeHazardBehavior(hazard.behavior)) {
       const lifecycle = getTelegraphedHazardLifecycle(telegraphed, hazard);
       const target = lifecycle?.lockedTarget;
-      if (!target || lifecycle.phase === 'expired') return [];
+      const { lifecycle: timing, missile } = hazard.behavior;
+      if (!target || !missile || lifecycle.phase === 'expired') return [];
       const halfHeight = hazard.behavior.strikeHeight / 2;
+      // Where the run will be when the incoming missile crosses the courier.
+      const flightSeconds = (viewAhead + missile.offscreenPadding) / missile.travelSpeed;
+      const arrivalSeconds =
+        lifecycle.phase === 'lock'
+          ? timing.durations.lockSeconds - lifecycle.elapsedPhaseSeconds + flightSeconds
+          : flightSeconds - lifecycle.elapsedPhaseSeconds;
+      const arrival = state.motion.distance + arrivalSeconds * scrollSpeed;
       return [
         {
-          ...everywhere,
+          left: arrival - 0.06 * scrollSpeed,
+          right: arrival + 0.15 * scrollSpeed,
           top: target.positionY - halfHeight,
           bottom: target.positionY + halfHeight,
         },
@@ -216,10 +234,11 @@ export const runLiveBot = (
   seed: number,
   policy: BotPolicy,
   maximumSeconds: number,
+  viewport = PHONE_VIEWPORT,
 ): Readonly<BotRunReport> => {
-  const bounds = createPrototypeFlightBounds(VIEWPORT);
+  const bounds = createPrototypeFlightBounds(viewport);
   const domain = createPrototypeHazardVerticalDomain(bounds);
-  const playerScreenX = getPrototypePlayerX(VIEWPORT);
+  const playerScreenX = getPrototypePlayerX(viewport);
   const context: GeneratedHazardStreamContext = {
     baseFlightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
     catalog: domain.catalog,
@@ -242,6 +261,8 @@ export const runLiveBot = (
   let route = createFirstDeliveryRoute(bounds, routeIndex);
   let elapsedSeconds = 0;
   const seen = new Set<string>();
+  const encounters: Record<string, number> = {};
+  const admitted = new Set<string>();
   const arrivals: number[] = [];
 
   const finish = (died: boolean): Readonly<BotRunReport> => {
@@ -256,6 +277,7 @@ export const runLiveBot = (
       died,
       distance: state.motion.distance,
       encounterCount: arrivals.length,
+      encounters,
       grazes: state.graze?.count ?? 0,
       longestQuietSeconds,
       pickups: state.collectibles?.collectedCount ?? 0,
@@ -278,7 +300,7 @@ export const runLiveBot = (
       playerRunDistance: state.motion.distance,
       playerScreenX,
       viewportLeft: 0,
-      viewportRight: VIEWPORT.width,
+      viewportRight: viewport.width,
     };
     const thrustHeld = policy({
       bounds,
@@ -289,6 +311,7 @@ export const runLiveBot = (
       scrollSpeed,
       state,
       telegraphed,
+      viewAhead: viewport.width - playerScreenX,
     });
     const plan = planGeneratedHazardMotion(
       stream,
@@ -364,6 +387,13 @@ export const runLiveBot = (
       state.motion.distance,
     );
 
+    for (const spawn of stream.spawns) {
+      if (spawn.patternEntryIndex !== 0) continue;
+      const identity = getLogicalHazardSpawnIdentity(spawn);
+      if (admitted.has(identity)) continue;
+      admitted.add(identity);
+      encounters[spawn.patternId] = (encounters[spawn.patternId] ?? 0) + 1;
+    }
     for (const spawn of [...stream.spawns, ...retained]) {
       const identity = getLogicalHazardSpawnIdentity(spawn);
       if (seen.has(identity)) continue;

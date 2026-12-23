@@ -624,19 +624,22 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(getRunMotionState(foundation).distance).toBeGreaterThan(paused.motion.distance);
   });
 
-  it('turns leaving the app during a run into a pause that survives the return', () => {
-    const { foundation, services, showcase } = createFoundationHarness();
-    Reflect.set(foundation, 'directorMode', false);
-    services.lifecycle.setListener(
-      Reflect.get(foundation, 'handleLifecycleChange') as LifecycleListener,
-    );
+  it.each(['hidden', 'blur'] as const)(
+    'turns losing the app during a run (%s) into a pause that survives the return',
+    (reason) => {
+      const { foundation, services, showcase } = createFoundationHarness();
+      Reflect.set(foundation, 'directorMode', false);
+      services.lifecycle.setListener(
+        Reflect.get(foundation, 'handleLifecycleChange') as LifecycleListener,
+      );
 
-    services.lifecycle.pause('hidden');
-    services.lifecycle.resume('hidden');
+      services.lifecycle.pause(reason);
+      services.lifecycle.resume(reason);
 
-    expect(services.lifecycle.getSnapshot()).toEqual({ pauseReasons: ['user'], paused: true });
-    expect(showcase.setPaused).toHaveBeenLastCalledWith(true);
-  });
+      expect(services.lifecycle.getSnapshot()).toEqual({ pauseReasons: ['user'], paused: true });
+      expect(showcase.setPaused).toHaveBeenLastCalledWith(true);
+    },
+  );
 
   it('enters death once and holds authoritative simulation throughout the fail state', () => {
     const { foundation, services, showcase } = createFoundationHarness();

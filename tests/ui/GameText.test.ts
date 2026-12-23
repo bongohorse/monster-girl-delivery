@@ -20,4 +20,17 @@ describe('player-facing numbers', () => {
     expect(scaleAt(585)).toBeCloseTo(1.5);
     expect(scaleAt(1_600)).toBe(1.7);
   });
+
+  it('shrinks the interface only where the window is too narrow for the result card', () => {
+    const scaleAt = (width: number, height: number) =>
+      getUiScale(new ViewportService(width, height).getSnapshot());
+    for (const [width, height] of [
+      [390, 844],
+      [360, 640],
+      [820, 1_180],
+    ] as const) {
+      expect(scaleAt(width, height) * 380).toBeLessThan(width);
+    }
+    expect(scaleAt(568, 320)).toBe(1);
+  });
 });

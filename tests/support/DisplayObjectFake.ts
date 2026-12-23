@@ -4,11 +4,13 @@ export interface DisplayObjectFake {
   alpha: number;
   angle: number;
   destroyed: boolean;
+  displayWidth: number;
   readonly key: string;
-  readonly kind: 'graphics' | 'image' | 'tileSprite';
+  readonly kind: 'container' | 'graphics' | 'image' | 'text' | 'tileSprite' | 'zone';
   rotation: number;
   scaleX: number;
   scaleY: number;
+  text: string;
   texture: string;
   tint: number;
   tilePositionX: number;
@@ -37,12 +39,14 @@ export const createDisplayScene = () => {
       alpha: 1,
       angle: 0,
       destroyed: false,
+      displayWidth: 0,
       height,
       key,
       kind,
       rotation: 0,
       scaleX: 1,
       scaleY: 1,
+      text: '',
       texture: key,
       tilePositionX: 0,
       tint: 0xffffff,
@@ -69,6 +73,7 @@ export const createDisplayScene = () => {
         if (property === 'destroy') return () => Object.assign(state, { destroyed: true });
         return (...args: unknown[]) => {
           if (property === 'setTexture') state.texture = String(args[0]);
+          else if (property === 'setText') state.text = String(args[0]);
           else if (property === 'setVisible') state.visible = args[0] === true;
           else setters[property]?.(...(args as number[]));
           return proxy;
@@ -79,15 +84,25 @@ export const createDisplayScene = () => {
   };
   const scene = {
     add: {
+      container: () => create('container', 0, 0, 'container'),
       graphics: () => create('graphics', 0, 0, 'graphics'),
       image: (x: number, y: number, key: string) => create('image', x, y, key),
       tileSprite: (x: number, y: number, width: number, height: number, key: string) =>
         create('tileSprite', x, y, key, width, height),
+      text: (x: number, y: number) => create('text', x, y, 'text'),
+      zone: (x: number, y: number, width: number, height: number) =>
+        create('zone', x, y, 'zone', width, height),
     },
+    tweens: { add: () => undefined, killTweensOf: () => undefined },
   } as unknown as Scene;
   return {
     objects,
     scene,
+    /** Every text the player can currently read. */
+    texts: () =>
+      objects
+        .filter((entry) => entry.kind === 'text' && entry.visible && entry.text !== '')
+        .map((entry) => entry.text),
     /** Visible, living objects showing one texture. */
     shown: (texture: string) =>
       objects.filter((entry) => entry.visible && !entry.destroyed && entry.texture === texture),

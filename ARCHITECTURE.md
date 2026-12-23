@@ -70,6 +70,7 @@ Current major runtime directories are:
 
 ```text
 src/
+├── audio/        application-level sound boundary and run theme
 ├── config/       runtime/prototype configuration
 ├── core/         cross-cutting application/game services and state
 ├── devtools/     Director/debug tooling
@@ -79,7 +80,9 @@ src/
 ├── generation/   deterministic seeded generation state and rules
 ├── hazards/      hazard-domain rules/presentation boundaries
 ├── input/        InputService and device/input adapters
+├── persistence/  SaveManager, the only access to browser storage for player data
 ├── systems/      reusable gameplay systems
+├── ui/           player-facing copy, HUD and panels
 └── main.ts       application entry point
 ```
 
@@ -165,6 +168,8 @@ The combined lifecycle state must:
 - prevent a giant first resume delta;
 - support safe cleanup/restart behavior.
 
+A pause chosen by the player is one more pause reason (`user`), set and cleared through the same `LifecycleService`. Losing focus or leaving the application during a player run adds that reason, so returning shows the pause screen instead of a moving hazard. Director sessions resume directly.
+
 ## 8. Viewport and scaling
 
 Viewport handling is an application-level concern.
@@ -242,6 +247,8 @@ save migrations
 
 Phaser scenes/presentation may orchestrate and display these systems, but should not become the only place their rules can be evaluated.
 
+`RunShowcase` owns everything around a run that the player sees or hears: title, HUD, result, pause, effects and sound. Foundation hands it read-only snapshots. Feedback is derived by comparing two snapshots in `readRunEvents`, so effects and sound never count, award or time anything. The courier is drawn larger than her collision body and is kept inside the visible area by `resolveCourierDisplayY`; collision, pickups and Graze always use the raw flight position.
+
 ## 10. Randomness and procedural generation
 
 M3 established the dedicated seeded gameplay PRNG, explicit run-generation state, logical hazard-pattern data model, deterministic pattern selection, pure prototype fairness validation, deterministic logical spawn scheduling, live generated-hazard integration, and development-only same-seed restart tooling. The factual result is recorded in [`docs/milestones/M3-seeded-generation-fairness.md`](docs/milestones/M3-seeded-generation-fairness.md), with focused evidence in [`docs/milestones/M3-seeded-run-validation.md`](docs/milestones/M3-seeded-run-validation.md).
@@ -303,7 +310,7 @@ The Director performance HUD is read-only instrumentation split between a pure s
 
 ## 12. Persistence
 
-Persistence is **planned architecture** for the approved later roadmap scope.
+`SaveManager` currently stores the best distance and the sound choice under one versioned local-storage key. Unknown versions fall back to defaults, and blocked storage keeps the record for the session. Broader persistence remains **planned architecture** for the approved later roadmap scope and extends this boundary.
 
 Target boundary:
 
@@ -317,7 +324,7 @@ Storage adapter
 local browser storage / later platform storage
 ```
 
-Rules when implemented:
+Rules:
 
 - gameplay systems do not access `localStorage` directly;
 - saves are versioned;

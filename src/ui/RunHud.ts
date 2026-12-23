@@ -8,6 +8,8 @@ export interface RunHudState {
   readonly bestDistance: number;
   readonly carrying: boolean;
   readonly coins: number;
+  /** Same queue position the city uses, so the icon always matches the waiting customer. */
+  readonly customerIndex: number;
   readonly deliveries: number;
   /** Logical distance to the next parcel or customer; null while nothing is planned. */
   readonly distanceToStop: number | null;
@@ -141,9 +143,12 @@ export class RunHud {
     if (state.deliveries !== this.shown.deliveries) {
       this.deliveries.setText(formatCount(state.deliveries));
     }
-    if (state.carrying !== this.shown.carrying || state.deliveries !== this.shown.deliveries) {
+    if (
+      state.carrying !== this.shown.carrying ||
+      state.customerIndex !== this.shown.customerIndex
+    ) {
       this.stopIcon
-        .setTexture(state.carrying ? customerTextureKey(state.deliveries) : 'mgd-parcel')
+        .setTexture(state.carrying ? customerTextureKey(state.customerIndex) : 'mgd-parcel')
         .setScale(STOP_ICON_SCALE * this.scale);
       this.shownStopDistance = Number.NEGATIVE_INFINITY;
     }

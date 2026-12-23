@@ -38,6 +38,7 @@ export const createFirstDeliveryRoute = (
   const centerY = (bounds.ceilingY + bounds.floorY) / 2;
   const offset = routeIndex * routeRepeatDistance;
   return Object.freeze({
+    customerIndex: routeIndex,
     id: routeIndex === 0 ? 'first-delivery' : `delivery-${routeIndex + 1}`,
     pickup: Object.freeze({ runDistance: firstPickupDistance + offset, y: centerY }),
     recipient: Object.freeze({

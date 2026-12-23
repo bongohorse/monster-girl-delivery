@@ -9,7 +9,11 @@ import {
   PROTOTYPE_DIFFICULTY_CONFIG,
   scaleRunMotionForDifficulty,
 } from '../difficulty/DifficultySystem';
-import { getHazardSweptHitbox, isTelegraphedHazardBehavior } from '../hazards/HazardArchetype';
+import {
+  getHazardSweptHitbox,
+  isPlayerSeekingHazard,
+  isTelegraphedHazardBehavior,
+} from '../hazards/HazardArchetype';
 import {
   createPacingPatternRequest,
   filterPatternsForPacing,
@@ -452,6 +456,7 @@ export const deriveLiveEncounterExitEnvelope = (
   const targetRunDistance = Math.max(patternStartDistance + pattern.runLength, clearanceDistance);
   const elapsedSeconds = (clearanceDistance - envelope.runDistance) / scrollSpeed;
   if (elapsedSeconds <= 0) return null;
+  const fixedEntries = pattern.entries.filter((entry) => !isPlayerSeekingHazard(entry));
   const states = envelope.states.flatMap((state) => {
     const samples = [];
     for (let index = 0; index <= 32; index += 1) {
@@ -471,7 +476,7 @@ export const deriveLiveEncounterExitEnvelope = (
           reachability.flightTuning,
           bounds,
         );
-        const survives = pattern.entries.every((entry) => {
+        const survives = fixedEntries.every((entry) => {
           const hitbox = getHazardSweptHitbox(entry);
           const collisionStart =
             (patternStartDistance +
