@@ -1,6 +1,5 @@
 import type { GameObjects, Scene } from 'phaser';
-import { PROTOTYPE_PLAYER_LOGICAL_VERTICAL_EXTENTS } from '../game/PrototypeFlightLayout';
-import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../systems/HazardCollision';
+import type { VerticalFlightBounds } from '../systems/VerticalFlightSimulation';
 
 export const ART_GATE_POSE_A_TEXTURE_KEY = 'art-gate-pose-a-concept';
 export const ART_GATE_POSE_B_TEXTURE_KEY = 'art-gate-pose-b-ascent';
@@ -14,8 +13,8 @@ const ART_GATE_VISIBLE_BOUNDS = [
   { left: 128, right: 1100, top: 51, bottom: 1181 },
   { left: 59, right: 1180, top: 37, bottom: 1203 },
 ] as const;
-const ART_GATE_TEXTURE_HEIGHT = 1254;
-const ART_GATE_TEXTURE_KEYS = [
+const ART_GATE_TEXTURE_SIZE = 1254;
+export const ART_GATE_TEXTURE_KEYS = [
   ART_GATE_POSE_A_TEXTURE_KEY,
   ART_GATE_POSE_B_TEXTURE_KEY,
   ART_GATE_POSE_C_TEXTURE_KEY,
@@ -24,6 +23,29 @@ const POSE_VELOCITY_THRESHOLD = 90;
 const POSE_SETTLE_SECONDS = 0.12;
 const POSE_MIN_HOLD_SECONDS = 0.18;
 type FlightPose = 0 | 1 | 2;
+
+/**
+ * PROTOTYPE visible height in logical units: about 22 % of the baseline screen, inside the 20–24 %
+ * range from the Director's phone review (#487). The collision body stays 48 units tall, so horns,
+ * hair and boots forgive near misses instead of causing deaths.
+ */
+export const COURIER_VISIBLE_HEIGHT = 86;
+/** How far the drawn courier stays inside the flight bounds, so she never leaves the screen. */
+const COURIER_HEADROOM = 17;
+const COURIER_LEGROOM = 21;
+const MAXIMUM_TILT_RADIANS = 0.2;
+const TILT_VELOCITY = 520;
+const TILT_RESPONSE_PER_SECOND = 10;
+
+/** Presentation only: collision always uses the unclamped flight position. */
+export const resolveCourierDisplayY = (
+  positionY: number,
+  bounds: Readonly<VerticalFlightBounds>,
+): number => {
+  const highest = bounds.ceilingY + COURIER_HEADROOM;
+  const lowest = bounds.floorY - COURIER_LEGROOM;
+  return highest > lowest ? positionY : Math.min(lowest, Math.max(highest, positionY));
+};
 
 /**
  * Visual-only placeholder scale. The primitive artwork extends 28 logical units below its origin;
@@ -73,6 +95,7 @@ export class PrototypePlayerPresentation {
   private pendingPose: FlightPose = 0;
   private pendingSeconds = 0;
   private poseSeconds = 0;
+  private tilt = 0;
 
   constructor(
     private readonly scene: Scene,
@@ -101,8 +124,8 @@ export class PrototypePlayerPresentation {
       throw new RangeError('Player presentation rotation must be finite.');
     }
 
-    this.graphics?.setRotation(rotationRadians);
-    this.image?.setRotation(rotationRadians);
+    this.graphics?.setRotation(rotationRadians + this.tilt);
+    this.image?.setRotation(rotationRadians + this.tilt);
   }
 
   /** Presentation only: use sustained vertical movement, never raw touch transitions. */
@@ -115,6 +138,10 @@ export class PrototypePlayerPresentation {
     ) {
       return;
     }
+
+    const targetTilt = Math.max(-1, Math.min(1, velocityY / TILT_VELOCITY)) * MAXIMUM_TILT_RADIANS;
+    this.tilt +=
+      (targetTilt - this.tilt) * (1 - Math.exp(-TILT_RESPONSE_PER_SECOND * elapsedSeconds));
 
     const requested: FlightPose =
       velocityY < -POSE_VELOCITY_THRESHOLD ? 1 : velocityY > POSE_VELOCITY_THRESHOLD ? 2 : 0;
@@ -144,6 +171,7 @@ export class PrototypePlayerPresentation {
     this.pendingPose = 0;
     this.pendingSeconds = 0;
     this.poseSeconds = 0;
+    this.tilt = 0;
     if (this.image && this.pose !== 0) {
       this.pose = 0;
       this.image.setTexture(ART_GATE_POSE_A_TEXTURE_KEY);
@@ -170,26 +198,23 @@ export class PrototypePlayerPresentation {
 
   private applyImagePoseGeometry(): void {
     const bounds = ART_GATE_VISIBLE_BOUNDS[this.pose];
+    const texelScale = this.getTexelScale();
     this.image?.setDisplayOrigin(
-      (bounds.left + bounds.right) / 2,
-      (bounds.top + bounds.bottom) / 2,
+      ((bounds.left + bounds.right) / 2) * texelScale,
+      ((bounds.top + bounds.bottom) / 2) * texelScale,
     );
     this.applyImageScale();
   }
 
+  /** Loaded textures may be resized copies of the measured previews. */
+  private getTexelScale(): number {
+    return (this.image?.width || ART_GATE_TEXTURE_SIZE) / ART_GATE_TEXTURE_SIZE;
+  }
+
   private applyImageScale(): void {
     const bounds = ART_GATE_VISIBLE_BOUNDS[this.pose];
-    const centerY = (bounds.top + bounds.bottom) / 2;
-    const visibleHeight = bounds.bottom - bounds.top;
-    const collisionHeight =
-      PROTOTYPE_PLAYER_COLLISION_EXTENTS.top + PROTOTYPE_PLAYER_COLLISION_EXTENTS.bottom;
-    // Include the faint outer pixels in floor/ceiling clearance; never change flight or collision.
-    const logicalScale = Math.min(
-      collisionHeight / visibleHeight,
-      PROTOTYPE_PLAYER_LOGICAL_VERTICAL_EXTENTS.top / centerY,
-      PROTOTYPE_PLAYER_LOGICAL_VERTICAL_EXTENTS.bottom / (ART_GATE_TEXTURE_HEIGHT - centerY),
-    );
-    const scale = logicalScale * this.imageProjectionScale;
+    const visibleHeight = (bounds.bottom - bounds.top) * this.getTexelScale();
+    const scale = (COURIER_VISIBLE_HEIGHT / visibleHeight) * this.imageProjectionScale;
     if (scale !== this.appliedImageScale) {
       this.appliedImageScale = scale;
       this.image?.setScale(scale);

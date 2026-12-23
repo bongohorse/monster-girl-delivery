@@ -1,6 +1,7 @@
 import type { GameObjects } from 'phaser';
 import type { AppServices } from '../../src/core/AppServices';
 import type { ViewportService } from '../../src/core/ViewportService';
+import { COURIER_VISIBLE_HEIGHT } from '../../src/entities/PrototypePlayerPresentation';
 import StartGame from '../../src/game/main';
 import {
   installRenderResolutionController,
@@ -12,6 +13,8 @@ interface FoundationRuntimeProbe {
   readonly services: AppServices;
   readonly viewportService?: ViewportService;
   readonly playerPresentation?: { readonly image?: GameObjects.Image };
+  readonly awaitingStart?: boolean;
+  readonly runState?: { readonly motion: { readonly distance: number } };
 }
 
 interface SmokeEvidence {
@@ -130,12 +133,12 @@ const assertPlayerWorldSize = (probe: FoundationRuntimeProbe): void => {
   const projectionScale = Math.min(1, safeHeight / 390);
   assert(Math.abs(image.scaleX - image.scaleY) < 1e-9, 'Player artwork aspect ratio changed.');
   assert(
-    image.displayHeight <= 56 * projectionScale + 1e-6,
-    'Player artwork grew independently of its logical flight footprint.',
+    image.displayHeight <= COURIER_VISIBLE_HEIGHT * 1.25 * projectionScale + 1e-6,
+    'Player artwork grew independently of its logical world projection.',
   );
   assert(
-    image.displayHeight >= 48 * projectionScale,
-    'Player artwork became too small relative to its collision body.',
+    image.displayHeight >= COURIER_VISIBLE_HEIGHT * projectionScale,
+    'Player artwork became too small to read during a run.',
   );
 };
 
@@ -216,6 +219,9 @@ const run = async (): Promise<SmokeEvidence> => {
   );
 
   assertPlayerWorldSize(foundation);
+  assert(document.fonts.check('16px "MGD Pixel"'), 'The bundled game font did not load.');
+  assert(foundation.awaitingStart === true, 'The game did not open on its title.');
+  assert(foundation.runState?.motion.distance === 0, 'The run started behind the title.');
 
   dispatchSpace('keydown');
   await waitFor(
@@ -223,6 +229,10 @@ const run = async (): Promise<SmokeEvidence> => {
     'Real browser keydown did not reach PhaserInputAdapter/InputService.',
   );
   const keyboardInput = foundation.services.input.getSnapshot().thrustHeld;
+  await waitFor(
+    () => (foundation.runState?.motion.distance ?? 0) > 0,
+    'The first press did not start the run from the title.',
+  );
 
   window.dispatchEvent(new Event('pagehide'));
   await waitFor(
@@ -240,6 +250,10 @@ const run = async (): Promise<SmokeEvidence> => {
     'Browser pageshow did not release the suspended lifecycle reason.',
   );
   dispatchSpace('keyup');
+  assert(
+    foundation.services.lifecycle.isPausedBy('user'),
+    'Returning to a running game skipped the pause screen.',
+  );
 
   const rect = canvas.getBoundingClientRect();
   canvas.dispatchEvent(
@@ -256,6 +270,10 @@ const run = async (): Promise<SmokeEvidence> => {
     'Real browser mousedown did not reach PhaserInputAdapter/InputService.',
   );
   const pointerInput = foundation.services.input.getSnapshot().thrustHeld;
+  await waitFor(
+    () => !foundation.services.lifecycle.isPaused(),
+    'A press on the pause screen did not resume the run.',
+  );
 
   window.dispatchEvent(
     new MouseEvent('mouseup', {

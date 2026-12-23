@@ -121,7 +121,8 @@ describe('Endless play styles', () => {
     }
   });
 
-  it('lets attentive play survive, deliver and stay busy', () => {
+  // Six simulated runs of the real loop take seconds, so slow runners get explicit headroom.
+  it('lets attentive play survive, deliver and stay busy', { timeout: 30_000 }, () => {
     const reports = SEEDS.map((seed) => runLiveBot(seed, createSkilledBot(seed), 40));
     const survivors = reports.filter((report) => !report.died);
     expect(survivors.length).toBeGreaterThanOrEqual(4);

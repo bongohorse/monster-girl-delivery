@@ -1,7 +1,9 @@
 import type { InputService } from '../input/InputService';
 import type { TimeService } from './TimeService';
 
-export type PauseReason = 'blur' | 'hidden' | 'suspended';
+export type PauseReason = 'blur' | 'hidden' | 'suspended' | 'user';
+
+export type LifecycleListener = (paused: boolean, reason: PauseReason) => void;
 
 export interface LifecycleSnapshot {
   pauseReasons: readonly PauseReason[];
@@ -11,16 +13,23 @@ export interface LifecycleSnapshot {
 /** Coordinates lifecycle state without letting one resume event override another pause reason. */
 export class LifecycleService {
   private readonly pauseReasons = new Set<PauseReason>();
+  private listener: LifecycleListener | null = null;
 
   constructor(
     private readonly timeService: TimeService,
     private readonly inputService: InputService,
   ) {}
 
+  /** One owner, the active scene, may react while the frame loop itself is asleep. */
+  setListener(listener: LifecycleListener | null): void {
+    this.listener = listener;
+  }
+
   pause(reason: PauseReason): void {
     this.pauseReasons.add(reason);
     this.inputService.releaseAll();
     this.timeService.pause();
+    this.listener?.(true, reason);
   }
 
   resume(reason: PauseReason): void {
@@ -29,6 +38,11 @@ export class LifecycleService {
     if (this.pauseReasons.size === 0) {
       this.timeService.resume();
     }
+    this.listener?.(this.isPaused(), reason);
+  }
+
+  isPausedBy(reason: PauseReason): boolean {
+    return this.pauseReasons.has(reason);
   }
 
   isPaused(): boolean {

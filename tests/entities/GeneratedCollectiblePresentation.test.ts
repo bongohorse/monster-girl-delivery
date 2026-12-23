@@ -1,10 +1,10 @@
-import type { Scene } from 'phaser';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { GeneratedCollectiblePresentation } from '../../src/entities/GeneratedCollectiblePresentation';
 import {
   getLogicalCollectibleSpawnIdentity,
   type LogicalCollectibleSpawnInstance,
 } from '../../src/generation/GeneratedCollectibles';
+import { createDisplayScene } from '../support/DisplayObjectFake';
 
 const createSpawn = (
   pathId: string,
@@ -22,92 +22,61 @@ const createSpawn = (
     y: 195,
   });
 
-const createSceneFake = () => {
-  const graphics = {
-    clear: vi.fn(),
-    destroy: vi.fn(),
-    fillCircle: vi.fn(),
-    fillStyle: vi.fn(),
-    setDepth: vi.fn(),
-    setPosition: vi.fn(),
-    setScale: vi.fn(),
-  };
-  for (const method of [
-    graphics.clear,
-    graphics.fillCircle,
-    graphics.fillStyle,
-    graphics.setDepth,
-    graphics.setPosition,
-    graphics.setScale,
-  ]) {
-    method.mockReturnValue(graphics);
-  }
-
-  const addGraphics = vi.fn(() => graphics);
-  const scene = { add: { graphics: addGraphics } } as unknown as Scene;
-  return { addGraphics, graphics, scene };
-};
+const visible = (objects: ReturnType<typeof createDisplayScene>['objects']) =>
+  objects.filter((entry) => entry.visible && !entry.destroyed);
 
 describe('GeneratedCollectiblePresentation', () => {
-  it('draws all safe/risk coins into one simplified batched graphics object', () => {
-    const { addGraphics, graphics, scene } = createSceneFake();
+  it('places every coin at its authoritative position and sets risky coins apart', () => {
+    const { objects, scene } = createDisplayScene();
     const presentation = new GeneratedCollectiblePresentation(scene);
     const safe = createSpawn('safe', 500);
     const risk = createSpawn('risk', 650, 'risk-reward');
 
     presentation.sync([safe, risk], [], { distance: 100 }, 200, { offsetY: 10, scaleY: 0.5 });
 
-    expect(addGraphics).toHaveBeenCalledOnce();
-    expect(graphics.clear).toHaveBeenCalledOnce();
-    expect(graphics.fillStyle).toHaveBeenNthCalledWith(1, 0x6fffe9, 0.95);
-    expect(graphics.fillStyle).toHaveBeenNthCalledWith(2, 0xffd166, 0.95);
-    expect(graphics.fillCircle).toHaveBeenNthCalledWith(1, 600, 195, 7);
-    expect(graphics.fillCircle).toHaveBeenNthCalledWith(2, 750, 195, 7);
-    expect(graphics.setPosition).toHaveBeenCalledWith(0, 10);
-    expect(graphics.setScale).toHaveBeenCalledWith(1, 0.5);
+    const [safeCoin, riskCoin] = visible(objects);
+    expect(safeCoin).toMatchObject({ x: 600, y: 107.5 });
+    expect(riskCoin).toMatchObject({ x: 750, y: 107.5 });
+    expect(riskCoin?.scaleX).toBeGreaterThan(safeCoin?.scaleX ?? 0);
+    expect(riskCoin?.tint).not.toBe(safeCoin?.tint);
     expect(presentation.getPresentedCollectibleCount()).toBe(2);
   });
 
-  it('scrolls unchanged collectible geometry with one transform instead of redrawing coins', () => {
-    const { graphics, scene } = createSceneFake();
+  it('scrolls existing sprites and turns them only with travelled distance', () => {
+    const { objects, scene } = createDisplayScene();
     const presentation = new GeneratedCollectiblePresentation(scene);
     const spawns = Object.freeze([createSpawn('safe', 500)]);
     const consumed = Object.freeze([]) as ReadonlyArray<string>;
 
-    presentation.sync(spawns, consumed, { distance: 100 }, 200);
-    graphics.clear.mockClear();
-    graphics.fillCircle.mockClear();
-    graphics.fillStyle.mockClear();
-    graphics.setPosition.mockClear();
-
     presentation.sync(spawns, consumed, { distance: 120 }, 200);
+    const texture = objects[0]?.texture;
+    presentation.sync(spawns, consumed, { distance: 120 }, 200);
+    expect(objects[0]?.texture).toBe(texture);
+    presentation.sync(spawns, consumed, { distance: 150 }, 200);
 
-    expect(graphics.clear).not.toHaveBeenCalled();
-    expect(graphics.fillCircle).not.toHaveBeenCalled();
-    expect(graphics.fillStyle).not.toHaveBeenCalled();
-    expect(graphics.setPosition).toHaveBeenCalledOnce();
-    expect(graphics.setPosition).toHaveBeenCalledWith(-20, 0);
+    expect(objects).toHaveLength(1);
+    expect(objects[0]?.x).toBe(550);
+    expect(objects[0]?.texture).not.toBe(texture);
   });
 
-  it('redraws the shared batch when authoritative state consumes a coin', () => {
-    const { graphics, scene } = createSceneFake();
+  it('removes a consumed coin and reuses its sprite for the next one', () => {
+    const { objects, scene } = createDisplayScene();
     const presentation = new GeneratedCollectiblePresentation(scene);
     const spawn = createSpawn('safe', 500);
     const spawns = Object.freeze([spawn]);
 
     presentation.sync(spawns, [], { distance: 100 }, 200);
-    graphics.clear.mockClear();
-    graphics.fillCircle.mockClear();
-
     presentation.sync(spawns, [getLogicalCollectibleSpawnIdentity(spawn)], { distance: 120 }, 200);
-
-    expect(graphics.clear).toHaveBeenCalledOnce();
-    expect(graphics.fillCircle).not.toHaveBeenCalled();
+    expect(visible(objects)).toHaveLength(0);
     expect(presentation.getPresentedCollectibleCount()).toBe(0);
+
+    presentation.sync([createSpawn('later', 900)], [], { distance: 300 }, 200);
+    expect(objects).toHaveLength(1);
+    expect(visible(objects)[0]?.x).toBe(800);
   });
 
-  it('destroys the one bounded graphics object once and ignores later synchronization', () => {
-    const { addGraphics, graphics, scene } = createSceneFake();
+  it('releases its sprites and ignores later synchronization', () => {
+    const { objects, scene } = createDisplayScene();
     const presentation = new GeneratedCollectiblePresentation(scene);
     const spawn = createSpawn('safe', 500);
 
@@ -116,8 +85,8 @@ describe('GeneratedCollectiblePresentation', () => {
     presentation.destroy();
     presentation.sync([spawn], [], { distance: 120 }, 200);
 
-    expect(graphics.destroy).toHaveBeenCalledOnce();
-    expect(addGraphics).toHaveBeenCalledOnce();
+    expect(objects).toHaveLength(1);
+    expect(objects[0]?.destroyed).toBe(true);
     expect(presentation.getPresentedCollectibleCount()).toBe(0);
   });
 });

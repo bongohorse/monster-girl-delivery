@@ -1,5 +1,6 @@
 import { Input, Scale, Scene, Scenes } from 'phaser';
 import type { AppServices } from '../../core/AppServices';
+import type { LifecycleListener } from '../../core/LifecycleService';
 import { PhaserLifecycleAdapter } from '../../core/PhaserLifecycleAdapter';
 import { readSafeAreaInsets, ViewportService } from '../../core/ViewportService';
 import { DiagnosticsAccess } from '../../devtools/DiagnosticsAccess';
@@ -7,7 +8,6 @@ import { DiagnosticsGestureOverlay } from '../../devtools/DiagnosticsGestureOver
 import { DirectorDebugOverlay } from '../../devtools/DirectorDebugOverlay';
 import { DirectorPanel } from '../../devtools/DirectorPanel';
 import { DirectorPerformanceHud } from '../../devtools/DirectorPerformanceHud';
-import { createDirectorResponsiveLayout } from '../../devtools/DirectorResponsiveLayout';
 import { DirectorRunControls } from '../../devtools/DirectorRunControls';
 import { DirectorTuningControls } from '../../devtools/DirectorTuningControls';
 import {
@@ -22,11 +22,14 @@ import {
   serializePerformanceEvidenceReport,
 } from '../../devtools/PerformanceEvidence';
 import type { PerformanceSnapshot } from '../../devtools/PerformanceSampler';
+import { CityBackdropPresentation } from '../../entities/CityBackdropPresentation';
 import { FirstDeliveryPresentation } from '../../entities/FirstDeliveryPresentation';
 import { GeneratedCollectiblePresentation } from '../../entities/GeneratedCollectiblePresentation';
 import { GeneratedHazardPresentation } from '../../entities/GeneratedHazardPresentation';
-import { PrototypePlayerPresentation } from '../../entities/PrototypePlayerPresentation';
-import { PrototypeScrollingWorldPresentation } from '../../entities/PrototypeScrollingWorldPresentation';
+import {
+  PrototypePlayerPresentation,
+  resolveCourierDisplayY,
+} from '../../entities/PrototypePlayerPresentation';
 import { DIRECTOR_LASER_VARIANTS } from '../../generation/DirectorLaserCatalog';
 import {
   DIRECTOR_ZAPPER_GROUPS,
@@ -106,10 +109,7 @@ import {
   type PrototypeDeathRetryState,
   stepPrototypeDeathRetryState,
 } from '../../systems/PrototypeDeathRetryFlow';
-import {
-  calculateDeliveryReward,
-  type PrototypeRunResultSnapshot,
-} from '../../systems/PrototypeRunResult';
+import type { PrototypeRunResultSnapshot } from '../../systems/PrototypeRunResult';
 import {
   createPrototypeRunState,
   type PrototypeRunState,
@@ -127,15 +127,18 @@ import {
   projectLogicalYToScreen,
 } from '../PrototypeFlightLayout';
 import { getLogicalViewportFromBacking } from '../RenderResolution';
+import { RunShowcase } from '../RunShowcase';
 
-const RUNNING_INSTRUCTIONS = '';
-const RETRY_READY_INSTRUCTIONS = 'Tap, click, or press Space to retry.';
 const DIRECTOR_NORMAL_PERFORMANCE_PRESET_ID = 'normal-run-v1';
 const DIRECTOR_MEMORY_EVIDENCE_PRESET_ID = 'allocation-long-run-v1';
 const DIRECTOR_ZAPPER_OFFSCREEN_PADDING = 24;
 const DIRECTOR_LAST_PERFORMANCE_EVIDENCE_STORAGE_KEY = 'mgd:last-performance-evidence';
 const DIRECTOR_LAST_MEMORY_EVIDENCE_STORAGE_KEY = 'mgd:last-memory-evidence';
+/** Lets the crash read before the result card covers it; retry timing is unaffected. */
+const RESULT_DELAY_SECONDS = 0.22;
 const DELIVERY_RESULT_REVEAL_SECONDS = 0.5;
+const TITLE_DRIFT_SPEED = 70;
+const DIRECTOR_BAR_CLEARANCE = 34;
 const revealedDeliveryCount = (
   result: Readonly<PrototypeRunResultSnapshot>,
   aftermath: Readonly<PrototypeDeathRetryState>,
@@ -144,23 +147,13 @@ const revealedDeliveryCount = (
   const progress = Math.min(1, aftermath.elapsedSeconds / DELIVERY_RESULT_REVEAL_SECONDS);
   return Math.floor(result.deliveryCount * progress * progress);
 };
-const formatDeadInstructions = (
-  result: Readonly<PrototypeRunResultSnapshot>,
-  retryReady: boolean,
-  revealedDeliveries: number,
-): string =>
-  [
-    'Delivery interrupted',
-    `Distanz ${result.finalDistance.toFixed(1)} m`,
-    `Grazes ${result.grazeCount}`,
-    `Items ${result.collectedCount} · Value ${result.collectedValue} · Coins ${result.earnedReward - result.deliveryReward + calculateDeliveryReward(revealedDeliveries)}`,
-    ...(result.deliveryCount > 0
-      ? [
-          `Lieferungen ${revealedDeliveries}/${result.deliveryCount} · Bonus +${calculateDeliveryReward(revealedDeliveries)} Coins`,
-        ]
-      : []),
-    retryReady ? RETRY_READY_INSTRUCTIONS : 'Parcel recovery...',
-  ].join('\n');
+const countShownWarnings = (state: Readonly<TelegraphedHazardSimulationState>): number =>
+  state.instances.reduce((count, { laserLifecycle, lifecycle }) => {
+    const announcing = laserLifecycle
+      ? laserLifecycle.phase === 'telegraph'
+      : lifecycle.phase === 'warning';
+    return announcing ? count + 1 : count;
+  }, 0);
 const selectNewRunSeed = (currentSeed: number | undefined): number => {
   const entropy = new Uint32Array(1);
   globalThis.crypto.getRandomValues(entropy);
@@ -239,7 +232,10 @@ const createDirectorManualSpawns = (
 };
 
 export class Foundation extends Scene {
-  private instructions?: Phaser.GameObjects.Text;
+  private awaitingStart = false;
+  private resultShown = false;
+  private showcase?: RunShowcase;
+  private titleSeconds = 0;
   private diagnosticsBadge?: Phaser.GameObjects.Text;
   private diagnosticsAccess?: DiagnosticsAccess;
   private diagnosticsGestureOverlay?: DiagnosticsGestureOverlay;
@@ -279,7 +275,7 @@ export class Foundation extends Scene {
   ) => void;
   private cachedRunMotionTuning?: Readonly<{ baseScrollSpeed: number }>;
   private playerPresentation?: PrototypePlayerPresentation;
-  private scrollingWorldPresentation?: PrototypeScrollingWorldPresentation;
+  private cityBackdropPresentation?: CityBackdropPresentation;
   private telegraphedHazardState: Readonly<TelegraphedHazardSimulationState> =
     createTelegraphedHazardSimulationState();
   private timedZapperState: Readonly<TimedZapperSimulationState> =
@@ -383,7 +379,7 @@ export class Foundation extends Scene {
       0,
     );
     this.services.input.releaseAll();
-    this.scrollingWorldPresentation = new PrototypeScrollingWorldPresentation(this);
+    this.cityBackdropPresentation = new CityBackdropPresentation(this);
     this.generatedCollectiblePresentation = new GeneratedCollectiblePresentation(this);
     this.firstDeliveryPresentation = new FirstDeliveryPresentation(this);
     this.generatedHazardPresentation = new GeneratedHazardPresentation(this);
@@ -396,16 +392,14 @@ export class Foundation extends Scene {
     this.playerPresentation?.setScale?.(1, initialProjection.scaleY);
 
     this.cameras.main.setBackgroundColor(0x121426);
-    this.instructions = this.add
-      .text(0, 0, RUNNING_INSTRUCTIONS, {
-        align: 'center',
-        color: '#b9c8ec',
-        fontFamily: 'Arial, sans-serif',
-        fontSize: '18px',
-        lineSpacing: 8,
-      })
-      .setResolution(renderViewport.renderScale)
-      .setOrigin(0.5);
+    this.showcase = new RunShowcase(this, this.services, this.handlePauseToggle);
+    this.services.lifecycle.setListener(this.handleLifecycleChange);
+    this.resultShown = false;
+    this.titleSeconds = 0;
+    // Director sessions start in the run; players get the title once and retry without it.
+    this.awaitingStart = !this.directorMode;
+    if (this.awaitingStart) this.showcase.showTitle();
+    else this.showcase.beginRun(false);
 
     this.syncDiagnosticsBadge();
 
@@ -440,6 +434,22 @@ export class Foundation extends Scene {
         directorLifecycle.paused,
         discardCurrentPerformanceSample,
       );
+    }
+
+    if (
+      this.services.lifecycle.isPausedBy('user') &&
+      this.services.input.consumePrimaryActionPress()
+    ) {
+      this.services.lifecycle.resume('user');
+    }
+    if (this.awaitingStart) {
+      this.titleSeconds += simulationDeltaSeconds;
+      if (this.services.lifecycle.isPaused() || !this.services.input.consumePrimaryActionPress()) {
+        this.renderRun(viewport);
+        return;
+      }
+      this.awaitingStart = false;
+      this.showcase?.beginRun(true);
     }
 
     if (this.runState.phase === 'dead') {
@@ -479,12 +489,16 @@ export class Foundation extends Scene {
           PROTOTYPE_FAIL_STATE_DURATION_SECONDS,
         );
       }
-      if (result) {
+      const retryIsReady = this.deathRetryState.phase === 'retry-ready';
+      if (result && (retryIsReady || this.deathRetryState.elapsedSeconds >= RESULT_DELAY_SECONDS)) {
         const shown = revealedDeliveryCount(result, this.deathRetryState);
-        if (shown !== previousRevealed || previousRetryPhase !== this.deathRetryState.phase) {
-          this.instructions?.setText(
-            formatDeadInstructions(result, this.deathRetryState.phase === 'retry-ready', shown),
-          );
+        if (
+          !this.resultShown ||
+          shown !== previousRevealed ||
+          previousRetryPhase !== this.deathRetryState.phase
+        ) {
+          this.resultShown = true;
+          this.showcase?.showResult(result, shown, retryIsReady);
         }
       }
       const retryReady = previousRetryPhase === 'retry-ready' && !lifecyclePaused;
@@ -731,7 +745,6 @@ export class Foundation extends Scene {
     );
     this.cameras.resize(backingWidth, backingHeight);
     this.cameras.main.setOrigin(0, 0).setZoom(renderViewport.renderScale);
-    this.instructions?.setResolution(renderViewport.renderScale);
     this.viewportService.resize(
       renderViewport.width,
       renderViewport.height,
@@ -761,32 +774,15 @@ export class Foundation extends Scene {
     const safeLeft = Math.min(viewport.width, viewport.safeArea.left);
     const safeRight = Math.min(viewport.width - safeLeft, viewport.safeArea.right);
     const safeTop = Math.min(viewport.height, viewport.safeArea.top);
-    const safeBottomInset = Math.min(viewport.height - safeTop, viewport.safeArea.bottom);
     const safeRightEdge = viewport.width - safeRight;
-    const safeBottom = viewport.height - safeBottomInset;
-    const safeWidth = Math.max(0, safeRightEdge - safeLeft);
-    const centerX = safeLeft + safeWidth / 2;
-    let contentTop = safeTop;
 
-    if (this.directorPanel && this.directorTuningControls) {
-      const directorLayout = createDirectorResponsiveLayout(viewport);
-      const directorBottom = Math.max(
-        directorLayout.diagnostics.y + directorLayout.diagnostics.height,
-        directorLayout.tuningControls.y + directorLayout.tuningControls.height,
-      );
-      contentTop = Math.min(safeBottom, Math.max(safeTop, directorBottom + 16));
-    }
-
-    const contentHeight = Math.max(0, safeBottom - contentTop);
-    const instructionsY =
-      contentHeight >= 100
-        ? contentTop + contentHeight * 0.72
-        : Math.max(safeTop + 56, safeBottom - 30);
-
-    this.instructions
-      ?.setPosition(centerX, instructionsY)
-      .setWordWrapWidth(Math.max(120, safeWidth - 32));
-    this.diagnosticsBadge?.setPosition(Math.max(safeLeft + 8, safeRightEdge - 8), safeTop + 8);
+    // The Director bar owns the top edge while it is open, so the run information moves below it.
+    const showcaseTop = this.directorPerformanceHud ? safeTop + DIRECTOR_BAR_CLEARANCE : safeTop;
+    this.showcase?.layout(
+      { ...viewport, safeArea: { ...viewport.safeArea, top: showcaseTop } },
+      this.cameras.main.zoom,
+    );
+    this.diagnosticsBadge?.setPosition(Math.max(safeLeft + 8, safeRightEdge - 8), safeTop + 56);
     this.diagnosticsGestureOverlay?.layout(safeLeft, safeTop);
     this.renderRun(viewport);
     this.directorPerformanceHud?.layout(viewport);
@@ -1717,7 +1713,16 @@ export class Foundation extends Scene {
     this.destroyDiagnosticsGestureOverlay();
     this.diagnosticsTouchRetryPending = false;
     this.services.input.releaseAll();
-    this.instructions?.setText(formatDeadInstructions(finalResult, false, 0));
+    this.resultShown = false;
+    const viewport = this.viewportService?.getSnapshot();
+    if (viewport) {
+      this.showcase?.endRun(
+        finalResult,
+        getPrototypePlayerX(viewport),
+        this.getCourierScreenY(viewport),
+        !this.directorGodModeEnabled,
+      );
+    }
   }
 
   private restartRun(
@@ -1771,7 +1776,8 @@ export class Foundation extends Scene {
       this.clearDirectorHazards();
     }
     this.services.input.releaseAll();
-    this.instructions?.setText(RUNNING_INSTRUCTIONS);
+    this.resultShown = false;
+    this.showcase?.beginRun(false);
   }
 
   private getCachedFlightBounds(
@@ -1876,7 +1882,14 @@ export class Foundation extends Scene {
     const projection = getPrototypeVerticalProjection(viewport);
     const activeHazards = this.getActiveHazardSpawns();
 
-    this.scrollingWorldPresentation?.render(this.runState.motion.distance, viewport);
+    const tierIndex = this.hazardStream?.policy?.difficulty.tierIndex ?? 0;
+    const courierScreenY = this.getCourierScreenY(viewport);
+
+    this.cityBackdropPresentation?.setTier(tierIndex);
+    this.cityBackdropPresentation?.render(
+      this.runState.motion.distance + this.titleSeconds * TITLE_DRIFT_SPEED,
+      viewport,
+    );
     if (this.timedZapperState.instances.length > 0) {
       this.generatedHazardPresentation?.sync(
         activeHazards,
@@ -1910,16 +1923,26 @@ export class Foundation extends Scene {
         playerScreenX,
         viewport.width,
         projection,
+        this.runState.phase === 'running' ? courierScreenY : undefined,
       );
     }
-    this.playerPresentation?.setPosition(
-      playerScreenX,
-      projectLogicalYToScreen(this.runState.flight.positionY, projection),
-    );
+    this.playerPresentation?.setPosition(playerScreenX, courierScreenY);
     this.playerPresentation?.setScale?.(1, projection.scaleY);
     this.playerPresentation?.setRotation?.(
       getPrototypeFailStateProgress(this.deathRetryState) * Math.PI * 0.7,
     );
+    if (!this.awaitingStart) {
+      this.showcase?.update({
+        courierScale: projection.scaleY,
+        courierX: playerScreenX,
+        courierY: courierScreenY,
+        deliveryRoute: this.deliveryRoute,
+        runState: this.runState,
+        thrustHeld: this.services.input.isThrustHeld() && !this.services.lifecycle.isPaused(),
+        tierIndex,
+        warningCount: countShownWarnings(this.telegraphedHazardState),
+      });
+    }
     this.directorDebugOverlay?.render({
       collectibles: this.collectibleSpawns,
       consumedCollectibleIds: this.runState.collectibles?.consumedCollectibleIds ?? [],
@@ -1934,6 +1957,41 @@ export class Foundation extends Scene {
       viewport,
     });
   }
+
+  /** Where the courier is drawn; collision and pickups keep using the raw flight position. */
+  private getCourierScreenY(viewport: ReturnType<ViewportService['getSnapshot']>): number {
+    const bounds = this.getCachedFlightBounds(viewport);
+    let displayY = resolveCourierDisplayY(this.runState.flight.positionY, bounds);
+    if (this.awaitingStart) displayY += Math.sin(this.titleSeconds * 2.6) * 9;
+    const fall = getPrototypeFailStateProgress(this.deathRetryState);
+    if (fall > 0) {
+      const streetY = resolveCourierDisplayY(bounds.floorY, bounds);
+      displayY += (streetY - displayY) * fall * fall;
+    }
+    return projectLogicalYToScreen(displayY, getPrototypeVerticalProjection(viewport));
+  }
+
+  private readonly handlePauseToggle = (): void => {
+    if (this.awaitingStart || this.runState.phase !== 'running') return;
+    if (this.services.lifecycle.isPausedBy('user')) this.services.lifecycle.resume('user');
+    else this.services.lifecycle.pause('user');
+  };
+
+  /**
+   * Runs outside the frame loop, which sleeps in the background. Leaving the app during a run turns
+   * into an ordinary pause, so nobody returns straight into a hazard.
+   */
+  private readonly handleLifecycleChange: LifecycleListener = (paused, reason) => {
+    const running = !this.awaitingStart && this.runState.phase === 'running';
+    if (paused && (reason === 'hidden' || reason === 'suspended')) {
+      if (running && !this.directorMode && !this.services.lifecycle.isPausedBy('user')) {
+        this.services.lifecycle.pause('user');
+        return;
+      }
+    }
+    this.services.audio.setPaused(paused);
+    this.showcase?.setPaused(running && this.services.lifecycle.isPausedBy('user'));
+  };
 
   private readonly handleShutdown = (): void => {
     if (this.shutdownHandled) {
@@ -1953,8 +2011,8 @@ export class Foundation extends Scene {
     this.diagnosticsAccess = undefined;
     this.productionDiagnosticsEnabled = false;
     this.diagnosticsTouchRetryPending = false;
-    this.scrollingWorldPresentation?.destroy();
-    this.scrollingWorldPresentation = undefined;
+    this.cityBackdropPresentation?.destroy();
+    this.cityBackdropPresentation = undefined;
     this.generatedCollectiblePresentation?.destroy();
     this.generatedCollectiblePresentation = undefined;
     this.firstDeliveryPresentation?.destroy();
@@ -1977,6 +2035,11 @@ export class Foundation extends Scene {
     this.directorZapperGroupIndex = 0;
     this.playerPresentation?.destroy();
     this.playerPresentation = undefined;
+    this.services.lifecycle.setListener(null);
+    this.services.lifecycle.resume('user');
+    this.showcase?.destroy();
+    this.showcase = undefined;
+    this.awaitingStart = false;
     this.inputAdapter?.destroy();
     this.inputAdapter = undefined;
     this.lifecycleAdapter?.destroy();

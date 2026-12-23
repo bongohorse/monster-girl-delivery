@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import { ViewportService } from '../../src/core/ViewportService';
+import { getStreetTopY } from '../../src/game/CityBackdropLayout';
 import {
   createPrototypeFlightBounds,
   getPrototypePlayerX,
@@ -12,7 +13,6 @@ import {
   PROTOTYPE_PLAYER_LOGICAL_VERTICAL_EXTENTS,
   projectLogicalYToScreen,
 } from '../../src/game/PrototypeFlightLayout';
-import { createPrototypeScrollingWorldLayout } from '../../src/game/PrototypeScrollingWorldLayout';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
   PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
@@ -217,34 +217,31 @@ describe('Issue #177: viewport-height-dependent permanent floor safe lane regres
   });
 
   it('keeps ground presentation anchored to the logical arena across viewports', () => {
-    const baselineLayout = createPrototypeScrollingWorldLayout(VIEWPORT_BASELINE_PHONE, 0);
-    const tallLayout = createPrototypeScrollingWorldLayout(VIEWPORT_TALL_DESKTOP, 0);
-    const tabletLayout = createPrototypeScrollingWorldLayout(VIEWPORT_TABLET, 0);
-    const shortLayout = createPrototypeScrollingWorldLayout(
-      new ViewportService(800, 300).getSnapshot(),
-      0,
-    );
+    const baselineStreetTop = getStreetTopY(VIEWPORT_BASELINE_PHONE);
+    const tallStreetTop = getStreetTopY(VIEWPORT_TALL_DESKTOP);
+    const tabletStreetTop = getStreetTopY(VIEWPORT_TABLET);
+    const shortStreetTop = getStreetTopY(new ViewportService(800, 300).getSnapshot());
 
     // Logical ground is at 390 - 12 = 378
-    expect(baselineLayout.groundTopY).toBe(378);
+    expect(baselineStreetTop).toBe(378);
     // On 720p: bottom anchor 330 + 378 = 708
-    expect(tallLayout.groundTopY).toBe(708);
+    expect(tallStreetTop).toBe(708);
     // On 768p: bottom anchor 378 + 378 = 756
-    expect(tabletLayout.groundTopY).toBe(756);
+    expect(tabletStreetTop).toBe(756);
     // On 300p: 378 * (300 / 390) = 290.769...
-    expect(shortLayout.groundTopY).toBeCloseTo(378 * (300 / 390), 2);
+    expect(shortStreetTop).toBeCloseTo(378 * (300 / 390), 2);
 
     // On 1:1 viewports, player at floor (positionY 362) has feet at screenY:
     // playerScreenY = positionY + verticalOffset = 362 + offset
-    // groundTopY = 378 + offset
+    // streetTop = 378 + offset
     // Difference is ALWAYS 16px!
     const baselineOffset = getPrototypeVerticalOffset(VIEWPORT_BASELINE_PHONE);
     const tallOffset = getPrototypeVerticalOffset(VIEWPORT_TALL_DESKTOP);
     const tabletOffset = getPrototypeVerticalOffset(VIEWPORT_TABLET);
 
-    expect(baselineLayout.groundTopY - (362 + baselineOffset)).toBe(16);
-    expect(tallLayout.groundTopY - (362 + tallOffset)).toBe(16);
-    expect(tabletLayout.groundTopY - (362 + tabletOffset)).toBe(16);
+    expect(baselineStreetTop - (362 + baselineOffset)).toBe(16);
+    expect(tallStreetTop - (362 + tallOffset)).toBe(16);
+    expect(tabletStreetTop - (362 + tabletOffset)).toBe(16);
 
     // On short viewport, difference is 16 * scaleY
     const shortProjection = getPrototypeVerticalProjection({
@@ -252,7 +249,7 @@ describe('Issue #177: viewport-height-dependent permanent floor safe lane regres
       safeArea: { top: 0, bottom: 0, left: 0, right: 0 },
     });
     const playerScreenY = projectLogicalYToScreen(362, shortProjection);
-    expect(shortLayout.groundTopY - playerScreenY).toBeCloseTo(16 * shortProjection.scaleY, 2);
+    expect(shortStreetTop - playerScreenY).toBeCloseTo(16 * shortProjection.scaleY, 2);
   });
 
   it('retains the authored baseline for pattern validation, reachability and hazard templates', () => {
@@ -442,16 +439,9 @@ describe('Issue #177: viewport-height-dependent permanent floor safe lane regres
       }
 
       // 5. World ground layout
-      const worldLayout = createPrototypeScrollingWorldLayout(vp, 0);
-      expect(worldLayout.groundTopY, `${name}: groundTopY >= safeTop`).toBeGreaterThanOrEqual(
-        safeTop - 1e-6,
-      );
-      expect(worldLayout.groundTopY, `${name}: groundTopY <= safeBottom`).toBeLessThanOrEqual(
-        safeBottom + 1e-6,
-      );
-      for (const building of worldLayout.buildings) {
-        expect(building.y, `${name}: building y >= safeTop`).toBeGreaterThanOrEqual(safeTop - 1e-6);
-      }
+      const streetTop = getStreetTopY(vp);
+      expect(streetTop, `${name}: street top >= safeTop`).toBeGreaterThanOrEqual(safeTop - 1e-6);
+      expect(streetTop, `${name}: street top <= safeBottom`).toBeLessThanOrEqual(safeBottom + 1e-6);
     }
   });
 
