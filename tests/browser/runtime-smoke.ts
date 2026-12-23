@@ -7,7 +7,6 @@ import {
   installRenderResolutionController,
   type RenderResolutionController,
 } from '../../src/game/RenderResolution';
-import { installPhaserInputTeardownGuard } from '../../src/input/PhaserInputTeardownGuard';
 
 interface FoundationRuntimeProbe {
   readonly services: AppServices;
@@ -191,7 +190,6 @@ const failureDiagnostic = () => {
 const run = async (): Promise<SmokeEvidence> => {
   game = StartGame('game-container', { directorMode: false, renderScaleCap: 1 });
   controller = installRenderResolutionController(game, 'game-container', 1);
-  installPhaserInputTeardownGuard(game);
 
   await waitFor(
     () => game?.scene.isActive('Foundation') === true,
