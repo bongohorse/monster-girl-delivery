@@ -41,60 +41,53 @@ const createPhase = (phase: PacingPhaseDefinition): Readonly<PacingPhaseDefiniti
   Object.freeze({ ...phase });
 
 /**
- * Mobile-first M5 rhythm. Every pressure beat is followed by an explicit hazard-free breather.
- * Low/medium admit one logical hazard entry. High may use a readable two-entry family pattern,
- * while authored cross-family combinations are reserved by their profiles for Peak. The longest
- * recovery still follows High, and more than half of every cycle is deliberate breathing room.
+ * PROTOTYPE delivery-wave rhythm. Two 5 400-unit waves form one cycle, matching the route interval
+ * in `DeliveryTuning`. Pressure builds toward each handoff, and the only hazard-free phases are the
+ * handoff approaches themselves: recovery is a reward for arriving, not empty flying time.
  */
 export const PROTOTYPE_PACING_CONFIG: Readonly<PacingConfig> = Object.freeze({
   phases: Object.freeze([
     createPhase({
-      intensity: 'breather',
-      distanceLength: 1_600,
-      maximumPatternEntries: 1,
-      maximumHazardsPer1000Distance: 2,
-    }),
-    createPhase({
       intensity: 'low',
-      distanceLength: 900,
-      maximumPatternEntries: 1,
-      maximumHazardsPer1000Distance: 2,
+      distanceLength: 2_000,
+      maximumPatternEntries: 2,
+      maximumHazardsPer1000Distance: 4,
+    }),
+    createPhase({
+      intensity: 'medium',
+      distanceLength: 2_320,
+      maximumPatternEntries: 2,
+      maximumHazardsPer1000Distance: 5,
     }),
     createPhase({
       intensity: 'breather',
-      distanceLength: 1_400,
+      distanceLength: 600,
       maximumPatternEntries: 1,
       maximumHazardsPer1000Distance: 2,
     }),
     createPhase({
       intensity: 'medium',
-      distanceLength: 900,
-      maximumPatternEntries: 1,
-      maximumHazardsPer1000Distance: 2,
-    }),
-    createPhase({
-      intensity: 'breather',
-      distanceLength: 1_600,
-      maximumPatternEntries: 1,
-      maximumHazardsPer1000Distance: 2,
+      distanceLength: 1_980,
+      maximumPatternEntries: 2,
+      maximumHazardsPer1000Distance: 5,
     }),
     createPhase({
       intensity: 'high',
-      distanceLength: 2_300,
-      maximumPatternEntries: 2,
-      maximumHazardsPer1000Distance: 4,
+      distanceLength: 2_820,
+      maximumPatternEntries: 3,
+      maximumHazardsPer1000Distance: 6,
     }),
     createPhase({
       intensity: 'breather',
-      distanceLength: 2_800,
+      distanceLength: 600,
       maximumPatternEntries: 1,
       maximumHazardsPer1000Distance: 2,
     }),
     createPhase({
       intensity: 'peak',
-      distanceLength: 2_300,
-      maximumPatternEntries: 2,
-      maximumHazardsPer1000Distance: 4,
+      distanceLength: 480,
+      maximumPatternEntries: 3,
+      maximumHazardsPer1000Distance: 6,
     }),
   ]),
 });
@@ -140,7 +133,7 @@ export const assertValidPacingConfig = (config: Readonly<PacingConfig>): void =>
 /**
  * Derives pacing solely from authoritative logical progress and explicit configuration.
  * Windows are [start, end). Skipped frames require no catch-up loop or random draws; pausing
- * distance freezes pacing, and restarting at zero restores the opening breather. The default
+ * distance freezes pacing, and restarting at zero restores the opening phase. The default
  * cycle is intentionally seed-independent, leaving the seeded PRNG to choose eligible content.
  */
 export const calculatePacing = (

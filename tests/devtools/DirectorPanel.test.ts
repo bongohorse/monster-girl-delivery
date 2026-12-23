@@ -125,7 +125,7 @@ describe('DirectorPanel', () => {
     panel.layout(viewport);
     refresh();
     expect(text.setText).toHaveBeenCalledWith(
-      expect.arrayContaining(['Seed: 3433278918', 'Applied speed: 350.00', 'Pacing: breather / 0']),
+      expect.arrayContaining(['Seed: 3433278918', 'Applied speed: 350.00', 'Pacing: low / 0']),
     );
     expect(button.setText).toHaveBeenLastCalledWith('M5 Run 1/8 ›');
     expect(text.setResolution).toHaveBeenLastCalledWith(2);

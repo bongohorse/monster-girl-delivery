@@ -1,17 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { TimeService } from '../../src/core/TimeService';
 import { calculateDifficulty } from '../../src/difficulty/DifficultySystem';
-import {
-  calculatePacing,
-  type PacingPhaseDefinition,
-  PROTOTYPE_PACING_CONFIG,
-} from '../../src/pacing/PacingSystem';
+import { calculatePacing, type PacingPhaseDefinition } from '../../src/pacing/PacingSystem';
 import { stepRunMotion } from '../../src/systems/RunMotionSimulation';
+import { M5_DIFFICULTY_CONFIG, M5_PACING_CONFIG } from '../support/M5PolicyTuning';
 
-const CYCLE_LENGTH = PROTOTYPE_PACING_CONFIG.phases.reduce(
-  (sum, phase) => sum + phase.distanceLength,
-  0,
-);
+const CYCLE_LENGTH = M5_PACING_CONFIG.phases.reduce((sum, phase) => sum + phase.distanceLength, 0);
 
 describe('pacing system', () => {
   it.each([
@@ -35,7 +29,7 @@ describe('pacing system', () => {
   ] as const)(
     'resolves distance %s to %s with explicit boundaries',
     (distance, intensity, start, end) => {
-      expect(calculatePacing(distance)).toMatchObject({
+      expect(calculatePacing(distance, M5_PACING_CONFIG)).toMatchObject({
         intensity,
         phaseStartDistance: start,
         phaseEndDistance: end,
@@ -46,7 +40,7 @@ describe('pacing system', () => {
   );
 
   it('puts an explicit hazard-free recovery phase after every pressure phase', () => {
-    const phases = PROTOTYPE_PACING_CONFIG.phases;
+    const phases = M5_PACING_CONFIG.phases;
     for (const [index, phase] of phases.entries()) {
       if (phase.intensity === 'breather') continue;
       expect(phases[(index + 1) % phases.length]?.intensity).toBe('breather');
@@ -59,7 +53,7 @@ describe('pacing system', () => {
 
   it('keeps low and medium to one entry and bounds challenge beats to two entries', () => {
     const pressure = Object.fromEntries(
-      PROTOTYPE_PACING_CONFIG.phases
+      M5_PACING_CONFIG.phases
         .filter((phase) => phase.intensity !== 'breather')
         .map((phase) => [phase.intensity, phase]),
     );
@@ -88,8 +82,8 @@ describe('pacing system', () => {
   it('bounds every peak and guarantees a full recovery window over 1,000 cycles', () => {
     for (let cycleIndex = 0; cycleIndex < 1_000; cycleIndex += 1) {
       const start = cycleIndex * CYCLE_LENGTH;
-      const peak = calculatePacing(start + 11_500);
-      const recovery = calculatePacing(peak.phaseEndDistance);
+      const peak = calculatePacing(start + 11_500, M5_PACING_CONFIG);
+      const recovery = calculatePacing(peak.phaseEndDistance, M5_PACING_CONFIG);
       expect(peak).toMatchObject({
         cycleIndex,
         intensity: 'peak',
@@ -102,39 +96,41 @@ describe('pacing system', () => {
         maximumPatternEntries: 1,
         maximumHazardsPer1000Distance: 2,
       });
-      expect(calculatePacing(recovery.phaseEndDistance - 0.001).intensity).toBe('breather');
+      expect(calculatePacing(recovery.phaseEndDistance - 0.001, M5_PACING_CONFIG).intensity).toBe(
+        'breather',
+      );
     }
   });
 
   it('recovers even after difficulty has capped and resolves jumps without transition history', () => {
-    const opening = calculatePacing(0);
+    const opening = calculatePacing(0, M5_PACING_CONFIG);
     const distance = 1_000_000 * CYCLE_LENGTH;
-    expect(calculateDifficulty(distance).capped).toBe(true);
-    expect(calculatePacing(distance)).toMatchObject({
+    expect(calculateDifficulty(distance, M5_DIFFICULTY_CONFIG).capped).toBe(true);
+    expect(calculatePacing(distance, M5_PACING_CONFIG)).toMatchObject({
       cycleIndex: 1_000_000,
       intensity: 'breather',
       phaseIndex: 0,
     });
-    calculatePacing(distance + 11_500);
-    expect(calculatePacing(0)).toEqual(opening);
-    expect(calculatePacing(distance)).not.toHaveProperty('tierIndex');
+    calculatePacing(distance + 11_500, M5_PACING_CONFIG);
+    expect(calculatePacing(0, M5_PACING_CONFIG)).toEqual(opening);
+    expect(calculatePacing(distance, M5_PACING_CONFIG)).not.toHaveProperty('tierIndex');
   });
 
   it('holds at zero delta, while paused, and on the first resume frame', () => {
     const time = new TimeService();
     const tuning = { baseScrollSpeed: 350 };
     let motion = { distance: 13_799 };
-    const before = calculatePacing(motion.distance);
+    const before = calculatePacing(motion.distance, M5_PACING_CONFIG);
     motion = stepRunMotion(motion, time.update(0), tuning);
-    expect(calculatePacing(motion.distance)).toEqual(before);
+    expect(calculatePacing(motion.distance, M5_PACING_CONFIG)).toEqual(before);
     time.pause();
     motion = stepRunMotion(motion, time.update(60_000), tuning);
-    expect(calculatePacing(motion.distance)).toEqual(before);
+    expect(calculatePacing(motion.distance, M5_PACING_CONFIG)).toEqual(before);
     time.resume();
     motion = stepRunMotion(motion, time.update(60_000), tuning);
-    expect(calculatePacing(motion.distance)).toEqual(before);
+    expect(calculatePacing(motion.distance, M5_PACING_CONFIG)).toEqual(before);
     motion = stepRunMotion(motion, time.update(10), tuning);
-    expect(calculatePacing(motion.distance).intensity).toBe('breather');
+    expect(calculatePacing(motion.distance, M5_PACING_CONFIG).intensity).toBe('breather');
   });
 
   it('resolves equivalent simulation progress independently of frame partitioning', () => {
@@ -144,7 +140,7 @@ describe('pacing system', () => {
       for (let frame = 0; frame < frames; frame += 1) {
         motion = stepRunMotion(motion, time.update(frameMilliseconds), { baseScrollSpeed: 350 });
       }
-      return calculatePacing(motion.distance);
+      return calculatePacing(motion.distance, M5_PACING_CONFIG);
     };
     expect(advance(20, 100)).toEqual(advance(10, 200));
   });
@@ -176,14 +172,14 @@ describe('pacing system', () => {
     expect(snapshot.remainingPhaseDistance).toBe(70);
     expect(JSON.parse(JSON.stringify(snapshot))).toEqual(snapshot);
     expect(Object.isFrozen(snapshot)).toBe(true);
-    expect(Object.isFrozen(PROTOTYPE_PACING_CONFIG)).toBe(true);
-    expect(Object.isFrozen(PROTOTYPE_PACING_CONFIG.phases)).toBe(true);
-    expect(PROTOTYPE_PACING_CONFIG.phases.every(Object.isFrozen)).toBe(true);
+    expect(Object.isFrozen(M5_PACING_CONFIG)).toBe(true);
+    expect(Object.isFrozen(M5_PACING_CONFIG.phases)).toBe(true);
+    expect(M5_PACING_CONFIG.phases.every(Object.isFrozen)).toBe(true);
   });
 
   it.each([-1, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_VALUE, Number.MAX_SAFE_INTEGER])(
     'rejects unsupported progress or unrepresentable boundaries: %s',
-    (distance) => expect(() => calculatePacing(distance)).toThrow(RangeError),
+    (distance) => expect(() => calculatePacing(distance, M5_PACING_CONFIG)).toThrow(RangeError),
   );
 
   it('rejects missing recovery, invalid intensities, invalid pressure limits and duration overflow', () => {

@@ -17,7 +17,8 @@ import {
   evaluatePatternPacingEligibility,
   filterPatternsForPacing,
 } from '../../src/pacing/PacingPatternSelection';
-import { calculatePacing, PROTOTYPE_PACING_CONFIG } from '../../src/pacing/PacingSystem';
+import { calculatePacing } from '../../src/pacing/PacingSystem';
+import { M5_DIFFICULTY_CONFIG, M5_PACING_CONFIG } from '../support/M5PolicyTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
 // Authored sparse content for headless pacing evidence; live catalog integration remains #120.
@@ -46,8 +47,8 @@ const CATALOG = Object.freeze([
 
 describe('pacing pattern selection', () => {
   it('explicitly requests lower entry counts and density in recovery, including at capped difficulty', () => {
-    const difficulty = calculateDifficulty(27_600);
-    const request = createPacingPatternRequest(calculatePacing(27_600));
+    const difficulty = calculateDifficulty(27_600, M5_DIFFICULTY_CONFIG);
+    const request = createPacingPatternRequest(calculatePacing(27_600, M5_PACING_CONFIG));
     const allowed = filterPatternsForDifficulty(CATALOG, difficulty);
 
     expect(difficulty.capped).toBe(true);
@@ -71,20 +72,23 @@ describe('pacing pattern selection', () => {
   });
 
   it('accepts exact pressure/window limits and rejects patterns crossing the next phase', () => {
-    const exact = createPacingPatternRequest(calculatePacing(1_100));
+    const exact = createPacingPatternRequest(calculatePacing(1_100, M5_PACING_CONFIG));
     expect(evaluatePatternPacingEligibility(BREATHER_PATTERN, exact).eligible).toBe(true);
-    const tooLate = createPacingPatternRequest(calculatePacing(1_100.001));
+    const tooLate = createPacingPatternRequest(calculatePacing(1_100.001, M5_PACING_CONFIG));
     expect(evaluatePatternPacingEligibility(BREATHER_PATTERN, tooLate).reasons).toEqual([
       'pacing-window-limit',
     ]);
 
     // A challenge candidate that otherwise fits peak pressure cannot spill into guaranteed recovery.
-    const peak = createPacingPatternRequest(calculatePacing(13_281));
+    const peak = createPacingPatternRequest(calculatePacing(13_281, M5_PACING_CONFIG));
     expect(evaluatePatternPacingEligibility(PROTOTYPE_OFFSET_PAIR_PATTERN, peak).reasons).toEqual([
       'pacing-window-limit',
     ]);
     expect(
-      filterPatternsForPacing(CATALOG, createPacingPatternRequest(calculatePacing(13_799))),
+      filterPatternsForPacing(
+        CATALOG,
+        createPacingPatternRequest(calculatePacing(13_799, M5_PACING_CONFIG)),
+      ),
     ).toEqual([]);
   });
 
@@ -92,13 +96,13 @@ describe('pacing pattern selection', () => {
     expect(
       filterPatternsForPacing(
         PROTOTYPE_HAZARD_PATTERN_FIXTURES,
-        createPacingPatternRequest(calculatePacing(0)),
+        createPacingPatternRequest(calculatePacing(0, M5_PACING_CONFIG)),
       ),
     ).toEqual([]);
   });
 
   it('preserves difficulty restrictions even during peak pressure', () => {
-    const peak = createPacingPatternRequest(calculatePacing(11_500));
+    const peak = createPacingPatternRequest(calculatePacing(11_500, M5_PACING_CONFIG));
     const strictDifficulty = {
       ...calculateDifficulty(0),
       maximumPatternEntries: 1,
@@ -123,7 +127,7 @@ describe('pacing pattern selection', () => {
     });
     const catalog = filterPatternsForPacing(
       [blocked],
-      createPacingPatternRequest(calculatePacing(0)),
+      createPacingPatternRequest(calculatePacing(0, M5_PACING_CONFIG)),
     );
     expect(catalog).toEqual([blocked]);
     const schedule = scheduleNextPattern({
@@ -148,10 +152,13 @@ describe('pacing pattern selection', () => {
         const trace = [];
 
         for (let cycle = 0; cycle < 20; cycle += 1) {
-          for (const phase of PROTOTYPE_PACING_CONFIG.phases) {
-            const pacing = calculatePacing(distance);
+          for (const phase of M5_PACING_CONFIG.phases) {
+            const pacing = calculatePacing(distance, M5_PACING_CONFIG);
             const catalog = filterPatternsForPacing(
-              filterPatternsForDifficulty(CATALOG, calculateDifficulty(distance)),
+              filterPatternsForDifficulty(
+                CATALOG,
+                calculateDifficulty(distance, M5_DIFFICULTY_CONFIG),
+              ),
               createPacingPatternRequest(pacing),
             );
             const schedule = scheduleNextPattern({
@@ -181,7 +188,7 @@ describe('pacing pattern selection', () => {
   );
 
   it('returns immutable requests, catalog views and rejection details', () => {
-    const request = createPacingPatternRequest(calculatePacing(0));
+    const request = createPacingPatternRequest(calculatePacing(0, M5_PACING_CONFIG));
     const candidates = filterPatternsForPacing(CATALOG, request);
     const eligibility = evaluatePatternPacingEligibility(PROTOTYPE_LINE_PATTERN, request);
     expect(Object.isFrozen(request)).toBe(true);
@@ -191,7 +198,7 @@ describe('pacing pattern selection', () => {
   });
 
   it('rejects malformed request limits and non-finite density', () => {
-    const request = createPacingPatternRequest(calculatePacing(0));
+    const request = createPacingPatternRequest(calculatePacing(0, M5_PACING_CONFIG));
     for (const maximumRunLength of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() =>
         evaluatePatternPacingEligibility(BREATHER_PATTERN, { ...request, maximumRunLength }),

@@ -9,6 +9,7 @@ import {
   PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
 } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createPrototypeHazardVerticalDomain } from '../../src/generation/PrototypeHazardVerticalDomain';
+import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
 
 const getPattern = (
   catalog: ReturnType<typeof createPrototypeHazardVerticalDomain>['catalog'],
@@ -46,7 +47,9 @@ describe('prototype hazard vertical domain', () => {
 
   it('distributes geometric hazard centers across added upper flight room without resizing hazards', () => {
     const bounds = { ceilingY: -272, floorY: 362 };
-    const domain = createPrototypeHazardVerticalDomain(bounds);
+    const domain = createPrototypeHazardVerticalDomain(bounds, [
+      M5_SEGMENT_ZAPPER_HORIZONTAL_UPPER,
+    ]);
     const authored = getEntry(
       [M5_SEGMENT_ZAPPER_HORIZONTAL_UPPER],
       'm5-segment-zapper-horizontal-upper',
@@ -69,6 +72,31 @@ describe('prototype hazard vertical domain', () => {
     expect(adapted.hitbox.left).toBe(authored.hitbox.left);
     expect(adapted.hitbox.right).toBe(authored.hitbox.right);
     expect(adaptedCenter).toBeLessThan(authoredCenter);
+  });
+
+  it('keeps floor and ceiling lanes dangerous on every supported screen height', () => {
+    for (const ceilingY of [28, 6, -60, -272, -382]) {
+      const bounds = { ceilingY, floorY: 362 };
+      const domain = createPrototypeHazardVerticalDomain(bounds);
+      const reaches = (laneY: number): boolean =>
+        domain.catalog.some((pattern) =>
+          pattern.entries.some(
+            ({ hitbox }) =>
+              hitbox.bottom > laneY - PROTOTYPE_PLAYER_COLLISION_EXTENTS.top &&
+              hitbox.top < laneY + PROTOTYPE_PLAYER_COLLISION_EXTENTS.bottom,
+          ),
+        );
+      expect(reaches(bounds.floorY)).toBe(true);
+      expect(reaches(bounds.ceilingY)).toBe(true);
+
+      // Mapping stays continuous and monotonic, so authored corridors never fold over.
+      let previous = Number.NEGATIVE_INFINITY;
+      for (let authoredY = 20; authoredY <= 370; authoredY += 5) {
+        const mapped = domain.mapAuthoredCenterY(authoredY);
+        expect(mapped).toBeGreaterThan(previous);
+        previous = mapped;
+      }
+    }
   });
 
   it('preserves authored reaction policy while adapting a non-baseline vertical domain', () => {

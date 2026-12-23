@@ -14,7 +14,6 @@ import {
   createLiveEncounterTransitionContext,
   evaluateLiveEncounterReadability,
   type LiveEncounterPolicyState,
-  PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
   selectLiveEncounterCandidates,
 } from '../../src/generation/LiveEncounterPolicy';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
@@ -26,6 +25,7 @@ import {
 } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import { calculatePacing } from '../../src/pacing/PacingSystem';
+import { M5_PACING_CONFIG, M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
 const REACHABILITY = Object.freeze({
@@ -36,7 +36,7 @@ const REACHABILITY = Object.freeze({
 
 const POLICY_CONTEXT = Object.freeze({
   catalog: PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
-  policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
+  policy: M5_POLICY_CONFIG,
   reachability: REACHABILITY,
 });
 
@@ -132,7 +132,7 @@ const progressPolicyStream = (seed: string) => {
 describe('live encounter policy integration', () => {
   it('allows an exact reservation handoff but rejects pressure extending into a breather', () => {
     const config = {
-      ...PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
+      ...M5_POLICY_CONFIG,
       pacing: {
         phases: [
           {
@@ -171,7 +171,7 @@ describe('live encounter policy integration', () => {
 
   it('holds higher next-phase telegraph pressure to the lower phase occupied by its lead-in', () => {
     const config = {
-      ...PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
+      ...M5_POLICY_CONFIG,
       pacing: {
         phases: [
           {
@@ -220,7 +220,7 @@ describe('live encounter policy integration', () => {
 
   it('changes authored encounter eligibility at the exact difficulty tier boundary', () => {
     const config = {
-      ...PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
+      ...M5_POLICY_CONFIG,
       pacing: {
         phases: [
           {
@@ -268,21 +268,24 @@ describe('live encounter policy integration', () => {
   });
 
   it('keeps capped difficulty compatible with a deterministic zero-pressure breather', () => {
-    const state = createLiveEncounterPolicyState(28_000, REACHABILITY);
+    const state = createLiveEncounterPolicyState(28_000, REACHABILITY, M5_POLICY_CONFIG);
     const first = selectLiveEncounterCandidates(
       PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
       28_000,
       state,
+      M5_POLICY_CONFIG,
     );
     const replay = selectLiveEncounterCandidates(
       PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
       28_000,
       state,
+      M5_POLICY_CONFIG,
     );
     const peakPressure = selectLiveEncounterCandidates(
       [PROTOTYPE_OFFSET_PAIR_PATTERN],
       39_100,
       state,
+      M5_POLICY_CONFIG,
     );
 
     expect(first).toEqual(replay);
@@ -308,7 +311,7 @@ describe('live encounter policy integration', () => {
     expect(first.policy).not.toBeNull();
     expect(first.policy?.variety.recentFamilyIds.length).toBeGreaterThan(0);
     expect(first.policy?.variety.recentFamilyIds.length).toBeLessThanOrEqual(
-      PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG.variety.recentFamilyWindowSize,
+      M5_POLICY_CONFIG.variety.recentFamilyWindowSize,
     );
     expect(JSON.parse(JSON.stringify(first))).toEqual(first);
   });
@@ -316,13 +319,13 @@ describe('live encounter policy integration', () => {
   it('lets recent-family variety prefer a fresh family while retaining deterministic small-catalog fallback', () => {
     const recent = createVarietyPattern('recent-family-pattern', 'family-a');
     const fresh = createVarietyPattern('fresh-family-pattern', 'family-b');
-    const baseState = createLiveEncounterPolicyState(3_900, REACHABILITY);
+    const baseState = createLiveEncounterPolicyState(3_900, REACHABILITY, M5_POLICY_CONFIG);
     const state: Readonly<LiveEncounterPolicyState> = Object.freeze({
       ...baseState,
       variety: createEncounterVarietyHistoryState(['family-a']),
     });
-    const varied = selectLiveEncounterCandidates([recent, fresh], 3_900, state);
-    const fallback = selectLiveEncounterCandidates([recent], 3_900, state);
+    const varied = selectLiveEncounterCandidates([recent, fresh], 3_900, state, M5_POLICY_CONFIG);
+    const fallback = selectLiveEncounterCandidates([recent], 3_900, state, M5_POLICY_CONFIG);
 
     expect(varied.primaryCatalog).toEqual([fresh]);
     expect(varied.deferredCatalog).toEqual([recent]);
@@ -331,8 +334,8 @@ describe('live encounter policy integration', () => {
   });
 
   it('defers overlapping readable candidates without making an individually safe candidate ineligible', () => {
-    const state = createLiveEncounterPolicyState(6_400, REACHABILITY);
-    const pacing = calculatePacing(6_400);
+    const state = createLiveEncounterPolicyState(6_400, REACHABILITY, M5_POLICY_CONFIG);
+    const pacing = calculatePacing(6_400, M5_PACING_CONFIG);
     const first = evaluateLiveEncounterReadability(
       [PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN],
       state,
@@ -342,6 +345,7 @@ describe('live encounter policy integration', () => {
       6_400,
       350,
       REACHABILITY.playerExtents,
+      M5_POLICY_CONFIG,
     )[0];
 
     expect(first).toBeDefined();
@@ -363,6 +367,7 @@ describe('live encounter policy integration', () => {
       6_400,
       350,
       REACHABILITY.playerExtents,
+      M5_POLICY_CONFIG,
     )[0];
     expect(second).toBeDefined();
     expect(second).toMatchObject({
@@ -386,6 +391,7 @@ describe('live encounter policy integration', () => {
       6_400,
       350,
       REACHABILITY.playerExtents,
+      M5_POLICY_CONFIG,
     )[0];
 
     expect(overlapping).toBeDefined();
@@ -401,7 +407,7 @@ describe('live encounter policy integration', () => {
   });
 
   it('keeps transition-fairness rejection deterministic after policy eligibility filtering', () => {
-    const baseState = createLiveEncounterPolicyState(6_400, REACHABILITY);
+    const baseState = createLiveEncounterPolicyState(6_400, REACHABILITY, M5_POLICY_CONFIG);
     const state: Readonly<LiveEncounterPolicyState> = Object.freeze({
       ...baseState,
       exitEnvelope: createEncounterExitStateEnvelope({
@@ -409,7 +415,12 @@ describe('live encounter policy integration', () => {
         states: [{ positionY: 300, velocityY: 650 }],
       }),
     });
-    const selection = selectLiveEncounterCandidates([HIGH_ENTRY_PATTERN], 6_400, state);
+    const selection = selectLiveEncounterCandidates(
+      [HIGH_ENTRY_PATTERN],
+      6_400,
+      state,
+      M5_POLICY_CONFIG,
+    );
     const request = {
       catalog: selection.primaryCatalog,
       constraints: selection.constraints,

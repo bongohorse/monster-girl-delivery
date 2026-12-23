@@ -9,7 +9,10 @@ import {
 } from '../../../src/game/PrototypeFlightLayout';
 import { Foundation } from '../../../src/game/scenes/Foundation';
 import { createEncounterExitStateEnvelope } from '../../../src/generation/EncounterTransitionValidator';
-import { createFirstDeliveryRoute } from '../../../src/generation/FirstDeliveryRoute';
+import {
+  createFirstDeliveryRoute,
+  FIRST_DELIVERY_PROTECTED_INTERVALS,
+} from '../../../src/generation/FirstDeliveryRoute';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
@@ -242,7 +245,7 @@ describe('Foundation scene gameplay orchestration', () => {
     });
     expect(Reflect.get(foundation, 'deliveryRoute')).toMatchObject({
       id: 'delivery-2',
-      pickup: { runDistance: 14_800 },
+      pickup: { runDistance: 6_900 },
     });
   });
 
@@ -351,6 +354,7 @@ describe('Foundation scene gameplay orchestration', () => {
     const context = Object.freeze({
       ...createTestHazardStreamContext(services, domain.catalog),
       constraints: domain.constraints,
+      protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
     });
     let initial = createGeneratedHazardStream(1, context, services.runMotion.getSnapshot());
     let distance = 0;

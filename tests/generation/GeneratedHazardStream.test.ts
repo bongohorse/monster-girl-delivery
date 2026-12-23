@@ -14,13 +14,14 @@ import {
 } from '../../src/generation/GeneratedHazardStream';
 import { evaluateHazardApproachTiming } from '../../src/generation/HazardApproachTiming';
 import { createHazardPattern } from '../../src/generation/HazardPattern';
-import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/LiveEncounterPolicy';
+
 import { PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG } from '../../src/generation/M5LiveEncounterCatalog';
 import {
   PROTOTYPE_HAZARD_PATTERN_FIXTURES,
   PROTOTYPE_ZAPPER_PATTERN,
 } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
+import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
 const LIVE_CONTEXT = Object.freeze({ catalog: PROTOTYPE_HAZARD_PATTERN_FIXTURES });
@@ -32,7 +33,7 @@ describe('reserved delivery handoff', () => {
       const protectedInterval = { start: 1_050, end: 2_650 };
       const context = {
         catalog: PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG,
-        policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
+        policy: M5_POLICY_CONFIG,
         reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
         protectedInterval,
       };
@@ -62,7 +63,7 @@ describe('reserved delivery handoff', () => {
   it('reserves the pickup and later handoff separately across repeat routes', () => {
     const context = {
       catalog: PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG,
-      policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
+      policy: M5_POLICY_CONFIG,
       reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
       protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
     };
@@ -139,7 +140,7 @@ const UPWARD_ONLY_PATTERN = createHazardPattern({
 describe('generated hazard motion planning', () => {
   const EMPTY_POLICY_CONTEXT = Object.freeze({
     catalog: Object.freeze([]),
-    policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
+    policy: M5_POLICY_CONFIG,
     reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
   });
 
@@ -190,7 +191,7 @@ describe('generated hazard motion planning', () => {
   it('keeps zero-delta plans stationary and emits no synthetic Director observations', () => {
     const observeEncounter = vi.fn();
     const lowPolicy = Object.freeze({
-      ...PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
+      ...M5_POLICY_CONFIG,
       pacing: Object.freeze({
         phases: Object.freeze([
           Object.freeze({

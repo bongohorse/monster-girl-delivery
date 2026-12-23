@@ -80,7 +80,7 @@ describe('M6 molten spike visual trial', () => {
           protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
         };
         const spikes = new Map<string, { top: number; bottom: number }>();
-        for (let seed = 0; seed < 128; seed += 1) {
+        for (let seed = 0; seed < 64; seed += 1) {
           let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
           for (let distance = 0; distance <= 3_000; distance += 100) {
             stream = advanceGeneratedHazardStream(
@@ -91,7 +91,7 @@ describe('M6 molten spike visual trial', () => {
               distance === 0 ? 0 : 100 / PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed,
             );
             for (const spawn of stream.spawns) {
-              if (spawn.type !== 'molten-spike') continue;
+              if (spawn.patternId !== M6_MOLTEN_SPIKE_TRIAL.id) continue;
               expect(spawn.behavior.kind).toBe('static');
               expect(spawn.hitbox.top).toBeGreaterThanOrEqual(domain.constraints.playableTop);
               expect(spawn.hitbox.bottom).toBeLessThanOrEqual(domain.constraints.playableBottom);

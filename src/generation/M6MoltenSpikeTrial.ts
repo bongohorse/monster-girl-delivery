@@ -1,7 +1,8 @@
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../systems/HazardCollision';
 import { createUniformPolylineCollectiblePath } from './CollectibleFormationGenerator';
+import { ENDLESS_ENCOUNTER_SEGMENTS } from './EndlessEncounterCatalog';
 import { createHazardPattern, type HazardPattern } from './HazardPattern';
-import { PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG } from './M5LiveEncounterCatalog';
+import { M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS } from './M5AuthoredPressureEncounterSegments';
 import type { PatternValidationConstraints } from './PatternValidator';
 import { stepSeededPrng } from './SeededPrng';
 
@@ -38,9 +39,13 @@ export const M6_MOLTEN_SPIKE_TRIAL = createHazardPattern({
   ],
 });
 
-/** The accepted M5 patterns remain intact; this one visual trial is added to the live catalog. */
+/**
+ * Live Endless catalog. The M5 single-hazard segments stay available to focused tests and Director
+ * tools, but none of them reaches the floor or ceiling lane, so they no longer fill a normal run.
+ */
 export const PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG = Object.freeze([
-  ...PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG,
+  ...ENDLESS_ENCOUNTER_SEGMENTS,
+  ...M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS,
   M6_MOLTEN_SPIKE_TRIAL,
 ]);
 

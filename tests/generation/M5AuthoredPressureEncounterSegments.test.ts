@@ -12,6 +12,7 @@ import { PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG } from '../../src/generation/M
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import { validatePattern } from '../../src/generation/PatternValidator';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
+import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 
 const countCollectibles = (pattern: (typeof M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS)[number]) =>
   (pattern.collectiblePaths ?? []).reduce((total, path) => total + path.points.length, 0);
@@ -20,11 +21,16 @@ const evaluateAt = (
   pattern: (typeof M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS)[number],
   runDistance: number,
 ) => {
-  const state = createLiveEncounterPolicyState(runDistance, PROTOTYPE_PATTERN_REACHABILITY_CONTEXT);
-  const selection = selectLiveEncounterCandidates([pattern], runDistance, state);
+  const state = createLiveEncounterPolicyState(
+    runDistance,
+    PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+    M5_POLICY_CONFIG,
+  );
+  const selection = selectLiveEncounterCandidates([pattern], runDistance, state, M5_POLICY_CONFIG);
   const scrollSpeed = scaleLiveEncounterRunMotion(
     { baseScrollSpeed: 350 },
     runDistance,
+    M5_POLICY_CONFIG,
   ).baseScrollSpeed;
   const evaluations = evaluateLiveEncounterReadability(
     [...selection.primaryCatalog, ...selection.deferredCatalog],
@@ -35,6 +41,7 @@ const evaluateAt = (
     runDistance,
     scrollSpeed,
     PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
+    M5_POLICY_CONFIG,
   );
   return { evaluations, selection };
 };

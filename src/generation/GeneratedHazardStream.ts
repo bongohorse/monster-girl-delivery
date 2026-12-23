@@ -141,21 +141,33 @@ export interface HazardSpeedChangeResolution {
 
 const MAX_PATTERNS_PER_ADVANCE = 64;
 
-const getProtectedPatternBoundary = (
+interface ProtectedPatternWindow {
+  /** First distance after a protected interval when nothing fits before it; otherwise null. */
+  readonly afterProtection: number | null;
+  /** Room left before the next protected interval; patterns must end strictly before it. */
+  readonly maximumRunLength: number;
+}
+
+/**
+ * Resolves how much room is left before the next protected delivery interval. Only a pattern that
+ * fits completely is offered, so a short encounter may still use the space a long one could not.
+ */
+const resolveProtectedPatternWindow = (
   context: Readonly<GeneratedHazardStreamContext>,
   nextPatternStartDistance: number,
-): number | null => {
+): Readonly<ProtectedPatternWindow> => {
   const intervals =
     context.protectedIntervals ??
     (context.protectedInterval === undefined ? [] : [context.protectedInterval]);
-  if (intervals.length === 0) return null;
-  // Pattern entries stay inside runLength. Skipping a whole pattern before selecting it also
-  // keeps the live encounter policy from recording an encounter that was never presented.
-  const longestPattern = context.catalog.reduce(
-    (length, pattern) => Math.max(length, pattern.runLength),
-    0,
+  if (intervals.length === 0) {
+    return { afterProtection: null, maximumRunLength: Number.POSITIVE_INFINITY };
+  }
+  const shortestPattern = context.catalog.reduce(
+    (length, pattern) => Math.min(length, pattern.runLength),
+    Number.POSITIVE_INFINITY,
   );
-  let boundary: number | null = null;
+  let nearestStart = Number.POSITIVE_INFINITY;
+  let nearestEnd = Number.POSITIVE_INFINITY;
   for (const interval of intervals) {
     if (
       !Number.isFinite(interval.start) ||
@@ -177,12 +189,24 @@ const getProtectedPatternBoundary = (
           );
     const start = interval.start + repeatIndex * (interval.repeatDistance ?? 0);
     const end = interval.end + repeatIndex * (interval.repeatDistance ?? 0);
-    if (nextPatternStartDistance <= end && nextPatternStartDistance + longestPattern >= start) {
-      boundary = Math.min(boundary ?? Number.POSITIVE_INFINITY, end + 1);
+    if (nextPatternStartDistance <= end && start < nearestStart) {
+      nearestStart = start;
+      nearestEnd = end;
     }
   }
-  return boundary;
+  const maximumRunLength = nearestStart - nextPatternStartDistance;
+  return shortestPattern < maximumRunLength
+    ? { afterProtection: null, maximumRunLength }
+    : { afterProtection: nearestEnd + 1, maximumRunLength };
 };
+
+const filterPatternsBeforeProtection = (
+  catalog: ReadonlyArray<Readonly<HazardPattern>>,
+  protectedWindow: Readonly<ProtectedPatternWindow>,
+): ReadonlyArray<Readonly<HazardPattern>> =>
+  protectedWindow.maximumRunLength === Number.POSITIVE_INFINITY
+    ? catalog
+    : catalog.filter((pattern) => pattern.runLength < protectedWindow.maximumRunLength);
 
 const hasPendingPolicyContent = (
   state: Readonly<GeneratedHazardStreamState>,
@@ -202,14 +226,14 @@ const flightTuningChanged = (
   state: Readonly<LiveEncounterPolicyState>,
   context: Readonly<GeneratedHazardStreamContext>,
 ): boolean => {
-  const base = getBaseFlightTuning(context);
-  const velocityMultiplier = state.difficulty.scrollSpeedMultiplier;
-  const accelerationMultiplier = velocityMultiplier * velocityMultiplier;
+  // Compare against the one scaling authority. Re-deriving its multipliers here once drifted from the
+  // softened M5 coupling, which reported a permanent change and starved every run past tier zero.
+  const expected = scaleFlightTuningForDifficulty(getBaseFlightTuning(context), state.difficulty);
   return (
-    state.flightTuning.gravity !== base.gravity * accelerationMultiplier ||
-    state.flightTuning.thrust !== base.thrust * accelerationMultiplier ||
-    state.flightTuning.maxFallVelocity !== base.maxFallVelocity * velocityMultiplier ||
-    state.flightTuning.maxRiseVelocity !== base.maxRiseVelocity * velocityMultiplier
+    state.flightTuning.gravity !== expected.gravity ||
+    state.flightTuning.thrust !== expected.thrust ||
+    state.flightTuning.maxFallVelocity !== expected.maxFallVelocity ||
+    state.flightTuning.maxRiseVelocity !== expected.maxRiseVelocity
   );
 };
 
@@ -401,9 +425,9 @@ const fillLegacySpawnWindow = (
   let patternsScheduledThisAdvance = 0;
 
   while (status === 'active' && nextPatternStartDistance <= windowEnd) {
-    const afterProtection = getProtectedPatternBoundary(context, nextPatternStartDistance);
-    if (afterProtection !== null) {
-      nextPatternStartDistance = afterProtection;
+    const protectedWindow = resolveProtectedPatternWindow(context, nextPatternStartDistance);
+    if (protectedWindow.afterProtection !== null) {
+      nextPatternStartDistance = protectedWindow.afterProtection;
       continue;
     }
     if (patternsScheduledThisAdvance >= MAX_PATTERNS_PER_ADVANCE) {
@@ -411,7 +435,7 @@ const fillLegacySpawnWindow = (
     }
 
     const laneCatalog = selectPrototypeLaserLaneCatalog(
-      context.catalog,
+      filterPatternsBeforeProtection(context.catalog, protectedWindow),
       constraints,
       generationState.prngState,
     );
@@ -497,9 +521,9 @@ const fillPolicySpawnWindow = (
     schedulingWindow.scrollSpeed > 0 &&
     nextPatternStartDistance <= windowEnd
   ) {
-    const afterProtection = getProtectedPatternBoundary(context, nextPatternStartDistance);
-    if (afterProtection !== null) {
-      nextPatternStartDistance = afterProtection;
+    const protectedWindow = resolveProtectedPatternWindow(context, nextPatternStartDistance);
+    if (protectedWindow.afterProtection !== null) {
+      nextPatternStartDistance = protectedWindow.afterProtection;
       continue;
     }
     if (policyIterations >= MAX_PATTERNS_PER_ADVANCE) {
@@ -508,7 +532,11 @@ const fillPolicySpawnWindow = (
     policyIterations += 1;
 
     const laneCatalog = selectPrototypeLaserLaneCatalog(
-      selectMoltenSpikeHeightCatalog(context.catalog, baseConstraints, generationState.prngState),
+      selectMoltenSpikeHeightCatalog(
+        filterPatternsBeforeProtection(context.catalog, protectedWindow),
+        baseConstraints,
+        generationState.prngState,
+      ),
       baseConstraints,
       generationState.prngState,
     );

@@ -9,7 +9,7 @@ import {
   PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
   planGeneratedHazardMotion,
 } from '../../src/generation/GeneratedHazardStream';
-import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/LiveEncounterPolicy';
+
 import {
   type LogicalHazardSpawnInstance,
   scheduleNextPattern,
@@ -42,6 +42,7 @@ import {
   type VerticalFlightBounds,
 } from '../../src/systems/VerticalFlightSimulation';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
+import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 
 const SCHEDULE_ENTRIES = Object.entries(STANDARD_FRAME_SCHEDULES);
 const FLOATING_POINT_TOLERANCE = 1e-9;
@@ -557,7 +558,7 @@ describe('system frame partition evidence', () => {
       const policyContext: GeneratedHazardStreamContext = Object.freeze({
         catalog: Object.freeze([PROTOTYPE_ZAPPER_PATTERN]),
         config: PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
-        policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
+        policy: M5_POLICY_CONFIG,
         reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
         constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
       });
@@ -669,7 +670,7 @@ describe('system frame partition evidence', () => {
       const context: GeneratedHazardStreamContext = Object.freeze({
         catalog: PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
         config: PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
-        policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
+        policy: M5_POLICY_CONFIG,
         reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
         constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
       });
