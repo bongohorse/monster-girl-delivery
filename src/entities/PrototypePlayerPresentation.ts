@@ -5,6 +5,8 @@ import {
   COURIER_PART_ORDER,
   COURIER_TEXTURE_SCALE,
   type CourierPose,
+  carryParcel,
+  layoutCourierCargo,
   layoutCourierRig,
   mixCourierPose,
   resolveFlightPose,
@@ -20,6 +22,9 @@ const SOLE_OFFSET = 28;
 const HIP_HEIGHT = 31.2;
 /** Pack nozzle relative to the hip, in logical units. */
 const NOZZLE = { x: -20.4, y: -3.2 } as const;
+const CARGO_SCALE = ART_UNIT * 0.6;
+/** Path of a parcel that slips out of her hands when she is hit, in logical units and seconds. */
+const LOST_CARGO = { gravity: 620, speedX: 95, speedY: -150, turn: 5 } as const;
 const PART_SCALE = 1 / (COURIER_TEXTURE_SCALE * COURIER_DRAWING_SCALE);
 
 const FULL_CLIMB_SPEED = 460;
@@ -31,6 +36,7 @@ const FLAME_FRAME_SECONDS = 0.045;
 const WINK_SECONDS = 1.1;
 
 /** Rates per second for exponential smoothing. */
+const CARRY_RESPONSE = 20;
 const CLIMB_RESPONSE = 11;
 const SADDLE_RESPONSE = 16;
 const TAKE_OFF_RESPONSE = 24;
@@ -40,6 +46,8 @@ const FLAME_FADE_RESPONSE = 13;
 
 export interface CourierMotion {
   readonly bounds: Readonly<VerticalFlightBounds>;
+  /** A parcel is aboard; she holds it in front of her with both hands. */
+  readonly carrying?: boolean;
   /** Parcels handed over in this run; each new one earns a wink. */
   readonly deliveries?: number;
   readonly elapsedSeconds: number;
@@ -65,11 +73,13 @@ export const resolveStrideRate = (scrollSpeed: number): number =>
  * hit. It only reads flight state; collision always uses the authoritative position.
  */
 export class PrototypePlayerPresentation {
+  private readonly cargo: GameObjects.Image;
   private readonly container: GameObjects.Container;
   private readonly flame: GameObjects.Image;
   private readonly flameGlow: GameObjects.Image;
   private readonly parts: ReadonlyArray<GameObjects.Image>;
   private airShare = 0;
+  private carry = 0;
   private climb = 0;
   private deliveries = 0;
   private flamePower = 0;
@@ -86,7 +96,16 @@ export class PrototypePlayerPresentation {
     this.flameGlow = addArt(scene, 'glow', 0).setTint(0xff9a3c).setAlpha(0);
     this.flame = addArt(scene, 'flame-0', 0).setOrigin(0.5, 0.06).setAlpha(0);
     this.parts = COURIER_PART_ORDER.map((name) => addArt(scene, `courier-${name}`, 0));
-    this.container = scene.add.container(x, y, [this.flameGlow, this.flame, ...this.parts]);
+    this.cargo = addArt(scene, 'parcel', 0).setVisible(false);
+    // Only the near hand reaches over the parcel; everything else stays behind it.
+    const nearArm = COURIER_PART_ORDER.indexOf('nearArm');
+    this.container = scene.add.container(x, y, [
+      this.flameGlow,
+      this.flame,
+      ...this.parts.slice(0, nearArm),
+      this.cargo,
+      ...this.parts.slice(nearArm),
+    ]);
     this.pose();
   }
 
@@ -120,6 +139,9 @@ export class PrototypePlayerPresentation {
     this.winkSeconds =
       deliveries > this.deliveries ? WINK_SECONDS : Math.max(0, this.winkSeconds - elapsedSeconds);
     this.deliveries = deliveries;
+    const carrying = motion.carrying ?? false;
+    this.cargo.setVisible(carrying);
+    this.carry = approach(this.carry, carrying ? 1 : 0, CARRY_RESPONSE, elapsedSeconds);
     const grounded = !riding && !thrusting && positionY >= bounds.floorY - GROUND_TOLERANCE;
     if (grounded && this.lastVelocityY > LANDING_SPEED) this.landing = 1;
     this.lastVelocityY = velocityY;
@@ -159,6 +181,8 @@ export class PrototypePlayerPresentation {
 
   reset(): void {
     this.airShare = 0;
+    this.cargo.setVisible(false);
+    this.carry = 0;
     this.climb = 0;
     this.deliveries = 0;
     this.flamePower = 0;
@@ -183,6 +207,12 @@ export class PrototypePlayerPresentation {
 
   private resolvePose(): Readonly<CourierPose> {
     if (this.hitSeconds >= 0) return resolveHitPose(this.hitSeconds);
+    return this.carry < 0.01
+      ? this.resolveMovingPose()
+      : carryParcel(this.resolveMovingPose(), this.carry);
+  }
+
+  private resolveMovingPose(): Readonly<CourierPose> {
     if (this.saddle < 0.01) return this.resolveFreePose();
     const ride = resolveRidePose(this.climb, this.seconds);
     return this.saddle > 0.99 ? ride : mixCourierPose(this.resolveFreePose(), ride, this.saddle);
@@ -211,7 +241,23 @@ export class PrototypePlayerPresentation {
         .setRotation(rotation);
     });
     this.showFace(this.hitSeconds >= 0 ? 'headHit' : this.winkSeconds > 0 ? 'headWink' : 'head');
+    if (this.cargo.visible) this.poseCargo(pose, hipY);
     this.poseFlame(pose.torso, hipY);
+  }
+
+  private poseCargo(pose: Readonly<CourierPose>, hipY: number): void {
+    const { rotation, x, y } = layoutCourierCargo(pose);
+    const lost = Math.max(0, this.hitSeconds);
+    this.cargo
+      .setPosition(
+        x / COURIER_DRAWING_SCALE + LOST_CARGO.speedX * lost,
+        hipY +
+          y / COURIER_DRAWING_SCALE +
+          LOST_CARGO.speedY * lost +
+          (LOST_CARGO.gravity / 2) * lost * lost,
+      )
+      .setRotation(rotation + LOST_CARGO.turn * lost)
+      .setScale(CARGO_SCALE * (0.6 + this.carry * 0.4));
   }
 
   private showFace(name: 'head' | 'headHit' | 'headWink'): void {

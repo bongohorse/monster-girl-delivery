@@ -98,6 +98,33 @@ describe('courier presentation', () => {
     expect(pose()).not.toEqual(running);
   });
 
+  it('holds a parcel in front of her and loses it when she is hit', () => {
+    const { animate, courier, shown } = createCourier();
+    animate(0.3);
+    expect(shown('parcel')).toHaveLength(0);
+
+    for (const motion of [{}, { positionY: 200, velocityY: 300 }, { riding: true }]) {
+      animate(0.5, { ...motion, carrying: true });
+      const [parcel] = shown('parcel');
+      // Ahead of her body and above the soles, which touch the street 28 units below the anchor.
+      expect(parcel?.x).toBeGreaterThan(14);
+      expect(parcel?.y).toBeLessThan(5);
+    }
+
+    const [held] = shown('parcel').map(({ x }) => x);
+    courier.animateHit(0.5);
+    expect(shown('parcel')[0]?.x).toBeGreaterThan((held ?? 0) + 30);
+    courier.reset();
+    expect(shown('parcel')).toHaveLength(0);
+  });
+
+  it('gives the parcel away with the handover', () => {
+    const { animate, shown } = createCourier();
+    animate(0.4, { carrying: true });
+    animate(FRAME, { deliveries: 1 });
+    expect(shown('parcel')).toHaveLength(0);
+  });
+
   it('freezes with the run and starts a retry from a clean pose', () => {
     const { animate, courier, pose } = createCourier();
     const start = pose();

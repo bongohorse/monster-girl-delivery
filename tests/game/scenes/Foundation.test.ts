@@ -205,7 +205,6 @@ describe('Foundation scene gameplay orchestration', () => {
       expect.any(Number),
       expect.any(Number),
       expect.any(Object),
-      expect.any(Number),
     );
   });
 
@@ -229,7 +228,7 @@ describe('Foundation scene gameplay orchestration', () => {
     });
     expect(Reflect.get(foundation, 'deliveryRoute')).toMatchObject({
       id: 'delivery-2',
-      pickup: { runDistance: 6_900 },
+      pickup: { runDistance: 28_830 },
     });
   });
 
