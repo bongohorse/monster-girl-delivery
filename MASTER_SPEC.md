@@ -3,7 +3,7 @@
 **Document status:** Living product/game specification  
 **Project status:** Pre-Production  
 **Current phase:** M5 complete; Product Gate A decided; M6 in progress  
-**Current version:** `0.5` (`package.json`: `0.5.9`)
+**Current version:** `0.5` (`package.json`: `0.5.10`)
 
 **Human role:** Game Director / Product Owner  
 **Coding-agent role:** Implementation / Engineering
@@ -653,7 +653,7 @@ Current phase:
 - **M5 — Complete Arcade Loop & Skill Layer: complete; parent #197 closed**
 - **Product Gate A: release-core decision recorded above; Issue #486**
 - **Art Gate: look chosen by the Director (painted anime style, see §23); phone evidence pending; Issue #487**
-- **Current version: `0.5` (`package.json`: `0.5.9`); M6 / `0.6` in progress**
+- **Current version: `0.5` (`package.json`: `0.5.10`); M6 / `0.6` in progress**
 - Latest completed milestone report: [`docs/milestones/M5-complete-arcade-loop-skill-layer.md`](docs/milestones/M5-complete-arcade-loop-skill-layer.md)
 
 Completed milestone history and evidence live under [`docs/milestones/`](docs/milestones/).

@@ -12,8 +12,8 @@ the trial direction, not approval of the final sprite or the full M6 art style.
   `bun run assets:prepare --id molten-spike-trial` to inspect an isolated
   candidate. See [the shared workflow](../../../../docs/ASSET_WORKFLOW.md) for
   identity and preview rules.
-- Since the 2026-12-24 redraw the game shows the drawn `spike-mine` from
-  `scripts/art/props.ts` instead. The recipe state is `prepared`, so this image is
+- Since 2026-12-24 the game shows the painted mines in
+  `assets/source/painted/hazards` instead. The recipe state is `prepared`, so this image is
   no longer built into the game.
 - The shared processor crops the source at alpha > 24, uses nearest-neighbor
   sampling to fit inside 224 × 224, and centers the result on the transparent

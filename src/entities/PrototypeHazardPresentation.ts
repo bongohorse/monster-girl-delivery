@@ -34,6 +34,8 @@ const MISSILE_WIDTH_SCALE = 1.75;
 const MISSILE_HEIGHT_SCALE = 1.25;
 /** In front of parcels and customers, which enter from the same edge. */
 const WARNING_DEPTH = 30;
+/** Moves the sign away from the screen edge, so it stays complete when it locks and trembles. */
+const WARNING_INSET = 10;
 const FLAME_FRAMES = 4;
 
 /** Warning sign, rocket and exhaust of one missile. */
@@ -55,7 +57,8 @@ class MissileSprites {
       .image(0, 0, 'red-monster-missile')
       .setDepth(MISSILE_DEPTH)
       .setFlipX(fromLeft);
-    this.sign = addArt(scene, 'missile-warning', WARNING_DEPTH);
+    // Painted flying to the right, like the rocket that will follow.
+    this.sign = addArt(scene, 'missile-warning', WARNING_DEPTH).setFlipX(!fromLeft);
     this.hide();
   }
 
@@ -70,7 +73,7 @@ class MissileSprites {
     const shake = locked ? Math.sin(seconds * 70) * 2.4 : 0;
     this.sign
       .setFrame(locked ? 'missile-lock' : 'missile-warning')
-      .setPosition(x + shake, y)
+      .setPosition(x + shake + (this.fromLeft ? WARNING_INSET : -WARNING_INSET), y)
       .setScale(ART_UNIT * (locked ? 1.18 : 0.96 + Math.sin(seconds * 9) * 0.05))
       .setAlpha(lit ? 1 : 0.45)
       .setVisible(true);
