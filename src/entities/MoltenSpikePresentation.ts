@@ -10,6 +10,8 @@ import { ART_UNIT, addArt, MINES } from './GameArt';
 
 /** Diameter of the drawn mine body; the spikes around it only warn and forgive. */
 const DRAWN_BODY_SIZE = 52;
+/** Reaches past the spikes: a dark mine in front of dark houses glows like every other danger. */
+const GLOW_SCALE = 1.8;
 
 /** The spike mine follows the existing static logical hitbox; it never owns collision. */
 export class MoltenSpikePresentation {
@@ -40,7 +42,10 @@ export class MoltenSpikePresentation {
       .setPosition(x, y)
       .setScale(scale * 1.08 * (1 + Math.sin(beat) * 0.035))
       .setRotation(Math.sin(beat * 0.6) * 0.16);
-    this.glow.setPosition(x, y).setAlpha(0.6 + Math.sin(beat) * 0.2);
+    this.glow
+      .setPosition(x, y)
+      .setScale(scale * GLOW_SCALE)
+      .setAlpha(0.8 + Math.sin(beat) * 0.15);
   }
 
   destroy(): void {

@@ -62,8 +62,9 @@ export class StreetLifePresentation {
       const step = seconds * (reaction.hurrying ? 17 : walks ? 9 : 3) + phase;
       const x = playerScreenX + at - distance + reaction.offsetX;
       const facing = worried ? Math.sign(distance - at) : strolls ? forward : direction;
-      const frame =
-        reaction.mood === 'cheers' ? 'happy' : worried ? 'sad' : strolls ? 'walk' : 'wave';
+      // The happy pose belongs to a customer with her parcel; passers-by cheer by waving.
+      const cheers = reaction.mood === 'cheers' || reaction.mood === 'leaps';
+      const frame = worried ? 'sad' : strolls && !cheers ? 'walk' : 'wave';
       const feetY = streetTop + 7 + hash(block * 3 + 5) * 6;
       this.shadows
         .next('shadow')
