@@ -10,9 +10,6 @@
       "!reports/browser-runtime-smoke",
       "!assets/processed",
       "!src/generated/assets.ts",
-      "!dist-workshop",
-      "!dist-pages",
-      "!workshop/.generated",
       "!**/*.md",
       "!**/*.yml"
     ]
