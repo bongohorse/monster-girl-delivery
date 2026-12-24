@@ -9,8 +9,7 @@ Existing tools cover MGD performance work; extend this guide instead of adding a
 | Question | Existing tool/source and limit |
 |---|---|
 | Representative run frame pressure | [PerformanceSampler](../src/devtools/PerformanceSampler.ts), [PerformanceEvidence](../src/devtools/PerformanceEvidence.ts), [DirectorPerformanceHud](../src/devtools/DirectorPerformanceHud.ts): NP/ZP automatic windows and CP snapshots. These measure game-step wall-clock intervals, not CPU/GPU time. |
-| Heap trends/allocation | [Allocation evidence](ALLOCATION_CHURN_EVIDENCE.md#mobile-memory-evidence-harness), [MemoryEvidenceSampler](../src/devtools/MemoryEvidenceSampler.ts): MEM's 60-second active-wall-clock window. Heap endpoints do not measure allocations, GC events or GPU/process memory. |
-| Historical Android allocation comparison | [Paired Android comparison](329_APK_COMPARISON.md) and [workflow](../.github/workflows/android-memory-comparison.yml): #329's pinned BEFORE/current AFTER; not an arbitrary A/B pipeline. |
+| Heap trends/allocation | [Memory benchmark preset](#memory-benchmark-preset), [MemoryEvidenceSampler](../src/devtools/MemoryEvidenceSampler.ts): MEM's 60-second active-wall-clock window. Heap endpoints do not measure allocations, GC events or GPU/process memory. |
 | Android/Web test context | [Android distribution](ANDROID_DISTRIBUTION.md#hidden-production-diagnostics), [PWA](PWA_ANDROID.md#hosted-test-build): build modes, diagnostics and export. DEV Director, Director-enabled APK and normal production are different conditions. |
 
 [MASTER_SPEC §19](../MASTER_SPEC.md#19-performance) owns product performance decisions; [ARCHITECTURE §11](../ARCHITECTURE.md#11-directordeveloper-tools) owns instrumentation boundaries. Existing sampler thresholds and historical results are not new universal device budgets.
@@ -36,7 +35,7 @@ These examples describe measurement choices, not results already obtained.
 | Request | Focused route |
 |---|---|
 | Large texture causes stutters | Locate download, decode/upload, first display or sustained-play cost. Use loading traces for startup and matched frame/profiling evidence for runtime. Compressed size differs from decoded memory; estimates need assumptions. No automatic pipeline overhaul. |
-| Compare optimization A with B | Match actual sources/modes/device/workload and relevant capture settings; preserve raw captures and variation. Use NP/ZP/MEM only if they measure the question; #329's historical baseline is not arbitrary A. Missing tooling limits the comparison claim. |
+| Compare optimization A with B | Match actual sources/modes/device/workload and relevant capture settings; preserve raw captures and variation. Use NP/ZP/MEM only if they measure the question. Missing tooling limits the comparison claim. |
 | Memory grows after restarts | Reproduce supported retry/restart/scene actions at equivalent checkpoints. Inspect heap/retaining paths over repeated cycles, separating caches and GC timing from persistent retention. Normal retry may reuse resources; MEM alone is not a restart-leak test. Keep GPU textures and process memory separate. |
 
 ## Scope
@@ -85,7 +84,7 @@ For before/after comparisons:
 7. preserve the raw JSON evidence rather than transcribing only the headline FPS;
 8. treat development/Director results as development evidence, not as a production-build certification.
 
-The current sampler window is 300 valid game-step wall-clock interval samples. Standard NP/ZP benchmarks force a 60 FPS game-step limit, so a full window represents about five seconds. The JSON explicitly records sample count/capacity and the automated target count. The current schema version 7 adds `diagnosticsEnabled` to the schema-v6 evidence described by the historical matched references below. Schema version 6 records `timingSource: "game-step-wall-clock"`, `trigger`, and `targetSampleCount` in addition to benchmark identity, tuning/runtime state, bounded workload/presentation counts, and cumulative broadphase work required to reject mismatched captures.
+The current sampler window is 300 valid game-step wall-clock interval samples. Standard NP/ZP benchmarks force a 60 FPS game-step limit, so a full window represents about five seconds. The JSON explicitly records sample count/capacity and the automated target count. The current schema version 7 adds `diagnosticsEnabled` to schema version 6. Schema version 6 records `timingSource: "game-step-wall-clock"`, `trigger`, and `targetSampleCount` in addition to benchmark identity, tuning/runtime state, bounded workload/presentation counts, and cumulative broadphase work required to reject mismatched captures.
 
 Phaser's RAF-level `game.loop.actualFps` and `game.loop.rawDelta` are intentionally not used for capped benchmark evidence. In Phaser 4.3.0 the FPS-limited loop still updates those values on every browser RAF callback even when the actual game callback runs less frequently. Director evidence instead timestamps actual Foundation game-step callbacks and derives both FPS and frame-interval statistics from those timestamps.
 
@@ -106,20 +105,6 @@ Runtime counts are read only on the existing low-frequency Director HUD refresh 
 Broadphase work counters are additive evidence only. Gameplay never reads them. The Director reset button plus NP/ZP preset setup reset them together with the existing frame/Zapper measurements.
 
 These counters deliberately do **not** claim renderer batches, GPU draw calls, exact onscreen pixel visibility, JS heap, or GC activity. Those require dedicated trustworthy instrumentation or browser/renderer tooling.
-
-## Canonical before/after references
-
-Use these measurement refs for M5 performance evidence. They intentionally share the same schema-v6 timing, stable HUD, automated NP/ZP capture, persistence, and export tooling while preserving the relevant BEFORE behavior:
-
-| Issue | BEFORE branch | BEFORE commit | Benchmark | Preserved baseline behavior |
-| --- | --- | --- | --- | --- |
-| #329 | `perf/329-mobile-baseline` | `0eb3d9c4d6ec9a0f697389fa8c8d4f444effa0e3` | NP | allocation-heavy pre-optimization live path |
-| #330 | `perf/330-mobile-baseline` | `e264d2a5773d2f3b251e26f62de29c1a81368374` | NP | shared run-distance broadphase disabled for evidence |
-| #332 | `perf/332-mobile-baseline` | `38888842bbb07af3fd5d526685aa8c4a94d65552` | ZP | Gate-8/pre-optimization Zapper collision algorithm |
-
-The corresponding AFTER reference is `main` at or after `791eef21add4b77c9cdeac3e26854589688f05fc`, provided no later change alters the benchmark workload or performance authority under test. Record the exact AFTER build commit from each exported JSON rather than assuming `main` stayed unchanged.
-
-The historical #332 Gate-8 source point remains `5f5b8e0b1832bb2c1c356ce981eeb24130fd5269` / PR #353, but it is **not** the canonical device-capture ref because it does not contain the final matched schema-v6 automation. For trustworthy before/after comparisons, use the canonical baseline branches above and equivalent current-main instrumentation.
 
 ## Automated benchmark capture
 
@@ -185,21 +170,8 @@ There is no manual sample-window timing or CP click in the standard Zapper bench
 
 A valid standard Zapper capture should report `performancePresetId: "zapper-heavy-v1"`, AUTO false, GOD true, frozen false, and wireframes false. The JSON also records tuning values and FPS limit so mismatched runs can be rejected instead of silently compared.
 
-## #332 closeout
+## Memory benchmark preset
 
-The final open #332 acceptance item requires real-mobile before/after evidence showing that cumulative Zapper optimization materially lowers CPU/frame-time cost in a representative workload.
+The **MEM** control records 60 seconds of active wall-clock time at 60 FPS with GOD and AUTO on the fixed live-run seed, then exports a JSON report. Do not touch the game while it runs: thrust, resize, tuning or HUD changes cancel the capture.
 
-Useful evidence should include at least:
-
-- average frame time;
-- P95;
-- P99;
-- worst valid frame time;
-- slow-frame count;
-- measured game-step FPS;
-- candidate/evaluated Zapper samples;
-- geometry resolutions;
-- core/Graze narrowphase checks;
-- device/browser/display context from the exported report.
-
-Shared GitHub Actions wall-clock timing is not a substitute for this device evidence.
+Frame intervals are reported as average/P95/P99/worst plus slow frames. Chromium `performance.memory`, when available, is sampled once per second; otherwise the report says `source: "unavailable"`. Heap differences between samples are a coarse trend, not allocated bytes or garbage-collection events. Use Chrome DevTools allocation or performance traces for those questions, and compare instrumented traces only with each other.

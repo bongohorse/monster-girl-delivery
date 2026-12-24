@@ -292,8 +292,6 @@ docs/
 ├── AI_WORKFLOW.md                Human ↔ AI orchestration
 ├── JULES_WORKFLOW.md             Jules dispatch/review/trust/environment workflow
 ├── GITHUB_AI_ACCESS.md           GitHub/Codespaces/Jules auth + permissions
-├── GAME_DESIGN_IDEAS.md          Compatibility stub → BACKLOG.md
-├── ART_DIRECTION_IDEAS.md        Compatibility stub → BACKLOG.md
 └── milestones/
     ├── README.md                 Milestone history index
     ├── TEMPLATE.md               Closeout template
@@ -311,5 +309,3 @@ docs/
     │                             Completed M4 history
     └── M1-device-report.md       Supporting M1 device evidence
 ```
-
-The two `*_IDEAS.md` compatibility stubs remain only so previously shared external links continue to resolve. New documentation should link directly to `BACKLOG.md`.
