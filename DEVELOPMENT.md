@@ -194,6 +194,8 @@ One workflow, [`ci.yml`](.github/workflows/ci.yml), owns pull requests and `main
 
 `deploy` and `release` wait for `validate` and `web`. A documentation-only PR runs just the scope job and `CI passed`; merging it starts nothing. A new push cancels the PR's running check, while runs on `main` finish one after another.
 
+The repository ruleset `Protect main` lets a PR merge only when `CI passed` is green, for administrators too. It also blocks direct pushes of unchecked commits, force pushes and deleting `main`. A branch does not have to be up to date first; the run on `main` checks the merged result before anything is published.
+
 A manual run of `CI` checks a branch, and on `main` publishes the web game again. Test APKs, coverage and the stability audit are separate manual workflows; choose them with [`docs/TEST_QUALITY.md`](docs/TEST_QUALITY.md). PRs that change the game also upload a reviewable `pages-preview-<sha>` artifact.
 
 A new kind of file belongs in `scripts/ci-scope.ts` and its test. Unknown files run `validate` only.
