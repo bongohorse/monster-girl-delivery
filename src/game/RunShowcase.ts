@@ -364,6 +364,14 @@ export class RunShowcase {
         haptics.play('mount-lost');
         this.effects.mountLost(x, y);
         break;
+      case 'piggy-arrived':
+        audio.play('oink');
+        break;
+      case 'piggy-broken':
+        audio.play('jackpot');
+        haptics.play('jackpot');
+        this.effects.jackpot(x + 30, y);
+        break;
       case 'missed':
         audio.play('missed');
         break;

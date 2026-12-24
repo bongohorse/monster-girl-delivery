@@ -4,10 +4,7 @@ import {
   getPrototypePlayerX,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
 } from '../../src/game/PrototypeFlightLayout';
-import {
-  createFirstDeliveryRoute,
-  FIRST_DELIVERY_PROTECTED_INTERVALS,
-} from '../../src/generation/FirstDeliveryRoute';
+import { createFirstDeliveryRoute } from '../../src/generation/FirstDeliveryRoute';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
   type LogicalCollectibleSpawnInstance,
@@ -20,6 +17,7 @@ import {
   planGeneratedHazardMotion,
 } from '../../src/generation/GeneratedHazardStream';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/LiveEncounterPolicy';
+import { LIVE_PROTECTED_INTERVALS } from '../../src/generation/LiveProtectedIntervals';
 import { PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG } from '../../src/generation/M6MoltenSpikeTrial';
 import {
   getLogicalHazardSpawnIdentity,
@@ -50,6 +48,11 @@ import {
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
 } from '../../src/systems/HazardCollision';
 import type { ParcelDeliveryRoute } from '../../src/systems/ParcelDelivery';
+import {
+  mergePiggyBankCoins,
+  PIGGY_BANK_JACKPOT_ID,
+  PIGGY_BANK_PATTERN_ID,
+} from '../../src/systems/PiggyBank';
 import { PROTOTYPE_COIN_MAGNET_REACH } from '../../src/systems/PrototypeCollectibles';
 import {
   createPrototypeRunState,
@@ -89,6 +92,8 @@ export interface BotRunReport {
   /** Longest wait between two hazards reaching the player, including the opening. */
   readonly longestQuietSeconds: number;
   readonly pickups: number;
+  /** Coins collected from the insides of broken piggy banks. */
+  readonly jackpotCoins: number;
   readonly seconds: number;
 }
 
@@ -246,7 +251,7 @@ export const runLiveBot = (
     catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
     constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
     policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-    protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
+    protectedIntervals: LIVE_PROTECTED_INTERVALS,
     reachability: {
       flightState: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
       flightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
@@ -263,6 +268,7 @@ export const runLiveBot = (
   let route = createFirstDeliveryRoute(bounds, routeIndex);
   let elapsedSeconds = 0;
   const seen = new Set<string>();
+  const jackpotCoins = new Set<string>();
   const encounters: Record<string, number> = {};
   const admitted = new Set<string>();
   const arrivals: number[] = [];
@@ -283,6 +289,7 @@ export const runLiveBot = (
       grazes: state.graze?.count ?? 0,
       longestQuietSeconds,
       pickups: state.collectibles?.collectedCount ?? 0,
+      jackpotCoins: jackpotCoins.size,
       seconds: elapsedSeconds,
     });
   };
@@ -306,7 +313,7 @@ export const runLiveBot = (
     };
     const thrustHeld = policy({
       bounds,
-      collectibles,
+      collectibles: mergePiggyBankCoins(collectibles, state.piggyBank?.coins ?? []),
       deliveryRoute: route,
       elapsedSeconds,
       hazards: active,
@@ -343,6 +350,7 @@ export const runLiveBot = (
         deliveryRoute: route,
         coinReach: PROTOTYPE_COIN_MAGNET_REACH,
         mountsEnabled: true,
+        piggyBanksEnabled: true,
         flightBounds: bounds,
         flightTuning: segment.flightTuning,
         hazards: getCollisionHazardsForTimedZapperSimulation(
@@ -359,6 +367,16 @@ export const runLiveBot = (
       state = step.state;
       elapsedSeconds += segment.durationSeconds;
       if (step.enteredDead) return finish(true);
+      if (state.piggyBank?.brokenAtDistance) {
+        for (const id of state.collectibles?.consumedCollectibleIds ?? []) {
+          if (
+            id.startsWith(`${PIGGY_BANK_PATTERN_ID}:`) &&
+            id.includes(`:${PIGGY_BANK_JACKPOT_ID}:`)
+          ) {
+            jackpotCoins.add(id);
+          }
+        }
+      }
       if (state.delivery?.phase === 'delivered' || state.delivery?.phase === 'missed') {
         if (state.delivery.routeId === route.id) {
           routeIndex += 1;

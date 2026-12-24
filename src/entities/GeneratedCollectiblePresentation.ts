@@ -10,6 +10,7 @@ import {
 } from '../generation/GeneratedCollectibles';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
 import { ART_ATLAS_KEY, ART_UNIT, COIN_FRAMES } from './GameArt';
+import type { CoinPlacement } from './PiggyBankPresentation';
 
 /** The precious pickup of a daring line looks different, so its worth reads before the risk. */
 const GEM_FRAME = 'gem';
@@ -64,6 +65,8 @@ export class GeneratedCollectiblePresentation {
     verticalProjection: PrototypeVerticalOffsetOrProjection = 0,
     /** The courier who draws coins in; without her they simply disappear. */
     catcher: Readonly<CoinCatcher> | null = null,
+    /** Lets a scene draw a coin on its way to the place where the run counts it. */
+    place?: (spawn: Readonly<LogicalCollectibleSpawnInstance>) => Readonly<CoinPlacement>,
   ): void {
     if (this.destroyed) return;
 
@@ -89,6 +92,12 @@ export class GeneratedCollectiblePresentation {
       if (!image) return;
       image.x = playerScreenX + spawn.runDistance - distance;
       image.y = offsetY + spawn.y * scaleY;
+      if (place) {
+        const placement = place(spawn);
+        image.x += placement.offsetX;
+        image.y += placement.offsetY * scaleY;
+        image.setVisible(placement.visible);
+      }
       if (catcher) {
         const pullX = playerScreenX - image.x;
         const pullY = catcher.screenY - image.y;

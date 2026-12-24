@@ -37,6 +37,7 @@ export class RunEffects {
   private readonly popups: GameObjects.Text[];
   private readonly rings: GameObjects.Image[];
   private readonly shadow: GameObjects.Image;
+  private readonly shards: Emitter;
   private readonly smoke: Emitter;
   private readonly splash: Emitter;
   private readonly streaks: Emitter;
@@ -137,6 +138,16 @@ export class RunEffects {
       speedY: { min: -380, max: -90 },
       tint: CONFETTI_TINTS,
     });
+    this.shards = emitter('shard', EFFECT_DEPTH, {
+      alpha: { start: 1, end: 0.6 },
+      gravityY: 1_300,
+      lifespan: { min: 500, max: 900 },
+      rotate: { start: 0, end: 720 },
+      scale: { min: ART_UNIT * 0.8, max: ART_UNIT * 1.7 },
+      speedX: { min: -300, max: 260 },
+      speedY: { min: -520, max: -120 },
+      tint: [0xff8fb0, 0xffb3c8, 0xe86a92, 0xffffff],
+    });
     this.hearts = emitter('heart', EFFECT_DEPTH, {
       alpha: { start: 1, end: 0 },
       lifespan: { min: 700, max: 1_200 },
@@ -216,6 +227,13 @@ export class RunEffects {
     this.ring(x, y, 0xffd84a, 2.2);
   }
 
+  jackpot(x: number, y: number): void {
+    this.shards.explode(26, x, y);
+    this.twinkles.explode(26, x, y);
+    this.ring(x, y, 0xffd84a, 2.4);
+    this.scene.cameras.main.shake(140, 0.004);
+  }
+
   mounted(x: number, y: number): void {
     this.bursts.explode(34, x, y);
     this.twinkles.explode(20, x, y);
@@ -261,6 +279,7 @@ export class RunEffects {
       this.dustBursts,
       this.exhaust,
       this.hearts,
+      this.shards,
       this.smoke,
       this.splash,
       this.streaks,

@@ -12,9 +12,14 @@ export type RunEvent =
   | { readonly kind: 'missed' }
   | { readonly kind: 'mounted' }
   | { readonly kind: 'mount-lost' }
-  | { readonly kind: 'pickup' };
+  | { readonly kind: 'pickup' }
+  | { readonly kind: 'piggy-arrived' }
+  | { readonly kind: 'piggy-broken' };
 
-type ObservedRunState = Pick<PrototypeRunState, 'collectibles' | 'delivery' | 'graze' | 'mount'>;
+type ObservedRunState = Pick<
+  PrototypeRunState,
+  'collectibles' | 'delivery' | 'graze' | 'mount' | 'piggyBank'
+>;
 
 const NO_EVENTS: ReadonlyArray<RunEvent> = Object.freeze([]);
 
@@ -30,7 +35,8 @@ export const readRunEvents = (
     previous.collectibles === next.collectibles &&
     previous.delivery === next.delivery &&
     previous.graze === next.graze &&
-    previous.mount === next.mount
+    previous.mount === next.mount &&
+    previous.piggyBank === next.piggyBank
   ) {
     return NO_EVENTS;
   }
@@ -51,6 +57,13 @@ export const readRunEvents = (
   const rode = previous.mount?.riding ?? false;
   const rides = next.mount?.riding ?? false;
   if (rides !== rode) events.push({ kind: rides ? 'mounted' : 'mount-lost' });
+
+  if (next.piggyBank?.bank) {
+    if (!previous.piggyBank?.bank) events.push({ kind: 'piggy-arrived' });
+    if (next.piggyBank.brokenAtDistance !== null && !previous.piggyBank?.brokenAtDistance) {
+      events.push({ kind: 'piggy-broken' });
+    }
+  }
 
   const before = previous.delivery?.phase;
   const after = next.delivery?.phase;

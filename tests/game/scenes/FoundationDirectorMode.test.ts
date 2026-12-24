@@ -89,6 +89,14 @@ vi.mock('../../../src/entities/PrototypePlayerPresentation', async () => {
   };
 });
 
+vi.mock('../../../src/entities/PiggyBankPresentation', () => ({
+  PiggyBankPresentation: class {
+    destroy() {}
+    render() {}
+  },
+  resolveBankCoinPlacement: () => ({ offsetX: 0, offsetY: 0, visible: true }),
+}));
+
 vi.mock('../../../src/entities/CrashPresentation', () => ({
   CrashPresentation: class {
     destroy() {}
