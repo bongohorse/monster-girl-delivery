@@ -188,7 +188,7 @@ Gameplay geometry and UI safe areas are related but distinct concerns.
 
 `src/game/Stage.ts` owns the visible slice of the world: 480 logical units high and at least 1,000 wide, on every device. `PrototypeFlightLayout` places the authored flight corridor inside it, from ceiling 28 to floor 362, for every window size. A narrow window keeps the width and shows more scenery above and below; it never changes flight bounds, hazard geometry or generation. Resizing therefore moves presentation only and leaves run distance, PRNG and lifecycle untouched.
 
-`PrototypeHazardVerticalDomain` still derives the hazard domain from the flight bounds ([#191 / PR #192](https://github.com/bongohorse/monster-girl-delivery/pull/192)), which are now the same everywhere.
+With one set of flight bounds there is one hazard domain: generation, reachability and fairness validation all use the authored catalog as written.
 
 Resize also reconciles retained encounter exit samples to the new playable center bounds through the existing flight constraint rule ([#205 / PR #206](https://github.com/bongohorse/monster-girl-delivery/pull/206)). It preserves sample order/count and envelope distance, constrains outward velocity at contact, and advances no simulation time, generation/PRNG, scheduling, or hazard lifecycle. Legal samples are retained; strict transition validation still applies.
 
