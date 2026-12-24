@@ -5,6 +5,8 @@ import { ART_ATLAS_KEY, ART_UNIT } from '../entities/GameArt';
 export const GAME_FONT_KEY = 'MGD Display';
 export const GAME_FONT_URL = publicAssetUrl('fonts/lilita-one.ttf');
 
+export const GAME_FONT_FAMILY = `"${GAME_FONT_KEY}", Arial, sans-serif`;
+
 export const UI_COLORS = Object.freeze({
   gold: '#ffd84a',
   ink: '#1a0c22',
@@ -12,7 +14,9 @@ export const UI_COLORS = Object.freeze({
   white: '#ffffff',
 });
 
-const defaultOutline = (size: number): number => Math.max(4, Math.round(size / 4));
+export const defaultOutline = (size: number): number => Math.max(4, Math.round(size / 4));
+
+export const shadowDrop = (size: number): number => Math.max(1.5, size / 14);
 
 /** Rounded display lettering with the same dark contour as the drawings. */
 export const createGameText = (
@@ -24,12 +28,13 @@ export const createGameText = (
   scene.add
     .text(0, 0, '', {
       color,
-      fontFamily: `"${GAME_FONT_KEY}", Arial, sans-serif`,
+      fontFamily: GAME_FONT_FAMILY,
       fontSize: `${size}px`,
       stroke: UI_COLORS.ink,
       strokeThickness: outline,
     })
-    .setShadow(0, Math.max(1.5, size / 14), UI_COLORS.ink, 0, true, true);
+
+    .setShadow(0, shadowDrop(size), UI_COLORS.ink, 0, true, true);
 
 /** Stretchable frame from the atlas; `corner` is the unstretched border in logical units. */
 export const createFrame = (

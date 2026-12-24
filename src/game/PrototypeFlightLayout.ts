@@ -23,7 +23,8 @@ export const PROTOTYPE_LOGICAL_FLIGHT_BOUNDS: Readonly<VerticalFlightBounds> = O
   floorY: CORRIDOR_HEIGHT - PROTOTYPE_PLAYER_LOGICAL_VERTICAL_EXTENTS.bottom,
 });
 
-const PLAYER_X_FRACTION = 0.25;
+/** Almost four fifths of the stage show what is coming (#464): 1.1 seconds at the highest speed. */
+const PLAYER_X_FRACTION = 0.21;
 
 const sanitizeExtent = (value: number): number => (Number.isFinite(value) ? Math.max(0, value) : 0);
 

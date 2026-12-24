@@ -1,6 +1,7 @@
 import type { GameObjects, Input, Scene, Types } from 'phaser';
 import type { ViewportSnapshot } from '../core/ViewportService';
 import { ART_UNIT, addArt, residentFrame } from '../entities/GameArt';
+import { CounterText } from './CounterText';
 import { formatCount, formatMeters, GAME_TEXT } from './GameText';
 import { createGameText, UI_COLORS } from './GameTextStyle';
 
@@ -25,8 +26,10 @@ const HUD_DEPTH = 200;
 const BUTTON_DEPTH = 400;
 const BUTTON_PITCH = 60;
 const EDGE = 14;
-/** Text textures are re-uploaded on every change, so the odometer ticks instead of streaming. */
-const DISTANCE_REFRESH_UNITS = 30;
+/** One meter: the odometer runs with the courier. */
+const DISTANCE_REFRESH_UNITS = 10;
+const WHITE = 0xffffff;
+const GOLD = 0xffd84a;
 const CUSTOMER_ICON_SIZE = 0.46;
 const PARCEL_ICON_SIZE = 0.8;
 const PULSE_MILLISECONDS = 110;
@@ -36,16 +39,16 @@ export class RunHud {
   private readonly best: GameObjects.Text;
   private readonly bestIcon: GameObjects.Image;
   private readonly coinIcon: GameObjects.Image;
-  private readonly coins: GameObjects.Text;
-  private readonly deliveries: GameObjects.Text;
+  private readonly coins: CounterText;
+  private readonly deliveries: CounterText;
   private readonly deliveryIcon: GameObjects.Image;
-  private readonly distance: GameObjects.Text;
+  private readonly distance: CounterText;
   private readonly muteButton: GameObjects.Image;
   private readonly muteZone: GameObjects.Zone;
   private readonly pauseButton: GameObjects.Image;
   private readonly pauseZone: GameObjects.Zone;
   private readonly stopIcon: GameObjects.Image;
-  private readonly stopText: GameObjects.Text;
+  private readonly stopText: CounterText;
   private shownDistance = Number.NEGATIVE_INFINITY;
   private shownBeaten = false;
   private shownStopDistance = Number.NEGATIVE_INFINITY;
@@ -56,19 +59,18 @@ export class RunHud {
     private readonly scene: Scene,
     actions: Readonly<RunHudActions>,
   ) {
-    const text = (size: number, color: string) =>
-      createGameText(scene, size, color).setDepth(HUD_DEPTH);
+    const counter = (size: number, tint: number) => new CounterText(scene, size, tint, HUD_DEPTH);
     const icon = (frame: string, size: number) =>
       addArt(scene, frame, HUD_DEPTH).setScale(ART_UNIT * size);
-    this.distance = text(42, UI_COLORS.white);
+    this.distance = counter(42, WHITE);
     this.bestIcon = icon('icon-record', 0.62);
-    this.best = text(17, UI_COLORS.soft).setOrigin(0, 0.5);
+    this.best = createGameText(scene, 17, UI_COLORS.soft).setDepth(HUD_DEPTH).setOrigin(0, 0.5);
     this.coinIcon = icon('coin-0', 0.95);
-    this.coins = text(26, UI_COLORS.gold).setOrigin(0, 0.5);
+    this.coins = counter(26, GOLD).setOrigin(0, 0.5);
     this.deliveryIcon = icon('parcel', 0.62);
-    this.deliveries = text(26, UI_COLORS.white).setOrigin(0, 0.5);
+    this.deliveries = counter(26, WHITE).setOrigin(0, 0.5);
     this.stopIcon = icon('parcel', PARCEL_ICON_SIZE);
-    this.stopText = text(26, UI_COLORS.white).setOrigin(0, 0.5);
+    this.stopText = counter(26, WHITE).setOrigin(0, 0.5);
 
     this.pauseButton = addArt(scene, 'button-pause', BUTTON_DEPTH);
     this.muteButton = addArt(scene, 'button-sound', BUTTON_DEPTH);
@@ -105,10 +107,9 @@ export class RunHud {
       this.shownDistance = state.runDistance;
       this.distance.setText(formatMeters(state.runDistance));
       const beaten = state.bestDistance > 0 && state.runDistance > state.bestDistance;
-      // Both calls redraw their text, so they only run when the record falls or a new run starts.
       if (beaten !== this.shownBeaten) {
         this.shownBeaten = beaten;
-        this.distance.setColor(beaten ? UI_COLORS.gold : UI_COLORS.white);
+        this.distance.setTint(beaten ? GOLD : WHITE);
         if (beaten) this.best.setText(GAME_TEXT.newRecord);
       }
     }
@@ -119,7 +120,7 @@ export class RunHud {
     }
     if (state.coins !== this.shown.coins) {
       this.coins.setText(formatCount(state.coins));
-      this.placeDeliveries();
+      this.placeDeliveries(this.deliveryIcon.y);
       if (state.coins > (this.shown.coins ?? state.coins)) this.pulse(this.coinIcon, 0.95);
     }
     if (state.deliveries !== this.shown.deliveries) {
@@ -159,8 +160,7 @@ export class RunHud {
     this.coinIcon.setPosition(left + 13, countersY);
     this.coins.setPosition(left + 32, countersY);
     this.deliveryIcon.setY(countersY);
-    this.deliveries.setY(countersY);
-    this.placeDeliveries();
+    this.placeDeliveries(countersY);
     const center = (viewport.safeArea.left + viewport.width - viewport.safeArea.right) / 2;
     this.stopIcon.setPosition(center - 30, top + 14);
     this.stopText.setPosition(center - 4, top + 14);
@@ -197,9 +197,9 @@ export class RunHud {
     ] as const;
   }
 
-  private placeDeliveries(): void {
+  private placeDeliveries(y: number): void {
     this.deliveryIcon.x = this.coins.x + this.coins.displayWidth + 28;
-    this.deliveries.x = this.deliveryIcon.x + 20;
+    this.deliveries.setPosition(this.deliveryIcon.x + 20, y);
   }
 
   private offerSound(offered: boolean): void {

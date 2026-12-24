@@ -1845,6 +1845,10 @@ export class Foundation extends Scene {
       this.scenerySeconds,
       playerScreenX,
       viewport,
+      {
+        crashSeconds: this.runState.phase === 'dead' ? this.aftermathSeconds : null,
+        height: getStreetTop(viewport.height) - courierScreenY,
+      },
     );
     if (this.timedZapperState.instances.length > 0) {
       this.generatedHazardPresentation?.sync(

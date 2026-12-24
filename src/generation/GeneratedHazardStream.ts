@@ -261,7 +261,7 @@ const getRequestedRunMotion = (
  * the right edge of the widest stage, so nothing ever appears in view. It is a constant on purpose:
  * the viewport of a device must not change which run a seed produces.
  */
-export const PROTOTYPE_MINIMUM_ADMISSION_DISTANCE = 900;
+export const PROTOTYPE_MINIMUM_ADMISSION_DISTANCE = 910;
 
 const getPatternSchedulingBoundary = (
   runDistance: number,

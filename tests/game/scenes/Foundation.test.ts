@@ -422,7 +422,7 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(actual.positionY).toBeCloseTo(expected.positionY);
     expect(actual.velocityY).toBeCloseTo(expected.velocityY);
     expect(playerPresentation.setPosition).toHaveBeenLastCalledWith(
-      100,
+      84,
       projectLogicalYToScreen(
         expected.positionY,
         getPrototypeVerticalProjection(viewportService.getSnapshot()),
@@ -432,13 +432,13 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(cityBackdropPresentation.render).toHaveBeenLastCalledWith(
       expectedRunMotion.distance,
       0,
-      100,
+      84,
       viewportService.getSnapshot(),
     );
     expect(generatedHazardPresentation.sync).toHaveBeenLastCalledWith(
       getHazardStream(foundation).spawns,
       expectedRunMotion,
-      100,
+      84,
       getTelegraphedHazardState(foundation),
       getPrototypeVerticalProjection(viewportService.getSnapshot()),
     );
@@ -482,7 +482,7 @@ describe('Foundation scene gameplay orchestration', () => {
     foundation.update(0, 16);
     foundation.update(0, 16);
 
-    expect(playerPresentation.setPosition.mock.calls.map(([x]) => x)).toEqual([100, 100]);
+    expect(playerPresentation.setPosition.mock.calls.map(([x]) => x)).toEqual([84, 84]);
     const renderedDistances = cityBackdropPresentation.render.mock.calls.map(
       ([distance]) => distance as number,
     );
@@ -701,7 +701,7 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(cameraResize).toHaveBeenLastCalledWith(800, 600);
     expect(viewportService.getSnapshot().orientation).toBe('landscape');
     expect(getFlightState(foundation)).toEqual({ positionY: 250, velocityY: 120 });
-    expect(playerPresentation.setPosition).toHaveBeenLastCalledWith(250, getCorridorTop(750) + 250);
+    expect(playerPresentation.setPosition).toHaveBeenLastCalledWith(210, getCorridorTop(750) + 250);
     expect(services.time.getDeltaSeconds()).toBeCloseTo(0.016);
     expect(services.flightTuning.getSnapshot()).toEqual(tuningBefore);
     expect(services.runMotion.getSnapshot()).toEqual(runTuningBefore);
@@ -710,7 +710,7 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(cityBackdropPresentation.render).toHaveBeenLastCalledWith(
       123,
       0,
-      250,
+      210,
       viewportService.getSnapshot(),
     );
 
@@ -718,7 +718,7 @@ describe('Foundation scene gameplay orchestration', () => {
 
     expect(getFlightState(foundation)).toEqual({ positionY: 250, velocityY: 120 });
     expect(playerPresentation.setPosition).toHaveBeenLastCalledWith(
-      viewportService.getSnapshot().width / 4,
+      viewportService.getSnapshot().width * 0.21,
       projectLogicalYToScreen(250, getPrototypeVerticalProjection(viewportService.getSnapshot())),
     );
     expect(services.time.getDeltaSeconds()).toBeCloseTo(0.016);
@@ -762,7 +762,7 @@ describe('Foundation scene gameplay orchestration', () => {
     });
     expect(getRunMotionState(foundation)).toEqual({ distance: 123 });
     expect(getFlightState(foundation)).toEqual({ positionY: 250, velocityY: 120 });
-    expect(playerPresentation.setPosition).toHaveBeenLastCalledWith(250, getCorridorTop(750) + 250);
+    expect(playerPresentation.setPosition).toHaveBeenLastCalledWith(210, getCorridorTop(750) + 250);
   });
 
   it('refreshes left/right safe-area insets across same-size landscape rotation', () => {
