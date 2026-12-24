@@ -11,6 +11,7 @@ The hub is intentionally a navigation/ownership document, not another specificat
 
 - **Live phase/progress:** [GitHub Milestones](https://github.com/bongohorse/monster-girl-delivery/milestones)
 - **Approved milestone sequence/scope:** [`ROADMAP.md`](ROADMAP.md)
+- **Draft of the next roadmap (German, not in force yet):** [`ROADMAP_NEU.md`](ROADMAP_NEU.md)
 - **Completed milestone history/evidence:** [`milestones/README.md`](milestones/README.md)
 - **Product/game specification:** [`../MASTER_SPEC.md`](../MASTER_SPEC.md)
 
