@@ -106,6 +106,8 @@ async function main() {
     };
     const requests: { path: string; status: number }[] = [];
     let mount = '/';
+    /** The next start page names code that no longer exists, like one a browser kept too long. */
+    let staleStartPage = false;
     const server = createServer(async (request, response) => {
       const pathname = new URL(request.url ?? '/', 'http://localhost').pathname;
       try {
@@ -118,9 +120,15 @@ async function main() {
           'Content-Type': mime[extname(filename)] ?? 'application/octet-stream',
         });
         requests.push({ path: pathname, status: 200 });
+        if (relative !== 'index.html') {
+          response.end(bytes);
+          return;
+        }
+        const page = bytes.toString().replace('<head>', `<head>${probe}`);
         response.end(
-          relative === 'index.html' ? bytes.toString().replace('<head>', `<head>${probe}`) : bytes,
+          staleStartPage ? page.replace(/assets\/index-[^"]+\.js/, 'assets/index-gone.js') : page,
         );
+        staleStartPage = false;
       } catch {
         requests.push({ path: pathname, status: 404 });
         response.writeHead(404);
@@ -132,11 +140,13 @@ async function main() {
       const address = server.address();
       if (!address || typeof address === 'string') throw new Error('Missing HTTP port');
       const results: unknown[] = [];
-      for (const [name, prefix] of [
-        ['root', '/'],
-        ['subpath', '/mgd-package-pilot/'],
-      ]) {
+      for (const [name, prefix, stale] of [
+        ['root', '/', false],
+        ['subpath', '/mgd-package-pilot/', false],
+        ['stale-start-page', '/mgd-stale-start-page/', true],
+      ] as const) {
         mount = prefix;
+        staleStartPage = stale;
         requests.length = 0;
         const { stdout, stderr } = await browserDom(
           chrome,
@@ -170,13 +180,16 @@ async function main() {
         );
         if (
           !stdout.includes('data-package-smoke="passed"') ||
-          requests.some((entry) => entry.status === 404 && !entry.path.endsWith('/favicon.ico'))
+          requests.some((entry) => entry.path.endsWith('/index-gone.js')) !== stale ||
+          requests.some(
+            ({ path, status }) => status === 404 && !/\/(favicon\.ico|index-gone\.js)$/.test(path),
+          )
         ) {
           throw new Error(`Production package smoke failed at ${prefix}; see ${reports}`);
         }
       }
       console.log(
-        `Production Phaser loader passed at / and /mgd-package-pilot/: ${inspected.assets.map((asset) => asset.id).join(', ')}`,
+        `Production Phaser loader passed at /, /mgd-package-pilot/ and from a stale start page: ${inspected.assets.map((asset) => asset.id).join(', ')}`,
       );
     } finally {
       await new Promise<void>((done, reject) =>
