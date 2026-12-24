@@ -71,9 +71,9 @@ export interface PrototypeRunStepResult {
 export const createPrototypeRunState = (
   flightBounds: Readonly<VerticalFlightBounds>,
 ): PrototypeRunState => {
-  const centeredFlight = constrainVerticalFlightState(
+  const startingFlight = constrainVerticalFlightState(
     {
-      positionY: (flightBounds.ceilingY + flightBounds.floorY) / 2,
+      positionY: flightBounds.floorY,
       velocityY: 0,
     },
     flightBounds,
@@ -82,7 +82,7 @@ export const createPrototypeRunState = (
   return {
     phase: 'running',
     motion: { distance: 0, simulationSeconds: 0 },
-    flight: centeredFlight,
+    flight: startingFlight,
   };
 };
 

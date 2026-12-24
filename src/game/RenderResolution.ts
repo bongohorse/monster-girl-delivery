@@ -1,7 +1,8 @@
 import type { Game } from 'phaser';
 import { resolveStageSize } from './Stage';
 
-export const DEFAULT_RENDER_SCALE_CAP = 2;
+/** Sharp drawings on phone panels; beyond this the extra pixels cost more than they show. */
+export const DEFAULT_RENDER_SCALE_CAP = 2.5;
 const MIN_RENDER_SCALE = 1;
 
 export interface RenderResolutionSnapshot {

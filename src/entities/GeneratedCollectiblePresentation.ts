@@ -8,14 +8,16 @@ import {
   type LogicalCollectibleSpawnInstance,
 } from '../generation/GeneratedCollectibles';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
-import { COIN_FRAMES } from './PixelSprites';
+import { ART_ATLAS_KEY, ART_UNIT, COIN_FRAMES } from './GameArt';
 
-const SAFE_COIN_SCALE = 0.55;
-const RISK_COIN_SCALE = 0.68;
-const SAFE_COIN_TINT = 0xffffff;
-const RISK_COIN_TINT = 0xffb9a8;
+/** Bonus coins on the daring line are gems, so their worth reads before the risk is taken. */
+const GEM_FRAME = 'gem';
+const COIN_SCALE = ART_UNIT * 0.92;
+const GEM_SCALE = ART_UNIT * 0.95;
 /** Coins turn with travelled distance, so they hold still whenever the run does. */
 const SPIN_DISTANCE_PER_FRAME = 30;
+/** Neighbours turn slightly later, which sends a glint through every formation. */
+const SPIN_WAVE_DISTANCE = 96;
 const COIN_DEPTH = -40;
 
 /**
@@ -29,7 +31,6 @@ export class GeneratedCollectiblePresentation {
   private renderedConsumedIds: ReadonlyArray<string> | null = null;
   private renderedOffsetY = Number.NaN;
   private renderedScaleY = Number.NaN;
-  private spinFrame = 0;
   private destroyed = false;
 
   constructor(private readonly scene: Scene) {}
@@ -57,15 +58,18 @@ export class GeneratedCollectiblePresentation {
       this.assignSprites(spawns, consumedCollectibleIds, offsetY, scaleY);
     }
 
-    const spinFrame = Math.floor(runState.distance / SPIN_DISTANCE_PER_FRAME) % COIN_FRAMES.length;
-    const spun = spinFrame !== this.spinFrame;
-    this.spinFrame = spinFrame;
-    const texture = this.getSpinTexture();
+    const { distance } = runState;
     this.presented.forEach((spawn, index) => {
       const image = this.pool[index];
       if (!image) return;
-      image.x = playerScreenX + spawn.runDistance - runState.distance;
-      if (spun) image.setTexture(texture);
+      image.x = playerScreenX + spawn.runDistance - distance;
+      if (spawn.intent === 'risk-reward') {
+        image.setRotation(Math.sin((distance + spawn.runDistance) / 90) * 0.14);
+        return;
+      }
+      const turn = distance / SPIN_DISTANCE_PER_FRAME + spawn.runDistance / SPIN_WAVE_DISTANCE;
+      const frame = COIN_FRAMES[Math.floor(turn) % COIN_FRAMES.length] ?? COIN_FRAMES[0];
+      if (image.frame?.name !== frame) image.setFrame(frame);
     });
   }
 
@@ -79,10 +83,6 @@ export class GeneratedCollectiblePresentation {
     this.presented = [];
     for (const image of this.pool) image.destroy();
     this.pool.length = 0;
-  }
-
-  private getSpinTexture(): string {
-    return COIN_FRAMES[this.spinFrame] ?? COIN_FRAMES[0] ?? '';
   }
 
   private assignSprites(
@@ -99,9 +99,9 @@ export class GeneratedCollectiblePresentation {
       const risky = spawn.intent === 'risk-reward';
       const image = this.pool[index] ?? this.createSprite();
       image
-        .setTexture(this.getSpinTexture())
-        .setScale((risky ? RISK_COIN_SCALE : SAFE_COIN_SCALE) * scaleY)
-        .setTint(risky ? RISK_COIN_TINT : SAFE_COIN_TINT)
+        .setFrame(risky ? GEM_FRAME : COIN_FRAMES[0])
+        .setScale((risky ? GEM_SCALE : COIN_SCALE) * scaleY)
+        .setRotation(0)
         .setVisible(true);
       image.y = offsetY + spawn.y * scaleY;
     });
@@ -111,7 +111,7 @@ export class GeneratedCollectiblePresentation {
   }
 
   private createSprite(): GameObjects.Image {
-    const image = this.scene.add.image(0, 0, this.getSpinTexture()).setDepth(COIN_DEPTH);
+    const image = this.scene.add.image(0, 0, ART_ATLAS_KEY, COIN_FRAMES[0]).setDepth(COIN_DEPTH);
     this.pool.push(image);
     return image;
   }

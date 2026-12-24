@@ -10,115 +10,106 @@ import {
   type ParcelDeliveryRoute,
   type ParcelDeliveryRunState,
 } from '../systems/ParcelDelivery';
-import { customerTextureKey } from './PixelSprites';
+import { ART_UNIT, addArt, residentFrame } from './GameArt';
 
 const DELIVERY_DEPTH = 20;
-const PARCEL_SCALE = 0.62;
-const CUSTOMER_SCALE = 0.86;
-const PLATFORM_OFFSET_Y = 40;
-const CUSTOMER_OFFSET_Y = PLATFORM_OFFSET_Y - 35;
-const BUBBLE_OFFSET_Y = -56;
-const OFFSCREEN_MARGIN = 80;
-const EDGE_CUE_INSET = 42;
+const CUSTOMER_SIZE = 0.72;
+/** Top of the doorstep below the contact anchor. */
+const DOORSTEP_OFFSET_Y = 42;
+/** Feet of the drawn residents below the center of their sprite, in logical units. */
+const RESIDENT_FEET = 49;
+const BUBBLE_OFFSET = { x: 46, y: -50 } as const;
+const OFFSCREEN_MARGIN = 90;
+const EDGE_CUE_INSET = 44;
+const CARGO_OFFSET = { x: -8, y: 42 } as const;
 
 type StopMood = 'waiting' | 'happy' | 'sad';
 
-const drawStop = (graphics: GameObjects.Graphics): void => {
-  // Handoff zone: a soft light column with corner marks, exactly as large as the real footprint.
-  const halfWidth = PARCEL_HANDOFF_HALF_WIDTH;
-  const halfHeight = PARCEL_HANDOFF_HALF_HEIGHT;
-  graphics
-    .fillStyle(0xfff3b0, 0.1)
-    .fillRect(-halfWidth, -halfHeight, halfWidth * 2, halfHeight * 2);
-  graphics.fillStyle(0xfff3b0, 0.9);
-  for (const sideX of [-1, 1]) {
-    for (const sideY of [-1, 1]) {
-      const x = sideX * halfWidth;
-      const y = sideY * halfHeight;
-      graphics.fillRect(sideX < 0 ? x : x - 14, sideY < 0 ? y : y - 3, 14, 3);
-      graphics.fillRect(sideX < 0 ? x : x - 3, sideY < 0 ? y : y - 14, 3, 14);
-    }
-  }
-  // A floating doorstep, so customers read as people waiting above the street.
-  const top = PLATFORM_OFFSET_Y;
-  graphics.fillStyle(0x1a1230, 1).fillRect(-41, top - 3, 82, 16);
-  graphics.fillStyle(0x7b5ba8, 1).fillRect(-38, top, 76, 5);
-  graphics.fillStyle(0x553c80, 1).fillRect(-38, top + 5, 76, 5);
-  graphics.fillStyle(0x1a1230, 1).fillRect(-26, top + 13, 52, 6);
-  graphics.fillStyle(0x3a2a5c, 1).fillRect(-23, top + 13, 46, 3);
-};
-
-const drawBubble = (graphics: GameObjects.Graphics): void => {
-  graphics.fillStyle(0x1a1230, 1).fillRect(-23, -20, 46, 40).fillRect(-26, -17, 52, 34);
-  graphics.fillStyle(0xffffff, 1).fillRect(-20, -17, 40, 34).fillRect(-23, -14, 46, 28);
-  graphics.fillStyle(0x1a1230, 1).fillTriangle(-8, 18, 8, 18, 0, 28);
-  graphics.fillStyle(0xffffff, 1).fillTriangle(-5, 16, 5, 16, 0, 23);
-};
-
-/** One waiting customer with doorstep, handoff zone and wish bubble. */
+/** One waiting customer with doorstep, handoff frame and wish bubble. */
 class CustomerStop {
-  private readonly bubble: GameObjects.Graphics;
+  private readonly bubble: GameObjects.Image;
+  private readonly corners: ReadonlyArray<GameObjects.Image>;
   private readonly customer: GameObjects.Image;
-  private readonly stop: GameObjects.Graphics;
+  private readonly glow: GameObjects.Image;
+  private readonly step: GameObjects.Image;
   private readonly wish: GameObjects.Image;
 
   constructor(scene: Scene) {
-    this.stop = scene.add.graphics().setDepth(DELIVERY_DEPTH - 2);
-    drawStop(this.stop);
-    this.customer = scene.add
-      .image(0, 0, customerTextureKey(0))
-      .setScale(CUSTOMER_SCALE)
-      .setDepth(DELIVERY_DEPTH - 1);
-    this.bubble = scene.add.graphics().setDepth(DELIVERY_DEPTH - 1);
-    drawBubble(this.bubble);
-    this.wish = scene.add.image(0, 0, 'mgd-parcel').setDepth(DELIVERY_DEPTH);
+    this.glow = addArt(scene, 'glow', DELIVERY_DEPTH - 3).setTint(0xffd98a);
+    this.corners = [0, 1, 2, 3].map((index) =>
+      addArt(scene, 'zone-corner', DELIVERY_DEPTH - 2).setRotation((index * Math.PI) / 2),
+    );
+    this.step = addArt(scene, 'doorstep', DELIVERY_DEPTH - 2);
+    this.customer = addArt(scene, residentFrame(0, 'wave'), DELIVERY_DEPTH - 1);
+    this.bubble = addArt(scene, 'bubble', DELIVERY_DEPTH - 1);
+    this.wish = addArt(scene, 'parcel', DELIVERY_DEPTH);
     this.hide();
   }
 
   show(variant: number, mood: StopMood, x: number, y: number, scaleY: number, beat: number): void {
     // Only a happy customer hops; the wish bubble breathes while someone still waits.
-    const hop = mood === 'happy' ? Math.abs(Math.sin(beat * 2.4)) * 12 : 0;
-    const float = Math.sin(beat) * 2;
-    this.stop.setPosition(x, y).setScale(1, scaleY).setVisible(true);
-    this.stop.setAlpha(mood === 'waiting' ? 1 : 0.55);
+    const hop = mood === 'happy' ? Math.abs(Math.sin(beat * 2.4)) * 16 : 0;
+    const float = Math.sin(beat) * 2.5;
+    const stepY = y + (DOORSTEP_OFFSET_Y + float) * scaleY;
+    const waiting = mood === 'waiting';
+    // The frame is exactly as large as the authoritative handoff footprint.
+    const breathe = 1 + Math.sin(beat * 2) * 1.5;
+    this.corners.forEach((corner, index) => {
+      const right = index === 1 || index === 2;
+      const bottom = index >= 2;
+      corner
+        .setPosition(
+          x + (right ? 1 : -1) * (PARCEL_HANDOFF_HALF_WIDTH - 4 + breathe),
+          y + (bottom ? 1 : -1) * (PARCEL_HANDOFF_HALF_HEIGHT - 4 + breathe) * scaleY,
+        )
+        .setVisible(waiting);
+    });
+    this.glow
+      .setPosition(x, y)
+      .setScale(ART_UNIT * 1.5)
+      .setAlpha(waiting ? 0.5 + Math.sin(beat * 2) * 0.1 : 0.25)
+      .setVisible(true);
+    this.step.setPosition(x, stepY + 14).setVisible(true);
     this.customer
-      .setTexture(customerTextureKey(variant))
-      .setPosition(x, y + (CUSTOMER_OFFSET_Y - hop) * scaleY)
-      .setAlpha(mood === 'sad' ? 0.6 : 1)
+      .setFrame(residentFrame(variant, mood === 'happy' ? 'happy' : waiting ? 'wave' : 'walk'))
+      .setScale(ART_UNIT * CUSTOMER_SIZE)
+      .setPosition(x, stepY + 3 - (RESIDENT_FEET * CUSTOMER_SIZE + hop) * scaleY)
+      .setRotation(waiting ? Math.sin(beat * 1.6) * 0.05 : 0)
+      .setAlpha(mood === 'sad' ? 0.65 : 1)
       .setVisible(true);
     const showsWish = mood !== 'sad';
-    const bubbleY = y + (BUBBLE_OFFSET_Y + float) * scaleY;
-    this.bubble.setPosition(x + 44, bubbleY).setVisible(showsWish);
+    const bubbleY = y + (BUBBLE_OFFSET.y + float) * scaleY;
+    this.bubble.setPosition(x + BUBBLE_OFFSET.x, bubbleY).setVisible(showsWish);
     this.wish
-      .setTexture(mood === 'happy' ? 'mgd-heart' : 'mgd-parcel')
-      .setScale(mood === 'happy' ? 0.7 : 0.46)
-      .setPosition(x + 44, bubbleY)
+      .setFrame(mood === 'happy' ? 'heart' : 'parcel')
+      .setScale(ART_UNIT * (mood === 'happy' ? 0.85 : 0.66))
+      .setPosition(x + BUBBLE_OFFSET.x, bubbleY - 5)
       .setVisible(showsWish);
   }
 
   hide(): void {
-    this.stop.setVisible(false);
-    this.customer.setVisible(false);
-    this.bubble.setVisible(false);
-    this.wish.setVisible(false);
+    for (const image of this.all()) image.setVisible(false);
   }
 
   destroy(): void {
-    this.stop.destroy();
-    this.customer.destroy();
-    this.bubble.destroy();
-    this.wish.destroy();
+    for (const image of this.all()) image.destroy();
+  }
+
+  private all(): ReadonlyArray<GameObjects.Image> {
+    return [this.bubble, ...this.corners, this.customer, this.glow, this.step, this.wish];
   }
 }
 
 /** Draws the planned route; the authoritative contact and rewards live in the run. */
 export class FirstDeliveryPresentation {
-  private readonly arrow: GameObjects.Graphics;
+  private readonly arrow: GameObjects.Image;
   private readonly cargo: GameObjects.Image;
   private readonly current: CustomerStop;
   private readonly departing: CustomerStop;
+  private readonly edgeBubble: GameObjects.Image;
   private readonly edgeCue: GameObjects.Image;
   private readonly parcel: GameObjects.Image;
+  private readonly parcelGlow: GameObjects.Image;
   private departed: {
     mood: StopMood;
     route: Readonly<ParcelDeliveryRoute>;
@@ -126,30 +117,16 @@ export class FirstDeliveryPresentation {
   private route: Readonly<ParcelDeliveryRoute> | null = null;
 
   constructor(scene: Scene) {
+    const add = (frame: string, depth: number) => addArt(scene, frame, depth).setVisible(false);
     this.departing = new CustomerStop(scene);
     this.current = new CustomerStop(scene);
-    this.parcel = scene.add
-      .image(0, 0, 'mgd-parcel')
-      .setScale(PARCEL_SCALE)
-      .setDepth(DELIVERY_DEPTH)
-      .setVisible(false);
+    this.parcelGlow = add('glow', DELIVERY_DEPTH - 1).setTint(0xffd24a);
+    this.parcel = add('parcel', DELIVERY_DEPTH);
     // The parcel aboard hangs below the courier; behind her, so she stays the clearest shape.
-    this.cargo = scene.add
-      .image(0, 0, 'mgd-parcel')
-      .setScale(PARCEL_SCALE * 0.72)
-      .setDepth(-1)
-      .setVisible(false);
-    this.edgeCue = scene.add
-      .image(0, 0, customerTextureKey(0))
-      .setScale(0.5)
-      .setDepth(DELIVERY_DEPTH)
-      .setVisible(false);
-    this.arrow = scene.add
-      .graphics()
-      .setDepth(DELIVERY_DEPTH + 1)
-      .setVisible(false);
-    this.arrow.fillStyle(0x1a1230, 1).fillTriangle(-15, -11, 15, -11, 0, 13);
-    this.arrow.fillStyle(0xffd24a, 1).fillTriangle(-10, -8, 10, -8, 0, 8);
+    this.cargo = add('parcel', -1).setScale(ART_UNIT * 0.72);
+    this.edgeBubble = add('bubble', DELIVERY_DEPTH).setRotation(-Math.PI / 2);
+    this.edgeCue = add(residentFrame(0, 'wave'), DELIVERY_DEPTH + 1).setScale(ART_UNIT * 0.34);
+    this.arrow = add('arrow-down', DELIVERY_DEPTH + 1);
   }
 
   render(
@@ -202,15 +179,22 @@ export class FirstDeliveryPresentation {
     const routeOpen = delivery?.routeId !== route.id;
     const parcelVisible = routeOpen && isVisible(parcelX);
     const parcelY = projectLogicalYToScreen(route.pickup.y, projection);
-    const bob = Math.sin(beat) * 3;
-    this.parcel.setVisible(parcelVisible).setPosition(parcelX, parcelY + bob);
-    this.arrow.setVisible(parcelVisible).setPosition(parcelX, parcelY - 36 + bob * 2);
+    const bob = Math.sin(beat) * 4;
+    this.parcel
+      .setVisible(parcelVisible)
+      .setPosition(parcelX, parcelY + bob)
+      .setRotation(Math.sin(beat * 0.8) * 0.09);
+    this.parcelGlow
+      .setVisible(parcelVisible)
+      .setPosition(parcelX, parcelY + bob)
+      .setAlpha(0.65 + Math.sin(beat * 2) * 0.2);
+    this.arrow.setVisible(parcelVisible).setPosition(parcelX, parcelY - 46 + bob * 1.8);
 
     this.cargo
       .setVisible(carrying && courierScreenY !== undefined)
       .setPosition(
-        playerScreenX - 20 + Math.sin(beat * 0.7) * 2,
-        (courierScreenY ?? 0) + 40 * projection.scaleY,
+        playerScreenX + CARGO_OFFSET.x + Math.sin(beat * 0.7) * 2,
+        (courierScreenY ?? 0) + CARGO_OFFSET.y * projection.scaleY,
       )
       .setRotation(Math.sin(beat * 0.7) * 0.12);
 
@@ -219,11 +203,12 @@ export class FirstDeliveryPresentation {
       carrying &&
       recipientX > viewportWidth - PARCEL_HANDOFF_HALF_WIDTH &&
       distanceToDrop <= PROTOTYPE_DELIVERY_TUNING.dropCueLeadDistance;
+    const cueX = viewportWidth - EDGE_CUE_INSET + Math.sin(beat * 2) * 5;
+    this.edgeBubble.setVisible(announcing).setPosition(cueX, recipientY);
     this.edgeCue
       .setVisible(announcing)
-      .setTexture(customerTextureKey(route.customerIndex))
-      .setPosition(viewportWidth - EDGE_CUE_INSET + Math.sin(beat * 2) * 5, recipientY)
-      .setAlpha(Math.sin(beat * 2) > -0.4 ? 1 : 0.45);
+      .setFrame(residentFrame(route.customerIndex, 'wave'))
+      .setPosition(cueX - 4, recipientY);
   }
 
   destroy(): void {
@@ -231,8 +216,10 @@ export class FirstDeliveryPresentation {
     this.cargo.destroy();
     this.current.destroy();
     this.departing.destroy();
+    this.edgeBubble.destroy();
     this.edgeCue.destroy();
     this.parcel.destroy();
+    this.parcelGlow.destroy();
   }
 
   /** Keeps the last customer on stage after the authority has already planned the next route. */

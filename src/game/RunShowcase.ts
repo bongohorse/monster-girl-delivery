@@ -11,7 +11,6 @@ import {
 import type { PrototypeRunState } from '../systems/PrototypeRunSimulation';
 import { type RunEvent, readRunEvents } from '../systems/RunEvents';
 import { GAME_TEXT } from '../ui/GameText';
-import { getUiScale } from '../ui/GameTextStyle';
 import { RunHud } from '../ui/RunHud';
 import { PausePanel, ResultPanel, TitlePanel } from '../ui/RunPanels';
 
@@ -21,13 +20,17 @@ export interface RunShowcaseServices {
 }
 
 export interface RunShowcaseFrame {
-  readonly courierScale: number;
+  readonly courierGrounded: boolean;
   readonly courierX: number;
   readonly courierY: number;
   readonly deliveryRoute: Readonly<ParcelDeliveryRoute> | undefined;
+  /** Paused or stopped by a Director tool; nothing may keep streaming. */
+  readonly frozen: boolean;
   readonly runState: Readonly<PrototypeRunState>;
   /** Applied speed, which trails the tier until older encounters have cleared. */
   readonly scrollSpeed: number;
+  /** Screen height of the street surface. */
+  readonly streetY: number;
   readonly thrustHeld: boolean;
   readonly tierIndex: number;
   /** Identities of hazards whose telegraph is currently announcing danger. */
@@ -98,9 +101,16 @@ export class RunShowcase {
   }
 
   update(frame: Readonly<RunShowcaseFrame>): void {
-    const { courierScale, courierX, courierY, deliveryRoute, runState } = frame;
+    const { courierGrounded, courierX, courierY, deliveryRoute, runState, streetY } = frame;
     const running = runState.phase === 'running';
-    this.effects.setThrust(running && frame.thrustHeld, courierX, courierY, courierScale);
+    const moving = running && !frame.frozen;
+    this.effects.follow({
+      grounded: moving && courierGrounded,
+      streetY,
+      thrusting: moving && frame.thrustHeld,
+      x: courierX,
+      y: courierY,
+    });
     this.services.audio.setThrust(running && frame.thrustHeld);
     this.services.audio.update();
     if (!running) return;
@@ -144,7 +154,6 @@ export class RunShowcase {
     countsForRecord: boolean,
   ): void {
     this.newRecord = countsForRecord && this.services.save.recordRunDistance(result.finalDistance);
-    this.effects.setThrust(false, courierX, courierY, 1);
     this.effects.death(courierX, courierY);
     this.services.audio.setThrust(false);
     this.services.audio.setMood('calm');
@@ -174,9 +183,8 @@ export class RunShowcase {
 
   layout(viewport: Readonly<ViewportSnapshot>, resolution: number): void {
     this.viewport = viewport;
-    const textResolution = resolution * getUiScale(viewport);
     for (const part of [this.hud, this.titlePanel, this.resultPanel, this.pausePanel]) {
-      part.setResolution(textResolution);
+      part.setResolution(resolution);
       part.layout(viewport);
     }
     this.effects.setResolution(resolution);

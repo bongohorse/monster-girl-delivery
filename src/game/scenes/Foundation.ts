@@ -27,13 +27,16 @@ import {
 } from '../../devtools/PerformanceEvidence';
 import type { PerformanceSnapshot } from '../../devtools/PerformanceSampler';
 import { CityBackdropPresentation } from '../../entities/CityBackdropPresentation';
+import {
+  resolveAftermathGlide,
+  resolveTumble,
+  type TumblePose,
+} from '../../entities/CourierTumble';
 import { FirstDeliveryPresentation } from '../../entities/FirstDeliveryPresentation';
 import { GeneratedCollectiblePresentation } from '../../entities/GeneratedCollectiblePresentation';
 import { GeneratedHazardPresentation } from '../../entities/GeneratedHazardPresentation';
-import {
-  PrototypePlayerPresentation,
-  resolveCourierDisplayY,
-} from '../../entities/PrototypePlayerPresentation';
+import { PrototypePlayerPresentation } from '../../entities/PrototypePlayerPresentation';
+import { StreetLifePresentation } from '../../entities/StreetLifePresentation';
 import { DIRECTOR_LASER_VARIANTS } from '../../generation/DirectorLaserCatalog';
 import {
   DIRECTOR_ZAPPER_GROUPS,
@@ -105,7 +108,6 @@ import {
 import {
   createPrototypeDeathRetryState,
   enterPrototypeFailState,
-  getPrototypeFailStateProgress,
   PROTOTYPE_FAIL_STATE_DURATION_SECONDS,
   type PrototypeDeathRetryState,
   stepPrototypeDeathRetryState,
@@ -116,7 +118,8 @@ import {
   type PrototypeRunState,
   stepPrototypeRun,
 } from '../../systems/PrototypeRunSimulation';
-import { stepRunMotion } from '../../systems/RunMotionSimulation';
+
+import { type RunMotionState, stepRunMotion } from '../../systems/RunMotionSimulation';
 import { stepVerticalFlight } from '../../systems/VerticalFlightSimulation';
 import {
   getPrototypePlayerX,
@@ -126,6 +129,7 @@ import {
 } from '../PrototypeFlightLayout';
 import { getLogicalViewportFromBacking } from '../RenderResolution';
 import { RunShowcase } from '../RunShowcase';
+import { getStreetTop } from '../Stage';
 
 const DIRECTOR_NORMAL_PERFORMANCE_PRESET_ID = 'normal-run-v1';
 const DIRECTOR_MEMORY_EVIDENCE_PRESET_ID = 'allocation-long-run-v1';
@@ -133,9 +137,9 @@ const DIRECTOR_ZAPPER_OFFSCREEN_PADDING = 24;
 const DIRECTOR_LAST_PERFORMANCE_EVIDENCE_STORAGE_KEY = 'mgd:last-performance-evidence';
 const DIRECTOR_LAST_MEMORY_EVIDENCE_STORAGE_KEY = 'mgd:last-memory-evidence';
 /** Lets the crash read before the result card covers it; retry timing is unaffected. */
-const RESULT_DELAY_SECONDS = 0.22;
+const RESULT_DELAY_SECONDS = 0.6;
 const DELIVERY_RESULT_REVEAL_SECONDS = 0.5;
-const TITLE_DRIFT_SPEED = 70;
+const TITLE_DRIFT_SPEED = 190;
 const DIRECTOR_BAR_CLEARANCE = 34;
 const revealedDeliveryCount = (
   result: Readonly<PrototypeRunResultSnapshot>,
@@ -255,6 +259,11 @@ export class Foundation extends Scene {
   private cachedRunMotionTuning?: Readonly<{ baseScrollSpeed: number }>;
   private playerPresentation?: PrototypePlayerPresentation;
   private cityBackdropPresentation?: CityBackdropPresentation;
+  private streetLifePresentation?: StreetLifePresentation;
+  /** Seconds since the hit, for the presentation of the crash only. */
+  private aftermathSeconds = 0;
+  /** Presentation clock of residents and other scenery. */
+  private scenerySeconds = 0;
   private telegraphedHazardState: Readonly<TelegraphedHazardSimulationState> =
     createTelegraphedHazardSimulationState();
   private timedZapperState: Readonly<TimedZapperSimulationState> =
@@ -359,6 +368,7 @@ export class Foundation extends Scene {
     );
     this.services.input.releaseAll();
     this.cityBackdropPresentation = new CityBackdropPresentation(this);
+    this.streetLifePresentation = new StreetLifePresentation(this);
     this.generatedCollectiblePresentation = new GeneratedCollectiblePresentation(this);
     this.firstDeliveryPresentation = new FirstDeliveryPresentation(this);
     this.generatedHazardPresentation = new GeneratedHazardPresentation(this);
@@ -368,8 +378,6 @@ export class Foundation extends Scene {
       getPrototypePlayerX(viewport),
       projectLogicalYToScreen(this.runState.flight.positionY, initialProjection),
     );
-    this.playerPresentation?.setScale?.(1, initialProjection.scaleY);
-
     this.cameras.main.setBackgroundColor(0x121426);
     this.showcase = new RunShowcase(this, this.services, this.handlePauseToggle);
     this.services.lifecycle.setListener(this.handleLifecycleChange);
@@ -425,6 +433,7 @@ export class Foundation extends Scene {
     if (this.awaitingStart) {
       this.titleSeconds += simulationDeltaSeconds;
       if (this.services.lifecycle.isPaused() || !this.services.input.consumePrimaryActionPress()) {
+        this.animateCourier(simulationDeltaSeconds);
         this.renderRun(viewport);
         return;
       }
@@ -684,12 +693,7 @@ export class Foundation extends Scene {
       }
     }
 
-    if (this.runState.phase === 'running') {
-      this.playerPresentation?.setFlightVelocity(
-        this.runState.flight.velocityY,
-        simulationDeltaSeconds,
-      );
-    }
+    this.animateCourier(simulationDeltaSeconds);
     this.renderRun(viewport);
 
     if (this.directorPanel && directorLifecycle) {
@@ -1692,7 +1696,9 @@ export class Foundation extends Scene {
     this.directorZapperVariantIndex = 0;
     this.directorZapperGroupIndex = 0;
     this.runState = createPrototypeRunState(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
-    this.playerPresentation?.resetFlightPose();
+    this.aftermathSeconds = 0;
+    this.playerPresentation?.reset();
+    this.cityBackdropPresentation?.startNextRun();
     this.deliveryRouteIndex = 0;
     this.deliveryRoute = createFirstDeliveryRoute(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
     this.deathRetryState = createPrototypeDeathRetryState();
@@ -1814,15 +1820,20 @@ export class Foundation extends Scene {
     const tierIndex = this.hazardStream?.policy?.difficulty.tierIndex ?? 0;
     const courierScreenY = this.getCourierScreenY(viewport);
 
-    this.cityBackdropPresentation?.setTier(tierIndex);
-    this.cityBackdropPresentation?.render(
-      this.runState.motion.distance + this.titleSeconds * TITLE_DRIFT_SPEED,
+    const tumble = this.resolveCourierTumble();
+    const motion = this.getPresentedMotion();
+    const idleDistance = this.titleSeconds * TITLE_DRIFT_SPEED;
+    this.cityBackdropPresentation?.render(motion.distance, idleDistance, playerScreenX, viewport);
+    this.streetLifePresentation?.render(
+      motion.distance + idleDistance,
+      this.scenerySeconds,
+      playerScreenX,
       viewport,
     );
     if (this.timedZapperState.instances.length > 0) {
       this.generatedHazardPresentation?.sync(
         activeHazards,
-        this.runState.motion,
+        motion,
         playerScreenX,
         this.telegraphedHazardState,
         projection,
@@ -1831,7 +1842,7 @@ export class Foundation extends Scene {
     } else {
       this.generatedHazardPresentation?.sync(
         activeHazards,
-        this.runState.motion,
+        motion,
         playerScreenX,
         this.telegraphedHazardState,
         projection,
@@ -1840,7 +1851,7 @@ export class Foundation extends Scene {
     this.generatedCollectiblePresentation?.sync(
       this.collectibleSpawns,
       this.runState.collectibles?.consumedCollectibleIds ?? [],
-      this.runState.motion,
+      motion,
       playerScreenX,
       projection,
     );
@@ -1848,7 +1859,7 @@ export class Foundation extends Scene {
       this.firstDeliveryPresentation?.render(
         this.deliveryRoute,
         this.runState.delivery,
-        this.runState.motion.distance,
+        motion.distance,
         playerScreenX,
         viewport.width,
         projection,
@@ -1856,18 +1867,17 @@ export class Foundation extends Scene {
       );
     }
     this.playerPresentation?.setPosition(playerScreenX, courierScreenY);
-    this.playerPresentation?.setScale?.(1, projection.scaleY);
-    this.playerPresentation?.setRotation?.(
-      getPrototypeFailStateProgress(this.deathRetryState) * Math.PI * 0.7,
-    );
+    this.playerPresentation?.setRotation(tumble?.rotation ?? 0);
     if (!this.awaitingStart) {
       this.showcase?.update({
-        courierScale: projection.scaleY,
+        courierGrounded: this.playerPresentation?.isGrounded() ?? false,
         courierX: playerScreenX,
         courierY: courierScreenY,
         deliveryRoute: this.deliveryRoute,
+        frozen: this.services.lifecycle.isPaused() || this.directorSimulationFrozen,
         runState: this.runState,
         scrollSpeed: this.hazardStream?.schedulingWindow.scrollSpeed ?? 0,
+        streetY: getStreetTop(viewport.height),
         thrustHeld: this.services.input.isThrustHeld() && !this.services.lifecycle.isPaused(),
         tierIndex,
         warningCount: countShownWarnings(this.telegraphedHazardState),
@@ -1890,15 +1900,47 @@ export class Foundation extends Scene {
 
   /** Where the courier is drawn; collision and pickups keep using the raw flight position. */
   private getCourierScreenY(viewport: ReturnType<ViewportService['getSnapshot']>): number {
-    const bounds = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
-    let displayY = resolveCourierDisplayY(this.runState.flight.positionY, bounds);
-    if (this.awaitingStart) displayY += Math.sin(this.titleSeconds * 2.6) * 9;
-    const fall = getPrototypeFailStateProgress(this.deathRetryState);
-    if (fall > 0) {
-      const streetY = resolveCourierDisplayY(bounds.floorY, bounds);
-      displayY += (streetY - displayY) * fall * fall;
-    }
+    const displayY = this.runState.flight.positionY + (this.resolveCourierTumble()?.offsetY ?? 0);
     return projectLogicalYToScreen(displayY, getPrototypeVerticalProjection(viewport));
+  }
+
+  private resolveCourierTumble(): Readonly<TumblePose> | null {
+    if (this.runState.phase !== 'dead') return null;
+    return resolveTumble(
+      this.aftermathSeconds,
+      PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.floorY - this.runState.flight.positionY,
+    );
+  }
+
+  /** The world the player sees; after a hit it glides on briefly while the run itself is over. */
+  private getPresentedMotion(): Readonly<RunMotionState> {
+    const { motion, phase } = this.runState;
+    if (phase !== 'dead' || this.aftermathSeconds <= 0) return motion;
+    const speed = this.hazardStream?.schedulingWindow.scrollSpeed ?? 0;
+    return {
+      ...motion,
+      distance: motion.distance + resolveAftermathGlide(this.aftermathSeconds, speed),
+    };
+  }
+
+  private animateCourier(elapsedSeconds: number): void {
+    this.scenerySeconds += elapsedSeconds;
+    if (this.runState.phase === 'dead') {
+      this.aftermathSeconds += elapsedSeconds;
+      this.playerPresentation?.animateHit(this.aftermathSeconds);
+      return;
+    }
+    const { positionY, velocityY } = this.runState.flight;
+    this.playerPresentation?.animate({
+      bounds: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
+      elapsedSeconds,
+      positionY,
+      scrollSpeed: this.awaitingStart
+        ? TITLE_DRIFT_SPEED
+        : (this.hazardStream?.schedulingWindow.scrollSpeed ?? 0),
+      thrusting: !this.awaitingStart && this.services.input.isThrustHeld(),
+      velocityY,
+    });
   }
 
   private readonly handlePauseToggle = (): void => {
@@ -1943,6 +1985,8 @@ export class Foundation extends Scene {
     this.diagnosticsTouchRetryPending = false;
     this.cityBackdropPresentation?.destroy();
     this.cityBackdropPresentation = undefined;
+    this.streetLifePresentation?.destroy();
+    this.streetLifePresentation = undefined;
     this.generatedCollectiblePresentation?.destroy();
     this.generatedCollectiblePresentation = undefined;
     this.firstDeliveryPresentation?.destroy();

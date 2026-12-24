@@ -1,237 +1,191 @@
 import type { GameObjects, Scene } from 'phaser';
 import type { VerticalFlightBounds } from '../systems/VerticalFlightSimulation';
+import {
+  COURIER_DRAWING_SCALE,
+  COURIER_PART_ORDER,
+  COURIER_TEXTURE_SCALE,
+  type CourierPose,
+  layoutCourierRig,
+  mixCourierPose,
+  resolveFlightPose,
+  resolveHitPose,
+  resolveRunPose,
+} from './CourierRig';
+import { ART_UNIT, addArt } from './GameArt';
 
-export const ART_GATE_POSE_A_TEXTURE_KEY = 'art-gate-pose-a-concept';
-export const ART_GATE_POSE_B_TEXTURE_KEY = 'art-gate-pose-b-ascent';
-export const ART_GATE_POSE_C_TEXTURE_KEY = 'art-gate-pose-c-descent';
+/** Position anchor to boot soles: exactly the bottom edge of the authoritative flight bounds. */
+const SOLE_OFFSET = 28;
+/** Hip height above the soles while standing, in logical units. */
+const HIP_HEIGHT = 30.4;
+/** Pack nozzle relative to the hip, in logical units. */
+const NOZZLE = { x: -19.5, y: 3.4 } as const;
+const PART_SCALE = 1 / (COURIER_TEXTURE_SCALE * COURIER_DRAWING_SCALE);
 
-/** Measured alpha > 64 contours in the existing 1254 × 1254 previews.
- * Center the visible courier, rather than the unequal transparent texture margins.
- */
-const ART_GATE_VISIBLE_BOUNDS = [
-  { left: 181, right: 1037, top: 110, bottom: 1156 },
-  { left: 128, right: 1100, top: 51, bottom: 1181 },
-  { left: 59, right: 1180, top: 37, bottom: 1203 },
-] as const;
-const ART_GATE_TEXTURE_SIZE = 1254;
-export const ART_GATE_TEXTURE_KEYS = [
-  ART_GATE_POSE_A_TEXTURE_KEY,
-  ART_GATE_POSE_B_TEXTURE_KEY,
-  ART_GATE_POSE_C_TEXTURE_KEY,
-] as const;
-const POSE_VELOCITY_THRESHOLD = 90;
-const POSE_SETTLE_SECONDS = 0.12;
-const POSE_MIN_HOLD_SECONDS = 0.18;
-type FlightPose = 0 | 1 | 2;
+const FULL_CLIMB_SPEED = 460;
+const GROUND_TOLERANCE = 0.75;
+const LANDING_SPEED = 130;
+const LANDING_SECONDS = 0.18;
+const MAXIMUM_FLIGHT_TILT = 0.17;
+const FLAME_FRAME_SECONDS = 0.045;
 
-/**
- * PROTOTYPE visible height in logical units: about 22 % of the baseline screen, inside the 20–24 %
- * range from the Director's phone review (#487). The collision body stays 48 units tall, so horns,
- * hair and boots forgive near misses instead of causing deaths.
- */
-export const COURIER_VISIBLE_HEIGHT = 86;
-/** How far the drawn courier stays inside the flight bounds, so she never leaves the screen. */
-const COURIER_HEADROOM = 17;
-const COURIER_LEGROOM = 21;
-const MAXIMUM_TILT_RADIANS = 0.2;
-const TILT_VELOCITY = 520;
-const TILT_RESPONSE_PER_SECOND = 10;
+/** Rates per second for exponential smoothing. */
+const CLIMB_RESPONSE = 11;
+const TAKE_OFF_RESPONSE = 24;
+const LAND_RESPONSE = 30;
+const FLAME_IGNITE_RESPONSE = 34;
+const FLAME_FADE_RESPONSE = 13;
 
-/** Presentation only: collision always uses the unclamped flight position. */
-export const resolveCourierDisplayY = (
-  positionY: number,
-  bounds: Readonly<VerticalFlightBounds>,
-): number => {
-  const highest = bounds.ceilingY + COURIER_HEADROOM;
-  const lowest = bounds.floorY - COURIER_LEGROOM;
-  return highest > lowest ? positionY : Math.min(lowest, Math.max(highest, positionY));
-};
+export interface CourierMotion {
+  readonly bounds: Readonly<VerticalFlightBounds>;
+  readonly elapsedSeconds: number;
+  readonly positionY: number;
+  readonly scrollSpeed: number;
+  readonly thrusting: boolean;
+  readonly velocityY: number;
+}
 
-/**
- * Visual-only placeholder scale. The primitive artwork extends 28 logical units below its origin;
- * 6 / 7 keeps that drawn edge at 24, exactly covering the authoritative collision bottom extent.
- */
-export const PROTOTYPE_PLAYER_PRESENTATION_SCALE = 6 / 7;
+const approach = (current: number, target: number, rate: number, seconds: number): number =>
+  current + (target - current) * (1 - Math.exp(-rate * seconds));
 
-const drawPrototypePlayer = (graphics: GameObjects.Graphics): void => {
-  const outline = 0x18233d;
+const clampUnit = (value: number): number => Math.max(-1, Math.min(1, value));
 
-  // Wings and parcel make the placeholder readable as a flying courier at prototype scale.
-  graphics
-    .fillStyle(0x52ded2, 1)
-    .fillTriangle(-14, -12, -44, -28, -30, 2)
-    .fillTriangle(-14, 10, -40, 28, -28, -2)
-    .fillStyle(0xf5b942, 1)
-    .fillRoundedRect(-32, -14, 20, 29, 4)
-    .lineStyle(3, outline, 1)
-    .strokeRoundedRect(-32, -14, 20, 29, 4)
-    .fillStyle(0xff6b61, 1)
-    .fillRoundedRect(-18, -18, 38, 38, 12)
-    .lineStyle(3, outline, 1)
-    .strokeRoundedRect(-18, -18, 38, 38, 12)
-    .fillStyle(0xffd2ad, 1)
-    .fillCircle(16, -20, 14)
-    .lineStyle(3, outline, 1)
-    .strokeCircle(16, -20, 14)
-    .fillStyle(outline, 1)
-    .fillTriangle(5, -30, 8, -45, 14, -31)
-    .fillTriangle(18, -33, 26, -44, 25, -27)
-    .fillStyle(0xffffff, 1)
-    .fillCircle(21, -22, 4)
-    .fillStyle(outline, 1)
-    .fillCircle(22, -22, 2);
-};
+/** Running cadence in strides per second. It grows slower than the world, so legs stay readable. */
+export const resolveStrideRate = (scrollSpeed: number): number =>
+  Math.min(4.4, 1.5 + Math.max(0, scrollSpeed) / 240);
 
 /**
- * Provisional player artwork with a Phaser-primitives fallback.
- * Scene orchestration owns gameplay state and drives this object's position.
+ * The animated courier: a cut-out rig that runs on the street, flies with the pack and tumbles when
+ * hit. It only reads flight state; collision always uses the authoritative position.
  */
 export class PrototypePlayerPresentation {
-  private graphics?: GameObjects.Graphics;
-  private image?: GameObjects.Image;
-  private imageProjectionScale = 1;
-  private appliedImageScale = -1;
-  private pose: FlightPose = 0;
-  private pendingPose: FlightPose = 0;
-  private pendingSeconds = 0;
-  private poseSeconds = 0;
-  private tilt = 0;
+  private readonly container: GameObjects.Container;
+  private readonly flame: GameObjects.Image;
+  private readonly flameGlow: GameObjects.Image;
+  private readonly parts: ReadonlyArray<GameObjects.Image>;
+  private airShare = 0;
+  private climb = 0;
+  private flamePower = 0;
+  private hitSeconds = -1;
+  private landing = 0;
+  private lastVelocityY = 0;
+  private seconds = 0;
+  private stride = 0;
 
-  constructor(
-    private readonly scene: Scene,
-    x = 0,
-    y = 0,
-  ) {
-    // Use the accepted provisional poses until final player artwork replaces them.
-    if (scene.textures?.exists(ART_GATE_POSE_A_TEXTURE_KEY)) {
-      this.image = scene.add.image(x, y, ART_GATE_POSE_A_TEXTURE_KEY);
-      this.applyImagePoseGeometry();
-      return;
-    }
+  constructor(scene: Scene, x = 0, y = 0) {
+    this.flameGlow = addArt(scene, 'glow', 0).setTint(0xff9a3c).setAlpha(0);
+    this.flame = addArt(scene, 'flame-0', 0).setOrigin(0.5, 0.06).setAlpha(0);
+    this.parts = COURIER_PART_ORDER.map((name) => addArt(scene, `courier-${name}`, 0));
+    this.container = scene.add.container(x, y, [this.flameGlow, this.flame, ...this.parts]);
+    this.pose();
+  }
 
-    const graphics = scene.add.graphics({ x, y });
-    drawPrototypePlayer(graphics);
-    this.graphics = graphics;
+  isGrounded(): boolean {
+    return this.hitSeconds < 0 && this.airShare < 0.5;
   }
 
   setPosition(x: number, y: number): void {
-    this.graphics?.setPosition(x, y);
-    this.image?.setPosition(x, y);
+    this.container.setPosition(x, y);
   }
 
   setRotation(rotationRadians: number): void {
     if (!Number.isFinite(rotationRadians)) {
       throw new RangeError('Player presentation rotation must be finite.');
     }
-
-    this.graphics?.setRotation(rotationRadians + this.tilt);
-    this.image?.setRotation(rotationRadians + this.tilt);
+    const lean = this.hitSeconds < 0 ? -this.climb * MAXIMUM_FLIGHT_TILT * this.airShare : 0;
+    this.container.setRotation(rotationRadians + lean);
   }
 
-  /** Presentation only: use sustained vertical movement, never raw touch transitions. */
-  setFlightVelocity(velocityY: number, elapsedSeconds: number): void {
-    if (
-      !this.image ||
-      !Number.isFinite(velocityY) ||
-      !Number.isFinite(elapsedSeconds) ||
-      elapsedSeconds <= 0
-    ) {
-      return;
-    }
-
-    const targetTilt = Math.max(-1, Math.min(1, velocityY / TILT_VELOCITY)) * MAXIMUM_TILT_RADIANS;
-    this.tilt +=
-      (targetTilt - this.tilt) * (1 - Math.exp(-TILT_RESPONSE_PER_SECOND * elapsedSeconds));
-
-    const requested: FlightPose =
-      velocityY < -POSE_VELOCITY_THRESHOLD ? 1 : velocityY > POSE_VELOCITY_THRESHOLD ? 2 : 0;
-    this.poseSeconds += elapsedSeconds;
-    if (requested !== this.pendingPose) {
-      this.pendingPose = requested;
-      this.pendingSeconds = 0;
-    }
-    if (requested === this.pose) {
-      this.pendingSeconds = 0;
-      return;
-    }
-
-    this.pendingSeconds += elapsedSeconds;
-    if (this.pendingSeconds < POSE_SETTLE_SECONDS || this.poseSeconds < POSE_MIN_HOLD_SECONDS) {
-      return;
-    }
-
-    this.pose = this.scene.textures.exists(ART_GATE_TEXTURE_KEYS[requested]) ? requested : 0;
-    this.pendingSeconds = 0;
-    this.poseSeconds = 0;
-    this.image.setTexture(ART_GATE_TEXTURE_KEYS[this.pose]);
-    this.applyImagePoseGeometry();
-  }
-
-  resetFlightPose(): void {
-    this.pendingPose = 0;
-    this.pendingSeconds = 0;
-    this.poseSeconds = 0;
-    this.tilt = 0;
-    if (this.image && this.pose !== 0) {
-      this.pose = 0;
-      this.image.setTexture(ART_GATE_POSE_A_TEXTURE_KEY);
-      this.applyImagePoseGeometry();
-    }
-  }
-
-  setScale(x: number, y: number): void {
-    if (this.image) {
-      // Uniform fit preserves the asset aspect ratio while following logical world projection.
-      const projectionScale = Math.min(x, y);
-      if (projectionScale !== this.imageProjectionScale) {
-        this.imageProjectionScale = projectionScale;
-        this.applyImageScale();
-      }
-      return;
-    }
-
-    this.graphics?.setScale(
-      x * PROTOTYPE_PLAYER_PRESENTATION_SCALE,
-      y * PROTOTYPE_PLAYER_PRESENTATION_SCALE,
+  /** Advances the animation from the current flight state; a frozen run passes zero seconds. */
+  animate(motion: Readonly<CourierMotion>): void {
+    const { bounds, elapsedSeconds, positionY, scrollSpeed, thrusting, velocityY } = motion;
+    if (!Number.isFinite(elapsedSeconds) || elapsedSeconds <= 0) return;
+    this.seconds += elapsedSeconds;
+    const grounded = !thrusting && positionY >= bounds.floorY - GROUND_TOLERANCE;
+    if (grounded && this.lastVelocityY > LANDING_SPEED) this.landing = 1;
+    this.lastVelocityY = velocityY;
+    this.landing = Math.max(0, this.landing - elapsedSeconds / LANDING_SECONDS);
+    this.airShare = approach(
+      this.airShare,
+      grounded ? 0 : 1,
+      grounded ? LAND_RESPONSE : TAKE_OFF_RESPONSE,
+      elapsedSeconds,
     );
-  }
-
-  private applyImagePoseGeometry(): void {
-    const bounds = ART_GATE_VISIBLE_BOUNDS[this.pose];
-    const texelScale = this.getTexelScale();
-    this.image?.setDisplayOrigin(
-      ((bounds.left + bounds.right) / 2) * texelScale,
-      ((bounds.top + bounds.bottom) / 2) * texelScale,
+    this.climb = approach(
+      this.climb,
+      grounded ? 0 : clampUnit(-velocityY / FULL_CLIMB_SPEED),
+      CLIMB_RESPONSE,
+      elapsedSeconds,
     );
-    this.applyImageScale();
+    this.flamePower = approach(
+      this.flamePower,
+      thrusting ? 1 : 0,
+      thrusting ? FLAME_IGNITE_RESPONSE : FLAME_FADE_RESPONSE,
+      elapsedSeconds,
+    );
+    this.stride = (this.stride + resolveStrideRate(scrollSpeed) * elapsedSeconds) % 1;
+    this.pose();
   }
 
-  /** Loaded textures may be resized copies of the measured previews. */
-  private getTexelScale(): number {
-    return (this.image?.width || ART_GATE_TEXTURE_SIZE) / ART_GATE_TEXTURE_SIZE;
+  /** Seconds since the hit that ended the run. */
+  animateHit(seconds: number): void {
+    this.hitSeconds = Math.max(0, seconds);
+    this.flamePower = 0;
+    this.pose();
   }
 
-  private applyImageScale(): void {
-    const bounds = ART_GATE_VISIBLE_BOUNDS[this.pose];
-    const visibleHeight = (bounds.bottom - bounds.top) * this.getTexelScale();
-    const scale = (COURIER_VISIBLE_HEIGHT / visibleHeight) * this.imageProjectionScale;
-    if (scale !== this.appliedImageScale) {
-      this.appliedImageScale = scale;
-      this.image?.setScale(scale);
-    }
+  reset(): void {
+    this.airShare = 0;
+    this.climb = 0;
+    this.flamePower = 0;
+    this.hitSeconds = -1;
+    this.landing = 0;
+    this.lastVelocityY = 0;
+    this.pose();
   }
 
   destroy(): void {
-    const graphics = this.graphics;
+    this.container.destroy();
+  }
 
-    this.image?.destroy();
-    this.image = undefined;
+  private resolvePose(): Readonly<CourierPose> {
+    if (this.hitSeconds >= 0) return resolveHitPose(this.hitSeconds);
+    if (this.airShare < 0.01) return resolveRunPose(this.stride);
+    const flight = resolveFlightPose(this.climb, this.seconds);
+    if (this.airShare > 0.99) return flight;
+    return mixCourierPose(resolveRunPose(this.stride), flight, this.airShare);
+  }
 
-    if (!graphics) {
-      return;
-    }
+  private pose(): void {
+    const pose = this.resolvePose();
+    const squash = Math.sin(this.landing * Math.PI) * 0.13;
+    const width = 1 + squash;
+    const height = 1 - squash;
+    const hipY = SOLE_OFFSET - HIP_HEIGHT * height;
+    layoutCourierRig(pose).forEach(({ rotation, x, y }, index) => {
+      this.parts[index]
+        ?.setPosition(
+          (x / COURIER_DRAWING_SCALE) * width,
+          hipY + (y / COURIER_DRAWING_SCALE) * height,
+        )
+        .setScale(PART_SCALE * width, PART_SCALE * height)
+        .setRotation(rotation);
+    });
+    this.poseFlame(pose.torso, hipY);
+  }
 
-    this.graphics = undefined;
-    graphics.destroy();
+  private poseFlame(torso: number, hipY: number): void {
+    const cos = Math.cos(torso);
+    const sin = Math.sin(torso);
+    const x = NOZZLE.x * cos - NOZZLE.y * sin;
+    const y = hipY + NOZZLE.x * sin + NOZZLE.y * cos;
+    const flicker = 0.92 + Math.sin(this.seconds * 61) * 0.08;
+    const frame = Math.floor(this.seconds / FLAME_FRAME_SECONDS) % 4;
+    this.flame
+      .setFrame(`flame-${frame}`)
+      .setPosition(x, y)
+      .setRotation(torso + 0.16)
+      .setScale(ART_UNIT * (0.45 + this.flamePower * 0.35), ART_UNIT * this.flamePower * flicker)
+      .setAlpha(Math.min(1, this.flamePower * 3));
+    this.flameGlow.setPosition(x - 2, y + 18).setAlpha(this.flamePower * 0.55 * flicker);
   }
 }

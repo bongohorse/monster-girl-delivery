@@ -1,113 +1,80 @@
-import { Loader, Scale, Scene, Scenes } from 'phaser';
-import { createCityBackdropTextures } from '../../entities/CityBackdropTextures';
-import { shrinkCourierTextures } from '../../entities/CourierTextures';
-import { createPixelSpriteTextures } from '../../entities/PixelSprites';
-import {
-  ART_GATE_POSE_A_TEXTURE_KEY,
-  ART_GATE_POSE_B_TEXTURE_KEY,
-  ART_GATE_POSE_C_TEXTURE_KEY,
-} from '../../entities/PrototypePlayerPresentation';
-import { ASSET_MOLTEN_SPIKE_TRIAL, ASSET_RED_MONSTER_MISSILE } from '../../generated/assets';
+import { type GameObjects, Loader, Scale, Scene, Scenes, type Structs } from 'phaser';
+import { ART_HERO_KEY, ART_LOGO_KEY, loadGameArt } from '../../entities/GameArt';
+import { ASSET_RED_MONSTER_MISSILE } from '../../generated/assets';
 import { GAME_FONT_KEY, GAME_FONT_URL } from '../../ui/GameTextStyle';
-import { createPreloaderLayout, type PreloaderLayout } from '../PreloaderLayout';
+import { createPreloaderLayout } from '../PreloaderLayout';
 import { getLogicalViewportFromBacking } from '../RenderResolution';
 
+const FRAME_COLOR = 0x1a0c22;
+const FILL_COLOR = 0xffb03b;
+
 export class Preloader extends Scene {
-  private background?: Phaser.GameObjects.Image;
-  private loadingBarFrame?: Phaser.GameObjects.Rectangle;
-  private loadingBarFill?: Phaser.GameObjects.Rectangle;
+  private hero?: GameObjects.Image;
+  private loadingBarFill?: GameObjects.Rectangle;
+  private loadingBarFrame?: GameObjects.Rectangle;
   private loadProgress = 0;
+  private logo?: GameObjects.Image;
   private shutdownHandled = false;
 
   constructor() {
     super('Preloader');
   }
 
-  preload() {
-    this.load.font(GAME_FONT_KEY, GAME_FONT_URL, 'woff2');
-    this.load.image('molten-spike-trial', ASSET_MOLTEN_SPIKE_TRIAL.url);
-    this.load.image('red-monster-missile', ASSET_RED_MONSTER_MISSILE.url);
-    this.load.image(ART_GATE_POSE_A_TEXTURE_KEY, 'assets/art-gate/pose-a-concept-preview.png');
-    this.load.image(ART_GATE_POSE_B_TEXTURE_KEY, 'assets/art-gate/pose-b-concept-preview.png');
-    this.load.image(ART_GATE_POSE_C_TEXTURE_KEY, 'assets/art-gate/pose-c-concept-preview.png');
-  }
-
   init() {
     this.loadProgress = 0;
     this.shutdownHandled = false;
-
-    const viewport = getLogicalViewportFromBacking(
-      this.scale.width,
-      this.scale.height,
-      this.scale.zoom,
-    );
-    this.cameras.main.setOrigin(0, 0).setZoom(viewport.renderScale);
-    const layout = createPreloaderLayout(viewport.width, viewport.height, this.loadProgress);
-    this.background = this.add
-      .image(layout.background.x, layout.background.y, 'background')
-      .setDisplaySize(layout.background.width, layout.background.height);
-    this.loadingBarFrame = this.add
-      .rectangle(layout.frame.x, layout.frame.y, layout.frame.width, layout.frame.height)
-      .setStrokeStyle(1, 0xffffff);
-    this.loadingBarFill = this.add
-      .rectangle(layout.fill.x, layout.fill.y, layout.fill.width, layout.fill.height, 0xffffff)
-      .setOrigin(0, 0.5);
+    this.hero = this.add.image(0, 0, ART_HERO_KEY);
+    this.logo = this.add.image(0, 0, ART_LOGO_KEY);
+    this.loadingBarFrame = this.add.rectangle(0, 0, 1, 1, FRAME_COLOR).setStrokeStyle(2, 0x8f77e8);
+    this.loadingBarFill = this.add.rectangle(0, 0, 1, 1, FILL_COLOR).setOrigin(0, 0.5);
+    this.layout(this.scale.width, this.scale.height);
 
     this.load.on(Loader.Events.PROGRESS, this.handleProgress);
     this.scale.on(Scale.Events.RESIZE, this.handleResize);
     this.events.once(Scenes.Events.SHUTDOWN, this.handleShutdown);
   }
 
+  preload() {
+    this.load.font(GAME_FONT_KEY, GAME_FONT_URL, 'truetype');
+    this.load.image('red-monster-missile', ASSET_RED_MONSTER_MISSILE.url);
+    loadGameArt(this);
+  }
+
   create() {
-    shrinkCourierTextures(this.textures);
-    createPixelSpriteTextures(this.textures);
-    createCityBackdropTextures(this.textures);
     this.scene.start('Foundation');
   }
 
   private readonly handleProgress = (progress: number): void => {
-    const viewport = getLogicalViewportFromBacking(
-      this.scale.width,
-      this.scale.height,
-      this.scale.zoom,
-    );
-    const layout = createPreloaderLayout(viewport.width, viewport.height, progress);
-    this.loadProgress = layout.progress;
-    this.applyLayout(layout);
+    this.loadProgress = progress;
+    this.layout(this.scale.width, this.scale.height);
   };
 
-  private readonly handleResize = (gameSize: Phaser.Structs.Size): void => {
-    const viewport = getLogicalViewportFromBacking(
-      gameSize.width,
-      gameSize.height,
-      this.scale.zoom,
-    );
+  private readonly handleResize = (gameSize: Structs.Size): void => {
     this.cameras.resize(gameSize.width, gameSize.height);
-    this.cameras.main.setOrigin(0, 0).setZoom(viewport.renderScale);
-    this.applyLayout(createPreloaderLayout(viewport.width, viewport.height, this.loadProgress));
+    this.layout(gameSize.width, gameSize.height);
   };
 
-  private applyLayout(layout: PreloaderLayout): void {
-    this.background
-      ?.setPosition(layout.background.x, layout.background.y)
-      .setDisplaySize(layout.background.width, layout.background.height);
-    this.loadingBarFrame
-      ?.setPosition(layout.frame.x, layout.frame.y)
-      .setSize(layout.frame.width, layout.frame.height);
-    this.loadingBarFill
-      ?.setPosition(layout.fill.x, layout.fill.y)
-      .setSize(layout.fill.width, layout.fill.height);
+  private layout(backingWidth: number, backingHeight: number): void {
+    const viewport = getLogicalViewportFromBacking(backingWidth, backingHeight, this.scale.zoom);
+    this.cameras.main.setOrigin(0, 0).setZoom(viewport.renderScale);
+    const { fill, frame, hero, logo } = createPreloaderLayout(
+      viewport.width,
+      viewport.height,
+      this.loadProgress,
+    );
+    this.hero?.setPosition(hero.x, hero.y).setScale(hero.height / this.hero.height);
+    this.logo?.setPosition(logo.x, logo.y).setScale(logo.width / this.logo.width);
+    this.loadingBarFrame?.setPosition(frame.x, frame.y).setSize(frame.width, frame.height);
+    this.loadingBarFill?.setPosition(fill.x, fill.y).setSize(fill.width, fill.height);
   }
 
   private readonly handleShutdown = (): void => {
-    if (this.shutdownHandled) {
-      return;
-    }
-
+    if (this.shutdownHandled) return;
     this.shutdownHandled = true;
     this.load.off(Loader.Events.PROGRESS, this.handleProgress);
     this.scale.off(Scale.Events.RESIZE, this.handleResize);
-    this.background = undefined;
+    this.hero = undefined;
+    this.logo = undefined;
     this.loadingBarFrame = undefined;
     this.loadingBarFill = undefined;
   };

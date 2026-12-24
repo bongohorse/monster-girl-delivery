@@ -1,8 +1,8 @@
 import type { GameObjects, Input, Scene, Types } from 'phaser';
 import type { ViewportSnapshot } from '../core/ViewportService';
-import { customerTextureKey } from '../entities/PixelSprites';
+import { ART_UNIT, addArt, residentFrame } from '../entities/GameArt';
 import { formatCount, formatMeters, GAME_TEXT } from './GameText';
-import { createGameText, getUiScale } from './GameTextStyle';
+import { createFrame, createGameText, UI_COLORS } from './GameTextStyle';
 
 export interface RunHudState {
   readonly bestDistance: number;
@@ -22,47 +22,30 @@ export interface RunHudActions {
 }
 
 const HUD_DEPTH = 200;
-const BUTTON_SIZE = 44;
-const EDGE = 12;
+const BUTTON_DEPTH = 400;
+const BUTTON_PITCH = 60;
+const EDGE = 14;
 /** Text textures are re-uploaded on every change, so the odometer ticks instead of streaming. */
 const DISTANCE_REFRESH_UNITS = 30;
-const COIN_ICON_SCALE = 0.5;
-const DELIVERY_ICON_SCALE = 0.4;
-const STOP_ICON_SCALE = 0.42;
-
-type ButtonIcon = 'muted' | 'pause' | 'play' | 'sound';
-
-const drawIcon = (graphics: GameObjects.Graphics, icon: ButtonIcon): void => {
-  graphics.clear();
-  graphics.fillStyle(0x1a1230, 0.72).fillRoundedRect(-18, -18, 36, 36, 6);
-  graphics.lineStyle(2, 0x8d7fc4, 0.9).strokeRoundedRect(-18, -18, 36, 36, 6);
-  graphics.fillStyle(0xf4e9ff, 1);
-  if (icon === 'pause') graphics.fillRect(-7, -8, 5, 16).fillRect(3, -8, 5, 16);
-  if (icon === 'play') graphics.fillTriangle(-6, -9, -6, 9, 10, 0);
-  if (icon === 'sound' || icon === 'muted') {
-    graphics.fillRect(-11, -4, 6, 8).fillTriangle(-7, 0, 1, -9, 1, 9);
-    if (icon === 'sound') graphics.fillRect(5, -4, 2, 8).fillRect(9, -7, 2, 14);
-    else {
-      graphics.lineStyle(3, 0xff8fa8, 1).lineBetween(5, -5, 13, 5).lineBetween(13, -5, 5, 5);
-    }
-  }
-};
+const STOP_PILL = { height: 42, width: 148 } as const;
+const PULSE_MILLISECONDS = 110;
 
 /** Always-visible run information plus the two system buttons. */
 export class RunHud {
   private readonly best: GameObjects.Text;
+  private readonly bestIcon: GameObjects.Image;
   private readonly coinIcon: GameObjects.Image;
   private readonly coins: GameObjects.Text;
   private readonly deliveries: GameObjects.Text;
   private readonly deliveryIcon: GameObjects.Image;
   private readonly distance: GameObjects.Text;
-  private readonly muteButton: GameObjects.Graphics;
+  private readonly muteButton: GameObjects.Image;
   private readonly muteZone: GameObjects.Zone;
-  private readonly pauseButton: GameObjects.Graphics;
+  private readonly pauseButton: GameObjects.Image;
   private readonly pauseZone: GameObjects.Zone;
   private readonly stopIcon: GameObjects.Image;
+  private readonly stopPill: GameObjects.NineSlice;
   private readonly stopText: GameObjects.Text;
-  private scale = 1;
   private shownDistance = Number.NEGATIVE_INFINITY;
   private shownStopDistance = Number.NEGATIVE_INFINITY;
   private shown: Partial<RunHudState> = {};
@@ -73,47 +56,38 @@ export class RunHud {
   ) {
     const text = (size: number, color: string) =>
       createGameText(scene, size, color).setDepth(HUD_DEPTH);
-    const icon = (key: string) => scene.add.image(0, 0, key).setDepth(HUD_DEPTH);
-    this.distance = text(30, '#ffffff');
-    this.best = text(14, '#c3b2e6');
-    this.coinIcon = icon('mgd-coin-0');
-    this.coins = text(19, '#ffd24a').setOrigin(0, 0.5);
-    this.deliveryIcon = icon('mgd-parcel');
-    this.deliveries = text(19, '#ffffff').setOrigin(0, 0.5);
-    this.stopIcon = icon('mgd-parcel');
-    this.stopText = text(17, '#ffffff').setOrigin(0, 0.5);
+    const icon = (frame: string, size: number) =>
+      addArt(scene, frame, HUD_DEPTH).setScale(ART_UNIT * size);
+    this.distance = text(42, UI_COLORS.white);
+    this.bestIcon = icon('icon-record', 0.62);
+    this.best = text(17, UI_COLORS.soft).setOrigin(0, 0.5);
+    this.coinIcon = icon('coin-0', 0.95);
+    this.coins = text(26, UI_COLORS.gold).setOrigin(0, 0.5);
+    this.deliveryIcon = icon('parcel', 0.62);
+    this.deliveries = text(26, UI_COLORS.white).setOrigin(0, 0.5);
+    this.stopPill = createFrame(scene, 'pill', STOP_PILL.width, STOP_PILL.height, 15).setDepth(
+      HUD_DEPTH - 1,
+    );
+    this.stopIcon = icon('parcel', 0.7);
+    this.stopText = text(24, UI_COLORS.white).setOrigin(0, 0.5);
 
-    this.pauseButton = scene.add.graphics().setDepth(HUD_DEPTH + 200);
-    this.muteButton = scene.add.graphics().setDepth(HUD_DEPTH + 200);
-    drawIcon(this.pauseButton, 'pause');
-    drawIcon(this.muteButton, 'sound');
-    this.pauseZone = this.createZone(actions.onPauseToggle);
-    this.muteZone = this.createZone(actions.onMuteToggle);
+    this.pauseButton = addArt(scene, 'button-pause', BUTTON_DEPTH);
+    this.muteButton = addArt(scene, 'button-sound', BUTTON_DEPTH);
+    this.pauseZone = this.createZone(actions.onPauseToggle, this.pauseButton);
+    this.muteZone = this.createZone(actions.onMuteToggle, this.muteButton);
   }
 
   setMuted(muted: boolean): void {
-    drawIcon(this.muteButton, muted ? 'muted' : 'sound');
+    this.muteButton.setFrame(muted ? 'button-muted' : 'button-sound');
   }
 
   setPaused(paused: boolean): void {
-    drawIcon(this.pauseButton, paused ? 'play' : 'pause');
+    this.pauseButton.setFrame(paused ? 'button-play' : 'button-pause');
   }
 
   /** The title and results own the screen; only the sound button stays reachable there. */
   setRunning(running: boolean): void {
-    for (const object of [
-      this.best,
-      this.coinIcon,
-      this.coins,
-      this.deliveries,
-      this.deliveryIcon,
-      this.distance,
-      this.pauseButton,
-      this.stopIcon,
-      this.stopText,
-    ]) {
-      object.setVisible(running);
-    }
+    for (const object of this.runObjects()) object.setVisible(running);
     if (running) this.pauseZone.setInteractive();
     else this.pauseZone.disableInteractive();
     this.shown = {};
@@ -126,30 +100,32 @@ export class RunHud {
       this.shownDistance = state.runDistance;
       this.distance.setText(formatMeters(state.runDistance));
       const beaten = state.bestDistance > 0 && state.runDistance > state.bestDistance;
-      this.distance.setColor(beaten ? '#ffd24a' : '#ffffff');
+      this.distance.setColor(beaten ? UI_COLORS.gold : UI_COLORS.white);
       if (beaten) this.best.setText(GAME_TEXT.newRecord);
     }
     if (state.bestDistance !== this.shown.bestDistance) {
       this.best.setText(
-        state.bestDistance > 0
-          ? `${GAME_TEXT.bestLabel} ${formatMeters(state.bestDistance)}`
-          : GAME_TEXT.firstShift,
+        state.bestDistance > 0 ? formatMeters(state.bestDistance) : GAME_TEXT.firstShift,
       );
     }
     if (state.coins !== this.shown.coins) {
       this.coins.setText(formatCount(state.coins));
       this.placeDeliveries();
+      if (state.coins > (this.shown.coins ?? state.coins)) this.pulse(this.coinIcon, 0.95);
     }
     if (state.deliveries !== this.shown.deliveries) {
       this.deliveries.setText(formatCount(state.deliveries));
+      if (state.deliveries > (this.shown.deliveries ?? state.deliveries)) {
+        this.pulse(this.deliveryIcon, 0.62);
+      }
     }
     if (
       state.carrying !== this.shown.carrying ||
       state.customerIndex !== this.shown.customerIndex
     ) {
       this.stopIcon
-        .setTexture(state.carrying ? customerTextureKey(state.customerIndex) : 'mgd-parcel')
-        .setScale(STOP_ICON_SCALE * this.scale);
+        .setFrame(state.carrying ? residentFrame(state.customerIndex, 'wave') : 'parcel')
+        .setScale(ART_UNIT * (state.carrying ? 0.42 : 0.7));
       this.shownStopDistance = Number.NEGATIVE_INFINITY;
     }
     this.updateStop(state.distanceToStop);
@@ -163,67 +139,71 @@ export class RunHud {
   }
 
   layout(viewport: Readonly<ViewportSnapshot>): void {
-    const scale = getUiScale(viewport);
-    this.scale = scale;
     const left = viewport.safeArea.left + EDGE;
-    const top = viewport.safeArea.top + EDGE - 4;
+    const top = viewport.safeArea.top + EDGE;
     const right = viewport.width - viewport.safeArea.right - EDGE;
-    for (const text of [this.best, this.coins, this.deliveries, this.distance, this.stopText]) {
-      text.setScale(scale);
-    }
-    this.coinIcon.setScale(COIN_ICON_SCALE * scale);
-    this.deliveryIcon.setScale(DELIVERY_ICON_SCALE * scale);
-    this.stopIcon.setScale(STOP_ICON_SCALE * scale);
-    this.distance.setPosition(left, top);
-    this.best.setPosition(left + 1, top + 34 * scale);
-    const countersY = top + 68 * scale;
-    this.coinIcon.setPosition(left + 10 * scale, countersY);
-    this.coins.setPosition(left + 26 * scale, countersY);
+    this.distance.setPosition(left - 4, top - 10);
+    this.bestIcon.setPosition(left + 10, top + 48);
+    this.best.setPosition(left + 24, top + 48);
+    const countersY = top + 78;
+    this.coinIcon.setPosition(left + 13, countersY);
+    this.coins.setPosition(left + 32, countersY);
     this.deliveryIcon.setY(countersY);
     this.deliveries.setY(countersY);
     this.placeDeliveries();
     const center = (viewport.safeArea.left + viewport.width - viewport.safeArea.right) / 2;
-    this.stopIcon.setPosition(center - 30 * scale, top + 18 * scale);
-    this.stopText.setPosition(center - 10 * scale, top + 18 * scale);
-    const buttonY = top + (BUTTON_SIZE / 2 - 2) * scale;
-    const pauseX = right - (BUTTON_SIZE / 2 - 4) * scale;
-    const muteX = pauseX - BUTTON_SIZE * scale;
+    this.stopPill.setPosition(center, top + 16);
+    this.stopIcon.setPosition(center - 46, top + 16);
+    this.stopText.setPosition(center - 20, top + 16);
+    const buttonY = top + 18;
+    const pauseX = right - 24;
     for (const [button, zone, x] of [
       [this.pauseButton, this.pauseZone, pauseX],
-      [this.muteButton, this.muteZone, muteX],
+      [this.muteButton, this.muteZone, pauseX - BUTTON_PITCH],
     ] as const) {
-      button.setPosition(x, buttonY).setScale(scale);
-      zone.setPosition(x, buttonY).setScale(scale);
+      button.setPosition(x, buttonY);
+      zone.setPosition(x, buttonY);
     }
   }
 
   destroy(): void {
-    for (const object of [
+    this.scene.tweens.killTweensOf([this.coinIcon, this.deliveryIcon]);
+    for (const object of [...this.runObjects(), this.muteButton, this.muteZone, this.pauseZone]) {
+      object.destroy();
+    }
+  }
+
+  private runObjects() {
+    return [
       this.best,
+      this.bestIcon,
       this.coinIcon,
       this.coins,
       this.deliveries,
       this.deliveryIcon,
       this.distance,
-      this.muteButton,
-      this.muteZone,
       this.pauseButton,
-      this.pauseZone,
       this.stopIcon,
+      this.stopPill,
       this.stopText,
-    ]) {
-      object.destroy();
-    }
+    ] as const;
   }
 
   private placeDeliveries(): void {
-    this.deliveryIcon.x = this.coins.x + this.coins.displayWidth + 24 * this.scale;
-    this.deliveries.x = this.deliveryIcon.x + 16 * this.scale;
+    this.deliveryIcon.x = this.coins.x + this.coins.displayWidth + 28;
+    this.deliveries.x = this.deliveryIcon.x + 20;
+  }
+
+  private pulse(icon: GameObjects.Image, size: number): void {
+    this.scene.tweens.killTweensOf(icon);
+    icon.setScale(ART_UNIT * size * 1.3);
+    this.scene.tweens.add({ targets: icon, scale: ART_UNIT * size, duration: PULSE_MILLISECONDS });
   }
 
   private updateStop(distanceToStop: number | null): void {
     const visible = distanceToStop !== null && distanceToStop > 0;
     this.stopIcon.setVisible(visible);
+    this.stopPill.setVisible(visible);
     this.stopText.setVisible(visible);
     if (!visible) return;
     if (Math.abs(distanceToStop - this.shownStopDistance) < DISTANCE_REFRESH_UNITS) return;
@@ -231,16 +211,22 @@ export class RunHud {
     this.stopText.setText(formatMeters(distanceToStop));
   }
 
-  private createZone(onPress: () => void): GameObjects.Zone {
+  private createZone(onPress: () => void, button: GameObjects.Image): GameObjects.Zone {
     const zone = this.scene.add
-      .zone(0, 0, BUTTON_SIZE, BUTTON_SIZE)
-      .setDepth(HUD_DEPTH + 201)
+      .zone(0, 0, BUTTON_PITCH, BUTTON_PITCH)
+      .setDepth(BUTTON_DEPTH + 1)
       .setInteractive({ useHandCursor: true });
     zone.on(
       'pointerdown',
       (_pointer: Input.Pointer, _x: number, _y: number, event: Types.Input.EventData) => {
         // A system button must never double as thrust, start, retry or resume.
         event.stopPropagation();
+        this.scene.tweens.add({
+          targets: button,
+          scale: { from: ART_UNIT * 0.86, to: ART_UNIT },
+          duration: 160,
+          ease: 'Back.easeOut',
+        });
         onPress();
       },
     );

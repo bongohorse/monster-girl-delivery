@@ -1,7 +1,7 @@
 import type { PrototypeRunResultSnapshot } from './PrototypeRunResult';
 
 /** Short M5 prototype aftermath before retry is accepted. Tune through focused playtest work. */
-export const PROTOTYPE_FAIL_STATE_DURATION_SECONDS = 0.65;
+export const PROTOTYPE_FAIL_STATE_DURATION_SECONDS = 0.9;
 
 export type PrototypeDeathRetryPhase = 'running' | 'fail-state' | 'retry-ready';
 

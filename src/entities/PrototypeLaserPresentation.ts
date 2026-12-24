@@ -8,9 +8,18 @@ import type { LogicalHazardSpawnInstance } from '../generation/PatternSpawnSched
 import { isPrototypeLaserHazard } from '../hazards/PrototypeLaserHazard';
 import type { TimedLaserLifecycleState } from '../hazards/TimedLaserLifecycle';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
+import { ART_UNIT, addArt } from './GameArt';
 
-const LASER_EMITTER_RADIUS = 20;
-const LASER_EMITTER_INSET = 18;
+const LASER_DEPTH = -45;
+/** The drawn beam core is lethal at this thickness inside a 72 unit high sprite. */
+const BEAM_CORE_THICKNESS = 24;
+const BEAM_SPRITE_THICKNESS = 72;
+const AIM_SPRITE_THICKNESS = 24;
+const EMITTER_REST_INSET = 26;
+const EMITTER_HIDDEN_INSET = -44;
+/** Distance from the emitter center to its muzzle. */
+const EMITTER_MUZZLE = 33;
+const EMITTER_SLIDE_SHARE = 0.45;
 
 const getLogicalViewport = (scene: Scene): Readonly<{ height: number; width: number }> | null => {
   const camera = scene.cameras?.main;
@@ -29,10 +38,77 @@ const getLogicalViewport = (scene: Scene): Readonly<{ height: number; width: num
 };
 
 const clamp01 = (value: number): number => Math.max(0, Math.min(1, value));
+const easeOut = (value: number): number => 1 - (1 - clamp01(value)) ** 3;
+
+interface LaserLook {
+  readonly aimAlpha: number;
+  readonly aimThickness: number;
+  readonly beamAlpha: number;
+  readonly beamThickness: number;
+  readonly emitterReach: number;
+  readonly flare: number;
+}
+
+const HIDDEN_LOOK: Readonly<LaserLook> = Object.freeze({
+  aimAlpha: 0,
+  aimThickness: 1,
+  beamAlpha: 0,
+  beamThickness: 1,
+  emitterReach: 0,
+  flare: 0,
+});
+
+/** Appearance of one lifecycle moment. The full beam shows only while it is lethal. */
+export const resolveLaserLook = (
+  phase: TimedLaserLifecycleState['phase'],
+  progress: number,
+  seconds: number,
+): Readonly<LaserLook> => {
+  const shimmer = Math.sin(seconds * 47);
+  switch (phase) {
+    case 'off':
+      return HIDDEN_LOOK;
+    case 'telegraph':
+      return {
+        ...HIDDEN_LOOK,
+        aimAlpha: clamp01((progress - 0.25) * 3) * (0.5 + 0.2 * Math.sin(seconds * 14)),
+        emitterReach: easeOut(progress / EMITTER_SLIDE_SHARE),
+        flare: 0.12 + 0.1 * progress,
+      };
+    case 'charge':
+      return {
+        ...HIDDEN_LOOK,
+        aimAlpha: 0.65 + 0.35 * Math.abs(Math.sin(progress * Math.PI * 7)),
+        aimThickness: 1 + progress * 0.7,
+        emitterReach: 1,
+        flare: 0.25 + 0.6 * progress,
+      };
+    case 'on':
+      return {
+        ...HIDDEN_LOOK,
+        // A short overshoot sells the discharge without hiding the lethal core.
+        beamAlpha: 1,
+        beamThickness: 1 + 0.35 * (1 - clamp01(progress * 6)) + shimmer * 0.05,
+        emitterReach: 1,
+        flare: 1 + shimmer * 0.1,
+      };
+    default:
+      return {
+        ...HIDDEN_LOOK,
+        beamAlpha: 0.7 * (1 - clamp01(progress * 2)),
+        beamThickness: Math.max(0.05, 1 - progress * 2),
+        emitterReach: 1 - easeOut(progress),
+        flare: 0.4 * (1 - progress),
+      };
+  }
+};
 
 /** Presentation-only renderer; lifecycle and collision remain Phaser-independent authorities. */
 export class PrototypeLaserPresentation {
-  private graphics?: GameObjects.Graphics;
+  private readonly aim: GameObjects.Image;
+  private readonly beam: GameObjects.Image;
+  private readonly emitters: ReadonlyArray<GameObjects.Image>;
+  private readonly flares: ReadonlyArray<GameObjects.Image>;
 
   constructor(
     private readonly scene: Scene,
@@ -41,7 +117,11 @@ export class PrototypeLaserPresentation {
     if (!isPrototypeLaserHazard(hazard)) {
       throw new TypeError('PrototypeLaserPresentation requires a Laser hazard.');
     }
-    this.graphics = scene.add.graphics().setDepth(-45);
+    const add = (frame: string, depth: number) => addArt(scene, frame, depth).setVisible(false);
+    this.aim = add('laser-aim', LASER_DEPTH);
+    this.beam = add('laser-beam', LASER_DEPTH);
+    this.flares = [add('laser-flare', LASER_DEPTH + 1), add('laser-flare', LASER_DEPTH + 1)];
+    this.emitters = [add('laser-emitter', LASER_DEPTH + 2), add('laser-emitter', LASER_DEPTH + 2)];
   }
 
   render(
@@ -50,148 +130,76 @@ export class PrototypeLaserPresentation {
     lifecycle: Readonly<TimedLaserLifecycleState> | null,
     verticalProjection: PrototypeVerticalOffsetOrProjection = 0,
   ): void {
-    const graphics = this.graphics;
     const viewport = getLogicalViewport(this.scene);
-    if (!graphics || !viewport || !isPrototypeLaserHazard(this.hazard)) {
-      return;
-    }
+    if (!viewport || !isPrototypeLaserHazard(this.hazard)) return;
+    const phase = lifecycle && !lifecycle.complete ? lifecycle.phase : 'off';
+    const { behavior } = this.hazard;
+    const phaseSeconds = {
+      charge: behavior.lifecycle.chargeSeconds,
+      off: behavior.lifecycle.offSeconds,
+      on: behavior.lifecycle.onSeconds,
+      recovery: behavior.lifecycle.recoverySeconds,
+      telegraph: behavior.lifecycle.telegraphSeconds,
+    }[phase];
+    const elapsed = lifecycle?.elapsedPhaseSeconds ?? 0;
+    const progress = clamp01(phaseSeconds > 0 ? elapsed / phaseSeconds : 1);
+    const look = resolveLaserLook(phase, progress, elapsed);
 
-    const state = lifecycle ?? { complete: false, elapsedPhaseSeconds: 0, phase: 'off' as const };
-    graphics.clear();
-    if (state.complete) {
-      graphics.setVisible(false);
-      return;
-    }
-    graphics.setVisible(true);
-
-    const behavior = this.hazard.behavior;
     const projection = resolveVerticalProjection(verticalProjection);
-    const authoredCenterX = (this.hazard.hitbox.left + this.hazard.hitbox.right) / 2;
-    const authoredCenterY = (this.hazard.hitbox.top + this.hazard.hitbox.bottom) / 2;
     const horizontal = behavior.orientation === 'horizontal';
-    const screenCenterX = playerScreenX + authoredCenterX - runState.distance;
-    const screenCenterY = projectLogicalYToScreen(authoredCenterY, projection);
+    const { hitbox } = this.hazard;
+    const centerX = playerScreenX + (hitbox.left + hitbox.right) / 2 - runState.distance;
+    const centerY = projectLogicalYToScreen((hitbox.top + hitbox.bottom) / 2, projection);
     const finiteLength = behavior.finiteLength ?? 1;
-    const beam = horizontal
-      ? behavior.span === 'screen'
-        ? { x1: 0, y1: screenCenterY, x2: viewport.width, y2: screenCenterY }
-        : {
-            x1: screenCenterX - finiteLength / 2,
-            y1: screenCenterY,
-            x2: screenCenterX + finiteLength / 2,
-            y2: screenCenterY,
-          }
+    // Everything below works along the beam; `place` turns it into screen coordinates.
+    const across = horizontal
+      ? centerY
       : behavior.span === 'screen'
-        ? {
-            x1: viewport.width * (behavior.screenPositionRatio ?? 0.5),
-            y1: 0,
-            x2: viewport.width * (behavior.screenPositionRatio ?? 0.5),
-            y2: viewport.height,
-          }
-        : {
-            x1: screenCenterX,
-            y1: screenCenterY - (finiteLength * projection.scaleY) / 2,
-            x2: screenCenterX,
-            y2: screenCenterY + (finiteLength * projection.scaleY) / 2,
-          };
-    const phaseDuration =
-      state.phase === 'off'
-        ? behavior.lifecycle.offSeconds
-        : state.phase === 'telegraph'
-          ? behavior.lifecycle.telegraphSeconds
-          : state.phase === 'charge'
-            ? behavior.lifecycle.chargeSeconds
-            : state.phase === 'on'
-              ? behavior.lifecycle.onSeconds
-              : behavior.lifecycle.recoverySeconds;
-    const progress = clamp01(state.elapsedPhaseSeconds / phaseDuration);
+        ? viewport.width * (behavior.screenPositionRatio ?? 0.5)
+        : centerX;
+    const fullLength = horizontal ? viewport.width : viewport.height;
+    const alongCenter = horizontal ? centerX : centerY;
+    const start = behavior.span === 'screen' ? 0 : alongCenter - finiteLength / 2;
+    const end = behavior.span === 'screen' ? fullLength : alongCenter + finiteLength / 2;
+    const place = (image: GameObjects.Image, along: number): GameObjects.Image =>
+      horizontal ? image.setPosition(along, across) : image.setPosition(across, along);
+    const turn = horizontal ? 0 : Math.PI / 2;
 
-    const beamAlpha =
-      state.phase === 'off'
-        ? 0
-        : state.phase === 'telegraph'
-          ? 0.42
-          : state.phase === 'charge'
-            ? 0.5 + 0.35 * progress
-            : state.phase === 'on'
-              ? 1
-              : 0.45 * (1 - progress);
-    const glowThickness =
-      state.phase === 'on'
-        ? behavior.visualGlowThickness
-        : state.phase === 'charge'
-          ? behavior.telegraphThickness +
-            (behavior.visualGlowThickness * 0.55 - behavior.telegraphThickness) * progress
-          : behavior.telegraphThickness;
-    const coreThickness =
-      state.phase === 'on'
-        ? behavior.lethalThickness
-        : state.phase === 'charge'
-          ? behavior.telegraphThickness + 2 * progress
-          : behavior.telegraphThickness;
-    const thicknessScale = horizontal ? projection.scaleY : 1;
-
-    const drawBeam = (thickness: number, color: number, alpha: number): void => {
-      if (beamAlpha <= 0 || alpha <= 0) {
-        return;
-      }
-      graphics.lineStyle(thickness * thicknessScale, color, alpha * beamAlpha);
-      graphics.lineBetween(beam.x1, beam.y1, beam.x2, beam.y2);
+    const inset =
+      behavior.span === 'screen'
+        ? EMITTER_HIDDEN_INSET + (EMITTER_REST_INSET - EMITTER_HIDDEN_INSET) * look.emitterReach
+        : 0;
+    const muzzles = [start + inset + EMITTER_MUZZLE, end - inset - EMITTER_MUZZLE] as const;
+    const length = Math.max(1, muzzles[1] - muzzles[0]);
+    const stretch = (image: GameObjects.Image, thickness: number, alpha: number): void => {
+      place(image, (muzzles[0] + muzzles[1]) / 2)
+        .setVisible(alpha > 0)
+        .setAlpha(alpha)
+        .setDisplaySize(length, thickness)
+        .setRotation(turn);
     };
-
-    if (state.phase !== 'off') {
-      drawBeam(glowThickness, 0xff5a36, state.phase === 'on' ? 0.45 : 0.25);
-      drawBeam(coreThickness, state.phase === 'on' ? 0xffffff : 0xff7043, 1);
-      if (state.phase === 'on') {
-        drawBeam(Math.max(3, coreThickness * 0.28), 0xfff5b5, 1);
-      }
-    }
-
-    const chargePulse =
-      state.phase === 'charge' ? 0.55 + 0.45 * Math.sin(progress * Math.PI * 8) ** 2 : 1;
-    const emitterAlpha =
-      state.phase === 'off'
-        ? 0.32
-        : state.phase === 'recovery'
-          ? 0.75 * (1 - progress)
-          : Math.min(1, (0.62 + 0.38 * progress) * chargePulse);
-    const emitterColor = state.phase === 'on' ? 0xffffff : 0xff6b35;
-    const drawEmitter = (x: number, y: number): void => {
-      graphics
-        .fillStyle(0xff3d1f, 0.24 * emitterAlpha)
-        .fillCircle(x, y, LASER_EMITTER_RADIUS + 7)
-        .fillStyle(0xff8c42, 0.65 * emitterAlpha)
-        .fillCircle(x, y, LASER_EMITTER_RADIUS)
-        .lineStyle(3, 0xffd166, Math.max(0.25, emitterAlpha))
-        .strokeCircle(x, y, LASER_EMITTER_RADIUS)
-        .fillStyle(emitterColor, Math.max(0.35, emitterAlpha))
-        .fillCircle(x, y, 7);
-    };
-
-    if (behavior.span === 'screen') {
-      if (horizontal) {
-        drawEmitter(LASER_EMITTER_INSET, beam.y1);
-        drawEmitter(viewport.width - LASER_EMITTER_INSET, beam.y2);
-      } else {
-        drawEmitter(beam.x1, LASER_EMITTER_INSET);
-        drawEmitter(beam.x2, viewport.height - LASER_EMITTER_INSET);
-      }
-    } else {
-      drawEmitter(beam.x1, beam.y1);
-      drawEmitter(beam.x2, beam.y2);
-    }
-
-    // Coordinates above are resolved directly into logical screen space for both span modes.
-    graphics.setPosition(0, 0);
-    graphics.setScale?.(1, 1);
+    stretch(this.aim, AIM_SPRITE_THICKNESS * look.aimThickness, look.aimAlpha);
+    stretch(
+      this.beam,
+      (BEAM_SPRITE_THICKNESS * behavior.lethalThickness * look.beamThickness) / BEAM_CORE_THICKNESS,
+      look.beamAlpha,
+    );
+    this.emitters.forEach((emitter, index) => {
+      place(emitter, index === 0 ? start + inset : end - inset)
+        .setVisible(look.emitterReach > 0)
+        .setFlipX(index === 1)
+        .setRotation(turn);
+    });
+    this.flares.forEach((flare, index) => {
+      place(flare, muzzles[index] ?? 0)
+        .setVisible(look.flare > 0)
+        .setAlpha(Math.min(1, look.flare))
+        .setScale(ART_UNIT * (0.45 + look.flare * 0.65))
+        .setRotation(elapsed * 3);
+    });
   }
 
   destroy(): void {
-    if (!this.graphics) {
-      return;
-    }
-    const graphics = this.graphics;
-    this.graphics = undefined;
-    graphics.destroy();
+    for (const image of [this.aim, this.beam, ...this.emitters, ...this.flares]) image.destroy();
   }
 }

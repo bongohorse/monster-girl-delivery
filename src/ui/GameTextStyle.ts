@@ -1,44 +1,58 @@
 import type { GameObjects, Scene } from 'phaser';
-import type { ViewportSnapshot } from '../core/ViewportService';
+import { ART_ATLAS_KEY, ART_UNIT } from '../entities/GameArt';
 
-export const GAME_FONT_KEY = 'MGD Pixel';
-export const GAME_FONT_URL = 'assets/fonts/jersey-15-latin-400.woff2';
+export const GAME_FONT_KEY = 'MGD Display';
+export const GAME_FONT_URL = 'assets/fonts/lilita-one.ttf';
 
-/** The face is narrow, so callers pass the cap size they want and get a slightly larger font. */
-const FONT_SIZE_RATIO = 1.18;
+export const UI_COLORS = Object.freeze({
+  bad: '#ff9db0',
+  cool: '#8ff0ff',
+  gold: '#ffd84a',
+  ink: '#1a0c22',
+  soft: '#d7c9ff',
+  white: '#ffffff',
+});
 
-const UI_REFERENCE_HEIGHT = 390;
-/** Narrowest window that fits the result card at its designed size. */
-const UI_REFERENCE_WIDTH = 410;
-const UI_MAX_SCALE = 1.7;
-const UI_MIN_SCALE = 0.5;
+const defaultOutline = (size: number): number => Math.max(4, Math.round(size / 4));
 
-/**
- * Phones show the interface at its designed size and taller tablets enlarge it with the screen. Only
- * a narrow window, such as a portrait browser preview, shrinks it.
- */
-export const getUiScale = (viewport: Readonly<ViewportSnapshot>): number =>
-  Math.max(
-    UI_MIN_SCALE,
-    Math.min(
-      UI_MAX_SCALE,
-      viewport.width / UI_REFERENCE_WIDTH,
-      Math.max(1, viewport.height / UI_REFERENCE_HEIGHT),
-    ),
-  );
-
-export const toFontSize = (size: number): number => Math.round(size * FONT_SIZE_RATIO);
-
+/** Rounded display lettering with the same dark contour as the drawings. */
 export const createGameText = (
   scene: Scene,
   size: number,
   color: string,
-  outline = Math.max(3, Math.round(size / 5)),
+  outline = defaultOutline(size),
 ): GameObjects.Text =>
-  scene.add.text(0, 0, '', {
-    color,
-    fontFamily: `"${GAME_FONT_KEY}", Arial, sans-serif`,
-    fontSize: `${toFontSize(size)}px`,
-    stroke: '#1a1230',
-    strokeThickness: outline,
-  });
+  scene.add
+    .text(0, 0, '', {
+      color,
+      fontFamily: `"${GAME_FONT_KEY}", Arial, sans-serif`,
+      fontSize: `${size}px`,
+      stroke: UI_COLORS.ink,
+      strokeThickness: outline,
+    })
+    .setShadow(0, Math.max(1.5, size / 14), UI_COLORS.ink, 0, true, true);
+
+/** Stretchable frame from the atlas; `corner` is the unstretched border in logical units. */
+export const createFrame = (
+  scene: Scene,
+  frame: 'action' | 'panel' | 'pill',
+  width: number,
+  height: number,
+  corner: number,
+): GameObjects.NineSlice => {
+  const border = corner / ART_UNIT;
+  return scene.add
+    .nineslice(
+      0,
+      0,
+      ART_ATLAS_KEY,
+      frame,
+      width / ART_UNIT,
+      height / ART_UNIT,
+      border,
+      border,
+      border,
+      border,
+    )
+    .setScale(ART_UNIT);
+};

@@ -1,4 +1,4 @@
-import type { GameObjects, Scene } from 'phaser';
+import type { Scene } from 'phaser';
 import {
   type PrototypeVerticalOffsetOrProjection,
   resolveVerticalProjection,
@@ -6,7 +6,6 @@ import {
 import type { LogicalHazardSpawnInstance } from '../generation/PatternSpawnScheduler';
 import type { HazardGameplayState } from '../hazards/HazardReactionState';
 import {
-  getPrototypeZapperGrazePadding,
   isPrototypeZapperHazard,
   resolvePrototypeZapperGeometry,
 } from '../hazards/PrototypeZapperHazard';
@@ -17,6 +16,7 @@ import {
   type TimedZapperSimulationState,
 } from '../hazards/TimedZapperSimulation';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
+import { ART_UNIT, ArtPool } from './GameArt';
 
 export type PrototypeZapperPresentationState = 'on' | 'charge' | 'off' | 'disabled' | 'destroyed';
 
@@ -32,13 +32,19 @@ interface PrototypeZapperPresentationSample {
 
 const EMPTY_STATE_SOURCES: Readonly<PrototypeZapperPresentationStateSources> = Object.freeze({});
 
-const ZAPPER_COLORS = Object.freeze({
-  body: 0xffd166,
-  charge: 0xff9f1c,
-  disabled: 0x7d8597,
-  glow: 0xff9f1c,
-  white: 0xffffff,
-});
+const ZAPPER_DEPTH = -50;
+/** Drawn lengths of the two bolt variants, in logical units. */
+const SHORT_BEAM_LENGTH = 104;
+const LONG_BEAM_LENGTH = 208;
+const BEAM_SPRITE_THICKNESS = 44;
+/** The drawn bolt fills the authoritative beam at this thickness. */
+const BEAM_DRAWN_THICKNESS = 14;
+const BEAM_FRAMES = 4;
+const BEAM_FRAMES_PER_SECOND = 18;
+const NODE_DRAWN_RADIUS = 21;
+const DORMANT_TINT = 0x8a86a8;
+/** Lights reach a little further than the geometry that keeps a Zapper on screen. */
+const GLOW_MARGIN = 32;
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
@@ -79,54 +85,23 @@ export const resolvePrototypeZapperPresentationSample = (
   return Object.freeze({ chargeProgress, state });
 };
 
-const drawLine = (
-  graphics: GameObjects.Graphics,
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-): void => {
-  graphics.beginPath();
-  graphics.moveTo(ax, ay);
-  graphics.lineTo(bx, by);
-  graphics.strokePath();
-};
+interface ScreenPoint {
+  readonly x: number;
+  readonly y: number;
+}
 
-const drawDashedLine = (
-  graphics: GameObjects.Graphics,
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-): void => {
-  const dx = bx - ax;
-  const dy = by - ay;
-  const segmentCount = 7;
-  for (let index = 0; index < segmentCount; index += 2) {
-    const start = index / segmentCount;
-    const end = Math.min(1, (index + 1) / segmentCount);
-    drawLine(graphics, ax + dx * start, ay + dy * start, ax + dx * end, ay + dy * end);
-  }
-};
-
-const drawDisabledEndpoint = (
-  graphics: GameObjects.Graphics,
-  x: number,
-  y: number,
-  radius: number,
-): void => {
-  graphics.strokeCircle(x, y, radius);
-  const crossRadius = Math.max(3, radius * 0.45);
-  drawLine(graphics, x - crossRadius, y - crossRadius, x + crossRadius, y + crossRadius);
-  drawLine(graphics, x - crossRadius, y + crossRadius, x + crossRadius, y - crossRadius);
-};
-
-/** Draws every visible Zapper with the same Graphics layers from authoritative geometry and state. */
+/** Draws every visible Zapper from authoritative geometry and state with shared sprites. */
 export class PrototypeZapperPresentation {
-  private graphics?: GameObjects.Graphics;
+  private readonly beams: ArtPool;
+  private readonly halos: ArtPool;
+  private readonly nodes: ArtPool;
   private destroyed = false;
 
-  constructor(private readonly scene: Scene) {}
+  constructor(private readonly scene: Scene) {
+    this.halos = new ArtPool(scene, ZAPPER_DEPTH - 1);
+    this.beams = new ArtPool(scene, ZAPPER_DEPTH);
+    this.nodes = new ArtPool(scene, ZAPPER_DEPTH + 1);
+  }
 
   render(
     spawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>,
@@ -135,165 +110,120 @@ export class PrototypeZapperPresentation {
     verticalProjection: PrototypeVerticalOffsetOrProjection = 0,
     stateSources: Readonly<PrototypeZapperPresentationStateSources> = EMPTY_STATE_SOURCES,
   ): void {
-    if (this.destroyed) {
-      return;
-    }
-    if (spawns.length === 0) {
-      this.graphics?.clear();
-      this.graphics?.setVisible(false);
-      return;
-    }
-
-    this.ensureResources();
-    const graphics = this.graphics;
-    if (!graphics) {
-      return;
-    }
-
+    if (this.destroyed) return;
+    this.begin();
     const projection = resolveVerticalProjection(verticalProjection);
     const simulationSeconds = runState.simulationSeconds ?? 0;
-    const resolveGameplayState = stateSources.resolveGameplayState;
-    const timedZappers = stateSources.timedZappers;
+    const { resolveGameplayState, timedZappers } = stateSources;
     const camera = this.scene.cameras?.main;
     const cameraZoom = camera?.zoom && camera.zoom > 0 ? camera.zoom : 1;
     const viewportWidth = (camera?.width ?? Number.POSITIVE_INFINITY) / cameraZoom;
-    const viewportHeight = (camera?.height ?? Number.POSITIVE_INFINITY) / cameraZoom;
-    let hasVisibleZapper = false;
-
-    graphics.clear();
-    graphics.setVisible(true);
-    graphics.setPosition(0, projection.offsetY);
-    graphics.setScale?.(1, projection.scaleY);
 
     for (const spawn of spawns) {
       const geometry = resolvePrototypeZapperGeometry(spawn, simulationSeconds);
-      if (!geometry) {
-        continue;
-      }
-      const ax = playerScreenX + geometry.endpointA.center.x - runState.distance;
-      const ay = geometry.endpointA.center.y;
-      const bx = playerScreenX + geometry.endpointB.center.x - runState.distance;
-      const by = geometry.endpointB.center.y;
-      const beamWidth = geometry.beam.radius * 2;
-      const endpointRadius = geometry.endpointA.radius;
-      const padding = getPrototypeZapperGrazePadding(spawn);
-      const visualPadding = Math.max(
-        endpointRadius + padding.endpoints,
-        beamWidth + padding.beam,
-        32,
-      );
-      const left = Math.min(ax, bx) - visualPadding;
-      const right = Math.max(ax, bx) + visualPadding;
-      const top = projection.offsetY + (Math.min(ay, by) - visualPadding) * projection.scaleY;
-      const bottom = projection.offsetY + (Math.max(ay, by) + visualPadding) * projection.scaleY;
-      if (right < 0 || left > viewportWidth || bottom < 0 || top > viewportHeight) {
-        continue;
-      }
+      if (!geometry) continue;
+      const a = {
+        x: playerScreenX + geometry.endpointA.center.x - runState.distance,
+        y: projection.offsetY + geometry.endpointA.center.y * projection.scaleY,
+      };
+      const b = {
+        x: playerScreenX + geometry.endpointB.center.x - runState.distance,
+        y: projection.offsetY + geometry.endpointB.center.y * projection.scaleY,
+      };
+      const margin = geometry.endpointA.radius + GLOW_MARGIN;
+      if (Math.max(a.x, b.x) + margin < 0 || Math.min(a.x, b.x) - margin > viewportWidth) continue;
 
       const gameplayState = resolveGameplayState?.(spawn) ?? 'active';
       const timedLifecycle = timedZappers ? getTimedZapperLifecycle(timedZappers, spawn) : null;
       const sample = resolvePrototypeZapperPresentationSample(spawn, timedLifecycle, gameplayState);
-      if (sample.state === 'destroyed') {
-        continue;
-      }
-
-      hasVisibleZapper = true;
-
+      if (sample.state === 'destroyed') continue;
       this.drawZapper(
-        graphics,
-        ax,
-        ay,
-        bx,
-        by,
-        beamWidth,
-        endpointRadius,
+        a,
+        b,
+        geometry.beam.radius * 2,
+        geometry.endpointA.radius,
         sample,
-        simulationSeconds,
+        // Neighbours flicker out of step; the offset only depends on the authored position.
+        simulationSeconds + (geometry.endpointA.center.x % 97) * 0.013,
       );
     }
-
-    if (!hasVisibleZapper) {
-      graphics.setVisible(false);
-    }
+    this.finish();
   }
 
   destroy(): void {
-    if (this.destroyed) {
-      return;
-    }
+    if (this.destroyed) return;
     this.destroyed = true;
-    this.graphics?.destroy();
-    this.graphics = undefined;
+    this.halos.destroy();
+    this.beams.destroy();
+    this.nodes.destroy();
   }
 
-  private ensureResources(): void {
-    if (!this.graphics) {
-      this.graphics = this.scene.add.graphics().setDepth(-50);
-    }
+  private begin(): void {
+    this.halos.begin();
+    this.beams.begin();
+    this.nodes.begin();
+  }
+
+  private finish(): void {
+    this.halos.finish();
+    this.beams.finish();
+    this.nodes.finish();
   }
 
   private drawZapper(
-    graphics: GameObjects.Graphics,
-    ax: number,
-    ay: number,
-    bx: number,
-    by: number,
-    beamWidth: number,
+    a: Readonly<ScreenPoint>,
+    b: Readonly<ScreenPoint>,
+    beamThickness: number,
     endpointRadius: number,
-    sample: Readonly<PrototypeZapperPresentationSample>,
-    simulationSeconds: number,
+    { chargeProgress, state }: Readonly<PrototypeZapperPresentationSample>,
+    seconds: number,
   ): void {
-    switch (sample.state) {
-      case 'destroyed':
-        return;
-      case 'off':
-        graphics.lineStyle(2, ZAPPER_COLORS.body, 0.32);
-        graphics.strokeCircle(ax, ay, endpointRadius);
-        graphics.strokeCircle(bx, by, endpointRadius);
-        return;
-      case 'disabled':
-        graphics.lineStyle(2, ZAPPER_COLORS.disabled, 0.45);
-        drawDisabledEndpoint(graphics, ax, ay, endpointRadius);
-        drawDisabledEndpoint(graphics, bx, by, endpointRadius);
-        return;
-      case 'charge': {
-        const pulse = 0.65 + 0.35 * Math.abs(Math.sin(simulationSeconds * 7));
-        const width = Math.max(2, beamWidth * (0.25 + sample.chargeProgress * 0.5));
-        graphics.lineStyle(width + 5, ZAPPER_COLORS.glow, 0.12 * pulse);
-        drawDashedLine(graphics, ax, ay, bx, by);
-        graphics.lineStyle(
-          width,
-          ZAPPER_COLORS.charge,
-          (0.34 + sample.chargeProgress * 0.38) * pulse,
-        );
-        drawDashedLine(graphics, ax, ay, bx, by);
-        graphics.lineStyle(2, ZAPPER_COLORS.body, 0.65 + sample.chargeProgress * 0.25);
-        graphics.strokeCircle(ax, ay, endpointRadius + sample.chargeProgress * 3);
-        graphics.strokeCircle(bx, by, endpointRadius + sample.chargeProgress * 3);
-        return;
+    const live = state === 'on';
+    const charging = state === 'charge';
+    const pulse = Math.sin(seconds * 21);
+    if (live || charging) {
+      const share = live ? 1 : 0.15 + chargeProgress * 0.45;
+      this.drawBeam(a, b, beamThickness * share, live ? 1 : 0.35 + 0.35 * Math.abs(pulse), seconds);
+      for (const { x, y } of [a, b]) {
+        this.halos
+          .next('zapper-halo')
+          .setPosition(x, y)
+          .setAlpha((live ? 0.95 : 0.3 + chargeProgress * 0.5) + pulse * 0.05)
+          .setScale(ART_UNIT * (1 + pulse * 0.06));
       }
-      case 'on':
-        graphics.lineStyle(beamWidth + 32, ZAPPER_COLORS.glow, 0.14);
-        drawLine(graphics, ax, ay, bx, by);
-        graphics.lineStyle(beamWidth + 18, ZAPPER_COLORS.glow, 0.24);
-        drawLine(graphics, ax, ay, bx, by);
-        graphics.lineStyle(beamWidth, ZAPPER_COLORS.body, 0.78);
-        drawLine(graphics, ax, ay, bx, by);
-        graphics.lineStyle(Math.max(2, beamWidth * 0.28), ZAPPER_COLORS.white, 0.9);
-        drawLine(graphics, ax, ay, bx, by);
-        graphics.fillStyle(ZAPPER_COLORS.glow, 0.14);
-        graphics.fillCircle(ax, ay, endpointRadius + 12);
-        graphics.fillCircle(bx, by, endpointRadius + 12);
-        graphics.fillStyle(ZAPPER_COLORS.glow, 0.3);
-        graphics.fillCircle(ax, ay, endpointRadius + 5);
-        graphics.fillCircle(bx, by, endpointRadius + 5);
-        graphics.fillStyle(ZAPPER_COLORS.body, 0.86);
-        graphics.fillCircle(ax, ay, endpointRadius);
-        graphics.fillCircle(bx, by, endpointRadius);
-        graphics.fillStyle(ZAPPER_COLORS.white, 0.94);
-        graphics.fillCircle(ax, ay, Math.max(3, endpointRadius * 0.32));
-        graphics.fillCircle(bx, by, Math.max(3, endpointRadius * 0.32));
-        return;
     }
+    const nodeScale = (ART_UNIT * endpointRadius) / NODE_DRAWN_RADIUS;
+    for (const [{ x, y }, direction] of [
+      [a, 1],
+      [b, -1],
+    ] as const) {
+      const node = this.nodes
+        .next('zapper-node')
+        .setPosition(x, y)
+        .setRotation(live || charging ? seconds * 1.7 * direction : 0)
+        .setScale(nodeScale * (live ? 1 + pulse * 0.025 : 1))
+        .setAlpha(state === 'off' ? 0.6 : 1);
+      if (state === 'off' || state === 'disabled') node.setTint(DORMANT_TINT);
+      else node.clearTint();
+    }
+  }
+
+  private drawBeam(
+    a: Readonly<ScreenPoint>,
+    b: Readonly<ScreenPoint>,
+    thickness: number,
+    alpha: number,
+    seconds: number,
+  ): void {
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    const variant = length > (SHORT_BEAM_LENGTH + LONG_BEAM_LENGTH) / 2 ? 'long' : 'short';
+    const step = Math.floor(seconds * BEAM_FRAMES_PER_SECOND);
+    this.beams
+      .next(`zapper-beam-${variant}-${step % BEAM_FRAMES}`)
+      .setPosition((a.x + b.x) / 2, (a.y + b.y) / 2)
+      .setRotation(Math.atan2(b.y - a.y, b.x - a.x))
+      .setDisplaySize(length, (BEAM_SPRITE_THICKNESS * thickness) / BEAM_DRAWN_THICKNESS)
+      .setFlipY(Math.floor(step / BEAM_FRAMES) % 2 === 1)
+      .setAlpha(alpha);
   }
 }
