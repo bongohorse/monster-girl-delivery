@@ -45,8 +45,8 @@ const makeHitbox = (
 
 export const getParcelPickupHitbox = (
   route: Readonly<ParcelDeliveryRoute>,
-): Readonly<LogicalHitbox> =>
-  makeHitbox(route.pickup, PARCEL_PICKUP_HALF_SIZE, PARCEL_PICKUP_HALF_SIZE);
+  halfSize = PARCEL_PICKUP_HALF_SIZE,
+): Readonly<LogicalHitbox> => makeHitbox(route.pickup, halfSize, halfSize);
 
 export const getParcelHandoffHitbox = (
   route: Readonly<ParcelDeliveryRoute>,
@@ -65,6 +65,7 @@ export const stepParcelDelivery = (
   flight: Readonly<VerticalFlightTrajectory>,
   elapsedSeconds: number,
   tuning: Readonly<RunMotionValues>,
+  pickupHalfSize = PARCEL_PICKUP_HALF_SIZE,
 ): Readonly<ParcelDeliveryRunState> => {
   if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
     throw new RangeError('Parcel step time must be non-negative and finite.');
@@ -100,7 +101,7 @@ export const stepParcelDelivery = (
   if (activeState.phase !== 'carrying') {
     if (
       distance + PROTOTYPE_PLAYER_COLLISION_EXTENTS.right <
-      route.pickup.runDistance - PARCEL_PICKUP_HALF_SIZE
+      route.pickup.runDistance - pickupHalfSize
     ) {
       return activeState;
     }
@@ -108,15 +109,13 @@ export const stepParcelDelivery = (
       motion.distance,
       tuning.baseScrollSpeed,
       flight,
-      getParcelPickupHitbox(route),
+      getParcelPickupHitbox(route, pickupHalfSize),
       elapsedSeconds,
     );
     if (pickup === null) {
       const pickupPassed =
         distance >
-        route.pickup.runDistance +
-          PARCEL_PICKUP_HALF_SIZE +
-          PROTOTYPE_PLAYER_COLLISION_EXTENTS.left;
+        route.pickup.runDistance + pickupHalfSize + PROTOTYPE_PLAYER_COLLISION_EXTENTS.left;
       return pickupPassed
         ? Object.freeze({
             phase: 'missed',

@@ -23,8 +23,17 @@ export const PROTOTYPE_LOGICAL_FLIGHT_BOUNDS: Readonly<VerticalFlightBounds> = O
   floorY: CORRIDOR_HEIGHT - PROTOTYPE_PLAYER_LOGICAL_VERTICAL_EXTENTS.bottom,
 });
 
-/** Almost four fifths of the stage show what is coming (#464): 1.1 seconds at the highest speed. */
-const PLAYER_X_FRACTION = 0.21;
+/**
+ * Seven tenths of the stage show what is coming (#464): 1.2 seconds at the highest speed. The rest
+ * gives the courier, her dragon and what she leaves behind a place on the screen.
+ */
+const PLAYER_X_FRACTION = 0.3;
+
+/**
+ * Run units behind the courier after which nothing can be seen any more, on the widest phone with a
+ * camera notch. Whatever leaves the run earlier would vanish in plain sight.
+ */
+export const BEHIND_COURIER_DISTANCE = 420;
 
 const sanitizeExtent = (value: number): number => (Number.isFinite(value) ? Math.max(0, value) : 0);
 

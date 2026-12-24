@@ -176,7 +176,8 @@ const evaluateFlightSegmentPosition = (
   );
 };
 
-const evaluateFlightTrajectoryPosition = (
+/** Height of the courier `elapsedSeconds` into the step that produced `trajectory`. */
+export const evaluateFlightTrajectoryPosition = (
   trajectory: Readonly<VerticalFlightTrajectory>,
   elapsedSeconds: number,
 ): number => {

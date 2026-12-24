@@ -1,0 +1,115 @@
+import type { FlightTuningValues } from '../config/FlightTuningConfig';
+import type { RunMotionValues } from '../config/RunMotionConfig';
+import { isBehavioralLogicalHazard, isLaserHazardBehavior } from '../hazards/HazardArchetype';
+import type { DragonMountRunState } from './DragonMount';
+import {
+  isPlayerCollidingWithHazardDuringStep,
+  type LogicalHazard,
+  type PrototypePlayerCollisionExtents,
+} from './HazardCollision';
+import type { RunMotionState } from './RunMotionSimulation';
+import type { VerticalFlightTrajectory } from './VerticalFlightSimulation';
+
+/**
+ * PROTOTYPE flight of the dragon, measured from the Director's reference recording (2026-12-24). It
+ * climbs on its own, slowly, and dives while the screen is held: ceiling to street in 0.7 seconds,
+ * back up in 1.5. `gravity` pulls it down in a dive, `thrust` is what lifts it when released.
+ */
+export const PROTOTYPE_DRAGON_FLIGHT_TUNING: Readonly<FlightTuningValues> = Object.freeze({
+  gravity: 2_100,
+  thrust: 2_800,
+  maxFallVelocity: 620,
+  maxRiseVelocity: 250,
+});
+
+/** One press is one breath of fire, as long as a dive takes. The next one needs a new press. */
+export const PROTOTYPE_DRAGON_BREATH_SECONDS = 0.7;
+
+/** What the fire reaches from the courier's position: ahead of the dragon's mouth, at its height. */
+export const DRAGON_FIRE_EXTENTS: Readonly<PrototypePlayerCollisionExtents> = Object.freeze({
+  bottom: 48,
+  left: 0,
+  right: 215,
+  top: 6,
+});
+
+export interface FlightControl {
+  readonly flightTuning: Readonly<FlightTuningValues>;
+  readonly thrustHeld: boolean;
+}
+
+/** On the dragon the same finger does the opposite: hold to dive, let go to climb. */
+export const resolveFlightControl = (
+  mount: Readonly<DragonMountRunState> | undefined,
+  held: boolean,
+  flightTuning: Readonly<FlightTuningValues>,
+): Readonly<FlightControl> =>
+  mount?.riding
+    ? { flightTuning: PROTOTYPE_DRAGON_FLIGHT_TUNING, thrustHeld: !held }
+    : { flightTuning, thrustHeld: held };
+
+/** Lights the fire with a press and makes the dragon draw breath again when the finger lifts. */
+export const stepDragonBreath = (
+  mount: Readonly<DragonMountRunState>,
+  held: boolean,
+  simulationSeconds: number,
+): Readonly<DragonMountRunState> => {
+  if (!mount.riding || !held) {
+    return mount.breathEndsAtSeconds === null
+      ? mount
+      : Object.freeze({ ...mount, breathEndsAtSeconds: null });
+  }
+  return mount.breathEndsAtSeconds === null
+    ? Object.freeze({
+        ...mount,
+        breathEndsAtSeconds: simulationSeconds + PROTOTYPE_DRAGON_BREATH_SECONDS,
+      })
+    : mount;
+};
+
+export const isDragonBreathingFire = (
+  mount: Readonly<DragonMountRunState> | undefined,
+  simulationSeconds: number,
+): boolean =>
+  mount?.riding === true &&
+  mount.breathEndsAtSeconds !== null &&
+  simulationSeconds < mount.breathEndsAtSeconds;
+
+const NOTHING_BURNT: ReadonlyArray<never> = Object.freeze([]);
+
+/** Hazards the fire touches in this step. A beam of light does not burn; everything else does. */
+export const findBurntHazards = <Hazard extends Readonly<LogicalHazard>>(
+  mount: Readonly<DragonMountRunState>,
+  motion: Readonly<RunMotionState>,
+  flight: Readonly<VerticalFlightTrajectory>,
+  elapsedSeconds: number,
+  tuning: Readonly<RunMotionValues>,
+  hazards: ReadonlyArray<Hazard>,
+): ReadonlyArray<Hazard> => {
+  const now = motion.simulationSeconds ?? 0;
+  if (!isDragonBreathingFire(mount, now)) return NOTHING_BURNT;
+  const seconds = Math.min(elapsedSeconds, (mount.breathEndsAtSeconds ?? now) - now);
+  const furthest = motion.distance + tuning.baseScrollSpeed * seconds + DRAGON_FIRE_EXTENTS.right;
+  return hazards.filter((hazard) => {
+    if (hazard.hitbox.left > furthest) return false;
+    if (isBehavioralLogicalHazard(hazard) && isLaserHazardBehavior(hazard.behavior)) return false;
+    const { collisionInterval: interval } = hazard;
+    if (interval && interval.startSeconds >= seconds) return false;
+    return isPlayerCollidingWithHazardDuringStep(
+      motion,
+      flight,
+      seconds,
+      tuning,
+      interval
+        ? {
+            ...hazard,
+            collisionInterval: {
+              endSeconds: Math.min(interval.endSeconds, seconds),
+              startSeconds: interval.startSeconds,
+            },
+          }
+        : hazard,
+      DRAGON_FIRE_EXTENTS,
+    );
+  });
+};

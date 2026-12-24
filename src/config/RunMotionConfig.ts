@@ -7,7 +7,7 @@ export type RunMotionUpdate = Partial<RunMotionValues>;
 
 /** Prototype starting value only; it must remain adjustable through playtesting. */
 export const PROTOTYPE_RUN_MOTION_DEFAULTS: Readonly<RunMotionValues> = Object.freeze({
-  baseScrollSpeed: 320,
+  baseScrollSpeed: 300,
 });
 
 export const assertValidBaseScrollSpeed: (value: unknown) => asserts value is number = (value) => {

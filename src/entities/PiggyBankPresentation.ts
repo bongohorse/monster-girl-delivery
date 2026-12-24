@@ -3,75 +3,54 @@ import {
   type PrototypeVerticalProjection,
   projectLogicalYToScreen,
 } from '../game/PrototypeFlightLayout';
-import type { LogicalCollectibleSpawnInstance } from '../generation/GeneratedCollectibles';
+import {
+  type LogicalCollectibleSpawnInstance,
+  PROTOTYPE_COLLECTIBLE_VALUE,
+} from '../generation/GeneratedCollectibles';
+import { getLooseCoinPlace } from '../systems/CoinBurst';
 import {
   getPiggyBankPosition,
-  PIGGY_BANK_JACKPOT_ID,
   PIGGY_BANK_PATTERN_ID,
   type PiggyBankRunState,
 } from '../systems/PiggyBank';
-import { ART_UNIT, addArt } from './GameArt';
+import { ART_UNIT, addArt, COIN_FRAMES } from './GameArt';
 
 const BANK_DEPTH = 17;
-/** Run distance a jackpot coin needs from the broken bank to its place. */
-const SHOWER_DISTANCE = 210;
-/** Later coins leave a little later, so the shower pours instead of jumping. */
-const SHOWER_STAGGER = 4;
-const SHOWER_HEIGHT = 130;
+/** The heap spills over the street in front of the courier. */
+const LOOSE_COIN_DEPTH = 2;
+const LOOSE_COIN_SCALE = ART_UNIT * 0.92;
+const LOOSE_COIN_TURNS_PER_SECOND = 22;
+const OFFSCREEN_MARGIN = 40;
 
-export interface CoinPlacement {
-  /** Offset from the coin's own place, in logical units. */
-  readonly offsetX: number;
-  readonly offsetY: number;
-  readonly visible: boolean;
-}
-
-const AT_HOME: Readonly<CoinPlacement> = { offsetX: 0, offsetY: 0, visible: true };
-const HIDDEN: Readonly<CoinPlacement> = { offsetX: 0, offsetY: 0, visible: false };
-
-/**
- * Where a coin of the bank is drawn. The trail appears behind the flying bank and the jackpot flies
- * from the broken one to the places where the run already counts it.
- */
-export const resolveBankCoinPlacement = (
+/** The thread appears behind the flying bank; everything else is always there. */
+export const isBankCoinDrawn = (
   spawn: Readonly<LogicalCollectibleSpawnInstance>,
   state: Readonly<PiggyBankRunState> | undefined,
   courierDistance: number,
-): Readonly<CoinPlacement> => {
-  if (!state?.bank || spawn.patternId !== PIGGY_BANK_PATTERN_ID) return AT_HOME;
-  if (spawn.pathId !== PIGGY_BANK_JACKPOT_ID) {
-    return getPiggyBankPosition(state.bank, courierDistance).runDistance >= spawn.runDistance
-      ? AT_HOME
-      : HIDDEN;
-  }
-  const flown =
-    courierDistance - (state.brokenAtDistance ?? 0) - spawn.pathPointIndex * SHOWER_STAGGER;
-  if (flown <= 0) return HIDDEN;
-  if (flown >= SHOWER_DISTANCE) return AT_HOME;
-  const share = flown / SHOWER_DISTANCE;
-  const source = getPiggyBankPosition(state.bank, state.brokenAtDistance ?? 0);
-  return {
-    offsetX: (source.runDistance - spawn.runDistance) * (1 - share),
-    offsetY: (source.y - spawn.y) * (1 - share) ** 1.4 - 4 * share * (1 - share) * SHOWER_HEIGHT,
-    visible: true,
-  };
-};
+): boolean =>
+  !state?.bank ||
+  spawn.patternId !== PIGGY_BANK_PATTERN_ID ||
+  getPiggyBankPosition(state.bank, courierDistance).runDistance >= spawn.runDistance;
 
 export interface PiggyBankFrame {
   readonly courierX: number;
   readonly projection: Readonly<PrototypeVerticalProjection>;
   readonly runDistance: number;
   readonly seconds: number;
+  /** Clock of the run, which the coins of a broken bank follow. */
+  readonly simulationSeconds: number;
   readonly state: Readonly<PiggyBankRunState> | undefined;
+  readonly viewportWidth: number;
 }
 
-/** The winged bank itself. Contact, coins and their value belong to `PiggyBank`. */
+/** The winged bank and the coins it breaks into. Contact and value belong to `PiggyBank`. */
 export class PiggyBankPresentation {
   private readonly bank: GameObjects.Image;
   private readonly glow: GameObjects.Image;
+  private readonly looseCoins: GameObjects.Image[] = [];
   private readonly wings: ReadonlyArray<GameObjects.Image>;
 
-  constructor(scene: Scene) {
+  constructor(private readonly scene: Scene) {
     this.glow = addArt(scene, 'glow', BANK_DEPTH - 1).setTint(0xffd84a);
     const farWing = addArt(scene, 'piggy-wing', BANK_DEPTH - 0.5).setOrigin(0.85, 0.85);
     this.bank = addArt(scene, 'piggy-bank', BANK_DEPTH);
@@ -80,16 +59,40 @@ export class PiggyBankPresentation {
     this.hide();
   }
 
-  render({ courierX, projection, runDistance, seconds, state }: Readonly<PiggyBankFrame>): void {
-    if (!state?.bank || state.brokenAtDistance !== null) {
+  render(frame: Readonly<PiggyBankFrame>): void {
+    const { state } = frame;
+    if (!state?.bank) {
       this.hide();
       return;
     }
-    const position = getPiggyBankPosition(state.bank, runDistance);
+    if (state.burst) this.hideBank();
+    else this.renderBank(frame, state.bank);
+    this.renderLooseCoins(frame);
+  }
+
+  hide(): void {
+    this.hideBank();
+    for (const image of this.looseCoins) image.setVisible(false);
+  }
+
+  destroy(): void {
+    for (const image of [this.glow, this.bank, ...this.wings, ...this.looseCoins]) image.destroy();
+    this.looseCoins.length = 0;
+  }
+
+  private hideBank(): void {
+    for (const image of [this.glow, this.bank, ...this.wings]) image.setVisible(false);
+  }
+
+  private renderBank(
+    { courierX, projection, runDistance, seconds }: Readonly<PiggyBankFrame>,
+    bank: NonNullable<PiggyBankRunState['bank']>,
+  ): void {
+    const position = getPiggyBankPosition(bank, runDistance);
     const x = courierX + position.runDistance - runDistance;
     const y = projectLogicalYToScreen(position.y, projection) + Math.sin(seconds * 3) * 3;
     // The nose follows the way up and down.
-    const ahead = getPiggyBankPosition(state.bank, runDistance + 12);
+    const ahead = getPiggyBankPosition(bank, runDistance + 12);
     const climb = (ahead.y - position.y) / Math.max(1, ahead.runDistance - position.runDistance);
     const tilt = Math.max(-0.35, Math.min(0.35, climb * 0.5)) + Math.sin(seconds * 2.2) * 0.05;
     this.glow
@@ -107,11 +110,41 @@ export class PiggyBankPresentation {
     });
   }
 
-  hide(): void {
-    for (const image of [this.glow, this.bank, ...this.wings]) image.setVisible(false);
+  private renderLooseCoins({
+    courierX,
+    projection,
+    runDistance,
+    simulationSeconds,
+    state,
+    viewportWidth,
+  }: Readonly<PiggyBankFrame>): void {
+    const burst = state?.burst;
+    if (!burst) {
+      for (const image of this.looseCoins) image.setVisible(false);
+      return;
+    }
+    const burstSeconds = simulationSeconds - burst.startSeconds;
+    burst.coins.forEach((coin, index) => {
+      const precious = coin.value > PROTOTYPE_COLLECTIBLE_VALUE;
+      const image = this.looseCoins[index] ?? this.createLooseCoin();
+      const place = getLooseCoinPlace(coin, burstSeconds);
+      const x = courierX + place.runDistance - runDistance;
+      const visible =
+        !burst.collected[index] && x > -OFFSCREEN_MARGIN && x < viewportWidth + OFFSCREEN_MARGIN;
+      image.setVisible(visible);
+      if (!visible) return;
+      // A coin that lies still shows the side it fell on.
+      const turned = Math.min(burstSeconds, coin.hops[coin.hops.length - 1]?.startSeconds ?? 0);
+      const turn = Math.floor(turned * LOOSE_COIN_TURNS_PER_SECOND) + index * 5;
+      image
+        .setFrame(precious ? 'gem' : (COIN_FRAMES[turn % COIN_FRAMES.length] ?? COIN_FRAMES[0]))
+        .setPosition(x, projectLogicalYToScreen(place.y, projection));
+    });
   }
 
-  destroy(): void {
-    for (const image of [this.glow, this.bank, ...this.wings]) image.destroy();
+  private createLooseCoin(): GameObjects.Image {
+    const image = addArt(this.scene, COIN_FRAMES[0], LOOSE_COIN_DEPTH).setScale(LOOSE_COIN_SCALE);
+    this.looseCoins.push(image);
+    return image;
   }
 }

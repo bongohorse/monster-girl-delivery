@@ -12,9 +12,9 @@ describe('FlightTuningConfig', () => {
     const config = new FlightTuningConfig();
 
     expect(PROTOTYPE_FLIGHT_TUNING_DEFAULTS).toEqual({
-      gravity: 1_300,
-      thrust: 3_000,
-      maxFallVelocity: 740,
+      gravity: 780,
+      thrust: 1_850,
+      maxFallVelocity: 580,
       maxRiseVelocity: 600,
     });
     expect(config.getSnapshot()).toEqual(PROTOTYPE_FLIGHT_TUNING_DEFAULTS);
@@ -85,7 +85,7 @@ describe('FlightTuningConfig', () => {
     config.update({ gravity: 1_500 });
     const updated = config.getSnapshot();
 
-    expect(original.gravity).toBe(1_300);
+    expect(original.gravity).toBe(780);
     expect(updated.gravity).toBe(1_500);
     expect(updated).not.toBe(original);
     expect(config.getSnapshot()).toBe(updated);

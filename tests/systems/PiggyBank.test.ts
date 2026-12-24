@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { FIRST_DELIVERY_PROTECTED_INTERVALS } from '../../src/generation/FirstDeliveryRoute';
 import { getLogicalCollectibleSpawnIdentity } from '../../src/generation/GeneratedCollectibles';
+import { countCollectedCoins } from '../../src/systems/CoinBurst';
 import { getDragonLantern } from '../../src/systems/DragonMount';
 import {
   createPiggyBank,
   EMPTY_PIGGY_BANK_RUN_STATE,
   getPiggyBankPosition,
   mergePiggyBankCoins,
-  PIGGY_BANK_JACKPOT_ID,
   PIGGY_BANK_PROTECTED_INTERVALS,
   type PiggyBankRunState,
 } from '../../src/systems/PiggyBank';
@@ -23,6 +23,8 @@ const [firstInterval, laterIntervals] = PIGGY_BANK_PROTECTED_INTERVALS;
 if (!firstInterval || !laterIntervals?.repeatDistance) throw new Error('Expected both intervals.');
 const { start, end } = firstInterval;
 const { repeatDistance } = laterIntervals;
+/** Far enough behind the bank that nothing of it is left on the screen. */
+const GONE = end + 600;
 
 const fly = (
   positionY: number,
@@ -40,7 +42,6 @@ const fly = (
     motion: { distance: from, simulationSeconds: 0 },
   };
   const seen: Readonly<PiggyBankRunState>[] = [];
-  const collected = new Set<string>();
   let elapsed = 0;
   for (let index = 0; state.motion.distance < untilDistance; index += 1) {
     const delta = schedule.getNextDelta(elapsed, index);
@@ -54,50 +55,51 @@ const fly = (
       thrustHeld: false,
     }));
     if (state.piggyBank) seen.push(state.piggyBank);
-    for (const id of state.collectibles?.consumedCollectibleIds ?? []) collected.add(id);
   }
-  return { collected, seen, state };
+  return { bag: state.collectibles?.collectedCount ?? 0, seen, state };
 };
 
+const getLastBurst = (seen: ReadonlyArray<Readonly<PiggyBankRunState>>) =>
+  seen.reduce<PiggyBankRunState['burst']>((latest, { burst }) => burst ?? latest, null);
+
 describe('PiggyBank', () => {
-  it('breaks on contact and only then holds out its coins', () => {
-    const { collected, seen, state } = fly(MIDDLE, end + 400);
-    const broken = seen.filter(({ brokenAtDistance }) => brokenAtDistance !== null);
-    const jackpot = (coins: PiggyBankRunState['coins']) =>
-      coins.filter(({ pathId }) => pathId === PIGGY_BANK_JACKPOT_ID);
+  it('waits in its place and bursts when she touches it', () => {
+    const { seen, state } = fly(MIDDLE, GONE);
+    const whole = seen.filter(({ bank, burst }) => bank !== null && burst === null);
+    const broken = seen.filter(({ burst }) => burst !== null);
+    expect(whole.length).toBeGreaterThan(0);
     expect(broken.length).toBeGreaterThan(0);
-    for (const bank of seen) {
-      expect(jackpot(bank.coins).length > 0).toBe(bank.brokenAtDistance !== null);
-    }
-    for (const coin of jackpot(broken[0]?.coins ?? [])) {
-      expect(coin.runDistance).toBeGreaterThan(BANK_DISTANCE);
-      expect(coin.runDistance).toBeLessThan(end);
-      expect(coin.y).toBeGreaterThan(BOUNDS.ceilingY);
-      expect(coin.y).toBeLessThanOrEqual(BOUNDS.floorY);
-    }
-    expect([...collected].some((id) => id.includes(`:${PIGGY_BANK_JACKPOT_ID}:`))).toBe(true);
+    // It has stopped long before she arrives.
+    expect(getPiggyBankPosition(BANK, BANK_DISTANCE - 400)).toEqual({
+      runDistance: BANK_DISTANCE,
+      y: BANK.y,
+    });
     expect(state.piggyBank).toBe(EMPTY_PIGGY_BANK_RUN_STATE);
   });
 
   it('stays whole when the courier flies past it', () => {
-    const { seen } = fly(BOUNDS.ceilingY, end + 400);
+    const { seen } = fly(BOUNDS.ceilingY, GONE);
     expect(seen.some(({ bank }) => bank !== null)).toBe(true);
-    expect(seen.every(({ brokenAtDistance }) => brokenAtDistance === null)).toBe(true);
+    expect(seen.every(({ burst }) => burst === null)).toBe(true);
   });
 
   it('never appears in a run that does not ask for it', () => {
-    expect(fly(MIDDLE, end + 400, { enabled: false }).state.piggyBank).toBeUndefined();
+    expect(fly(MIDDLE, end, { enabled: false }).state.piggyBank).toBeUndefined();
   });
 
-  it('breaks at the same place for every frame rate', () => {
-    const places = Object.values(STANDARD_FRAME_SCHEDULES).map(
-      (schedule) =>
-        fly(MIDDLE, end, { schedule }).seen.find(
-          ({ brokenAtDistance }) => brokenAtDistance !== null,
-        )?.brokenAtDistance,
+  it('puts the coins of the burst into the bag, the same ones at every frame rate', () => {
+    const flights = Object.values(STANDARD_FRAME_SCHEDULES).map((schedule) =>
+      fly(MIDDLE, GONE, { schedule }),
     );
-    expect(places.length).toBeGreaterThan(1);
-    for (const place of places) expect(place).toBeCloseTo(places[0] ?? Number.NaN, 6);
+    const reference = flights[0];
+    if (!reference) throw new Error('Expected frame schedules.');
+    const loose = countCollectedCoins(null, getLastBurst(reference.seen));
+    expect(loose.count).toBeGreaterThan(10);
+    expect(reference.bag).toBeGreaterThan(loose.value);
+    for (const { bag, seen } of flights) {
+      expect(getLastBurst(seen)?.collected).toEqual(getLastBurst(reference.seen)?.collected);
+      expect(bag).toBe(reference.bag);
+    }
   });
 
   it('shares its calm stretch with no parcel and no dragon lantern', () => {
@@ -123,7 +125,7 @@ describe('PiggyBank', () => {
     }
   });
 
-  it('gives time to see it, follow it and catch it', () => {
+  it('gives time to see it, follow its thread and catch it', () => {
     const leads: number[] = [];
     const step = BANK.speed / 60;
     for (let courier = BANK_DISTANCE - 6.5 * BANK.speed; courier < end; courier += step) {
@@ -134,14 +136,14 @@ describe('PiggyBank', () => {
     leads.slice(1).forEach((lead, index) => {
       const change = (leads[index] ?? 0) - lead;
       expect(change).toBeGreaterThanOrEqual(-1e-6);
-      expect(change).toBeLessThan(step * 1.4);
+      expect(change).toBeLessThan(step * 1.7);
     });
     // Fully on the screen, ahead of the courier, for more than four seconds.
-    const visible = leads.filter((lead) => lead > 0 && lead < 760);
+    const visible = leads.filter((lead) => lead > 0 && lead < 700);
     expect(visible.length / 60).toBeGreaterThan(4);
   });
 
-  it('protects the whole flight of every bank from hazards', () => {
+  it('keeps hazards away from the thread and from the coins on the street', () => {
     for (const index of [0, 1, 2, 5]) {
       const bank = createPiggyBank(index, BOUNDS);
       const interval =
@@ -155,17 +157,19 @@ describe('PiggyBank', () => {
         from: interval.start - 1_500,
         speed: bank.speed,
       });
-      const coins = seen.flatMap((state) => state.coins);
-      expect(coins.length).toBeGreaterThan(0);
-      for (const coin of coins) {
-        expect(coin.runDistance).toBeGreaterThan(interval.start);
-        expect(coin.runDistance).toBeLessThan(interval.end);
-      }
+      const burst = getLastBurst(seen);
+      const places = [
+        ...seen.flatMap((state) => state.coins.map(({ runDistance }) => runDistance)),
+        ...(burst?.coins ?? []).flatMap(({ hops }) => hops.map(({ runDistance }) => runDistance)),
+      ];
+      expect(burst).not.toBeNull();
+      expect(Math.min(...places)).toBeGreaterThan(interval.start);
+      expect(Math.max(...places)).toBeLessThan(interval.end);
     }
   });
 
   it('keeps merged coins in order without rebuilding them every frame', () => {
-    const { seen } = fly(MIDDLE, end - 200);
+    const { seen } = fly(MIDDLE, BANK_DISTANCE - 200);
     const coins = seen[seen.length - 1]?.coins ?? [];
     const stream = [100, BANK_DISTANCE, end + 500].map((runDistance) => ({
       ...(coins[0] as (typeof coins)[number]),

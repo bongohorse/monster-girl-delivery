@@ -1,22 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { resolveBankCoinPlacement } from '../../src/entities/PiggyBankPresentation';
+import {
+  isBankCoinDrawn,
+  type PiggyBankFrame,
+  PiggyBankPresentation,
+} from '../../src/entities/PiggyBankPresentation';
 import type { LogicalCollectibleSpawnInstance } from '../../src/generation/GeneratedCollectibles';
+import { createCoinBurst } from '../../src/systems/CoinBurst';
 import {
   createPiggyBank,
   getPiggyBankPosition,
-  PIGGY_BANK_JACKPOT_ID,
   PIGGY_BANK_PATTERN_ID,
-  PIGGY_BANK_TRAIL_ID,
+  PIGGY_BANK_THREAD_ID,
 } from '../../src/systems/PiggyBank';
+import { createDisplayScene } from '../support/DisplayObjectFake';
 
 const bank = createPiggyBank(0, { ceilingY: 28, floorY: 362 });
 const coin = (
-  pathId: string,
   runDistance: number,
   patternId = PIGGY_BANK_PATTERN_ID,
 ): LogicalCollectibleSpawnInstance => ({
   intent: 'safe-guide',
-  pathId,
+  pathId: PIGGY_BANK_THREAD_ID,
   pathPointIndex: 0,
   patternId,
   patternStartDistance: bank.runDistance,
@@ -25,46 +29,64 @@ const coin = (
   y: 300,
 });
 
-describe('resolveBankCoinPlacement', () => {
-  it('shows a coin of the trail only after the bank has flown past its place', () => {
-    const state = { bank, brokenAtDistance: null, coins: [] };
-    const trail = coin(PIGGY_BANK_TRAIL_ID, bank.runDistance - 600);
+describe('isBankCoinDrawn', () => {
+  const state = { bank, burst: null, coins: [] };
+
+  it('shows a coin of the thread only after the bank has flown past its place', () => {
+    const thread = coin(bank.runDistance - 600);
     let shown = 0;
-    for (let courier = trail.runDistance - 1_000; courier < trail.runDistance; courier += 10) {
-      const { visible } = resolveBankCoinPlacement(trail, state, courier);
-      const passed = getPiggyBankPosition(bank, courier).runDistance >= trail.runDistance;
-      expect(visible).toBe(passed);
-      if (visible) shown += 1;
+    for (let courier = thread.runDistance - 1_000; courier < thread.runDistance; courier += 10) {
+      const drawn = isBankCoinDrawn(thread, state, courier);
+      expect(drawn).toBe(getPiggyBankPosition(bank, courier).runDistance >= thread.runDistance);
+      if (drawn) shown += 1;
     }
     // Early enough to steer toward it.
     expect(shown).toBeGreaterThanOrEqual(30);
   });
 
-  it('lands every jackpot coin at its place before the courier can collect it', () => {
-    const state = { bank, brokenAtDistance: bank.runDistance - 30, coins: [] };
-    const jackpot = coin(PIGGY_BANK_JACKPOT_ID, bank.runDistance + 300);
-    const start = resolveBankCoinPlacement(jackpot, state, bank.runDistance - 29);
-    expect(start.visible).toBe(true);
-    expect(start.offsetX).toBeLessThan(-290);
-    expect(resolveBankCoinPlacement(jackpot, state, jackpot.runDistance - 40)).toEqual({
-      offsetX: 0,
-      offsetY: 0,
-      visible: true,
-    });
+  it('leaves all other coins alone', () => {
+    expect(isBankCoinDrawn(coin(bank.runDistance + 900, 'other'), state, 0)).toBe(true);
+    expect(isBankCoinDrawn(coin(bank.runDistance), undefined, 0)).toBe(true);
+  });
+});
+
+describe('PiggyBankPresentation', () => {
+  const createFrame = (overrides: Partial<PiggyBankFrame>): PiggyBankFrame => ({
+    courierX: 300,
+    projection: { offsetY: 0, scaleY: 1 },
+    runDistance: bank.runDistance - 100,
+    seconds: 10,
+    simulationSeconds: 20.5,
+    state: { bank, burst: null, coins: [] },
+    viewportWidth: 1_040,
+    ...overrides,
   });
 
-  it('leaves all other coins alone', () => {
-    const state = { bank, brokenAtDistance: bank.runDistance - 30, coins: [] };
-    expect(
-      resolveBankCoinPlacement(
-        coin('line', bank.runDistance + 300, 'other'),
-        state,
-        bank.runDistance - 29,
-      ),
-    ).toEqual({
-      offsetX: 0,
-      offsetY: 0,
-      visible: true,
-    });
+  it('swaps the bank for its bouncing coins and hides those in the bag', () => {
+    const { objects, scene, shown } = createDisplayScene();
+    const presentation = new PiggyBankPresentation(scene);
+    presentation.render(createFrame({}));
+    expect(shown('piggy-bank')).toHaveLength(1);
+
+    const burst = createCoinBurst(
+      0,
+      { runDistance: bank.runDistance, scrollSpeed: bank.speed, startSeconds: 20, y: bank.y },
+      362,
+    );
+    const countShown = () => objects.filter(({ visible }) => visible).length;
+    presentation.render(createFrame({ state: { bank, burst, coins: [] } }));
+    expect(shown('piggy-bank')).toHaveLength(0);
+    expect(countShown()).toBe(burst.coins.length);
+
+    const collected = burst.collected.map((_, index) => index < 40);
+    presentation.render(
+      createFrame({ state: { bank, burst: { ...burst, collected }, coins: [] } }),
+    );
+    expect(countShown()).toBe(burst.coins.length - 40);
+
+    presentation.render(createFrame({ state: undefined }));
+    expect(countShown()).toBe(0);
+    presentation.destroy();
+    expect(objects.every(({ destroyed }) => destroyed)).toBe(true);
   });
 });

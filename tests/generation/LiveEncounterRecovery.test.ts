@@ -69,7 +69,7 @@ const HIGH_ENTRY = createHazardPattern({
     {
       id: 'lower-wall',
       type: 'placeholder-barrier',
-      hitbox: { left: 100, right: 300, top: 150, bottom: 342 },
+      hitbox: { left: 70, right: 300, top: 150, bottom: 342 },
     },
   ],
 });
@@ -148,7 +148,7 @@ describe('live stream recovery regressions', () => {
     expect(state.scheduledPatternCount).toBe(1);
     let blocked = false;
     let resumed = false;
-    for (let frame = 0; frame < 240; frame += 1) {
+    for (let frame = 0; frame < 300; frame += 1) {
       const previous = state;
       state = advanceGeneratedHazardStream(
         state,
@@ -183,8 +183,8 @@ describe('live stream recovery regressions', () => {
         true,
       );
       const nextContext = contextFor([HIGH_ENTRY]);
-      // The first encounter ends a little later than authored, because this run is faster.
-      const rejected = advanceGeneratedHazardStream(initial, 330, nextContext, MOTION, 330 / 350);
+      // Encounters of a run are wider than authored, so the first one ends later.
+      const rejected = advanceGeneratedHazardStream(initial, 390, nextContext, MOTION, 390 / 350);
       expect(rejected.scheduledPatternCount).toBe(1);
       expect(rejected.generationState).not.toEqual(initial.generationState);
       expect(rejected.status).toBe('active');

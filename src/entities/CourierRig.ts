@@ -10,8 +10,8 @@ export type CourierPartName =
   | 'nearThigh'
   | 'tail';
 
-/** Painting pixels per logical unit: the 1,240-pixel courier stands 82 units tall. */
-export const COURIER_DRAWING_SCALE = 1_240 / 82;
+/** Painting pixels per logical unit: the 1,240-pixel courier stands 68 units tall. */
+export const COURIER_DRAWING_SCALE = 1_240 / 68;
 /** Size of the shipped part images relative to the drawing. */
 export const COURIER_TEXTURE_SCALE = 0.2;
 

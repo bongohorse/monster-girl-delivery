@@ -1,14 +1,18 @@
 import { PROTOTYPE_WAVE_TUNING } from '../config/DeliveryTuning';
 import type { RunMotionValues } from '../config/RunMotionConfig';
-import { type LogicalHitbox, PROTOTYPE_PLAYER_COLLISION_EXTENTS } from './HazardCollision';
+import {
+  type LogicalHazard,
+  type LogicalHitbox,
+  PROTOTYPE_PLAYER_COLLISION_EXTENTS,
+} from './HazardCollision';
 import { getFirstPlayerContactSeconds } from './PrototypeCollectibles';
 import type { RunMotionState } from './RunMotionSimulation';
 import type { VerticalFlightBounds, VerticalFlightTrajectory } from './VerticalFlightSimulation';
 
 /**
- * PROTOTYPE monster mount. Touching a lantern calls the lantern dragon: it swallows the next lethal
- * hit and pulls coins in from further away. Flight, body size and scoring stay the same, so riding
- * never asks the player to learn a second set of controls.
+ * PROTOTYPE monster mount. Touching a lantern calls the lantern dragon. It climbs on its own, dives
+ * and breathes fire while the screen is held (`DragonBreath`), swallows the next lethal hit and
+ * pulls coins in from further away. Body size and scoring stay the same.
  */
 export const PROTOTYPE_DRAGON_MOUNT_TUNING = Object.freeze({
   /** Every n-th wave ends with a lantern, starting with the first one. */
@@ -19,6 +23,8 @@ export const PROTOTYPE_DRAGON_MOUNT_TUNING = Object.freeze({
   guardSeconds: 1.6,
   /** Pickup reach of coins while riding, instead of `PROTOTYPE_COIN_MAGNET_REACH`. */
   coinReach: 76,
+  /** The dragon only has to brush a parcel to take it along: it is big and climbs slowly. */
+  parcelHalfSize: 48,
 });
 
 export const DRAGON_LANTERN_HALF_SIZE = 30;
@@ -35,12 +41,18 @@ export interface DragonMountRunState {
   readonly guardedUntilSeconds: number;
   /** Last lantern that was picked up; each one works once. */
   readonly takenLanternIndex: number;
+  /** Run distance the latest blast started from: a lantern, or the hit that cost the dragon. */
+  readonly blastDistance: number;
+  /** End of the current breath of fire; `null` once the finger has been lifted. */
+  readonly breathEndsAtSeconds: number | null;
 }
 
 export const EMPTY_DRAGON_MOUNT_RUN_STATE: Readonly<DragonMountRunState> = Object.freeze({
   riding: false,
   guardedUntilSeconds: 0,
   takenLanternIndex: -1,
+  blastDistance: 0,
+  breathEndsAtSeconds: null,
 });
 
 const FIRST_LANTERN_DISTANCE =
@@ -89,7 +101,8 @@ export const isShieldedByDragon = (
 
 export const stepDragonMount = (
   state: Readonly<DragonMountRunState>,
-  absorbedLethalHit: boolean,
+  /** The hazards that would have ended the run in this step. */
+  lethalHazards: ReadonlyArray<Readonly<LogicalHazard>>,
   motion: Readonly<RunMotionState>,
   flight: Readonly<VerticalFlightTrajectory>,
   bounds: Readonly<VerticalFlightBounds>,
@@ -98,10 +111,16 @@ export const stepDragonMount = (
 ): Readonly<DragonMountRunState> => {
   if (elapsedSeconds === 0) return state;
   if (state.riding) {
-    return absorbedLethalHit
+    return lethalHazards.length > 0
       ? Object.freeze({
           ...state,
           riding: false,
+          breathEndsAtSeconds: null,
+          // Measured from what stands in the run, so it is the same place at every frame rate.
+          blastDistance: Math.max(
+            motion.distance,
+            Math.min(...lethalHazards.map(({ hitbox }) => hitbox.left)),
+          ),
           guardedUntilSeconds:
             (motion.simulationSeconds ?? 0) +
             elapsedSeconds +
@@ -127,5 +146,11 @@ export const stepDragonMount = (
   );
   return contact === null
     ? state
-    : Object.freeze({ ...state, riding: true, takenLanternIndex: lantern.index });
+    : Object.freeze({
+        ...state,
+        riding: true,
+        blastDistance: lantern.runDistance,
+        breathEndsAtSeconds: null,
+        takenLanternIndex: lantern.index,
+      });
 };

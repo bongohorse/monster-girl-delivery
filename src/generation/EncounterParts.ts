@@ -118,8 +118,8 @@ export const laser = (
 });
 
 /**
- * Shorter than the Director baseline so one missile fits inside a delivery wave. Warning plus lock
- * still give 1.7 seconds, and flight covers wide tablets before the next handoff approach.
+ * Aims long, flies fast, like the Director's reference recording (2026-12-24): warning plus lock give
+ * 2.1 seconds, then it crosses even the widest stage in 1.4.
  * `delaySeconds` keeps a further missile of a salvo aiming until the one before it is on its way.
  */
 export const missile = (id: string, delaySeconds = 0): HazardPatternEntryDefinition => ({
@@ -127,13 +127,13 @@ export const missile = (id: string, delaySeconds = 0): HazardPatternEntryDefinit
     archetype: 'reactive',
     kind: 'target-lock-strike',
     lifecycle: {
-      durations: { warningSeconds: 1.2 + delaySeconds, lockSeconds: 0.5, activeSeconds: 1.9 },
+      durations: { warningSeconds: 1.5 + delaySeconds, lockSeconds: 0.6, activeSeconds: 1.4 },
       warningGeometry: { leftOffset: -18, rightOffset: 18, topOffset: -22, bottomOffset: 22 },
     },
     minimumTargetY: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.ceilingY,
     maximumTargetY: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.floorY,
     strikeHeight: 44,
-    missile: { launchSide: 'right', offscreenPadding: 48, trackingSpeed: 190, travelSpeed: 780 },
+    missile: { launchSide: 'right', offscreenPadding: 48, trackingSpeed: 200, travelSpeed: 1_150 },
   },
   id,
   type: 'placeholder-barrier',

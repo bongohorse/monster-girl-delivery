@@ -10,7 +10,7 @@ describe('RunMotionConfig', () => {
   it('starts with the documented prototype base scroll speed', () => {
     const config = new RunMotionConfig();
 
-    expect(PROTOTYPE_RUN_MOTION_DEFAULTS).toEqual({ baseScrollSpeed: 320 });
+    expect(PROTOTYPE_RUN_MOTION_DEFAULTS).toEqual({ baseScrollSpeed: 300 });
     expect(config.getSnapshot()).toEqual(PROTOTYPE_RUN_MOTION_DEFAULTS);
   });
 
@@ -67,7 +67,7 @@ describe('RunMotionConfig', () => {
     config.update({ baseScrollSpeed: 400 });
     const updated = config.getSnapshot();
 
-    expect(original.baseScrollSpeed).toBe(320);
+    expect(original.baseScrollSpeed).toBe(300);
     expect(updated.baseScrollSpeed).toBe(400);
     expect(updated).not.toBe(original);
     expect(config.getSnapshot()).toBe(updated);

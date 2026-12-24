@@ -1,54 +1,57 @@
 import { PROTOTYPE_WAVE_TUNING } from '../config/DeliveryTuning';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS, type RunMotionValues } from '../config/RunMotionConfig';
 import { calculateDifficulty } from '../difficulty/DifficultySystem';
+import { BEHIND_COURIER_DISTANCE } from '../game/PrototypeFlightLayout';
 import {
   type LogicalCollectibleSpawnInstance,
   PROTOTYPE_COLLECTIBLE_VALUE,
-  PROTOTYPE_GEM_VALUE,
 } from '../generation/GeneratedCollectibles';
-import { getFirstPlayerContactSeconds } from './PrototypeCollectibles';
+import {
+  type CoinBurst,
+  createCoinBurst,
+  PROTOTYPE_COIN_BURST_TUNING,
+  stepCoinBurst,
+} from './CoinBurst';
+import {
+  getFirstPlayerContactSeconds,
+  PROTOTYPE_COLLECTIBLE_HALF_SIZE,
+} from './PrototypeCollectibles';
 import type { RunMotionState } from './RunMotionSimulation';
 import type { VerticalFlightBounds, VerticalFlightTrajectory } from './VerticalFlightSimulation';
 
 /**
- * PROTOTYPE jackpot (#280). A golden piggy bank flutters along ahead of the courier, drops a trail
- * of coins and gets tired: the courier slowly catches up. Flying into it breaks it, and its coins
- * rain down along a path of small hops. Everything is timed in seconds at the speed of its wave, but
- * placed in logical run units, so the whole scene follows the run and pauses with it.
+ * PROTOTYPE jackpot (#280), shaped after the Director's reference recording (2026-12-24). A golden
+ * piggy bank flutters along ahead of the courier and draws a long thread of coins behind it. Then it
+ * stays where it is until she touches it: it bursts, and its coins bounce along the street
+ * (`CoinBurst`). Everything is timed in seconds at the speed of its wave, but placed in logical run
+ * units, so the whole scene follows the run and pauses with it.
  */
 export const PROTOTYPE_PIGGY_BANK_TUNING = Object.freeze({
   /** Calm stretch of the third wave, then of every sixth: never shared with lantern or customer. */
   firstWave: 2,
   waveInterval: 6,
-  /** Lead over the courier when it appears, beyond the right edge, and while it flutters ahead. */
-  farLead: 900,
-  lead: 430,
-  arriveSeconds: 1.7,
-  flutterSeconds: 1.6,
-  /** Time in which its lead melts away. */
-  tireSeconds: 2.6,
-  trailCoinSpacing: 52,
-  /** Height and duration of the gentle wave the bank and its trail follow. */
-  trailWave: 50,
-  waveSeconds: 1.5,
-  /** The trail ends level, this far before the place where the courier catches up. */
-  levelBefore: 210,
-  jackpotStart: 300,
-  jackpotSeconds: 1.05,
-  jackpotColumns: 14,
-  jackpotRowSpacing: 34,
+  /** Lead over the courier when it appears, beyond the right edge, and while it draws its thread. */
+  farLead: 950,
+  lead: 560,
+  arriveSeconds: 1.1,
+  threadSeconds: 3.4,
+  threadCoinSpacing: 30,
+  /** Height and duration of the wide wave the bank and its thread follow. */
+  waveHeight: 64,
+  waveSeconds: 2.8,
+  /** The thread ends level, this far before the place where the bank waits. */
+  levelBefore: 150,
   safeBefore: 130,
   safeAfter: 90,
 });
 
 export const PIGGY_BANK_HALF_SIZE = 26;
 export const PIGGY_BANK_PATTERN_ID = 'piggy-bank';
-export const PIGGY_BANK_TRAIL_ID = 'trail';
-export const PIGGY_BANK_JACKPOT_ID = 'jackpot';
+export const PIGGY_BANK_THREAD_ID = 'thread';
 
 export interface PiggyBank {
   readonly index: number;
-  /** Where the courier would draw level with it. */
+  /** Where it stops and waits. */
   readonly runDistance: number;
   /** Run units per second in its wave. */
   readonly speed: number;
@@ -58,15 +61,15 @@ export interface PiggyBank {
 export interface PiggyBankRunState {
   /** The bank on stage, from the moment it flies in until its last coin has passed. */
   readonly bank: Readonly<PiggyBank> | null;
-  /** Run distance of the hit that broke it. */
-  readonly brokenAtDistance: number | null;
-  /** Coins that currently belong to it, ordered by run distance. */
+  /** Its coins on the street, once it has been broken. */
+  readonly burst: Readonly<CoinBurst> | null;
+  /** The thread of coins it draws, ordered by run distance. */
   readonly coins: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>>;
 }
 
 export const EMPTY_PIGGY_BANK_RUN_STATE: Readonly<PiggyBankRunState> = Object.freeze({
   bank: null,
-  brokenAtDistance: null,
+  burst: null,
   coins: Object.freeze([]),
 });
 
@@ -74,8 +77,6 @@ const TUNING = PROTOTYPE_PIGGY_BANK_TUNING;
 const FIRST_BANK_DISTANCE =
   PROTOTYPE_WAVE_TUNING.distance * TUNING.firstWave + PROTOTYPE_WAVE_TUNING.calmDistance;
 const BANK_REPEAT_DISTANCE = PROTOTYPE_WAVE_TUNING.distance * TUNING.waveInterval;
-/** The part of the screen behind the courier. */
-const BEHIND_COURIER = 340;
 
 export const createPiggyBank = (
   index: number,
@@ -92,23 +93,22 @@ export const createPiggyBank = (
   });
 };
 
-const { arriveSeconds, flutterSeconds, tireSeconds } = TUNING;
-const getEntersAt = ({ runDistance, speed }: Readonly<PiggyBank>): number =>
-  runDistance - (arriveSeconds + flutterSeconds + tireSeconds) * speed;
-const getTrailStart = (bank: Readonly<PiggyBank>): number =>
-  getEntersAt(bank) + arriveSeconds * bank.speed + TUNING.lead;
-const getJackpotEnd = ({ runDistance, speed }: Readonly<PiggyBank>): number =>
-  runDistance + TUNING.jackpotStart + TUNING.jackpotSeconds * speed + TUNING.jackpotRowSpacing;
-/** Lead lost per run unit while the bank gets tired. */
-const getTireRate = ({ speed }: Readonly<PiggyBank>): number => TUNING.lead / (tireSeconds * speed);
+const { arriveSeconds, threadSeconds } = TUNING;
+const getThreadStart = ({ runDistance, speed }: Readonly<PiggyBank>): number =>
+  runDistance - threadSeconds * speed;
+const getEntersAt = (bank: Readonly<PiggyBank>): number =>
+  getThreadStart(bank) - TUNING.lead - arriveSeconds * bank.speed;
+/** The courier has overtaken the last coin of the burst. */
+const getBurstEnd = ({ runDistance, speed }: Readonly<PiggyBank>): number =>
+  runDistance + PROTOTYPE_COIN_BURST_TUNING.seconds * speed;
 
 const createProtectedInterval = (bank: Readonly<PiggyBank>) => ({
-  start: getTrailStart(bank) - TUNING.safeBefore,
-  end: getJackpotEnd(bank) + TUNING.safeAfter,
+  start: getThreadStart(bank) - TUNING.safeBefore,
+  end: getBurstEnd(bank) + TUNING.safeAfter,
 });
 const ANY_BOUNDS = { ceilingY: 0, floorY: 0 };
 
-/** No hazard may reach the flight along the trail or the shower behind the bank. */
+/** No hazard may reach the flight along the thread or the coins on the street. */
 export const PIGGY_BANK_PROTECTED_INTERVALS: ReadonlyArray<
   Readonly<{ end: number; repeatDistance?: number; start: number }>
 > = Object.freeze([
@@ -120,24 +120,14 @@ export const PIGGY_BANK_PROTECTED_INTERVALS: ReadonlyArray<
   }),
 ]);
 
-/** Height of the wave at `runDistance`; it ends level before the courier catches up. */
+/** Height of the wave at `runDistance`; it ends level where the bank waits. */
 export const getPiggyBankPathY = (bank: Readonly<PiggyBank>, runDistance: number): number => {
   const beforeLevel = bank.runDistance - TUNING.levelBefore - runDistance;
-  return beforeLevel <= 0
-    ? bank.y
-    : bank.y -
-        Math.sin((beforeLevel / (TUNING.waveSeconds * bank.speed)) * Math.PI * 2) *
-          TUNING.trailWave;
-};
-
-/** Lead of the bank over the courier in run units; negative once it has been overtaken. */
-const getLead = (bank: Readonly<PiggyBank>, courierDistance: number): number => {
-  const seconds = (courierDistance - getEntersAt(bank)) / bank.speed;
-  if (seconds < arriveSeconds) {
-    const open = 1 - Math.max(0, seconds) / arriveSeconds;
-    return TUNING.lead + (TUNING.farLead - TUNING.lead) * open ** 1.8;
-  }
-  return Math.min(TUNING.lead, (bank.runDistance - courierDistance) * getTireRate(bank));
+  if (beforeLevel <= 0) return bank.y;
+  // Swinging in gently leaves no kink where the wave begins.
+  const swing = Math.min(1, beforeLevel / (0.5 * bank.speed));
+  const angle = (beforeLevel / (TUNING.waveSeconds * bank.speed)) * Math.PI * 2;
+  return bank.y - Math.sin(angle) * TUNING.waveHeight * swing;
 };
 
 /** Where the bank is while the courier is at `courierDistance`. */
@@ -145,84 +135,38 @@ export const getPiggyBankPosition = (
   bank: Readonly<PiggyBank>,
   courierDistance: number,
 ): Readonly<{ runDistance: number; y: number }> => {
-  const lead = getLead(bank, courierDistance);
-  const runDistance = courierDistance + lead;
-  // A bank that was left behind flutters away over the roofs.
-  const missed = Math.max(0, -PIGGY_BANK_HALF_SIZE * 2 - lead) / 200;
-  return { runDistance, y: getPiggyBankPathY(bank, runDistance) - missed ** 2 * 130 };
+  const seconds = (courierDistance - getEntersAt(bank)) / bank.speed;
+  const open = 1 - Math.max(0, Math.min(1, seconds / arriveSeconds));
+  const lead = TUNING.lead + (TUNING.farLead - TUNING.lead) * open ** 1.8;
+  const runDistance = Math.min(bank.runDistance, courierDistance + lead);
+  return { runDistance, y: getPiggyBankPathY(bank, runDistance) };
 };
 
-const createCoin = (
+const createThread = (
   bank: Readonly<PiggyBank>,
-  pathId: string,
-  pathPointIndex: number,
-  runDistance: number,
-  y: number,
-  value: number = PROTOTYPE_COLLECTIBLE_VALUE,
-): Readonly<LogicalCollectibleSpawnInstance> =>
-  Object.freeze({
-    intent: 'safe-guide',
-    pathId,
-    pathPointIndex,
-    patternId: PIGGY_BANK_PATTERN_ID,
-    patternStartDistance: bank.runDistance,
-    runDistance,
-    value,
-    y,
-  });
-
-const createTrail = (bank: Readonly<PiggyBank>) => {
-  const start = getTrailStart(bank);
-  const length = bank.runDistance - PIGGY_BANK_HALF_SIZE * 3 - start;
-  return Array.from({ length: Math.floor(length / TUNING.trailCoinSpacing) }, (_, index) => {
-    const runDistance = start + index * TUNING.trailCoinSpacing;
-    return createCoin(
-      bank,
-      PIGGY_BANK_TRAIL_ID,
-      index,
-      runDistance,
-      getPiggyBankPathY(bank, runDistance),
-    );
-  });
-};
-
-/** Falls to the street and hops twice, lower each time: a courier can fly the same line. */
-const HOPS = [
-  { end: 0.24, height: 150, start: -0.24 },
-  { end: 0.68, height: 70, start: 0.24 },
-  { end: 1.0001, height: 36, start: 0.68 },
-] as const;
-const getHopHeight = (share: number): number => {
-  const hop = HOPS.find(({ end }) => share < end) ?? HOPS[2];
-  const across = (share - hop.start) / (hop.end - hop.start);
-  return 4 * across * (1 - across) * hop.height;
-};
-
-const createJackpot = (bank: Readonly<PiggyBank>, floorY: number) => {
-  const length = TUNING.jackpotSeconds * bank.speed;
-  const coins = Array.from({ length: TUNING.jackpotColumns * 2 }, (_, index) => {
-    const share = Math.floor(index / 2) / (TUNING.jackpotColumns - 1);
-    return createCoin(
-      bank,
-      PIGGY_BANK_JACKPOT_ID,
-      index,
-      bank.runDistance + TUNING.jackpotStart + share * length,
-      floorY - getHopHeight(share) - (index % 2) * TUNING.jackpotRowSpacing,
-    );
-  });
-  const gem = createCoin(
-    bank,
-    PIGGY_BANK_JACKPOT_ID,
-    coins.length,
-    getJackpotEnd(bank),
-    floorY - TUNING.jackpotRowSpacing / 2,
-    PROTOTYPE_GEM_VALUE,
+): ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>> => {
+  const start = getThreadStart(bank);
+  const length = bank.runDistance - PIGGY_BANK_HALF_SIZE - PROTOTYPE_COLLECTIBLE_HALF_SIZE - start;
+  return Object.freeze(
+    Array.from({ length: Math.floor(length / TUNING.threadCoinSpacing) }, (_, pathPointIndex) => {
+      const runDistance = start + pathPointIndex * TUNING.threadCoinSpacing;
+      return Object.freeze({
+        intent: 'safe-guide' as const,
+        pathId: PIGGY_BANK_THREAD_ID,
+        pathPointIndex,
+        patternId: PIGGY_BANK_PATTERN_ID,
+        patternStartDistance: bank.runDistance,
+        runDistance,
+        value: PROTOTYPE_COLLECTIBLE_VALUE,
+        y: getPiggyBankPathY(bank, runDistance),
+      });
+    }),
   );
-  return [...coins, gem];
 };
 
 /** Behind the last coin plus the part of the screen behind the courier. */
-const getLeavesAt = (bank: Readonly<PiggyBank>): number => getJackpotEnd(bank) + BEHIND_COURIER;
+const getLeavesAt = (bank: Readonly<PiggyBank>): number =>
+  getBurstEnd(bank) + BEHIND_COURIER_DISTANCE;
 
 const getNextBank = (
   runDistance: number,
@@ -240,33 +184,31 @@ export const stepPiggyBank = (
   bounds: Readonly<VerticalFlightBounds>,
   elapsedSeconds: number,
   tuning: Readonly<RunMotionValues>,
+  coinReach = PROTOTYPE_COLLECTIBLE_HALF_SIZE,
 ): Readonly<PiggyBankRunState> => {
   if (elapsedSeconds === 0) return state;
-  const distance = motion.distance + tuning.baseScrollSpeed * elapsedSeconds;
+  const { baseScrollSpeed } = tuning;
+  const distance = motion.distance + baseScrollSpeed * elapsedSeconds;
   if (!state.bank) {
     const bank = getNextBank(distance, bounds);
     return distance < getEntersAt(bank)
       ? state
-      : Object.freeze({
-          bank,
-          brokenAtDistance: null,
-          coins: Object.freeze(createTrail(bank)),
-        });
+      : Object.freeze({ bank, burst: null, coins: createThread(bank) });
   }
-  const { bank } = state;
+  const { bank, burst } = state;
   if (distance > getLeavesAt(bank)) return EMPTY_PIGGY_BANK_RUN_STATE;
-  if (state.brokenAtDistance !== null) return state;
-  // While its lead melts away the bank is a target that comes closer at a constant, slower speed.
-  const tireRate = getTireRate(bank);
-  const lead = (bank.runDistance - motion.distance) * tireRate;
+  if (burst) {
+    const next = stepCoinBurst(burst, motion, flight, elapsedSeconds, baseScrollSpeed, coinReach);
+    return next === burst ? state : Object.freeze({ ...state, burst: next });
+  }
   const contact = getFirstPlayerContactSeconds(
-    0,
-    tuning.baseScrollSpeed * tireRate,
+    motion.distance,
+    baseScrollSpeed,
     flight,
     {
       bottom: bank.y + PIGGY_BANK_HALF_SIZE,
-      left: lead - PIGGY_BANK_HALF_SIZE,
-      right: lead + PIGGY_BANK_HALF_SIZE,
+      left: bank.runDistance - PIGGY_BANK_HALF_SIZE,
+      right: bank.runDistance + PIGGY_BANK_HALF_SIZE,
       top: bank.y - PIGGY_BANK_HALF_SIZE,
     },
     elapsedSeconds,
@@ -274,9 +216,17 @@ export const stepPiggyBank = (
   return contact === null
     ? state
     : Object.freeze({
-        bank,
-        brokenAtDistance: motion.distance + tuning.baseScrollSpeed * contact,
-        coins: Object.freeze([...state.coins, ...createJackpot(bank, bounds.floorY)]),
+        ...state,
+        burst: createCoinBurst(
+          bank.index,
+          {
+            runDistance: bank.runDistance,
+            scrollSpeed: bank.speed,
+            startSeconds: (motion.simulationSeconds ?? 0) + contact,
+            y: bank.y,
+          },
+          bounds.floorY,
+        ),
       });
 };
 

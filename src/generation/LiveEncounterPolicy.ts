@@ -82,7 +82,7 @@ export const PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG: Readonly<LiveEncounterPolic
     difficulty: PROTOTYPE_DIFFICULTY_CONFIG,
     pacing: PROTOTYPE_PACING_CONFIG,
     readability: PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG,
-    restSeconds: 0.6,
+    restSeconds: 0.35,
     variety: PROTOTYPE_ENCOUNTER_VARIETY_POLICY,
   });
 

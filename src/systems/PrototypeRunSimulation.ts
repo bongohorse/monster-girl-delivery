@@ -1,6 +1,8 @@
 import type { FlightTuningValues } from '../config/FlightTuningConfig';
 import type { RunMotionValues } from '../config/RunMotionConfig';
 import type { LogicalCollectibleSpawnInstance } from '../generation/GeneratedCollectibles';
+import { countCollectedCoins } from './CoinBurst';
+import { findBurntHazards, resolveFlightControl, stepDragonBreath } from './DragonBreath';
 import {
   type DragonMountRunState,
   EMPTY_DRAGON_MOUNT_RUN_STATE,
@@ -85,6 +87,8 @@ export interface PrototypeRunStepContext {
 }
 
 export interface PrototypeRunStepResult {
+  /** Hazards the dragon's fire destroyed in this step; the owner of the stream removes them. */
+  burntHazards: ReadonlyArray<Readonly<LogicalHazard>>;
   enteredDead: boolean;
   state: PrototypeRunState;
 }
@@ -107,6 +111,20 @@ export const createPrototypeRunState = (
   };
 };
 
+/** Coins that lie loose on the street count like every other coin. */
+const addLooseCoins = (
+  state: Readonly<PrototypeCollectibleRunState>,
+  { count, value }: Readonly<{ count: number; value: number }>,
+): Readonly<PrototypeCollectibleRunState> =>
+  count === 0
+    ? state
+    : Object.freeze({
+        ...state,
+        collectedCount: state.collectedCount + count,
+        collectedValue: state.collectedValue + value,
+        earnedReward: state.earnedReward + value,
+      });
+
 /**
  * Advances one authoritative run step. Lethal core collision, Graze, and M5 collectible pickup
  * inspect the same continuous player trajectory. Positive-step lethal-core contacts resolved by
@@ -123,15 +141,16 @@ export const stepPrototypeRun = (
   context: Readonly<PrototypeRunStepContext>,
 ): PrototypeRunStepResult => {
   if (state.phase === 'dead') {
-    return { state, enteredDead: false };
+    return { burntHazards: [], state, enteredDead: false };
   }
 
   const motion = stepRunMotion(state.motion, elapsedSeconds, context.runMotionTuning);
+  const control = resolveFlightControl(state.mount, context.thrustHeld, context.flightTuning);
   const flightTrajectory = createVerticalFlightTrajectory(
     state.flight,
     elapsedSeconds,
-    context.thrustHeld,
-    context.flightTuning,
+    control.thrustHeld,
+    control.flightTuning,
     context.flightBounds,
   );
   const flight = { ...flightTrajectory.finalState };
@@ -159,10 +178,29 @@ export const stepPrototypeRun = (
       : undefined;
   const shielded = isShieldedByDragon(state.mount, state.motion.simulationSeconds ?? 0);
   const fatal = grazeResult.lethalCollision && !shielded;
+  const coinReach = state.mount?.riding
+    ? PROTOTYPE_DRAGON_MOUNT_TUNING.coinReach
+    : context.coinReach;
+  const breathing = stepDragonBreath(
+    state.mount ?? EMPTY_DRAGON_MOUNT_RUN_STATE,
+    context.thrustHeld,
+    state.motion.simulationSeconds ?? 0,
+  );
+  const burntHazards =
+    elapsedSeconds > 0
+      ? findBurntHazards(
+          breathing,
+          state.motion,
+          flightTrajectory,
+          elapsedSeconds,
+          context.runMotionTuning,
+          context.hazards,
+        )
+      : [];
   const mount = context.mountsEnabled
     ? stepDragonMount(
-        state.mount ?? EMPTY_DRAGON_MOUNT_RUN_STATE,
-        grazeResult.lethalCollision,
+        breathing,
+        grazeResult.lethalCollision ? (grazeResult.resolvedLethalHazards ?? []) : [],
         state.motion,
         flightTrajectory,
         context.flightBounds,
@@ -178,9 +216,10 @@ export const stepPrototypeRun = (
         context.flightBounds,
         elapsedSeconds,
         context.runMotionTuning,
+        coinReach,
       )
     : state.piggyBank;
-  const collectibleResult = evaluatePrototypeCollectibleStep(
+  const threadResult = evaluatePrototypeCollectibleStep(
     state.collectibles ?? EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
     state.motion,
     flightTrajectory,
@@ -191,8 +230,11 @@ export const stepPrototypeRun = (
     shielded ? [] : grazeResult.resolvedLethalHazards,
     context.zapperCollisionWorkCounters,
     context.broadphaseWorkCounters,
-    state.mount?.riding ? PROTOTYPE_DRAGON_MOUNT_TUNING.coinReach : context.coinReach,
+    coinReach,
   );
+  const collectibleResult = fatal
+    ? threadResult
+    : addLooseCoins(threadResult, countCollectedCoins(state.piggyBank?.burst, piggyBank?.burst));
   const collectibles =
     state.collectibles ||
     collectibleResult.collectedCount > 0 ||
@@ -209,11 +251,13 @@ export const stepPrototypeRun = (
           flightTrajectory,
           elapsedSeconds,
           context.runMotionTuning,
+          state.mount?.riding ? PROTOTYPE_DRAGON_MOUNT_TUNING.parcelHalfSize : undefined,
         )
       : state.delivery;
 
   if (!fatal) {
     return {
+      burntHazards,
       enteredDead: false,
       state: {
         phase: 'running',
@@ -238,6 +282,7 @@ export const stepPrototypeRun = (
   };
 
   return {
+    burntHazards: [],
     enteredDead: true,
     state: {
       phase: 'dead',

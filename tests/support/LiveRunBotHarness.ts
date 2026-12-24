@@ -18,6 +18,7 @@ import {
   createGeneratedHazardStream,
   type GeneratedHazardStreamContext,
   planGeneratedHazardMotion,
+  removeStreamHazards,
 } from '../../src/generation/GeneratedHazardStream';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/LiveEncounterPolicy';
 import { LIVE_PROTECTED_INTERVALS } from '../../src/generation/LiveProtectedIntervals';
@@ -46,22 +47,20 @@ import {
   getCollisionHazardsForTimedZapperSimulation,
   stepTimedZapperSimulation,
 } from '../../src/hazards/TimedZapperSimulation';
+import { countCollectedCoins } from '../../src/systems/CoinBurst';
 import {
   blastHazardStream,
-  hasDragonArrived,
+  hasDragonBlasted,
   isDestroyedByDragonBlast,
   keepCoinsBeforeNextEncounter,
 } from '../../src/systems/DragonBlast';
+import { resolveFlightControl } from '../../src/systems/DragonBreath';
 import {
   type LogicalHitbox,
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
 } from '../../src/systems/HazardCollision';
 import type { ParcelDeliveryRoute } from '../../src/systems/ParcelDelivery';
-import {
-  mergePiggyBankCoins,
-  PIGGY_BANK_JACKPOT_ID,
-  PIGGY_BANK_PATTERN_ID,
-} from '../../src/systems/PiggyBank';
+import { mergePiggyBankCoins } from '../../src/systems/PiggyBank';
 import { PROTOTYPE_COIN_MAGNET_REACH } from '../../src/systems/PrototypeCollectibles';
 import {
   createPrototypeRunState,
@@ -89,17 +88,22 @@ export interface BotView {
   readonly viewAhead: number;
 }
 
+/** Whether the player wants to climb; the harness turns that into a held or lifted finger. */
 export type BotPolicy = (view: Readonly<BotView>) => boolean;
 
 export interface BotRunReport {
   readonly deliveries: number;
   readonly died: boolean;
   readonly distance: number;
+  /** Hazards that reached the player or burned in front of her. */
   readonly encounterCount: number;
   /** Accepted encounters by pattern, including those still ahead of the player. */
   readonly encounters: Readonly<Record<string, number>>;
   readonly grazes: number;
-  /** Longest wait between two hazards reaching the player, including the opening. */
+  /**
+   * Longest wait for something to happen, including the opening: a hazard that reaches the player or
+   * burns in front of her, a dragon that comes or goes, a piggy bank that bursts.
+   */
   readonly longestQuietSeconds: number;
   readonly pickups: number;
   /** Coins collected from the insides of broken piggy banks. */
@@ -336,15 +340,16 @@ export const runLiveBot = (
   let route = createFirstDeliveryRoute(bounds, routeIndex);
   let elapsedSeconds = 0;
   const seen = new Set<string>();
-  const jackpotCoins = new Set<string>();
+  let jackpotCoins = 0;
   const encounters: Record<string, number> = {};
   const admitted = new Set<string>();
-  const arrivals: number[] = [];
+  const events: number[] = [];
+  let encounterCount = 0;
 
   const finish = (died: boolean): Readonly<BotRunReport> => {
     let previous = 0;
     let longestQuietSeconds = 0;
-    for (const arrival of [...arrivals, elapsedSeconds]) {
+    for (const arrival of [...events, elapsedSeconds]) {
       longestQuietSeconds = Math.max(longestQuietSeconds, arrival - previous);
       previous = arrival;
     }
@@ -352,12 +357,12 @@ export const runLiveBot = (
       deliveries: state.delivery?.completedCount ?? 0,
       died,
       distance: state.motion.distance,
-      encounterCount: arrivals.length,
+      encounterCount,
       encounters,
       grazes: state.graze?.count ?? 0,
       longestQuietSeconds,
       pickups: state.collectibles?.collectedCount ?? 0,
-      jackpotCoins: jackpotCoins.size,
+      jackpotCoins,
       seconds: elapsedSeconds,
     });
   };
@@ -379,18 +384,25 @@ export const runLiveBot = (
       viewportLeft: 0,
       viewportRight: viewport.width,
     };
-    const thrustHeld = policy({
+    const riding = state.mount?.riding ?? false;
+    const climbs = policy({
       bounds,
       collectibles: mergePiggyBankCoins(collectibles, state.piggyBank?.coins ?? []),
       deliveryRoute: route,
       elapsedSeconds,
-      flightTuning: stream.policy?.flightTuning ?? PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+      flightTuning: resolveFlightControl(
+        state.mount,
+        false,
+        stream.policy?.flightTuning ?? PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+      ).flightTuning,
       hazards: active,
       scrollSpeed,
       state,
       telegraphed,
       viewAhead: viewport.width - playerScreenX,
     });
+    // On the dragon the finger does the opposite.
+    const thrustHeld = riding ? !climbs : climbs;
     const plan = planGeneratedHazardMotion(
       stream,
       context,
@@ -400,21 +412,35 @@ export const runLiveBot = (
 
     let plannedStream = plan.stream;
     for (const segment of plan.segments) {
-      const { flight, motion, mount } = state;
+      const { flight, motion, mount, piggyBank } = state;
+      const control = resolveFlightControl(mount, thrustHeld, segment.flightTuning);
       telegraphed = stepTelegraphedHazardSimulation(
         telegraphed,
         active,
         segment.durationSeconds,
         { positionY: flight.positionY, runDistance: motion.distance },
         (delta) => ({
-          positionY: stepVerticalFlight(flight, delta, thrustHeld, segment.flightTuning, bounds)
-            .positionY,
+          positionY: stepVerticalFlight(
+            flight,
+            delta,
+            control.thrustHeld,
+            control.flightTuning,
+            bounds,
+          ).positionY,
           runDistance: stepRunMotion(motion, delta, { baseScrollSpeed: segment.scrollSpeed })
             .distance,
         }),
         layout,
       );
       timed = stepTimedZapperSimulation(timed, active, segment.durationSeconds);
+      const collisionHazards = getCollisionHazardsForTimedZapperSimulation(
+        timed,
+        getCollisionHazardsForTelegraphedSimulation(telegraphed, active, {
+          ...layout,
+          playerRunDistance: motion.distance,
+          scrollSpeed: segment.scrollSpeed,
+        }),
+      );
       const step = stepPrototypeRun(state, segment.durationSeconds, {
         collectibles,
         deliveryRoute: route,
@@ -423,14 +449,7 @@ export const runLiveBot = (
         piggyBanksEnabled: true,
         flightBounds: bounds,
         flightTuning: segment.flightTuning,
-        hazards: getCollisionHazardsForTimedZapperSimulation(
-          timed,
-          getCollisionHazardsForTelegraphedSimulation(telegraphed, active, {
-            ...layout,
-            playerRunDistance: motion.distance,
-            scrollSpeed: segment.scrollSpeed,
-          }),
-        ),
+        hazards: collisionHazards,
         runMotionTuning: { baseScrollSpeed: segment.scrollSpeed },
         thrustHeld,
       });
@@ -438,23 +457,31 @@ export const runLiveBot = (
       elapsedSeconds += segment.durationSeconds;
       if (step.enteredDead) return finish(true);
       const arrived = state.mount;
-      if (hasDragonArrived(mount, arrived)) {
+      if (step.burntHazards.length > 0) {
+        events.push(elapsedSeconds);
+        encounterCount += step.burntHazards.length;
+        const burnt = new Set(
+          collisionHazards
+            .filter((hazard) => step.burntHazards.includes(hazard))
+            .map(getLogicalHazardSpawnIdentity),
+        );
+        const isBurnt = (spawn: Readonly<LogicalHazardSpawnInstance>) =>
+          burnt.has(getLogicalHazardSpawnIdentity(spawn));
+        stream = removeStreamHazards(stream, isBurnt, null);
+        plannedStream = removeStreamHazards(plannedStream, isBurnt, null);
+        retained = retained.filter((spawn) => !isBurnt(spawn));
+        active = [...stream.spawns, ...retained];
+      }
+      if (hasDragonBlasted(mount, arrived)) {
+        events.push(elapsedSeconds);
         stream = blastHazardStream(stream, arrived);
         plannedStream = blastHazardStream(plannedStream, arrived);
         collectibles = keepCoinsBeforeNextEncounter(collectibles, stream);
         retained = retained.filter((spawn) => !isDestroyedByDragonBlast(arrived, spawn));
         active = [...stream.spawns, ...retained];
       }
-      if (state.piggyBank?.brokenAtDistance) {
-        for (const id of state.collectibles?.consumedCollectibleIds ?? []) {
-          if (
-            id.startsWith(`${PIGGY_BANK_PATTERN_ID}:`) &&
-            id.includes(`:${PIGGY_BANK_JACKPOT_ID}:`)
-          ) {
-            jackpotCoins.add(id);
-          }
-        }
-      }
+      if (state.piggyBank?.burst && !piggyBank?.burst) events.push(elapsedSeconds);
+      jackpotCoins += countCollectedCoins(piggyBank?.burst, state.piggyBank?.burst).count;
       if (state.delivery?.phase === 'delivered' || state.delivery?.phase === 'missed') {
         if (state.delivery.routeId === route.id) {
           routeIndex += 1;
@@ -502,7 +529,8 @@ export const runLiveBot = (
         : spawn.hitbox.left <= state.motion.distance;
       if (reached) {
         seen.add(identity);
-        arrivals.push(elapsedSeconds);
+        encounterCount += 1;
+        events.push(elapsedSeconds);
       }
     }
   }

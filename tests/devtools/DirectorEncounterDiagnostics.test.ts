@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import { ViewportService } from '../../src/core/ViewportService';
 import {
   type DirectorDiagnosticSource,
   DirectorEncounterDiagnostics,
   formatEncounterReason,
 } from '../../src/devtools/DirectorEncounterDiagnostics';
+import { getEncounterStretch } from '../../src/generation/EncounterVariants';
 import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
@@ -19,8 +21,13 @@ import { createTelegraphedHazardSimulationState } from '../../src/hazards/Telegr
 import { InputService } from '../../src/input/InputService';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
-// The authored speed: encounters keep their authored length.
-const motion = { baseScrollSpeed: 320 };
+const motion = { baseScrollSpeed: PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed };
+/** Every encounter of a run at that speed is this much longer than it was authored. */
+const STRETCH = getEncounterStretch(motion.baseScrollSpeed);
+const advanceBy = (authoredDistance: number) => {
+  const distance = authoredDistance * STRETCH;
+  return [distance, distance / motion.baseScrollSpeed] as const;
+};
 const policy: LiveEncounterPolicyConfig = {
   ...PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
   // Back-to-back content forces the rejections these diagnostics have to explain.
@@ -72,7 +79,8 @@ describe('authoritative encounter diagnostics', () => {
         observeEncounter: observe ? diagnostics.observe : undefined,
       };
       const initial = createGeneratedHazardStream('diagnostics', context, motion);
-      return advanceGeneratedHazardStream(initial, 600, context, motion, 600 / 320);
+      const [distance, seconds] = advanceBy(600);
+      return advanceGeneratedHazardStream(initial, distance, context, motion, seconds);
     };
     const observed = run(true);
     expect(observed).toEqual(run());
@@ -110,18 +118,19 @@ describe('authoritative encounter diagnostics', () => {
       { catalog: [wall('low', 48, 240)], policy, observeEncounter: diagnostics.observe },
       motion,
     );
+    const [distance, seconds] = advanceBy(300);
     const rejected = advanceGeneratedHazardStream(
       initial,
-      300,
+      distance,
       { catalog: [wall('high', 150, 342)], policy, observeEncounter: diagnostics.observe },
       motion,
-      300 / 320,
+      seconds,
     );
     expect(diagnostics.rejected?.kind).toBe('scheduler-rejected');
     expect(diagnostics.lines(2, source(rejected))).toContain(
       'Transition: entry unreachable from exit',
     );
-    expect(diagnostics.lines(2, source(rejected))).toContain('Evidence at: 300.00');
+    expect(diagnostics.lines(2, source(rejected))).toContain(`Evidence at: ${distance.toFixed(2)}`);
     expect(diagnostics.lines(2, source(rejected))).toContain('Isolated: pass');
     expect(rejected.scheduledPatternCount).toBe(1);
   });
@@ -169,8 +178,11 @@ describe('authoritative encounter diagnostics', () => {
   });
   it('maps current occupancy separately from the last budget rejection and requested limits', () => {
     const diagnostics = new DirectorEncounterDiagnostics();
+    // A little faster than the opening, and short enough that the next request meets the warning.
+    const faster = { baseScrollSpeed: 350 };
     const pulse = createHazardPattern({
       ...PROTOTYPE_TIMED_PULSE_PATTERN,
+      runLength: PROTOTYPE_TIMED_PULSE_PATTERN.runLength / getEncounterStretch(350),
       profile: {
         ...PROTOTYPE_TIMED_PULSE_PATTERN.profile,
         difficultyTierRange: { minimumTierIndex: 0, maximumTierIndex: null },
@@ -178,8 +190,6 @@ describe('authoritative encounter diagnostics', () => {
       },
     });
     const context = { catalog: [pulse], policy, observeEncounter: diagnostics.observe };
-    // A little faster than authored, so the next request falls into the warning.
-    const faster = { baseScrollSpeed: 350 };
     const initial = createGeneratedHazardStream('budget', context, faster);
     const deferred = advanceGeneratedHazardStream(initial, 640, context, faster, 640 / 350);
     expect(diagnostics.rejected?.kind).toBe('readability-deferred');

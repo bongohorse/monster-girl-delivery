@@ -122,7 +122,7 @@ describe('Foundation M5 Missile resize integration', () => {
 
     const activeState = getTelegraphedState(foundation);
     expect(getTelegraphedHazardLifecycle(activeState, missile)?.phase).toBe('active');
-    expect(getPrototypeMissileLaunchRelativeLeft(activeState, missile)).toBe(364);
+    expect(getPrototypeMissileLaunchRelativeLeft(activeState, missile)).toBe(328);
 
     const motion = getRunState(foundation).motion;
     const beforePlayerX = getPrototypePlayerX(viewportService.getSnapshot());
@@ -144,7 +144,7 @@ describe('Foundation M5 Missile resize integration', () => {
 
     const afterState = getTelegraphedState(foundation);
     expect(afterState).toBe(activeState);
-    expect(getPrototypeMissileLaunchRelativeLeft(afterState, missile)).toBe(364);
+    expect(getPrototypeMissileLaunchRelativeLeft(afterState, missile)).toBe(328);
     const afterPlayerX = getPrototypePlayerX(viewportService.getSnapshot());
     const after = getLethalHazardsForTelegraphedSimulation(afterState, [missile], {
       playerRunDistance: motion.distance,
@@ -160,7 +160,7 @@ describe('Foundation M5 Missile resize integration', () => {
     const beforeRelativeScreenLeft = before.hitbox.left - motion.distance;
     const afterRelativeScreenLeft = after.hitbox.left - motion.distance;
     expect(afterRelativeScreenLeft).toBe(beforeRelativeScreenLeft);
-    expect(afterPlayerX).toBe(210);
+    expect(afterPlayerX).toBe(300);
 
     // Stepping subsequent frames after resize continues along the frozen player-relative trajectory
     foundation.update(0, 50);
@@ -178,7 +178,7 @@ describe('Foundation M5 Missile resize integration', () => {
       throw new Error('Expected Active Missile after post-resize update.');
     }
 
-    expect(getPrototypeMissileLaunchRelativeLeft(steppedState, missile)).toBe(364);
+    expect(getPrototypeMissileLaunchRelativeLeft(steppedState, missile)).toBe(328);
     expect(stepped.hitbox.left - steppedMotion.distance).toBeCloseTo(
       afterRelativeScreenLeft - 700 * 0.05,
       9,
