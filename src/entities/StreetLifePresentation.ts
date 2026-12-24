@@ -3,6 +3,7 @@ import type { ViewportSnapshot } from '../core/ViewportService';
 import { getStreetTop } from '../game/Stage';
 import { decorHash as hash } from './DecorHash';
 import { ART_UNIT, ArtPool, RESIDENTS, residentFrame } from './GameArt';
+import { type CourierInTheStreet, resolveResidentReaction } from './ResidentReaction';
 
 const DEPTH = -60;
 /** One resident per block of more than three screens: a rare sight that never crowds the street. */
@@ -12,7 +13,6 @@ const BLOCK_GAP = 1_200;
 const SCALE = 0.86;
 /** Behind the play plane: darker and cooler than waiting customers. */
 const TINT = 0xd9d0ee;
-const CHEER_DISTANCE = 120;
 const MARGIN = 60;
 
 /** Everyone passes once per round, so nobody meets a twin on the next corner. */
@@ -22,7 +22,7 @@ const residentOf = (block: number): number => {
   return ((block % count) + count + Math.floor(hash(round) * count)) % count;
 };
 
-/** Residents on the pavement. They stroll, wave and cheer, and nothing can touch them. */
+/** Residents on the pavement. They stroll, wave, duck and cheer, and nothing can touch them. */
 export class StreetLifePresentation {
   private readonly people: ArtPool;
   private readonly shadows: ArtPool;
@@ -37,6 +37,7 @@ export class StreetLifePresentation {
     seconds: number,
     playerScreenX: number,
     viewport: Readonly<ViewportSnapshot>,
+    courier: Readonly<CourierInTheStreet>,
   ): void {
     this.people.begin();
     this.shadows.begin();
@@ -55,10 +56,14 @@ export class StreetLifePresentation {
       const forward = Math.cos((seconds + phase) * 0.25) >= 0 ? 1 : -1;
       const at = block * BLOCK_LENGTH + hash(block * 3 + 4) * (BLOCK_LENGTH - BLOCK_GAP) + offset;
       if (at < left || at > right) continue;
-      const near = Math.abs(at - distance) < CHEER_DISTANCE;
-      const step = seconds * (strolls ? 9 : 3) + phase;
-      const hop = near ? Math.abs(Math.sin(seconds * 9 + phase)) * 9 : 0;
-      const x = playerScreenX + at - distance;
+      const reaction = resolveResidentReaction(at - distance, courier, seconds * 9 + phase);
+      const worried = reaction.mood === 'worried';
+      const walks = worried ? reaction.hurrying : strolls;
+      const step = seconds * (reaction.hurrying ? 17 : walks ? 9 : 3) + phase;
+      const x = playerScreenX + at - distance + reaction.offsetX;
+      const facing = worried ? Math.sign(distance - at) : strolls ? forward : direction;
+      const frame =
+        reaction.mood === 'cheers' ? 'happy' : worried ? 'sad' : strolls ? 'walk' : 'wave';
       const feetY = streetTop + 7 + hash(block * 3 + 5) * 6;
       this.shadows
         .next('shadow')
@@ -66,11 +71,14 @@ export class StreetLifePresentation {
         .setScale(ART_UNIT * 0.62, ART_UNIT * 0.5)
         .setAlpha(0.7);
       this.people
-        .next(residentFrame(residentOf(block), near ? 'happy' : strolls ? 'walk' : 'wave'))
-        .setPosition(x, feetY - hop - (strolls ? Math.abs(Math.sin(step)) * 2.4 : 0))
-        .setScale(ART_UNIT * SCALE)
-        .setFlipX((strolls ? forward : direction) < 0)
-        .setRotation(Math.sin(step) * (strolls ? 0.07 : 0.03))
+        .next(residentFrame(residentOf(block), frame))
+        .setPosition(x, feetY - reaction.jump - (walks ? Math.abs(Math.sin(step)) * 2.4 : 0))
+        .setScale(
+          ART_UNIT * SCALE * (1 + (1 - reaction.squash) * 0.35),
+          ART_UNIT * SCALE * reaction.squash,
+        )
+        .setFlipX(facing < 0)
+        .setRotation(Math.sin(step) * (walks ? 0.07 : 0.03))
         .setTint(TINT);
     }
     this.people.finish();
