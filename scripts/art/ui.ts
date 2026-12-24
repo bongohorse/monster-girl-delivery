@@ -1,7 +1,5 @@
 import lettering from './lettering.json';
 import {
-  circle,
-  ellipse,
   group,
   heartPath,
   INK,
@@ -191,145 +189,6 @@ const phone = sprite('rotate-phone', 180, 150, (paint) =>
   ].join(''),
 );
 
-/** The lantern dragon: a borrowed festival mount, made of overlapping segments. */
-const SCALE = [
-  [0, '#7cf0b8'],
-  [0.45, '#1fb98a'],
-  [1, '#0a6a68'],
-] as const;
-const BELLY = [
-  [0, '#fff0b0'],
-  [1, '#f2a93a'],
-] as const;
-
-const dragonBody = sprite('dragon-body', 74, 72, (paint) =>
-  [
-    inked(
-      'M-12 -25Q0 -42 14 -26Z',
-      paint.linear([
-        [0, '#ff8a5a'],
-        [1, '#d92f4a'],
-      ]),
-      2.6,
-    ),
-    inked('M-33 0Q-32 -28 0 -28Q32 -28 33 0Q32 28 0 28Q-32 28 -33 0Z', paint.linear(SCALE), 2.8),
-    path('M-29 8Q-18 14 0 14Q18 14 29 8Q26 25.5 0 25.5Q-26 25.5 -29 8Z', paint.linear(BELLY)),
-    line('M-14 14L-13 25M1 14.5L1 26M15 13.5L14 25', '#c9741c', 1.8),
-    line('M-20 -9Q-13 -1 -6 -9M-4 -9Q3 -1 10 -9M12 -9Q18 -2 24 -9', '#0c7a72', 2.2),
-    path('M-25 -10Q-20 -23 0 -24Q-12 -20 -18 -8Z', white, { opacity: 0.55 }),
-  ].join(''),
-);
-const dragonTail = sprite('dragon-tail', 94, 60, (paint) =>
-  [
-    inked(
-      'M-14 0Q-34 -24 -41 -10Q-30 -8 -31 0Q-30 8 -41 14Q-32 26 -14 6Z',
-      paint.linear([
-        [0, '#ff8a5a'],
-        [1, '#d92f4a'],
-      ]),
-      2.6,
-    ),
-    inked('M41 -18Q10 -20 -20 -2Q-22 1 -20 4Q10 22 41 18Q46 0 41 -18Z', paint.linear(SCALE), 2.8),
-    path('M39 8Q10 14 -14 3Q12 19 39 15Z', paint.linear(BELLY)),
-    path('M34 -13Q12 -14 -4 -5Q14 -9 34 -8Z', white, { opacity: 0.5 }),
-  ].join(''),
-);
-const dragonHead = sprite('dragon-head', 132, 116, (paint) =>
-  [
-    // Mane, horns and ear sit behind the skull.
-    inked(
-      'M-14 -30Q-52 -44 -58 -22Q-46 -20 -46 -14Q-62 -10 -58 6Q-46 4 -42 10Q-52 20 -42 32Q-22 34 -8 18Z',
-      paint.linear([
-        [0, '#ff8a5a'],
-        [1, '#d92f4a'],
-      ]),
-      2.8,
-    ),
-    inked(
-      'M-12 -28Q-26 -48 -44 -50Q-36 -54 -20 -50Q2 -44 6 -28Z',
-      paint.linear([
-        [0, '#fff2c0'],
-        [1, '#e8a23a'],
-      ]),
-      2.6,
-    ),
-    inked(
-      'M4 -32Q-2 -48 -14 -55Q4 -54 14 -46Q22 -40 20 -30Z',
-      paint.linear([
-        [0, '#fff2c0'],
-        [1, '#e8a23a'],
-      ]),
-      2.6,
-    ),
-    // Skull and snout.
-    inked(
-      'M-34 -4Q-34 -36 0 -37Q22 -37 30 -20Q52 -22 60 -8Q64 6 52 12Q44 30 14 31Q-34 32 -34 -4Z',
-      paint.linear(SCALE),
-      3,
-    ),
-    path('M52 12Q44 28 14 28Q-14 28 -26 14Q-6 20 14 18Q36 16 52 12Z', paint.linear(BELLY)),
-    line('M58 8Q38 18 14 13', INK, 3),
-    inked('M36 13L39 22L44 11Z', white, 1.8),
-    ellipse(50, -9, 3, 2.2, INK),
-    // Eye.
-    ellipse(15, -10, 10, 11.5, white, { stroke: INK, 'stroke-width': 2.6 }),
-    ellipse(
-      18,
-      -9,
-      6,
-      8,
-      paint.linear([
-        [0, '#ffb52e'],
-        [1, '#d9481c'],
-      ]),
-    ),
-    ellipse(19, -9, 2.8, 5.4, INK),
-    circle(16, -13, 2.4, white),
-    line('M2 -24Q14 -28 26 -20', INK, 3.4),
-    ellipse(2, 6, 6, 3.6, '#ff8f8f', { opacity: 0.75 }),
-    path('M-28 -8Q-24 -30 0 -32Q-16 -26 -20 -8Z', white, { opacity: 0.55 }),
-    // Whisker with the little lantern light it follows.
-    line('M54 2Q66 14 58 28', INK, 5),
-    line('M54 2Q66 14 58 28', '#ffd65a', 2.2),
-  ].join(''),
-);
-const lantern = sprite('dragon-lantern', 76, 92, (paint) =>
-  [
-    circle(
-      0,
-      2,
-      38,
-      paint.radial([
-        [0, '#ffe08a', 0.75],
-        [0.6, '#ff9a2a', 0.3],
-        [1, '#ff7a1a', 0],
-      ]),
-    ),
-    line('M0 -42L0 -28', INK, 5),
-    line('M0 -42L0 -28', '#ffd65a', 2),
-    inked(
-      'M-22 0Q-22 -24 0 -24Q22 -24 22 0Q22 26 0 26Q-22 26 -22 0Z',
-      paint.linear([
-        [0, '#ff8f6a'],
-        [0.5, '#f0344e'],
-        [1, '#a81248'],
-      ]),
-      3,
-    ),
-    line('M-9 -22Q-14 0 -9 24M9 -22Q14 0 9 24', '#8f1240', 1.8, { opacity: 0.7 }),
-    inkedRect(-12, -29, 24, 7, '#ffcf4a', 2.5, 2.4),
-    inkedRect(-12, 23, 24, 7, '#ffcf4a', 2.5, 2.4),
-    line('M-6 31L-6 42M0 31L0 45M6 31L6 42', '#ffcf4a', 2.6),
-    // Dragon emblem: head curl in gold.
-    path(
-      'M-9 7Q-13 -9 2 -11Q12 -11 12 -3Q12 3 5 3Q8 -1 4 -4Q-3 -5 -2 5Q-1 11 8 10Q-3 17 -9 7Z',
-      '#ffe08a',
-      { stroke: '#8f1240', 'stroke-width': 1.4 },
-    ),
-    path('M-17 -6Q-15 -19 -5 -20Q-12 -14 -12 -3Z', white, { opacity: 0.6 }),
-  ].join(''),
-);
-
 export const UI_SPRITES: ReadonlyArray<Sprite> = [
   pauseButton,
   playButton,
@@ -340,10 +199,6 @@ export const UI_SPRITES: ReadonlyArray<Sprite> = [
   ribbonGold,
   flag,
   near,
-  dragonBody,
-  dragonTail,
-  dragonHead,
-  lantern,
 ];
 
 /** Drawn large on the title only, so it ships outside the atlas. */

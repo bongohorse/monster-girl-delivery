@@ -15,6 +15,12 @@ import {
   type ParcelDeliveryRunState,
   stepParcelDelivery,
 } from './ParcelDelivery';
+import {
+  EMPTY_PIGGY_BANK_RUN_STATE,
+  mergePiggyBankCoins,
+  type PiggyBankRunState,
+  stepPiggyBank,
+} from './PiggyBank';
 import type { PrototypeBroadphaseWorkCounters } from './PrototypeBroadphaseWork';
 import {
   EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
@@ -50,6 +56,7 @@ export interface PrototypeRunState {
   motion: RunMotionState;
   mount?: Readonly<DragonMountRunState>;
   phase: PrototypeRunPhase;
+  piggyBank?: Readonly<PiggyBankRunState>;
   graze?: Readonly<PrototypeGrazeRunState>;
   finalResult?: Readonly<PrototypeRunResultSnapshot>;
 }
@@ -66,6 +73,8 @@ export interface PrototypeRunStepContext {
   hazards: ReadonlyArray<Readonly<LogicalHazard>>;
   /** Lanterns of the PROTOTYPE dragon mount appear only in runs that ask for them. */
   mountsEnabled?: boolean;
+  /** PROTOTYPE piggy banks with their own coins appear only in runs that ask for them. */
+  piggyBanksEnabled?: boolean;
   resultTotals?: Readonly<PrototypeRunResultTotals>;
   runMotionTuning: Readonly<RunMotionValues>;
   thrustHeld: boolean;
@@ -161,13 +170,23 @@ export const stepPrototypeRun = (
         context.runMotionTuning,
       )
     : state.mount;
+  const piggyBank = context.piggyBanksEnabled
+    ? stepPiggyBank(
+        state.piggyBank ?? EMPTY_PIGGY_BANK_RUN_STATE,
+        state.motion,
+        flightTrajectory,
+        context.flightBounds,
+        elapsedSeconds,
+        context.runMotionTuning,
+      )
+    : state.piggyBank;
   const collectibleResult = evaluatePrototypeCollectibleStep(
     state.collectibles ?? EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
     state.motion,
     flightTrajectory,
     elapsedSeconds,
     context.runMotionTuning,
-    context.collectibles ?? [],
+    mergePiggyBankCoins(context.collectibles ?? [], state.piggyBank?.coins ?? []),
     shielded ? [] : hazardCandidates,
     shielded ? [] : grazeResult.resolvedLethalHazards,
     context.zapperCollisionWorkCounters,
@@ -204,6 +223,7 @@ export const stepPrototypeRun = (
         ...(collectibles ? { collectibles } : {}),
         ...(delivery ? { delivery } : {}),
         ...(mount ? { mount } : {}),
+        ...(piggyBank ? { piggyBank } : {}),
       },
     };
   }
@@ -227,6 +247,7 @@ export const stepPrototypeRun = (
       ...(collectibles ? { collectibles } : {}),
       ...(delivery ? { delivery } : {}),
       ...(mount ? { mount } : {}),
+      ...(piggyBank ? { piggyBank } : {}),
       finalResult: createPrototypeRunResultSnapshot(motion.distance, finalTotals),
     },
   };

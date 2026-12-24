@@ -9,7 +9,6 @@ import {
 } from '../../src/game/PrototypeFlightLayout';
 import { resolveStageSize } from '../../src/game/Stage';
 import { ENDLESS_ENCOUNTER_SEGMENTS } from '../../src/generation/EndlessEncounterCatalog';
-import { FIRST_DELIVERY_PROTECTED_INTERVALS } from '../../src/generation/FirstDeliveryRoute';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
@@ -19,6 +18,7 @@ import {
   PROTOTYPE_MINIMUM_ADMISSION_DISTANCE,
 } from '../../src/generation/GeneratedHazardStream';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/LiveEncounterPolicy';
+import { LIVE_PROTECTED_INTERVALS } from '../../src/generation/LiveProtectedIntervals';
 import { PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG } from '../../src/generation/M6MoltenSpikeTrial';
 import { getLogicalHazardSpawnIdentity } from '../../src/generation/PatternSpawnScheduler';
 import { validatePattern } from '../../src/generation/PatternValidator';
@@ -42,7 +42,7 @@ const createWaveContext = (
   baseFlightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
   catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
   policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-  protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
+  protectedIntervals: LIVE_PROTECTED_INTERVALS,
   observeEncounter: ({ kind, schedule }) => {
     if (kind === 'accepted' && schedule?.status === 'accepted') onAccepted(schedule.patternId);
   },

@@ -66,13 +66,12 @@ class CustomerStop {
       .setScale(ART_UNIT * 1.5)
       .setAlpha(waiting ? 0.5 + Math.sin(beat * 2) * 0.1 : 0.25)
       .setVisible(true);
-    this.step.setPosition(x, stepY + 14).setVisible(true);
+    this.step.setPosition(x, stepY + 25).setVisible(true);
     this.customer
       .setFrame(residentFrame(variant, mood === 'waiting' ? 'wave' : mood))
       .setScale(ART_UNIT)
       .setPosition(x, stepY + 3 - hop * scaleY)
       .setRotation(waiting ? Math.sin(beat * 1.6) * 0.05 : 0)
-      .setAlpha(mood === 'sad' ? 0.65 : 1)
       .setVisible(true);
     const showsWish = mood !== 'sad';
     const bubbleY = y + (BUBBLE_OFFSET.y + float) * scaleY;

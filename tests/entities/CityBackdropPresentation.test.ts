@@ -54,6 +54,16 @@ describe('CityBackdropPresentation', () => {
     expect(readShifts(100)).toEqual(start);
   });
 
+  it('hangs the moon in one place while the city passes', () => {
+    const { backdrop, objects } = createBackdrop();
+    const readMoon = (distance: number) => {
+      backdrop.render(distance, 0, PLAYER_X, PHONE);
+      const moon = objects.find(({ frame }) => frame.name === 'moon');
+      return [moon?.x, moon?.y];
+    };
+    expect(readMoon(100)).toEqual(readMoon(4_000));
+  });
+
   it('keeps texture coordinates small on very long runs', () => {
     const { backdrop, objects } = createBackdrop();
     backdrop.render(5_000_000, 0, PLAYER_X, PHONE);
@@ -93,6 +103,7 @@ describe('CityBackdropPresentation', () => {
     const readHouses = (distance: number) => {
       backdrop.render(distance, 0, PLAYER_X, PHONE);
       return objects
+        .filter(({ frame }) => frame.name !== 'moon')
         .filter(({ key, visible }) => key === SCENERY_ATLAS_KEY && visible)
         .map(({ texture, x, y }) => ({ texture, x, y }));
     };

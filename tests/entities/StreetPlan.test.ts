@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SCENERY_ATLAS_SCALE } from '../../src/entities/GameArt';
-import { OLD_TOWN_BUILDINGS, planBuildingRow } from '../../src/entities/StreetPlan';
+import {
+  FURNITURE_SPACING,
+  OLD_TOWN_BUILDINGS,
+  OLD_TOWN_FURNITURE,
+  planBuildingRow,
+} from '../../src/entities/StreetPlan';
 
 describe('building row', () => {
   const { buildings, length } = planBuildingRow(OLD_TOWN_BUILDINGS, 5);
@@ -21,11 +26,17 @@ describe('building row', () => {
     });
   });
 
-  it('plans with the width the houses really have in the atlas', () => {
+  it('leaves most of every house visible behind the furniture', () => {
+    const row = planBuildingRow(OLD_TOWN_FURNITURE, 9, FURNITURE_SPACING);
+    const covered = row.buildings.reduce((sum, { halfWidth }) => sum + halfWidth * 2, 0);
+    expect(covered / row.length).toBeLessThan(0.35);
+  });
+
+  it('plans with the width the paintings really have in the atlas', () => {
     const { frames } = JSON.parse(readFileSync('public/assets/art/scenery.json', 'utf8')) as {
       frames: Record<string, { frame: { w: number } }>;
     };
-    for (const { frame, width } of OLD_TOWN_BUILDINGS) {
+    for (const { frame, width } of [...OLD_TOWN_BUILDINGS, ...OLD_TOWN_FURNITURE]) {
       const drawn = (frames[frame]?.frame.w ?? 0) / SCENERY_ATLAS_SCALE;
       expect(Math.abs(drawn - width), frame).toBeLessThan(6);
     }

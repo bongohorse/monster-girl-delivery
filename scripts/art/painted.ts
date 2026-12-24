@@ -1,4 +1,5 @@
-import { SCENERY_ATLAS_SCALE } from '../../src/entities/GameArt';
+import { DISTRICT_LAYER_SCALES, SCENERY_ATLAS_SCALE } from '../../src/entities/GameArt';
+import { CORRIDOR_HEIGHT } from '../../src/game/Stage';
 import {
   loadRaster,
   outlineRaster,
@@ -12,7 +13,6 @@ import {
 
 /**
  * Painted artwork: full-size images below `assets/source/painted`, scaled into the runtime atlases.
- * It replaces drawings of the same name, so districts and figures can move over one by one.
  */
 const SOURCE = 'assets/source/painted';
 const INK: Point3 = [18, 10, 26];
@@ -27,20 +27,26 @@ export interface PaintedEntry {
 export const loadPainted = (file: string): Promise<Raster> => loadRaster(`${SOURCE}/${file}.webp`);
 
 /** Trims the empty margin and scales the visible image to `height` logical units. */
-const loadSprite = async (
-  file: string,
-  height: number,
-  pixelsPerUnit: number,
-  outline = 0,
-): Promise<Raster> => {
-  const source = trimRaster(await loadPainted(file), Math.ceil(outline) + 1);
-  const scale = (height * pixelsPerUnit) / source.height;
-  // Contours are added at the shipped size, so every sprite gets the same line on screen.
-  const small = await resizeRaster(source, scale);
-  return outline > 0 ? outlineRaster(small, outline, INK) : small;
+const loadSprite = async (file: string, height: number, pixelsPerUnit: number): Promise<Raster> => {
+  const source = trimRaster(await loadPainted(file), 1);
+  return resizeRaster(source, (height * pixelsPerUnit) / source.height);
 };
 
-/** Poses share one canvas; feet and center of the first pose place all of them. */
+/** Middle of what touches the ground, so an outstretched arm does not push a figure aside. */
+const findStand = ({ data, height, width }: Raster): number => {
+  let left = width;
+  let right = 0;
+  for (let y = Math.floor(height * 0.93); y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if ((data[(y * width + x) * 4 + 3] ?? 0) < 128) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+    }
+  }
+  return (left + right) / 2;
+};
+
+/** Poses share one canvas; feet and height of the first pose place all of them. */
 const loadPoses = async (
   name: string,
   poses: ReadonlyArray<string>,
@@ -50,7 +56,7 @@ const loadPoses = async (
   const images = await Promise.all(poses.map((pose) => loadPainted(`residents/${name}-${pose}`)));
   const base = trimRaster(images[0] as Raster);
   const scale = (height * pixelsPerUnit) / base.height;
-  const anchor = { x: base.x + base.width / 2, y: base.y + base.height };
+  const anchor = { x: base.x + findStand(base), y: base.y + base.height };
   return Promise.all(
     images.map(async (image, index) => {
       const trimmed = trimRaster(image, 6);
@@ -142,26 +148,60 @@ const createCoinTurns = async (height: number, pixelsPerUnit: number) => {
   );
 };
 
+/** One sign in two colors: red follows the courier, amber has locked on. */
+const createWarnings = async (height: number, pixelsPerUnit: number) => {
+  const red = await loadSprite('hazards/missile-warning', height, pixelsPerUnit);
+  const data = Buffer.from(red.data);
+  for (let i = 0; i < data.length; i += 4) {
+    const [r = 0, g = 0, b = 0] = data.subarray(i, i + 3);
+    // Only red turns yellow; the white rocket and the dark contour stay.
+    data[i + 1] = Math.round(g + Math.max(0, r - Math.max(g, b)) * 0.66);
+  }
+  return [
+    { name: 'missile-warning', raster: red },
+    { name: 'missile-lock', raster: { ...red, data } },
+  ];
+};
+
+/** The first pose sets size and place of all others. */
+const RESIDENT_POSES = ['wave', 'happy', 'sad', 'walk'] as const;
+
 /** Painted sprites of the main atlas. Heights are logical units at the size the game shows them. */
 export const createPaintedSprites = async (
   pixelsPerUnit: number,
 ): Promise<ReadonlyArray<PaintedEntry>> => {
-  const sprite = async (name: string, file: string, height: number, outline = 0) => ({
+  const sprite = async (
+    name: string,
+    file: string,
+    height: number,
+    pivot?: PaintedEntry['pivot'],
+  ): Promise<PaintedEntry> => ({
     name,
-    raster: await loadSprite(file, height, pixelsPerUnit, outline),
+    ...(pivot ? { pivot } : {}),
+    raster: await loadSprite(file, height, pixelsPerUnit),
   });
   const groups = await Promise.all([
     Promise.all([
       sprite('spike-mine', 'hazards/mine-eye', 78),
       sprite('spike-mine-jaw', 'hazards/mine-jaw', 78),
       sprite('zapper-node', 'hazards/zapper-node', 61),
+      sprite('laser-emitter', 'hazards/laser-emitter', 50),
       sprite('gem', 'pickups/gem', 33),
       sprite('parcel', 'pickups/parcel', 42),
       sprite('parcel-alive', 'pickups/parcel-alive', 44),
+      sprite('piggy-bank', 'pickups/piggy-bank', 68),
+      sprite('piggy-wing', 'pickups/piggy-wing', 40),
+      sprite('doorstep', 'pickups/doorstep', 56),
+      sprite('dragon-lantern', 'dragon/lantern', 88),
+      sprite('dragon-head', 'dragon/head', 74),
+      // The body turns around its own middle; the fin stands on top of it.
+      sprite('dragon-body', 'dragon/body', 40, { x: 0.5, y: 0.6 }),
+      sprite('dragon-tail', 'dragon/tail', 28, { x: 0.7, y: 0.5 }),
     ]),
+    createWarnings(56, pixelsPerUnit),
     createCoinTurns(28, pixelsPerUnit),
-    loadPoses('slime', ['wave'], 80, pixelsPerUnit),
-    loadPoses('gorgon', ['wave'], 82, pixelsPerUnit),
+    loadPoses('slime', RESIDENT_POSES, 80, pixelsPerUnit),
+    loadPoses('gorgon', RESIDENT_POSES, 82, pixelsPerUnit),
   ]);
   return groups.flat();
 };
@@ -170,6 +210,7 @@ const HOUSES = [
   ['house-a', 338],
   ['house-b', 352],
   ['house-c', 306],
+  ['house-d', 150],
 ] as const;
 
 /** Night gathers at the foot of a wall; it also hides where houses and pavement slide apart. */
@@ -185,19 +226,30 @@ const shadeFoot = (raster: Raster, height: number): Raster => {
   return { ...raster, data: next };
 };
 
-/** Buildings and street furniture of the old town; they stand on their lower edge. */
-export const createScenerySprites = async (): Promise<ReadonlyArray<PaintedEntry>> =>
-  Promise.all(
-    HOUSES.map(async ([name, height]) => ({
-      name,
-      pivot: { x: 0.5, y: 1 },
-      raster: shadeFoot(
-        await loadSprite(`oldtown/${name}`, height, SCENERY_ATLAS_SCALE),
-        70 * SCENERY_ATLAS_SCALE,
-      ),
-    })),
-  );
+const FURNITURE = [
+  ['lantern', 186],
+  ['tree', 196],
+  ['stall', 128],
+  ['crates', 96],
+] as const;
+const MOON_HEIGHT = 108;
 
+/** Buildings and street furniture of the old town stand on their lower edge; the moon hangs free. */
+export const createScenerySprites = async (): Promise<ReadonlyArray<PaintedEntry>> => {
+  const standing = [...HOUSES, ...FURNITURE].map(async ([name, height]) => ({
+    name,
+    pivot: { x: 0.5, y: 1 },
+    raster: shadeFoot(
+      await loadSprite(`oldtown/${name}`, height, SCENERY_ATLAS_SCALE),
+      Math.min(70, height * 0.3) * SCENERY_ATLAS_SCALE,
+    ),
+  }));
+  const moon = loadSprite('oldtown/moon', MOON_HEIGHT, SCENERY_ATLAS_SCALE);
+  return [...(await Promise.all(standing)), { name: 'moon', raster: await moon }];
+};
+
+const SKY_WIDTH = 1_400;
+const SKY_HEIGHT = 430;
 const HAZE: Point3 = [52, 44, 104];
 
 /** A quiet second row of the same houses fills the gaps of the street. */
@@ -241,3 +293,159 @@ export const createBackRow = async (height: number, pixelsPerUnit: number): Prom
   });
   return strip;
 };
+
+/** Mirrors the overlap of both ends into each other, so the strip repeats without a seam. */
+const closeSeam = ({ data, height, width }: Raster, overlap: number): Raster => {
+  const nextWidth = width - overlap;
+  const next = Buffer.alloc(nextWidth * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    data.copy(next, y * nextWidth * 4, y * width * 4, (y * width + nextWidth) * 4);
+    for (let x = 0; x < overlap; x += 1) {
+      const share = x / overlap;
+      const inner = (y * width + x) * 4;
+      const outer = (y * width + nextWidth + x) * 4;
+      const a = (data[inner + 3] ?? 0) * share;
+      const b = (data[outer + 3] ?? 0) * (1 - share);
+      const at = (y * nextWidth + x) * 4;
+      for (let c = 0; c < 3; c += 1) {
+        next[at + c] =
+          a + b > 0
+            ? Math.round(((data[inner + c] ?? 0) * a + (data[outer + c] ?? 0) * b) / (a + b))
+            : 0;
+      }
+      next[at + 3] = Math.round(a + b);
+    }
+  }
+  return { data: next, height, width: nextWidth };
+};
+
+const joinRasters = (left: Raster, right: Raster): Raster => {
+  const width = left.width + right.width;
+  const data = Buffer.alloc(width * left.height * 4);
+  for (const [raster, offset] of [
+    [left, 0],
+    [right, left.width],
+  ] as const) {
+    for (let y = 0; y < left.height; y += 1) {
+      raster.data.copy(
+        data,
+        (y * width + offset) * 4,
+        y * raster.width * 4,
+        (y + 1) * raster.width * 4,
+      );
+    }
+  }
+  return { data, height: left.height, width };
+};
+
+const mirrorRaster = ({ data, height, width }: Raster): Raster => {
+  const next = Buffer.alloc(data.length);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      data.copy(
+        next,
+        (y * width + width - 1 - x) * 4,
+        (y * width + x) * 4,
+        (y * width + x + 1) * 4,
+      );
+    }
+  }
+  return { data: next, height, width };
+};
+
+const cropRows = (raster: Raster, height: number, top = 0): Raster => ({
+  ...raster,
+  data: raster.data.subarray(raster.width * top * 4, raster.width * (top + height) * 4),
+  height,
+});
+
+/** Column of the wall that covers the drain, as shares of the painted street. */
+const DRAIN = { from: 0.555, source: 0.15, to: 0.68 } as const;
+
+/** The same wall without its one eye-catcher, so the drain does not return on every screen. */
+const coverDrain = (street: Raster): Raster => {
+  const data = Buffer.from(street.data);
+  const from = Math.round(street.width * DRAIN.from);
+  const to = Math.round(street.width * DRAIN.to);
+  const shift = from - Math.round(street.width * DRAIN.source);
+  const feather = Math.round(street.width * 0.012);
+  // The paving slabs on top stay as they are.
+  for (let y = Math.round(street.height * 0.33); y < street.height; y += 1) {
+    for (let x = from; x < to; x += 1) {
+      const share = Math.min(1, (x - from) / feather, (to - x) / feather);
+      const at = (y * street.width + x) * 4;
+      for (let c = 0; c < 4; c += 1) {
+        data[at + c] = Math.round(
+          (street.data[at + c] ?? 0) * (1 - share) + (street.data[at - shift * 4 + c] ?? 0) * share,
+        );
+      }
+    }
+  }
+  return { ...street, data };
+};
+
+const STREET_HEIGHT = 72;
+/** Larger stones than the layer is tall; the lowest row of the wall stays out of the picture. */
+const STREET_PAINTED_HEIGHT = 92;
+
+/** The wall meets its own mirror image on both sides, which repeats without a seam. */
+const createStreet = async (): Promise<Raster> => {
+  const pixels = DISTRICT_LAYER_SCALES.floor;
+  const source = trimRaster(await loadPainted('oldtown/street'));
+  const wall = await resizeRaster(source, (STREET_PAINTED_HEIGHT * pixels) / source.height);
+  const street = joinRasters(wall, mirrorRaster(coverDrain(wall)));
+  return cropRows(street, Math.round(STREET_HEIGHT * pixels));
+};
+
+const SKYLINE_HEIGHT = 215;
+/** Lifted so far that its towers look over the roofs; houses hide what is below. */
+const SKYLINE_LIFT = 165;
+
+/** Pulls the gray towers into the violet of the sky. */
+const SKYLINE_LIGHT: Point3 = [0.74, 0.68, 0.92];
+
+const createSkyline = async (): Promise<Raster> => {
+  const pixels = DISTRICT_LAYER_SCALES.mid;
+  const source = trimRaster(await loadPainted('oldtown/skyline'));
+  const city = await resizeRaster(source, (SKYLINE_HEIGHT * pixels) / source.height);
+  const strip = tintRaster(closeSeam(city, Math.round(city.width * 0.06)), SKYLINE_LIGHT);
+  const row = strip.width * 4;
+  const ground = strip.data.subarray((strip.height - 3) * row, (strip.height - 2) * row);
+  const below = Array.from({ length: Math.round(SKYLINE_LIFT * pixels) }, () => ground);
+  return {
+    data: Buffer.concat([strip.data, ...below]),
+    height: strip.height + below.length,
+    width: strip.width,
+  };
+};
+
+/** Rows of empty night above the clouds that the layer skips: roofs would hide the clouds. */
+const SKY_TOP = 0.17;
+
+const createSky = async (): Promise<Raster> => {
+  const pixels = DISTRICT_LAYER_SCALES.far;
+  const source = await loadPainted('oldtown/sky');
+  const sky = await resizeRaster(source, (SKY_WIDTH * pixels) / source.width);
+  const strip = cropRows(sky, Math.round(SKY_HEIGHT * pixels), Math.round(sky.height * SKY_TOP));
+  return closeSeam(strip, Math.round(sky.width * 0.12));
+};
+
+/** Drop of the garland; both rope ends sit at the same height, so it repeats without a seam. */
+const GARLAND_HEIGHT = 53;
+/** Paper lanterns stay darker than coins. */
+const GARLAND_LIGHT: Point3 = [0.64, 0.56, 0.78];
+
+const createGarland = async (): Promise<Raster> => {
+  const garland = trimRaster(await loadPainted('oldtown/garland'));
+  const scale = (GARLAND_HEIGHT * DISTRICT_LAYER_SCALES.ceiling) / garland.height;
+  return tintRaster(await resizeRaster(garland, scale), GARLAND_LIGHT);
+};
+
+/** Tiled strips of the old town, keyed by their layer. */
+export const createPaintedOldTown = async () => ({
+  ceiling: await createGarland(),
+  far: await createSky(),
+  floor: await createStreet(),
+  mid: await createSkyline(),
+  near: await createBackRow(CORRIDOR_HEIGHT, DISTRICT_LAYER_SCALES.near),
+});

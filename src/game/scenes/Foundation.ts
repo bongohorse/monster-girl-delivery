@@ -38,6 +38,10 @@ import { DragonMountPresentation } from '../../entities/DragonMountPresentation'
 import { FirstDeliveryPresentation } from '../../entities/FirstDeliveryPresentation';
 import { GeneratedCollectiblePresentation } from '../../entities/GeneratedCollectiblePresentation';
 import { GeneratedHazardPresentation } from '../../entities/GeneratedHazardPresentation';
+import {
+  PiggyBankPresentation,
+  resolveBankCoinPlacement,
+} from '../../entities/PiggyBankPresentation';
 import { PrototypePlayerPresentation } from '../../entities/PrototypePlayerPresentation';
 import { StreetLifePresentation } from '../../entities/StreetLifePresentation';
 import { DIRECTOR_LASER_VARIANTS } from '../../generation/DirectorLaserCatalog';
@@ -48,10 +52,7 @@ import {
   DIRECTOR_ZAPPER_VARIANTS,
 } from '../../generation/DirectorZapperCatalog';
 import type { EncounterStreamObservation } from '../../generation/EncounterStreamObservation';
-import {
-  createFirstDeliveryRoute,
-  FIRST_DELIVERY_PROTECTED_INTERVALS,
-} from '../../generation/FirstDeliveryRoute';
+import { createFirstDeliveryRoute } from '../../generation/FirstDeliveryRoute';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../generation/FlightReachability';
 import {
   getLogicalCollectibleSpawnIdentity,
@@ -68,6 +69,7 @@ import {
 } from '../../generation/GeneratedHazardStream';
 import type { HazardPattern } from '../../generation/HazardPattern';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../generation/LiveEncounterPolicy';
+import { LIVE_PROTECTED_INTERVALS } from '../../generation/LiveProtectedIntervals';
 import {
   M6_MOLTEN_SPIKE_TRIAL,
   PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
@@ -108,6 +110,7 @@ import {
   type PrototypeZapperCollisionWorkCounters,
 } from '../../systems/HazardCollision';
 import type { ParcelDeliveryRoute } from '../../systems/ParcelDelivery';
+import { mergePiggyBankCoins } from '../../systems/PiggyBank';
 import {
   createPrototypeBroadphaseWorkCounters,
   type PrototypeBroadphaseWorkCounters,
@@ -185,7 +188,7 @@ const createLiveHazardStreamContext = (
     catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
     constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
     observeEncounter,
-    protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
+    protectedIntervals: LIVE_PROTECTED_INTERVALS,
     policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
     reachability: Object.freeze({
       flightState: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
@@ -273,6 +276,7 @@ export class Foundation extends Scene {
   private crashPresentation?: CrashPresentation;
   /** Beats until a paused run continues, or null while nobody has asked for it. */
   private resumeBeats: number | null = null;
+  private piggyBankPresentation?: PiggyBankPresentation;
   /** Seconds since the hit, for the presentation of the crash only. */
   private aftermathSeconds = 0;
   /** Presentation clock of residents and other scenery. */
@@ -384,6 +388,7 @@ export class Foundation extends Scene {
     this.cityBackdropPresentation = new CityBackdropPresentation(this);
     this.streetLifePresentation = new StreetLifePresentation(this);
     this.crashPresentation = new CrashPresentation(this);
+    this.piggyBankPresentation = new PiggyBankPresentation(this);
     this.generatedCollectiblePresentation = new GeneratedCollectiblePresentation(this);
     this.firstDeliveryPresentation = new FirstDeliveryPresentation(this);
     this.dragonMountPresentation = new DragonMountPresentation(this);
@@ -630,6 +635,7 @@ export class Foundation extends Scene {
           flightBounds,
           flightTuning: activeFlightTuning,
           mountsEnabled: true,
+          piggyBanksEnabled: this.directorAutoHazardsEnabled,
           hazards: getCollisionHazardsForTimedZapperSimulation(
             this.timedZapperState,
             telegraphedCollisionHazards,
@@ -1870,15 +1876,26 @@ export class Foundation extends Scene {
         projection,
       );
     }
+    const { piggyBank } = this.runState;
     this.generatedCollectiblePresentation?.sync(
-      this.collectibleSpawns,
+      mergePiggyBankCoins(this.collectibleSpawns, piggyBank?.coins ?? []),
       this.runState.collectibles?.consumedCollectibleIds ?? [],
       motion,
       playerScreenX,
       projection,
       // A hit stops the run, and coins on their way must not hang in the air meanwhile.
       tumble ? null : { riding: this.runState.mount?.riding ?? false, screenY: courierScreenY },
+      piggyBank?.bank
+        ? (spawn) => resolveBankCoinPlacement(spawn, piggyBank, motion.distance)
+        : undefined,
     );
+    this.piggyBankPresentation?.render({
+      courierX: playerScreenX,
+      projection,
+      runDistance: motion.distance,
+      seconds: this.scenerySeconds,
+      state: piggyBank,
+    });
     if (this.deliveryRoute) {
       this.firstDeliveryPresentation?.render(
         this.deliveryRoute,
@@ -2092,6 +2109,8 @@ export class Foundation extends Scene {
     this.streetLifePresentation = undefined;
     this.crashPresentation?.destroy();
     this.crashPresentation = undefined;
+    this.piggyBankPresentation?.destroy();
+    this.piggyBankPresentation = undefined;
     this.generatedCollectiblePresentation?.destroy();
     this.generatedCollectiblePresentation = undefined;
     this.firstDeliveryPresentation?.destroy();

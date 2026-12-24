@@ -10,10 +10,7 @@ import {
 } from '../../../src/game/PrototypeFlightLayout';
 import { getCorridorTop } from '../../../src/game/Stage';
 import { Foundation } from '../../../src/game/scenes/Foundation';
-import {
-  createFirstDeliveryRoute,
-  FIRST_DELIVERY_PROTECTED_INTERVALS,
-} from '../../../src/generation/FirstDeliveryRoute';
+import { createFirstDeliveryRoute } from '../../../src/generation/FirstDeliveryRoute';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
@@ -25,6 +22,7 @@ import {
 import { evaluateHazardApproachTiming } from '../../../src/generation/HazardApproachTiming';
 import type { HazardPattern } from '../../../src/generation/HazardPattern';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../../src/generation/LiveEncounterPolicy';
+import { LIVE_PROTECTED_INTERVALS } from '../../../src/generation/LiveProtectedIntervals';
 import { scheduleNextPattern } from '../../../src/generation/PatternSpawnScheduler';
 import {
   PROTOTYPE_LINE_PATTERN,
@@ -311,7 +309,7 @@ describe('Foundation scene gameplay orchestration', () => {
     const { foundation, services } = createFoundationHarness();
     const context = Object.freeze({
       ...createTestHazardStreamContext(services, [PROTOTYPE_TIMED_PULSE_PATTERN]),
-      protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
+      protectedIntervals: LIVE_PROTECTED_INTERVALS,
     });
     // The scene reuses this context while the tuning is unchanged.
     Reflect.set(foundation, 'cachedHazardStreamContext', context);

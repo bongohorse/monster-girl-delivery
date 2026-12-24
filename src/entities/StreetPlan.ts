@@ -26,22 +26,41 @@ export const OLD_TOWN_BUILDINGS: ReadonlyArray<BuildingKind> = [
   },
   {
     frame: 'house-b',
-    lights: [
-      { radius: 40, strength: 0.5, x: -76, y: 178 },
-      { radius: 36, strength: 0.45, x: -6, y: 152 },
-    ],
+    lights: [{ radius: 40, strength: 0.5, x: -80, y: 180 }],
     mirrors: true,
     width: 287,
   },
   {
     frame: 'house-c',
     lights: [
-      { radius: 92, strength: 0.5, x: -52, y: 54 },
-      { radius: 76, strength: 0.4, x: -52, y: 2 },
+      { radius: 92, strength: 0.5, x: -56, y: 58 },
+      { radius: 76, strength: 0.4, x: -56, y: 4 },
     ],
-    mirrors: false,
-    width: 320,
+    mirrors: true,
+    width: 325,
   },
+  {
+    frame: 'house-d',
+    lights: [
+      { radius: 30, strength: 0.45, x: -95, y: 38 },
+      { radius: 30, strength: 0.45, x: 145, y: 67 },
+    ],
+    mirrors: true,
+    width: 390,
+  },
+];
+
+/** Street furniture in front of the houses, planned and drawn like them. */
+export const OLD_TOWN_FURNITURE: ReadonlyArray<BuildingKind> = [
+  {
+    frame: 'lantern',
+    lights: [{ radius: 66, strength: 0.5, x: 18, y: 121 }],
+    mirrors: true,
+    width: 63,
+  },
+  { frame: 'tree', lights: [], mirrors: true, width: 133 },
+  { frame: 'stall', lights: [], mirrors: true, width: 193 },
+  { frame: 'crates', lights: [], mirrors: true, width: 90 },
 ];
 
 export interface PlannedBuilding {
@@ -63,8 +82,17 @@ export interface BuildingRow {
 /** Slight shifts in color, so a returning house is not the same picture again. */
 const TINTS = [0xffffff, 0xe6dcff, 0xd9e8ff, 0xffe9f2, 0xe2e2f2] as const;
 const ROW_COUNT = 26;
-const NARROW_GAP = 6;
-const ALLEY_GAP = 74;
+
+export interface RowSpacing {
+  /** Typical width of a wide gap. */
+  readonly alley: number;
+  /** Share of gaps that are wide. */
+  readonly alleyShare: number;
+  readonly narrow: number;
+}
+const HOUSE_SPACING: Readonly<RowSpacing> = { alley: 74, alleyShare: 0.32, narrow: 6 };
+/** Furniture stands alone: most of every house stays visible. */
+export const FURNITURE_SPACING: Readonly<RowSpacing> = { alley: 300, alleyShare: 1, narrow: 0 };
 
 /**
  * Lines the houses up in an order that looks grown: no house stands next to its twin, some stand
@@ -73,6 +101,7 @@ const ALLEY_GAP = 74;
 export const planBuildingRow = (
   kinds: ReadonlyArray<BuildingKind>,
   seed: number,
+  spacing: Readonly<RowSpacing> = HOUSE_SPACING,
 ): Readonly<BuildingRow> => {
   const buildings: PlannedBuilding[] = [];
   const order: BuildingKind[] = [];
@@ -84,7 +113,8 @@ export const planBuildingRow = (
     const kind = free[Math.floor(roll(1) * free.length)] ?? kinds[0];
     if (!kind) break;
     order.push(kind);
-    const gap = roll(2) > 0.68 ? ALLEY_GAP * (0.6 + roll(3)) : NARROW_GAP * roll(3);
+    const gap =
+      roll(2) > 1 - spacing.alleyShare ? spacing.alley * (0.6 + roll(3)) : spacing.narrow * roll(3);
     buildings.push({
       flipX: kind.mirrors && roll(4) > 0.5,
       frame: kind.frame,

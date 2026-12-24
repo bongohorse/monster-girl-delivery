@@ -3,7 +3,7 @@
 **Document status:** Living product/game specification  
 **Project status:** Pre-Production  
 **Current phase:** M5 complete; Product Gate A decided; M6 in progress  
-**Current version:** `0.5` (`package.json`: `0.5.9`)
+**Current version:** `0.5` (`package.json`: `0.5.10`)
 
 **Human role:** Game Director / Product Owner  
 **Coding-agent role:** Implementation / Engineering
@@ -388,15 +388,16 @@ The live AUTO catalog in `EndlessEncounterCatalog` replaces the M5 single-decisi
 
 Five M5 pressure patterns and the M6 spike trial stay live beside it. The other M5 segments, line/corridor/offset demos and Phase-2 combinations remain focused reference/test content. `tests/generation/LiveRunRhythm.test.ts` protects the rhythm with simulated play styles: never touching, always holding and hovering must fail, while attentive play on a phone and on a tablet must survive, deliver and keep meeting encounters. It also requires every authored segment to be admitted by the live policy.
 
-### PROTOTYPE — gems and the lantern dragon
+### PROTOTYPE — gems, piggy bank and the lantern dragon
 
 - **Gems** sit in the middle of the optional risky coin lines and count as ten coins. They reward leaving the safe line and are never required.
 - **The coin magnet** (#279) works for every courier: coins within 32 logical units of her body count as collected and fly into her bag. The dragon reaches 76. The magnet never moves the courier and needs no upgrade.
 - **The lantern dragon** answers the backlog experiments "Monster mounts" and "extra hit". A dragon lantern hangs in the calm stretch of every third wave, starting with the first; flying through it calls the dragon. Riding keeps the one-button controls and the same collision body, draws in nearby coins and absorbs one lethal hit. Losing the dragon grants 1.6 s of protection to find a safe line again. The lantern is optional, and fairness checks assume a courier without a dragon.
+- **The piggy bank** (#280) is a rare guest in the calm stretch of the third wave, about 45 seconds into a run, and of every sixth wave after it. It never shares a stretch with a lantern or a customer. It overtakes the courier, lays a trail of coins and waits at its end; touching it pays 28 coins and a gem that rain down along a line she can fly. Missing it costs nothing, and no hazard reaches the scene.
 - **The personal best** stands in the street as a trophy in a beam of light. Flying past it celebrates the record at once instead of only on the result screen.
 - **Residents react** (#466): they leap over a running courier, duck below a low one, cheer when she passes higher, and hurry over after a crash. None of this touches the run.
 
-Values live in `PROTOTYPE_DRAGON_MOUNT_TUNING` and `PROTOTYPE_GEM_VALUE`. Neither the mount roster nor permanent upgrades are decided.
+Values live in `PROTOTYPE_DRAGON_MOUNT_TUNING`, `PROTOTYPE_PIGGY_BANK_TUNING` and `PROTOTYPE_GEM_VALUE`. Neither the mount roster nor permanent upgrades are decided.
 
 ### FUTURE
 
@@ -652,7 +653,7 @@ Current phase:
 - **M5 — Complete Arcade Loop & Skill Layer: complete; parent #197 closed**
 - **Product Gate A: release-core decision recorded above; Issue #486**
 - **Art Gate: look chosen by the Director (painted anime style, see §23); phone evidence pending; Issue #487**
-- **Current version: `0.5` (`package.json`: `0.5.9`); M6 / `0.6` in progress**
+- **Current version: `0.5` (`package.json`: `0.5.10`); M6 / `0.6` in progress**
 - Latest completed milestone report: [`docs/milestones/M5-complete-arcade-loop-skill-layer.md`](docs/milestones/M5-complete-arcade-loop-skill-layer.md)
 
 Completed milestone history and evidence live under [`docs/milestones/`](docs/milestones/).

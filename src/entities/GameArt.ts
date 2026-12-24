@@ -56,12 +56,13 @@ export const COIN_FRAMES = [
 export const RESIDENTS = ['slime', 'gorgon'] as const;
 export type ResidentMood = 'happy' | 'sad' | 'walk' | 'wave';
 
-/**
- * Cycles through the residents, so any non-negative index names one. Only the waving pose is painted
- * so far and stands in for every mood.
- */
-export const residentFrame = (index: number, _mood: ResidentMood): string =>
-  `resident-${RESIDENTS[Math.abs(Math.trunc(index)) % RESIDENTS.length] ?? RESIDENTS[0]}-wave`;
+/** Cycles through the residents, so any non-negative index names one. */
+export const residentFrame = (index: number, mood: ResidentMood): string =>
+  `resident-${RESIDENTS[Math.abs(Math.trunc(index)) % RESIDENTS.length] ?? RESIDENTS[0]}-${mood}`;
+
+/** Everyone is painted looking left, towards the arriving courier; only the sad pose looks after her. */
+export const flipsResident = (mood: ResidentMood, looksRight: boolean): boolean =>
+  looksRight !== (mood === 'sad');
 
 /** Two mines share one hitbox and one danger; the face only varies the picture. */
 export const MINES = ['spike-mine', 'spike-mine-jaw'] as const;

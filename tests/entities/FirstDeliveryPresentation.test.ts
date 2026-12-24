@@ -106,8 +106,7 @@ describe('delivery presentation', () => {
     render(route, carrying, DROP - 20);
     render(nextRoute, { ...carrying, phase: 'missed' }, DROP + 80);
 
-    const [customer] = shown(residentFrame(0, 'walk'));
-    expect(customer?.alpha).toBeLessThan(1);
+    expect(shown(residentFrame(0, 'sad'))).toHaveLength(1);
     expect(shown('heart')).toHaveLength(0);
   });
 

@@ -9,15 +9,14 @@ import { ART_UNIT, addArt } from './GameArt';
 /** Behind the courier, in front of parcels and street life. */
 const DRAGON_DEPTH = -0.5;
 const LANTERN_DEPTH = 18;
-const DRAGON_SCALE = ART_UNIT * 0.64;
-const BODY_COUNT = 6;
-const LINK_SPACING = 23;
+const BODY_COUNT = 5;
+const LINK_SPACING = 30;
 /** The courier sits on the second link from the front. */
 const NECK_OFFSET_X = 22;
-const HEAD_OFFSET = { x: 58, y: -5 } as const;
-const SEAT_OFFSET_Y = 21;
+const HEAD_OFFSET = { x: 67, y: -5 } as const;
+const SEAT_OFFSET_Y = 20;
 /** Later links repeat her flight, which makes the body snake through every arc. */
-const LINK_DELAY_SECONDS = 0.05;
+const LINK_DELAY_SECONDS = 0.065;
 const HISTORY_STEP_SECONDS = 1 / 60;
 const HISTORY_LENGTH = 40;
 const WAVE_HEIGHT = 3.5;
@@ -50,7 +49,7 @@ export class DragonMountPresentation {
   private readonly glow: GameObjects.Image;
   private readonly head: GameObjects.Image;
   private readonly lantern: GameObjects.Image;
-  /** Tail first, neck last, so every link overlaps the one behind it. */
+  /** Neck first, tail last: every link covers the end of the one ahead, so its gold ring shows. */
   private readonly links: ReadonlyArray<GameObjects.Image>;
   private readonly history: number[] = [];
   private historySeconds = 0;
@@ -66,9 +65,10 @@ export class DragonMountPresentation {
       .setVisible(false);
     this.lantern = addArt(scene, 'dragon-lantern', LANTERN_DEPTH).setVisible(false);
     this.links = [
-      addArt(scene, 'dragon-tail', DRAGON_DEPTH).setOrigin(0.85, 0.5),
       ...Array.from({ length: BODY_COUNT }, () => addArt(scene, 'dragon-body', DRAGON_DEPTH)),
+      addArt(scene, 'dragon-tail', DRAGON_DEPTH),
     ];
+    // The collar lies over the neck.
     this.head = addArt(scene, 'dragon-head', DRAGON_DEPTH);
     this.hideDragon();
   }
@@ -159,26 +159,23 @@ export class DragonMountPresentation {
   }
 
   private renderRide(courierX: number, courierY: number): void {
-    const last = this.links.length - 1;
     let aheadX = courierX + HEAD_OFFSET.x;
     let aheadY = courierY + SEAT_OFFSET_Y + HEAD_OFFSET.y;
-    for (let index = last; index >= 0; index -= 1) {
-      const behind = last - index;
-      const link = this.links[index];
+    this.links.forEach((link, behind) => {
       const x = courierX + NECK_OFFSET_X - behind * LINK_SPACING;
       const y =
         this.readHistory(Math.max(0, behind - 1) * LINK_DELAY_SECONDS) +
         SEAT_OFFSET_Y +
         Math.sin(this.seconds * 7 - behind * 0.8) * WAVE_HEIGHT * Math.min(1, behind / 2);
       link
-        ?.setPosition(x, y)
+        .setPosition(x, y)
         .setRotation(Math.atan2(aheadY - y, aheadX - x))
-        .setScale(DRAGON_SCALE * this.getGrowth(behind + 1) * (1 - behind * 0.045))
+        .setScale(ART_UNIT * this.getGrowth(behind + 1) * (1 - behind * 0.045))
         .setAlpha(1)
         .setVisible(true);
       aheadX = x;
       aheadY = y;
-    }
+    });
     // The head looks where she is about to be and nods a little on its own.
     const slope = (courierY - this.readHistory(0.09)) / 45;
     this.head
@@ -187,7 +184,7 @@ export class DragonMountPresentation {
         courierY + SEAT_OFFSET_Y + HEAD_OFFSET.y + Math.sin(this.seconds * 5) * 1.5,
       )
       .setRotation(Math.max(-0.45, Math.min(0.45, slope)) + Math.sin(this.seconds * 3.4) * 0.04)
-      .setScale(DRAGON_SCALE * this.getGrowth(0))
+      .setScale(ART_UNIT * this.getGrowth(0))
       .setAlpha(1)
       .setVisible(true);
   }

@@ -1,16 +1,10 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { COURIER_TEXTURE_SCALE } from '../../src/entities/CourierRig';
-import {
-  ART_ATLAS_SCALE,
-  ART_GATE_SCALE,
-  DISTRICT_LAYER_SCALES,
-  SCENERY_ATLAS_SCALE,
-} from '../../src/entities/GameArt';
-import { CORRIDOR_HEIGHT } from '../../src/game/Stage';
+import { ART_ATLAS_SCALE, ART_GATE_SCALE, SCENERY_ATLAS_SCALE } from '../../src/entities/GameArt';
 import { createCourierParts, loadCourierPainting } from './courier';
 import { createDistrictLayers, GATE } from './districts';
 import {
-  createBackRow,
+  createPaintedOldTown,
   createPaintedSprites,
   createScenerySprites,
   type PaintedEntry,
@@ -85,12 +79,12 @@ const writeAtlas = async (
 
 const buildAtlas = async (): Promise<void> => {
   const painted = await createPaintedSprites(ART_ATLAS_SCALE);
-  const replaced = new Set(painted.map(({ name }) => name));
   const sprites: ReadonlyArray<Sprite> = [...PROP_SPRITES, ...UI_SPRITES];
   const drawn = await Promise.all(
-    sprites
-      .filter(({ name }) => !replaced.has(name))
-      .map(async ({ name, svg }) => ({ name, raster: await renderSvg(svg, ART_ATLAS_SCALE) })),
+    sprites.map(async ({ name, svg }) => ({
+      name,
+      raster: await renderSvg(svg, ART_ATLAS_SCALE),
+    })),
   );
   const courier = (await createCourierParts(COURIER_TEXTURE_SCALE)).map(
     ({ name, pivot, raster }) => ({
@@ -103,25 +97,20 @@ const buildAtlas = async (): Promise<void> => {
 };
 
 const buildScenery = async (): Promise<void> => {
+  const [sprites, layers] = await Promise.all([createScenerySprites(), createPaintedOldTown()]);
   await Promise.all([
-    createScenerySprites().then((sprites) => writeAtlas('scenery', sprites, SCENERY_ATLAS_SCALE)),
-    createBackRow(CORRIDOR_HEIGHT, DISTRICT_LAYER_SCALES.near).then((row) =>
-      encodeWebp(row, LAYER_QUALITY, `${OUTPUT}/oldtown-near.webp`),
+    writeAtlas('scenery', sprites, SCENERY_ATLAS_SCALE),
+    ...Object.entries(layers).map(([layer, raster]) =>
+      encodeWebp(raster, LAYER_QUALITY, `${OUTPUT}/oldtown-${layer}.webp`),
     ),
   ]);
 };
 
 const buildDistricts = () =>
   Promise.all(
-    createDistrictLayers()
-      .filter(({ district, layer }) => !(district === 'oldtown' && layer === 'near'))
-      .map(async ({ district, layer, scale, svg }) =>
-        encodeWebp(
-          await renderSvg(svg, scale),
-          LAYER_QUALITY,
-          `${OUTPUT}/${district}-${layer}.webp`,
-        ),
-      ),
+    createDistrictLayers().map(async ({ district, layer, scale, svg }) =>
+      encodeWebp(await renderSvg(svg, scale), LAYER_QUALITY, `${OUTPUT}/${district}-${layer}.webp`),
+    ),
   );
 
 const buildTitleArt = async (): Promise<void> => {

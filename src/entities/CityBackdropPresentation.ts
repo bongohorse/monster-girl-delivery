@@ -6,14 +6,23 @@ import { resolveDistrictStretch } from './DistrictPlan';
 import {
   ART_GATE_KEY,
   ART_GATE_UNIT,
+  ART_UNIT,
+  addArt,
   DISTRICT_LAYER_SCALES,
   DISTRICT_LAYERS,
   DISTRICTS,
   type District,
   type DistrictLayer,
   districtLayerKey,
+  SCENERY_ATLAS_KEY,
+  SCENERY_UNIT,
 } from './GameArt';
-import { OLD_TOWN_BUILDINGS, planBuildingRow } from './StreetPlan';
+import {
+  FURNITURE_SPACING,
+  OLD_TOWN_BUILDINGS,
+  OLD_TOWN_FURNITURE,
+  planBuildingRow,
+} from './StreetPlan';
 
 interface LayerSpec {
   readonly depth: number;
@@ -29,6 +38,10 @@ const LAYER_SPECS: Readonly<Record<DistrictLayer, LayerSpec>> = {
   near: { depth: -98, parallax: 0.36 },
 };
 const HOUSES = { depth: -97, parallax: 0.62, seed: 5 } as const;
+/** Same speed as the houses: a lantern in front of a door stays there. */
+const FURNITURE = { depth: -96, seed: 9 } as const;
+/** So far away that it never moves; the skyline passes in front of it. */
+const MOON = { depth: -99.5, x: 0.66, y: 96 } as const;
 /** The houses stand slightly behind the edge of the pavement. */
 const HOUSE_SINK = 2;
 /** Distant scenery starts higher than the corridor, so it also shows between ceiling parts. */
@@ -42,7 +55,7 @@ const GATE_HALF_WIDTH = 64;
 const FRAME_COLORS: Readonly<Record<District, Readonly<{ ceiling: number; floor: number }>>> = {
   depot: { ceiling: 0x1d2649, floor: 0x151c43 },
   metro: { ceiling: 0x18383f, floor: 0x0e2232 },
-  oldtown: { ceiling: 0x1d1b45, floor: 0x1d193d },
+  oldtown: { ceiling: 0x0f1234, floor: 0x1d193d },
   rooftops: { ceiling: 0x333269, floor: 0x23214d },
 };
 
@@ -98,7 +111,7 @@ class DistrictScenery {
             ? corridorTop - STAGE_HEADROOM
             : name === 'far'
               ? corridorTop - FAR_RISE
-              : corridorTop,
+              : streetTop - textureHeight / pixels,
       );
       // One texel less keeps the filter from blending the wrapped first row into the last one.
       image.setSize(width, (textureHeight - 1) / pixels);
@@ -136,7 +149,9 @@ class DistrictScenery {
 export class CityBackdropPresentation {
   private readonly current: DistrictScenery;
   private readonly gate: GameObjects.Image;
+  private readonly furniture: BuildingRowPresentation;
   private readonly houses: BuildingRowPresentation;
+  private readonly moon: ReadonlyArray<GameObjects.Image>;
   private readonly upcoming: DistrictScenery;
   private firstDistrict = 0;
 
@@ -152,6 +167,18 @@ export class CityBackdropPresentation {
       planBuildingRow(OLD_TOWN_BUILDINGS, HOUSES.seed),
       HOUSES.depth,
     );
+    this.furniture = new BuildingRowPresentation(
+      scene,
+      planBuildingRow(OLD_TOWN_FURNITURE, FURNITURE.seed, FURNITURE_SPACING),
+      FURNITURE.depth,
+    );
+    this.moon = [
+      addArt(scene, 'glow', MOON.depth)
+        .setScale(ART_UNIT * 2.9)
+        .setAlpha(0.42)
+        .setTint(0xaeb4ff),
+      scene.add.image(0, 0, SCENERY_ATLAS_KEY, 'moon').setScale(SCENERY_UNIT).setDepth(MOON.depth),
+    ];
     this.gate = scene.add
       .image(0, 0, ART_GATE_KEY)
       .setScale(ART_GATE_UNIT)
@@ -187,12 +214,17 @@ export class CityBackdropPresentation {
     const seam = changes && gateX < width ? Math.max(-OVERSCAN, gateX) : width + OVERSCAN;
     this.current.show(district, -OVERSCAN, seam, distance, height);
     this.upcoming.show(next, seam, seam < width ? width + OVERSCAN : seam, distance, height);
-    this.houses.render(
-      distance * HOUSES.parallax,
-      -OVERSCAN,
-      width + OVERSCAN,
-      getStreetTop(height) + HOUSE_SINK,
-    );
+    for (const row of [this.houses, this.furniture]) {
+      row.render(
+        distance * HOUSES.parallax,
+        -OVERSCAN,
+        width + OVERSCAN,
+        getStreetTop(height) + HOUSE_SINK,
+      );
+    }
+    for (const part of this.moon) {
+      part.setPosition(width * MOON.x, getCorridorTop(height) + MOON.y);
+    }
     this.gate
       .setPosition(gateX, getCorridorTop(height) - STAGE_HEADROOM + this.gate.displayHeight / 2)
       .setVisible(changes);
@@ -202,6 +234,8 @@ export class CityBackdropPresentation {
     this.current.destroy();
     this.upcoming.destroy();
     this.houses.destroy();
+    this.furniture.destroy();
+    for (const part of this.moon) part.destroy();
     this.gate.destroy();
   }
 }

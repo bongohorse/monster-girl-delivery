@@ -2,7 +2,7 @@ import type { Scene } from 'phaser';
 import type { ViewportSnapshot } from '../core/ViewportService';
 import { getStreetTop } from '../game/Stage';
 import { decorHash as hash } from './DecorHash';
-import { ART_UNIT, ArtPool, RESIDENTS, residentFrame } from './GameArt';
+import { ART_UNIT, ArtPool, flipsResident, RESIDENTS, residentFrame } from './GameArt';
 import { type CourierInTheStreet, resolveResidentReaction } from './ResidentReaction';
 
 const DEPTH = -60;
@@ -50,7 +50,6 @@ export class StreetLifePresentation {
       block += 1
     ) {
       const strolls = hash(block * 3 + 1) > 0.4;
-      const direction = hash(block * 3 + 2) > 0.5 ? 1 : -1;
       const phase = hash(block * 3 + 3) * 20;
       const offset = strolls ? Math.sin((seconds + phase) * 0.25) * 90 : 0;
       const forward = Math.cos((seconds + phase) * 0.25) >= 0 ? 1 : -1;
@@ -61,10 +60,11 @@ export class StreetLifePresentation {
       const walks = worried ? reaction.hurrying : strolls;
       const step = seconds * (reaction.hurrying ? 17 : walks ? 9 : 3) + phase;
       const x = playerScreenX + at - distance + reaction.offsetX;
-      const facing = worried ? Math.sign(distance - at) : strolls ? forward : direction;
       // The happy pose belongs to a customer with her parcel; passers-by cheer by waving.
       const cheers = reaction.mood === 'cheers' || reaction.mood === 'leaps';
       const frame = worried ? 'sad' : strolls && !cheers ? 'walk' : 'wave';
+      // A stroller looks where she goes; everyone else follows the courier with her eyes.
+      const looksRight = frame === 'walk' ? forward > 0 : distance > at;
       const feetY = streetTop + 7 + hash(block * 3 + 5) * 6;
       this.shadows
         .next('shadow')
@@ -78,7 +78,7 @@ export class StreetLifePresentation {
           ART_UNIT * SCALE * (1 + (1 - reaction.squash) * 0.35),
           ART_UNIT * SCALE * reaction.squash,
         )
-        .setFlipX(facing < 0)
+        .setFlipX(flipsResident(frame, looksRight))
         .setRotation(Math.sin(step) * (walks ? 0.07 : 0.03))
         .setTint(TINT);
     }

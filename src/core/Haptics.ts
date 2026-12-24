@@ -4,6 +4,7 @@ const PATTERNS = {
   crash: [55, 45, 30],
   delivered: [18, 50, 28],
   graze: [10],
+  jackpot: [30, 40, 20, 40, 20],
   land: [16],
   'mount-lost': [40],
   record: [18, 45, 18, 45, 36],

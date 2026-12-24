@@ -42,6 +42,15 @@ describe('readRunEvents', () => {
     expect(readRunEvents(ride, thrown)).toEqual([{ kind: 'mount-lost' }]);
   });
 
+  it('announces a piggy bank once and its break once', () => {
+    const bank = { index: 0, runDistance: 9_000, y: 195 };
+    const arrived = { piggyBank: { bank, brokenAtDistance: null, coins: [] } };
+    const broken = { piggyBank: { ...arrived.piggyBank, brokenAtDistance: 8_950 } };
+    expect(readRunEvents({}, arrived)).toEqual([{ kind: 'piggy-arrived' }]);
+    expect(readRunEvents(arrived, broken)).toEqual([{ kind: 'piggy-broken' }]);
+    expect(readRunEvents(broken, { ...broken, piggyBank: { ...broken.piggyBank } })).toEqual([]);
+  });
+
   it('only mourns a parcel that was aboard', () => {
     expect(readRunEvents({}, { delivery: delivery('missed') })).toEqual([]);
     expect(
