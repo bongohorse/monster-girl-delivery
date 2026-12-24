@@ -163,6 +163,42 @@ const createWarnings = async (height: number, pixelsPerUnit: number) => {
   ];
 };
 
+/** From shadow to highlight: what polished gold does with the light of the painting. */
+type GoldStop = readonly [light: number, color: Point3];
+const DARK_GOLD: GoldStop = [0, [38, 14, 4]];
+const WHITE_GOLD: GoldStop = [1.01, [255, 253, 240]];
+const GOLD: ReadonlyArray<GoldStop> = [
+  DARK_GOLD,
+  [0.22, [120, 54, 8]],
+  [0.42, [214, 128, 14]],
+  [0.56, [255, 186, 30]],
+  [0.72, [255, 220, 84]],
+  [0.88, [255, 243, 176]],
+  WHITE_GOLD,
+];
+
+/** The piggy bank was painted pink. Only its pink skin turns to gold; coin, eyes and horns stay. */
+const createGoldenPig = async (height: number, pixelsPerUnit: number): Promise<Raster> => {
+  const pink = await loadSprite('pickups/piggy-bank', height, pixelsPerUnit);
+  const data = Buffer.from(pink.data);
+  for (let i = 0; i < data.length; i += 4) {
+    const [r = 0, g = 0, b = 0] = data.subarray(i, i + 3);
+    const skin = r >= b * 0.75 ? Math.max(0, Math.min(1, (b - g) / 34)) : 0;
+    if (skin === 0) continue;
+    const lightness = (0.3 * r + 0.59 * g + 0.11 * b) / 255;
+    const light = Math.max(0, Math.min(1, (lightness - 0.54) * 1.5 + 0.56));
+    const above = GOLD.findIndex(([stop]) => stop > light);
+    const [to, bright] = GOLD[above] ?? WHITE_GOLD;
+    const [from, dark] = GOLD[above - 1] ?? DARK_GOLD;
+    for (let c = 0; c < 3; c += 1) {
+      const gold =
+        (dark[c] ?? 0) + (((bright[c] ?? 0) - (dark[c] ?? 0)) * (light - from)) / (to - from);
+      data[i + c] = Math.round((data[i + c] ?? 0) * (1 - skin) + gold * skin);
+    }
+  }
+  return { ...pink, data };
+};
+
 /** The first pose sets size and place of all others. */
 const RESIDENT_POSES = ['wave', 'happy', 'sad', 'walk'] as const;
 
@@ -189,8 +225,8 @@ export const createPaintedSprites = async (
       sprite('gem', 'pickups/gem', 33),
       sprite('parcel', 'pickups/parcel', 42),
       sprite('parcel-alive', 'pickups/parcel-alive', 44),
-      sprite('piggy-bank', 'pickups/piggy-bank', 68),
-      sprite('piggy-wing', 'pickups/piggy-wing', 40),
+      createGoldenPig(48, pixelsPerUnit).then((raster) => ({ name: 'piggy-bank', raster })),
+      sprite('piggy-wing', 'pickups/piggy-wing', 30),
       sprite('doorstep', 'pickups/doorstep', 56),
       sprite('dragon-lantern', 'dragon/lantern', 88),
       sprite('dragon-head', 'dragon/head', 74),

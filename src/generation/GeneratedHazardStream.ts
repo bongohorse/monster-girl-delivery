@@ -6,7 +6,10 @@ import {
   scaleFlightTuningForDifficulty,
 } from '../difficulty/DifficultySystem';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../systems/HazardCollision';
+import { createEncounterReadabilityBudgetState } from './EncounterReadabilityBudget';
 import type { EncounterStreamObservation } from './EncounterStreamObservation';
+import { createEncounterExitStateEnvelope } from './EncounterTransitionValidator';
+import { getEncounterStretch, stretchEncounterCatalog } from './EncounterVariants';
 import {
   type PatternReachabilityContext,
   PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
@@ -136,6 +139,7 @@ interface ProtectedPatternWindow {
 const resolveProtectedPatternWindow = (
   context: Readonly<GeneratedHazardStreamContext>,
   nextPatternStartDistance: number,
+  catalog = context.catalog,
 ): Readonly<ProtectedPatternWindow> => {
   const intervals =
     context.protectedIntervals ??
@@ -143,7 +147,7 @@ const resolveProtectedPatternWindow = (
   if (intervals.length === 0) {
     return { afterProtection: null, maximumRunLength: Number.POSITIVE_INFINITY };
   }
-  const shortestPattern = context.catalog.reduce(
+  const shortestPattern = catalog.reduce(
     (length, pattern) => Math.min(length, pattern.runLength),
     Number.POSITIVE_INFINITY,
   );
@@ -491,6 +495,11 @@ const fillPolicySpawnWindow = (
     state.spawns,
     runDistance - config.retainBehindDistance,
   );
+  // A faster run gets the same encounters with more room between their hazards.
+  const catalog = stretchEncounterCatalog(
+    context.catalog,
+    getEncounterStretch(schedulingWindow.scrollSpeed),
+  );
   let nextSpawns: Array<Readonly<GeneratedHazardSpawnInstance>> | undefined;
   const windowEnd = getPatternSchedulingBoundary(runDistance, schedulingWindow);
   let generationState = state.generationState;
@@ -503,13 +512,20 @@ const fillPolicySpawnWindow = (
   let scheduledPatternCount = state.scheduledPatternCount;
   const status = state.status;
   let policyIterations = 0;
+  // Encounters without a known way out from here. Another one takes their place at once, because
+  // looking again further on would leave a hole of several seconds in the run.
+  const withoutExit = new Set<string>();
 
   while (
     status === 'active' &&
     schedulingWindow.scrollSpeed > 0 &&
     nextPatternStartDistance <= windowEnd
   ) {
-    const protectedWindow = resolveProtectedPatternWindow(context, nextPatternStartDistance);
+    const protectedWindow = resolveProtectedPatternWindow(
+      context,
+      nextPatternStartDistance,
+      catalog,
+    );
     if (protectedWindow.afterProtection !== null) {
       nextPatternStartDistance = protectedWindow.afterProtection;
       continue;
@@ -521,7 +537,9 @@ const fillPolicySpawnWindow = (
 
     const laneCatalog = selectPrototypeLaserLaneCatalog(
       selectMoltenSpikeHeightCatalog(
-        filterPatternsBeforeProtection(context.catalog, protectedWindow),
+        filterPatternsBeforeProtection(catalog, protectedWindow).filter(
+          ({ id }) => !withoutExit.has(id),
+        ),
         baseConstraints,
         generationState.prngState,
       ),
@@ -534,6 +552,7 @@ const fillPolicySpawnWindow = (
       policyState,
       policyConfig,
       baseConstraints,
+      generationState,
     );
     const evaluateCatalog = (catalog: ReadonlyArray<Readonly<HazardPattern>>) =>
       evaluateLiveEncounterReadability(
@@ -554,6 +573,10 @@ const fillPolicySpawnWindow = (
       (evaluation) => evaluation.intrinsicallyEligible,
     );
 
+    if (intrinsicallyEligible.length === 0 && withoutExit.size > 0) {
+      nextPatternStartDistance = windowEnd + Math.max(1, schedulingWindow.minimumReactionDistance);
+      break;
+    }
     if (intrinsicallyEligible.length === 0) {
       context.observeEncounter?.({
         kind: 'no-content',
@@ -656,8 +679,8 @@ const fillPolicySpawnWindow = (
         selection,
         schedule: acceptedSchedule,
       });
-      nextPatternStartDistance = windowEnd + Math.max(1, schedulingWindow.minimumReactionDistance);
-      break;
+      withoutExit.add(acceptedSchedule.patternId);
+      continue;
     }
 
     const acceptedSpawns = acceptedSchedule.spawns.map((spawn) =>
@@ -681,6 +704,7 @@ const fillPolicySpawnWindow = (
       nextPatternStartDistance = windowEnd + Math.max(1, schedulingWindow.minimumReactionDistance);
       break;
     }
+    withoutExit.clear();
     nextSpawns ??= [...retainedSpawns];
     nextSpawns.push(...acceptedSpawns);
     context.observeEncounter?.({
@@ -728,6 +752,40 @@ const fillPolicySpawnWindow = (
     schedulingWindow,
     spawns: nextSpawns ?? retainedSpawns,
     status,
+  });
+};
+
+/**
+ * Takes hazards out of a running stream. If that leaves nothing ahead, the place of the destroyed
+ * encounter is free again: the next one may start `minimumReactionDistance` behind `clearDistance`
+ * instead of waiting for the end of something that is no longer there.
+ */
+export const removeStreamHazards = (
+  state: Readonly<GeneratedHazardStreamState>,
+  isRemoved: (spawn: Readonly<LogicalHazardSpawnInstance>) => boolean,
+  clearDistance: number,
+): Readonly<GeneratedHazardStreamState> => {
+  const spawns = Object.freeze(state.spawns.filter((spawn) => !isRemoved(spawn)));
+  const reopensAt = getPatternSchedulingBoundary(clearDistance, state.schedulingWindow);
+  if (
+    state.policy === null ||
+    reopensAt >= state.nextPatternStartDistance ||
+    spawns.some(({ hitbox }) => hitbox.right > clearDistance)
+  ) {
+    return freezeState({ ...state, spawns });
+  }
+  return freezeState({
+    ...state,
+    nextPatternStartDistance: reopensAt,
+    policy: Object.freeze({
+      ...state.policy,
+      exitEnvelope: createEncounterExitStateEnvelope({
+        runDistance: reopensAt,
+        states: state.policy.exitEnvelope.states,
+      }),
+      readability: createEncounterReadabilityBudgetState(),
+    }),
+    spawns,
   });
 };
 

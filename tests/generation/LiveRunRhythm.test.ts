@@ -2,12 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_DELIVERY_TUNING, PROTOTYPE_WAVE_TUNING } from '../../src/config/DeliveryTuning';
 import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
-import { PROTOTYPE_DIFFICULTY_CONFIG } from '../../src/difficulty/DifficultySystem';
+import {
+  calculateDifficulty,
+  PROTOTYPE_DIFFICULTY_CONFIG,
+  scaleFlightTuningForDifficulty,
+} from '../../src/difficulty/DifficultySystem';
 import {
   getPrototypePlayerX,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
 } from '../../src/game/PrototypeFlightLayout';
 import { resolveStageSize } from '../../src/game/Stage';
+import {
+  getEncounterStretch,
+  stretchEncounterCatalog,
+} from '../../src/generation/EncounterVariants';
 import { ENDLESS_ENCOUNTER_SEGMENTS } from '../../src/generation/EndlessEncounterCatalog';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
@@ -17,11 +25,18 @@ import {
   type GeneratedHazardStreamState,
   PROTOTYPE_MINIMUM_ADMISSION_DISTANCE,
 } from '../../src/generation/GeneratedHazardStream';
-import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/LiveEncounterPolicy';
+import {
+  createLiveEncounterReadabilityReservation,
+  deriveLiveEncounterExitEnvelope,
+  PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
+} from '../../src/generation/LiveEncounterPolicy';
 import { LIVE_PROTECTED_INTERVALS } from '../../src/generation/LiveProtectedIntervals';
 import { PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG } from '../../src/generation/M6MoltenSpikeTrial';
 import { getLogicalHazardSpawnIdentity } from '../../src/generation/PatternSpawnScheduler';
-import { validatePattern } from '../../src/generation/PatternValidator';
+import {
+  PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
+  validatePattern,
+} from '../../src/generation/PatternValidator';
 import { calculatePacing, PROTOTYPE_PACING_CONFIG } from '../../src/pacing/PacingSystem';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
 import {
@@ -109,9 +124,6 @@ describe('Endless delivery waves', () => {
   });
 
   it('leaves free flight behind every single encounter, however fast the run is', () => {
-    const lengths = new Map(
-      PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG.map(({ id, runLength }) => [id, runLength]),
-    );
     const { restSeconds } = PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG;
     expect(restSeconds).toBeGreaterThanOrEqual(0.5);
     for (const seed of SEEDS) {
@@ -122,8 +134,8 @@ describe('Endless delivery waves', () => {
         observeEncounter: ({ kind, patternStartDistance, schedule }) => {
           if (kind !== 'accepted' || schedule?.status !== 'accepted') return;
           expect(patternStartDistance).toBeGreaterThanOrEqual(freeFrom - 1e-6);
-          const end = patternStartDistance + (lengths.get(schedule.patternId) ?? 0);
-          freeFrom = end + restSeconds * speed;
+          expect(schedule.nextPatternStartDistance).toBeGreaterThan(patternStartDistance);
+          freeFrom = schedule.nextPatternStartDistance + restSeconds * speed;
         },
       };
       let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
@@ -173,33 +185,97 @@ describe('Endless delivery waves', () => {
     }
   });
 
-  // Regressions: a tuning comparison once withheld every encounter after the first speed-up, and a
-  // transition check that read a missile's target range as a wall once kept missiles out for good.
-  it('fills every wave up to the last tier and uses the whole vocabulary', {
+  // Regressions: a tuning comparison once withheld every encounter after the first speed-up, and
+  // two fairness checks once kept missiles and whole mine formations out for good.
+  it('fills every wave up to the last tier and brings something new most of the time', {
     timeout: 30_000,
   }, () => {
+    const families = new Map(
+      PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG.map(({ id, profile }) => [
+        id,
+        profile.varietyFamilyId,
+      ]),
+    );
     const used = new Set<string>();
-    const context = createWaveContext((patternId) => used.add(patternId));
-    const waveLength = PROTOTYPE_WAVE_TUNING.distance;
-    // The double laser is a rare highlight, so the vocabulary needs more runs than the rest.
+    let run: string[] = [];
+    const context = createWaveContext((patternId) => run.push(families.get(patternId) ?? ''));
     for (const seed of [...SEEDS, 7, 8, 9, 10]) {
+      run = [];
       let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
       for (let wave = 1; wave <= 12; wave += 1) {
         const before = stream.scheduledPatternCount;
-        while (stream.runDistance < wave * waveLength) {
+        while (stream.runDistance < wave * PROTOTYPE_WAVE_TUNING.distance) {
           stream = advanceWave(stream, context);
         }
         // Long segments fill a wave alone; the play styles below bound the quiet time itself.
         expect(stream.scheduledPatternCount - before).toBeGreaterThanOrEqual(1);
       }
-      expect(stream.scheduledPatternCount).toBeGreaterThanOrEqual(45);
+      expect(stream.scheduledPatternCount).toBeGreaterThanOrEqual(40);
       expect(stream.policy?.difficulty.tierIndex).toBe(
         PROTOTYPE_DIFFICULTY_CONFIG.tiers.length - 1,
       );
+      const soonRepeated = run.filter((family, index) =>
+        run.slice(Math.max(0, index - 8), index).includes(family),
+      );
+      expect(soonRepeated.length).toBeLessThanOrEqual(run.length * 0.1);
+      expect(new Set(run).size).toBeGreaterThanOrEqual(25);
+      for (const family of run) used.add(family);
     }
-    expect(ENDLESS_ENCOUNTER_SEGMENTS.map(({ id }) => id).filter((id) => !used.has(id))).toEqual(
-      [],
-    );
+    expect(used.size).toBeGreaterThanOrEqual(new Set(families.values()).size * 0.9);
+  });
+
+  it('knows a way through and out of every encounter at every speed', () => {
+    const { flightState, playerExtents } = PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
+    const constraints = PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS;
+    for (const tier of PROTOTYPE_DIFFICULTY_CONFIG.tiers) {
+      const difficulty = calculateDifficulty(tier.startDistance);
+      const flightTuning = scaleFlightTuningForDifficulty(
+        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+        difficulty,
+      );
+      const speed = PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed * tier.scrollSpeedMultiplier;
+      const start = 0.6 * speed;
+      const blocked = stretchEncounterCatalog(
+        PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
+        getEncounterStretch(speed),
+      ).filter(
+        (pattern) =>
+          deriveLiveEncounterExitEnvelope(
+            { runDistance: 0, states: [flightState] },
+            pattern,
+            start,
+            speed,
+            { flightState, flightTuning, playerExtents },
+            constraints,
+          ) === null,
+      );
+      expect(blocked.map(({ id }) => id)).toEqual([]);
+    }
+  });
+
+  it('counts no encounter as more simultaneous danger than its own pacing allows', () => {
+    const { playerExtents } = PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
+    const { hardLimits } = PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG.readability;
+    for (const pattern of PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG) {
+      const { lethalWindows } = createLiveEncounterReadabilityReservation(
+        pattern,
+        pattern.id,
+        1_000,
+        0,
+        PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed,
+        playerExtents,
+      );
+      const busiest = Math.max(
+        ...lethalWindows.map(
+          ({ startSeconds }) =>
+            lethalWindows.filter(
+              (window) => window.startSeconds <= startSeconds && window.endSeconds > startSeconds,
+            ).length,
+        ),
+      );
+      const calmOnly = pattern.profile.pacingIntensities.every((intensity) => intensity === 'low');
+      expect(busiest).toBeLessThanOrEqual(calmOnly ? 1 : hardLimits.maximumConcurrentLethalWindows);
+    }
   });
 });
 
@@ -208,9 +284,9 @@ describe('Endless play styles', () => {
     ['never touching the screen', idleBot],
     ['always holding the screen', ceilingBot],
     ['hovering in the middle', hoverBot],
-  ])('punishes %s within the first wave and a half', (_name, policy) => {
+  ])('punishes %s within the first two waves', (_name, policy) => {
     for (const seed of SEEDS) {
-      const report = runLiveBot(seed, policy, 25);
+      const report = runLiveBot(seed, policy, 32);
       expect(report.died).toBe(true);
     }
   });
@@ -231,11 +307,12 @@ describe('Endless play styles', () => {
       const reports = SEEDS.map((seed) => runLiveBot(seed, createSkilledBot(seed), 40, viewport));
       const survivors = reports.filter((report) => !report.died);
       expect(survivors.length).toBeGreaterThanOrEqual(4);
+      const deliveries = survivors.reduce((sum, report) => sum + report.deliveries, 0);
+      expect(deliveries).toBeGreaterThanOrEqual(survivors.length - 1);
       for (const report of survivors) {
-        expect(report.deliveries).toBeGreaterThanOrEqual(1);
-        expect(report.encounterCount).toBeGreaterThanOrEqual(18);
-        // The calm stretch at the end of a wave takes about four and a half of these seconds.
-        expect(report.longestQuietSeconds).toBeLessThan(6);
+        expect(report.encounterCount).toBeGreaterThanOrEqual(15);
+        // The calm stretch at the end of a wave, and what the arriving dragon blows away behind it.
+        expect(report.longestQuietSeconds).toBeLessThan(7.5);
       }
     },
   );

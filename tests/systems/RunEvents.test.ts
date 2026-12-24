@@ -43,7 +43,7 @@ describe('readRunEvents', () => {
   });
 
   it('announces a piggy bank once and its break once', () => {
-    const bank = { index: 0, runDistance: 9_000, y: 195 };
+    const bank = { index: 0, runDistance: 9_000, speed: 400, y: 195 };
     const arrived = { piggyBank: { bank, brokenAtDistance: null, coins: [] } };
     const broken = { piggyBank: { ...arrived.piggyBank, brokenAtDistance: 8_950 } };
     expect(readRunEvents({}, arrived)).toEqual([{ kind: 'piggy-arrived' }]);

@@ -48,6 +48,9 @@ const FIRST_LANTERN_DISTANCE =
 const LANTERN_REPEAT_DISTANCE =
   PROTOTYPE_WAVE_TUNING.distance * PROTOTYPE_DRAGON_MOUNT_TUNING.lanternWaveInterval;
 
+export const getDragonLanternDistance = (index: number): number =>
+  FIRST_LANTERN_DISTANCE + index * LANTERN_REPEAT_DISTANCE;
+
 /** The lantern at `runDistance` or the next one after it, keeping passed ones for `retainBehind`. */
 export const getDragonLantern = (
   runDistance: number,
@@ -60,7 +63,7 @@ export const getDragonLantern = (
   );
   return {
     index,
-    runDistance: FIRST_LANTERN_DISTANCE + index * LANTERN_REPEAT_DISTANCE,
+    runDistance: getDragonLanternDistance(index),
     y: (bounds.ceilingY + bounds.floorY) / 2,
   };
 };
@@ -72,7 +75,8 @@ const getLanternHitbox = (lantern: Readonly<DragonLantern>): Readonly<LogicalHit
   bottom: lantern.y + DRAGON_LANTERN_HALF_SIZE,
 });
 
-const LANTERN_CONTACT_REACH =
+/** The courier touches a lantern at most this far before or behind it. */
+export const DRAGON_LANTERN_REACH =
   DRAGON_LANTERN_HALF_SIZE +
   Math.max(PROTOTYPE_PLAYER_COLLISION_EXTENTS.left, PROTOTYPE_PLAYER_COLLISION_EXTENTS.right);
 
@@ -106,11 +110,11 @@ export const stepDragonMount = (
       : state;
   }
 
-  const lantern = getDragonLantern(motion.distance, bounds, LANTERN_CONTACT_REACH);
+  const lantern = getDragonLantern(motion.distance, bounds, DRAGON_LANTERN_REACH);
   const travelled = tuning.baseScrollSpeed * elapsedSeconds;
   if (
     lantern.index <= state.takenLanternIndex ||
-    lantern.runDistance - LANTERN_CONTACT_REACH > motion.distance + travelled
+    lantern.runDistance - DRAGON_LANTERN_REACH > motion.distance + travelled
   ) {
     return state;
   }

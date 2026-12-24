@@ -47,6 +47,9 @@ export interface LogicalHazardSpawnInstance
     LogicalHazardSpawnIdentityFields {
   readonly behavior: Readonly<HazardBehavior>;
   readonly hitbox: Readonly<LogicalHitbox>;
+  /** The realized encounter this hazard came from; its coins are placed from the same geometry. */
+  readonly pattern?: Readonly<HazardPattern>;
+  readonly patternStartDistance?: number;
   /** Optional authored override; omission uses the shared default hazard reaction policy. */
   readonly reactionPolicy?: Readonly<HazardReactionPolicy>;
   readonly type: HazardPatternEntryType;
@@ -185,8 +188,10 @@ const mapPatternToAbsoluteSpawns = (
             top: entry.hitbox.top,
             bottom: entry.hitbox.bottom,
           }),
+          pattern,
           patternEntryIndex,
           patternId: pattern.id,
+          patternStartDistance,
           ...(entry.reactionPolicy === undefined ? {} : { reactionPolicy: entry.reactionPolicy }),
           runDistance: left,
           type: entry.type,

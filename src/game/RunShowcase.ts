@@ -7,6 +7,7 @@ import type { ViewportSnapshot } from '../core/ViewportService';
 import { RESTING_HEAD } from '../entities/CourierTumble';
 import { resolveDistrictStretch } from '../entities/DistrictPlan';
 import type { District } from '../entities/GameArt';
+import type { ScreenPoint } from '../entities/HazardBlastPoints';
 import { RecordMark } from '../entities/RecordMark';
 import { RunEffects } from '../entities/RunEffects';
 import type { SaveManager } from '../persistence/SaveManager';
@@ -28,6 +29,8 @@ export interface RunShowcaseServices {
 }
 
 export interface RunShowcaseFrame {
+  /** Screen places of the hazards an arriving dragon has just destroyed. */
+  readonly blastPoints: ReadonlyArray<ScreenPoint>;
   readonly courierGrounded: boolean;
   readonly courierX: number;
   readonly courierY: number;
@@ -166,6 +169,11 @@ export class RunShowcase {
       for (const event of readRunEvents(this.observed, runState)) {
         this.celebrate(event, courierX, courierY);
       }
+    }
+    if (frame.blastPoints.length > 0) {
+      this.services.audio.play('blast');
+      this.services.haptics.play('blast');
+      this.effects.blast(courierX, courierY, frame.blastPoints);
     }
     this.observed = runState;
     this.showRecord(runState.motion.distance, courierX, courierY, streetY);

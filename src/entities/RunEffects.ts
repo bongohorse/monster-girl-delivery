@@ -1,12 +1,15 @@
 import type { GameObjects, Scene } from 'phaser';
 import { createGameText, UI_COLORS } from '../ui/GameTextStyle';
 import { ART_ATLAS_KEY, ART_UNIT, addArt } from './GameArt';
+import type { ScreenPoint } from './HazardBlastPoints';
 
 const EFFECT_DEPTH = 40;
 const POPUP_COUNT = 2;
 const FIRE_TINTS = [0xffffff, 0xffe27a, 0xffa52e, 0xff5a2a];
 const CONFETTI_TINTS = [0xffd24a, 0xff8fa8, 0x8fe3c4, 0x9fd0ff, 0xffffff];
 const DUST_TINTS = [0xd9cdf2, 0xb7a6dc];
+const FIREBALL_TINTS = [0xfff1b0, 0xffb545, 0xff6b2c, 0x8a6fb8];
+const DEBRIS_TINTS = [0x3a2a5c, 0x6a4f96, 0xffa52e, 0xff5a2a];
 /** Pack nozzle relative to the courier's position anchor. */
 const NOZZLE = { x: -20, y: 26 } as const;
 /** The jet only stirs up the street while she flies this close to it. */
@@ -26,12 +29,16 @@ type Emitter = GameObjects.Particles.ParticleEmitter;
 
 /** Short-lived visual feedback. It reacts to run events and never decides or counts anything. */
 export class RunEffects {
+  /** Light of the dragon's arrival, running out over the street. */
+  private readonly blaze: GameObjects.Image;
   private readonly bursts: Emitter;
   private readonly confetti: Emitter;
+  private readonly debris: Emitter;
   private readonly dust: Emitter;
   private readonly dustBursts: Emitter;
   private readonly exhaust: Emitter;
   private readonly exhaustFloor: GameObjects.Particles.ParticleBounds;
+  private readonly fireballs: Emitter;
   private readonly grazeMark: GameObjects.Image;
   private readonly hearts: Emitter;
   private readonly popups: GameObjects.Text[];
@@ -146,7 +153,23 @@ export class RunEffects {
       scale: { min: ART_UNIT * 0.8, max: ART_UNIT * 1.7 },
       speedX: { min: -300, max: 260 },
       speedY: { min: -520, max: -120 },
-      tint: [0xff8fb0, 0xffb3c8, 0xe86a92, 0xffffff],
+      tint: [0xffd24a, 0xffb02e, 0xfff0a8, 0xe0851c],
+    });
+    this.fireballs = emitter('puff', EFFECT_DEPTH - 1, {
+      alpha: { start: 1, end: 0 },
+      lifespan: { min: 300, max: 620 },
+      scale: size(0.9, 2.5),
+      speed: { min: 20, max: 150 },
+      tint: FIREBALL_TINTS,
+    });
+    this.debris = emitter('shard', EFFECT_DEPTH, {
+      alpha: { start: 1, end: 0.4 },
+      gravityY: 900,
+      lifespan: { min: 420, max: 820 },
+      rotate: { start: 0, end: 600 },
+      scale: { min: ART_UNIT * 0.6, max: ART_UNIT * 1.3 },
+      speed: { min: 120, max: 460 },
+      tint: DEBRIS_TINTS,
     });
     this.hearts = emitter('heart', EFFECT_DEPTH, {
       alpha: { start: 1, end: 0 },
@@ -161,6 +184,10 @@ export class RunEffects {
       scale: { min: ART_UNIT * 1.2, max: ART_UNIT * 2.4 },
       speedX: { min: -2_300, max: -1_500 },
     });
+    this.blaze = addArt(scene, 'glow', EFFECT_DEPTH - 2)
+      .setBlendMode('ADD')
+      .setTint(0xff9a4c)
+      .setVisible(false);
     this.rings = [0, 1].map(() => addArt(scene, 'ring', EFFECT_DEPTH).setVisible(false));
     this.grazeMark = addArt(scene, 'icon-graze', EFFECT_DEPTH + 1).setVisible(false);
     this.popups = Array.from({ length: POPUP_COUNT }, () =>
@@ -240,6 +267,31 @@ export class RunEffects {
     this.ring(x, y, 0x7dffc8, 2.6);
   }
 
+  /** A shock wave runs out from the courier and every hazard on the screen bursts. */
+  blast(x: number, y: number, points: ReadonlyArray<ScreenPoint>): void {
+    this.ring(x, y, 0xffc46b, 13, 460, 0.45);
+    this.scene.tweens.killTweensOf(this.blaze);
+    this.blaze
+      .setPosition(x, y)
+      .setAlpha(0.85)
+      .setScale(ART_UNIT * 2)
+      .setVisible(true);
+    this.scene.tweens.add({
+      targets: this.blaze,
+      alpha: 0,
+      scale: ART_UNIT * 22,
+      duration: 420,
+      ease: 'Quad.easeOut',
+      onComplete: () => this.blaze.setVisible(false),
+    });
+    for (const point of points) {
+      this.fireballs.explode(8, point.x, point.y);
+      this.bursts.explode(12, point.x, point.y);
+      this.debris.explode(8, point.x, point.y);
+    }
+    this.scene.cameras.main.shake(260, 0.007);
+  }
+
   mountLost(x: number, y: number): void {
     this.bursts.explode(38, x, y);
     this.ring(x, y, 0xffffff, 2.2);
@@ -275,9 +327,11 @@ export class RunEffects {
     for (const emitter of [
       this.bursts,
       this.confetti,
+      this.debris,
       this.dust,
       this.dustBursts,
       this.exhaust,
+      this.fireballs,
       this.hearts,
       this.shards,
       this.smoke,
@@ -288,7 +342,7 @@ export class RunEffects {
       emitter.destroy();
     }
     this.shadow.destroy();
-    const marks = [this.grazeMark, ...this.popups, ...this.rings];
+    const marks = [this.blaze, this.grazeMark, ...this.popups, ...this.rings];
     this.scene.tweens.killTweensOf(marks);
     for (const mark of marks) mark.destroy();
   }
@@ -299,7 +353,14 @@ export class RunEffects {
     else emitter.stop();
   }
 
-  private ring(x: number, y: number, tint: number, size: number): void {
+  private ring(
+    x: number,
+    y: number,
+    tint: number,
+    size: number,
+    duration = 300,
+    alpha = 0.9,
+  ): void {
     const ring = this.rings[this.nextRing];
     this.nextRing = (this.nextRing + 1) % this.rings.length;
     if (!ring) return;
@@ -307,14 +368,14 @@ export class RunEffects {
     ring
       .setPosition(x, y)
       .setTint(tint)
-      .setAlpha(0.9)
+      .setAlpha(alpha)
       .setScale(ART_UNIT * 0.3)
       .setVisible(true);
     this.scene.tweens.add({
       targets: ring,
       alpha: 0,
       scale: ART_UNIT * size,
-      duration: 300,
+      duration,
       ease: 'Quad.easeOut',
       onComplete: () => ring.setVisible(false),
     });

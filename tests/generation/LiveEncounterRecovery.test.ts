@@ -183,7 +183,8 @@ describe('live stream recovery regressions', () => {
         true,
       );
       const nextContext = contextFor([HIGH_ENTRY]);
-      const rejected = advanceGeneratedHazardStream(initial, 300, nextContext, MOTION, 300 / 350);
+      // The first encounter ends a little later than authored, because this run is faster.
+      const rejected = advanceGeneratedHazardStream(initial, 330, nextContext, MOTION, 330 / 350);
       expect(rejected.scheduledPatternCount).toBe(1);
       expect(rejected.generationState).not.toEqual(initial.generationState);
       expect(rejected.status).toBe('active');

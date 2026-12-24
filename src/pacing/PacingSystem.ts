@@ -51,14 +51,14 @@ export const PROTOTYPE_PACING_CONFIG: Readonly<PacingConfig> = Object.freeze({
     createPhase({
       intensity: 'low',
       distanceLength: 1_560,
-      maximumPatternEntries: 2,
-      maximumHazardsPer1000Distance: 4,
+      maximumPatternEntries: 3,
+      maximumHazardsPer1000Distance: 7,
     }),
     createPhase({
       intensity: 'medium',
       distanceLength: 3_090,
-      maximumPatternEntries: 2,
-      maximumHazardsPer1000Distance: 5,
+      maximumPatternEntries: 4,
+      maximumHazardsPer1000Distance: 7,
     }),
     createPhase({
       intensity: 'breather',
@@ -69,14 +69,14 @@ export const PROTOTYPE_PACING_CONFIG: Readonly<PacingConfig> = Object.freeze({
     createPhase({
       intensity: 'medium',
       distanceLength: 1_680,
-      maximumPatternEntries: 2,
-      maximumHazardsPer1000Distance: 5,
+      maximumPatternEntries: 4,
+      maximumHazardsPer1000Distance: 7,
     }),
     createPhase({
       intensity: 'high',
       distanceLength: 2_970,
-      maximumPatternEntries: 3,
-      maximumHazardsPer1000Distance: 6,
+      maximumPatternEntries: 4,
+      maximumHazardsPer1000Distance: 7,
     }),
     createPhase({
       intensity: 'breather',
