@@ -4,6 +4,7 @@ import {
   resolveVerticalProjection,
 } from '../game/PrototypeFlightLayout';
 import type { LogicalHazardSpawnInstance } from '../generation/PatternSpawnScheduler';
+import { resolveHazardHitboxAtRunDistance } from '../hazards/HazardArchetype';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
 import { decorHash } from './DecorHash';
 import { ART_UNIT, addArt, MINES } from './GameArt';
@@ -13,7 +14,7 @@ const DRAWN_BODY_SIZE = 52;
 /** Reaches past the spikes: a dark mine in front of dark houses glows like every other danger. */
 const GLOW_SCALE = 1.8;
 
-/** The spike mine follows the existing static logical hitbox; it never owns collision. */
+/** The spike mine follows its logical hitbox, resting or drifting; it never owns collision. */
 export class MoltenSpikePresentation {
   private readonly glow: GameObjects.Image;
   private readonly image: GameObjects.Image;
@@ -33,7 +34,7 @@ export class MoltenSpikePresentation {
     verticalProjection: PrototypeVerticalOffsetOrProjection = 0,
   ): void {
     const projection = resolveVerticalProjection(verticalProjection);
-    const { hitbox } = this.hazard;
+    const hitbox = resolveHazardHitboxAtRunDistance(this.hazard, runState.distance);
     const x = playerScreenX + (hitbox.left + hitbox.right) / 2 - runState.distance;
     const y = projection.offsetY + ((hitbox.top + hitbox.bottom) / 2) * projection.scaleY;
     const scale = (ART_UNIT * (hitbox.right - hitbox.left)) / DRAWN_BODY_SIZE;

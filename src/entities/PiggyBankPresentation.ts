@@ -49,10 +49,10 @@ export const resolveBankCoinPlacement = (
   if (flown <= 0) return HIDDEN;
   if (flown >= SHOWER_DISTANCE) return AT_HOME;
   const share = flown / SHOWER_DISTANCE;
+  const source = getPiggyBankPosition(state.bank, state.brokenAtDistance ?? 0);
   return {
-    offsetX: (state.bank.runDistance - spawn.runDistance) * (1 - share),
-    offsetY:
-      (state.bank.y - spawn.y) * (1 - share) ** 1.4 - 4 * share * (1 - share) * SHOWER_HEIGHT,
+    offsetX: (source.runDistance - spawn.runDistance) * (1 - share),
+    offsetY: (source.y - spawn.y) * (1 - share) ** 1.4 - 4 * share * (1 - share) * SHOWER_HEIGHT,
     visible: true,
   };
 };
@@ -87,19 +87,20 @@ export class PiggyBankPresentation {
     }
     const position = getPiggyBankPosition(state.bank, runDistance);
     const x = courierX + position.runDistance - runDistance;
-    const settled = position.runDistance >= state.bank.runDistance - 1;
-    const y =
-      projectLogicalYToScreen(position.y, projection) + (settled ? Math.sin(seconds * 3) * 4 : 0);
-    const tilt = settled ? Math.sin(seconds * 2.2) * 0.06 : -0.1;
+    const y = projectLogicalYToScreen(position.y, projection) + Math.sin(seconds * 3) * 3;
+    // The nose follows the way up and down.
+    const ahead = getPiggyBankPosition(state.bank, runDistance + 12);
+    const climb = (ahead.y - position.y) / Math.max(1, ahead.runDistance - position.runDistance);
+    const tilt = Math.max(-0.35, Math.min(0.35, climb * 0.5)) + Math.sin(seconds * 2.2) * 0.05;
     this.glow
       .setPosition(x, y)
-      .setScale(ART_UNIT * (2.1 + Math.sin(seconds * 5) * 0.14))
+      .setScale(ART_UNIT * (1.7 + Math.sin(seconds * 5) * 0.12))
       .setAlpha(0.6)
       .setVisible(true);
     this.bank.setPosition(x, y).setScale(ART_UNIT).setRotation(tilt).setVisible(true);
     this.wings.forEach((wing, index) => {
       wing
-        .setPosition(x - 2 - index * 5, y - 15 + index * 3)
+        .setPosition(x - 2 - index * 4, y - 11 + index * 2)
         .setScale(ART_UNIT)
         .setRotation(tilt + Math.sin(seconds * 17 - index * 0.5) * 0.6)
         .setVisible(true);

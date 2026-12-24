@@ -1,5 +1,6 @@
 /** Milliseconds of vibration, or vibration and pause in turn. Short, so it never masks the next tap. */
 const PATTERNS = {
+  blast: [45, 30, 25],
   bonk: [22],
   crash: [55, 45, 30],
   delivered: [18, 50, 28],

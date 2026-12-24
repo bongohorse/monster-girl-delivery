@@ -46,13 +46,14 @@ const materializeCurrentPatternOccurrences = (
   const occurrenceStarts = new Map<string, { pattern: Readonly<HazardPattern>; start: number }>();
 
   for (const spawn of hazardSpawns) {
-    const pattern = patternsById.get(spawn.patternId);
+    const pattern = spawn.pattern ?? patternsById.get(spawn.patternId);
     const entry = pattern?.entries[spawn.patternEntryIndex];
     if (!pattern || !entry || entry.id !== spawn.entryId) {
       continue;
     }
 
-    const patternStartDistance = spawn.runDistance - entry.hitbox.left;
+    const patternStartDistance =
+      spawn.patternStartDistance ?? spawn.runDistance - entry.hitbox.left;
     if (!Number.isFinite(patternStartDistance)) {
       throw new RangeError('Collectible pattern start distance must remain finite.');
     }

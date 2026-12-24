@@ -19,7 +19,8 @@ import { createTelegraphedHazardSimulationState } from '../../src/hazards/Telegr
 import { InputService } from '../../src/input/InputService';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
-const motion = { baseScrollSpeed: 350 };
+// The authored speed: encounters keep their authored length.
+const motion = { baseScrollSpeed: 320 };
 const policy: LiveEncounterPolicyConfig = {
   ...PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
   // Back-to-back content forces the rejections these diagnostics have to explain.
@@ -71,7 +72,7 @@ describe('authoritative encounter diagnostics', () => {
         observeEncounter: observe ? diagnostics.observe : undefined,
       };
       const initial = createGeneratedHazardStream('diagnostics', context, motion);
-      return advanceGeneratedHazardStream(initial, 600, context, motion, 600 / 350);
+      return advanceGeneratedHazardStream(initial, 600, context, motion, 600 / 320);
     };
     const observed = run(true);
     expect(observed).toEqual(run());
@@ -100,7 +101,7 @@ describe('authoritative encounter diagnostics', () => {
           {
             id: 'wall',
             type: 'placeholder-barrier',
-            hitbox: { left: 100, right: 300, top, bottom },
+            hitbox: { left: 50, right: 300, top, bottom },
           },
         ],
       });
@@ -114,7 +115,7 @@ describe('authoritative encounter diagnostics', () => {
       300,
       { catalog: [wall('high', 150, 342)], policy, observeEncounter: diagnostics.observe },
       motion,
-      300 / 350,
+      300 / 320,
     );
     expect(diagnostics.rejected?.kind).toBe('scheduler-rejected');
     expect(diagnostics.lines(2, source(rejected))).toContain(
@@ -177,8 +178,10 @@ describe('authoritative encounter diagnostics', () => {
       },
     });
     const context = { catalog: [pulse], policy, observeEncounter: diagnostics.observe };
-    const initial = createGeneratedHazardStream('budget', context, motion);
-    const deferred = advanceGeneratedHazardStream(initial, 600, context, motion, 600 / 350);
+    // A little faster than authored, so the next request falls into the warning.
+    const faster = { baseScrollSpeed: 350 };
+    const initial = createGeneratedHazardStream('budget', context, faster);
+    const deferred = advanceGeneratedHazardStream(initial, 640, context, faster, 640 / 350);
     expect(diagnostics.rejected?.kind).toBe('readability-deferred');
     const readabilityEvidence = diagnostics.readability;
     expect(readabilityEvidence?.kind).toBe('readability-deferred');

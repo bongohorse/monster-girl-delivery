@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getEncounterStretch,
+  stretchEncounterCatalog,
+} from '../../src/generation/EncounterVariants';
+import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
   type GeneratedHazardStreamContext,
@@ -650,7 +654,10 @@ describe('system frame partition evidence', () => {
       }
 
       // Concrete placement proves the no-content breather handed off at exactly 1600.
-      const authoredEntry = PROTOTYPE_ZAPPER_PATTERN.entries[0];
+      const authoredEntry = stretchEncounterCatalog(
+        [PROTOTYPE_ZAPPER_PATTERN],
+        getEncounterStretch(runMotion.baseScrollSpeed),
+      )[0]?.entries[0];
       if (!authoredEntry) {
         throw new Error('Expected the tier-0 Zapper fixture to contain one entry.');
       }

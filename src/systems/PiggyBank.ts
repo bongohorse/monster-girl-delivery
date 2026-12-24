@@ -1,47 +1,57 @@
 import { PROTOTYPE_WAVE_TUNING } from '../config/DeliveryTuning';
-import type { RunMotionValues } from '../config/RunMotionConfig';
+import { PROTOTYPE_RUN_MOTION_DEFAULTS, type RunMotionValues } from '../config/RunMotionConfig';
+import { calculateDifficulty } from '../difficulty/DifficultySystem';
 import {
   type LogicalCollectibleSpawnInstance,
   PROTOTYPE_COLLECTIBLE_VALUE,
   PROTOTYPE_GEM_VALUE,
 } from '../generation/GeneratedCollectibles';
-import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from './HazardCollision';
 import { getFirstPlayerContactSeconds } from './PrototypeCollectibles';
 import type { RunMotionState } from './RunMotionSimulation';
 import type { VerticalFlightBounds, VerticalFlightTrajectory } from './VerticalFlightSimulation';
 
 /**
- * PROTOTYPE jackpot (#280). A winged piggy bank overtakes the courier, leaves a trail of coins and
- * waits at its end. Flying into it breaks it, and its coins rain down along a path of small hops.
- * All distances are logical run units, so the whole scene follows the run and pauses with it.
+ * PROTOTYPE jackpot (#280). A golden piggy bank flutters along ahead of the courier, drops a trail
+ * of coins and gets tired: the courier slowly catches up. Flying into it breaks it, and its coins
+ * rain down along a path of small hops. Everything is timed in seconds at the speed of its wave, but
+ * placed in logical run units, so the whole scene follows the run and pauses with it.
  */
 export const PROTOTYPE_PIGGY_BANK_TUNING = Object.freeze({
   /** Calm stretch of the third wave, then of every sixth: never shared with lantern or customer. */
   firstWave: 2,
   waveInterval: 6,
-  /** Run distance before the bank's place at which it flies in, and at which it has settled. */
-  entersBefore: 1_050,
-  settlesBefore: 470,
-  trailLength: 560,
-  trailCoins: 11,
-  /** Height of the gentle wave the bank and its trail follow. */
-  trailWave: 52,
+  /** Lead over the courier when it appears, beyond the right edge, and while it flutters ahead. */
+  farLead: 900,
+  lead: 430,
+  arriveSeconds: 1.7,
+  flutterSeconds: 1.6,
+  /** Time in which its lead melts away. */
+  tireSeconds: 2.6,
+  trailCoinSpacing: 52,
+  /** Height and duration of the gentle wave the bank and its trail follow. */
+  trailWave: 50,
+  waveSeconds: 1.5,
+  /** The trail ends level, this far before the place where the courier catches up. */
+  levelBefore: 210,
   jackpotStart: 300,
-  jackpotLength: 470,
+  jackpotSeconds: 1.05,
   jackpotColumns: 14,
   jackpotRowSpacing: 34,
-  safeBefore: 640,
-  safeAfter: 850,
+  safeBefore: 130,
+  safeAfter: 90,
 });
 
-export const PIGGY_BANK_HALF_SIZE = 34;
+export const PIGGY_BANK_HALF_SIZE = 26;
 export const PIGGY_BANK_PATTERN_ID = 'piggy-bank';
 export const PIGGY_BANK_TRAIL_ID = 'trail';
 export const PIGGY_BANK_JACKPOT_ID = 'jackpot';
 
 export interface PiggyBank {
   readonly index: number;
+  /** Where the courier would draw level with it. */
   readonly runDistance: number;
+  /** Run units per second in its wave. */
+  readonly speed: number;
   readonly y: number;
 }
 
@@ -64,37 +74,82 @@ const TUNING = PROTOTYPE_PIGGY_BANK_TUNING;
 const FIRST_BANK_DISTANCE =
   PROTOTYPE_WAVE_TUNING.distance * TUNING.firstWave + PROTOTYPE_WAVE_TUNING.calmDistance;
 const BANK_REPEAT_DISTANCE = PROTOTYPE_WAVE_TUNING.distance * TUNING.waveInterval;
-/** Behind the last coin plus the part of the screen behind the courier. */
-const LEAVES_AFTER = TUNING.jackpotStart + TUNING.jackpotLength + 340;
+/** The part of the screen behind the courier. */
+const BEHIND_COURIER = 340;
+
+export const createPiggyBank = (
+  index: number,
+  bounds: Readonly<VerticalFlightBounds>,
+): Readonly<PiggyBank> => {
+  const runDistance = FIRST_BANK_DISTANCE + index * BANK_REPEAT_DISTANCE;
+  return Object.freeze({
+    index,
+    runDistance,
+    speed:
+      PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed *
+      calculateDifficulty(runDistance).scrollSpeedMultiplier,
+    y: (bounds.ceilingY + bounds.floorY) / 2,
+  });
+};
+
+const { arriveSeconds, flutterSeconds, tireSeconds } = TUNING;
+const getEntersAt = ({ runDistance, speed }: Readonly<PiggyBank>): number =>
+  runDistance - (arriveSeconds + flutterSeconds + tireSeconds) * speed;
+const getTrailStart = (bank: Readonly<PiggyBank>): number =>
+  getEntersAt(bank) + arriveSeconds * bank.speed + TUNING.lead;
+const getJackpotEnd = ({ runDistance, speed }: Readonly<PiggyBank>): number =>
+  runDistance + TUNING.jackpotStart + TUNING.jackpotSeconds * speed + TUNING.jackpotRowSpacing;
+/** Lead lost per run unit while the bank gets tired. */
+const getTireRate = ({ speed }: Readonly<PiggyBank>): number => TUNING.lead / (tireSeconds * speed);
+
+const createProtectedInterval = (bank: Readonly<PiggyBank>) => ({
+  start: getTrailStart(bank) - TUNING.safeBefore,
+  end: getJackpotEnd(bank) + TUNING.safeAfter,
+});
+const ANY_BOUNDS = { ceilingY: 0, floorY: 0 };
 
 /** No hazard may reach the flight along the trail or the shower behind the bank. */
-export const PIGGY_BANK_PROTECTED_INTERVAL = Object.freeze({
-  start: FIRST_BANK_DISTANCE - TUNING.safeBefore,
-  end: FIRST_BANK_DISTANCE + TUNING.safeAfter,
-  repeatDistance: BANK_REPEAT_DISTANCE,
-});
+export const PIGGY_BANK_PROTECTED_INTERVALS: ReadonlyArray<
+  Readonly<{ end: number; repeatDistance?: number; start: number }>
+> = Object.freeze([
+  Object.freeze(createProtectedInterval(createPiggyBank(0, ANY_BOUNDS))),
+  // From the second bank on the run has reached its highest speed.
+  Object.freeze({
+    ...createProtectedInterval(createPiggyBank(1, ANY_BOUNDS)),
+    repeatDistance: BANK_REPEAT_DISTANCE,
+  }),
+]);
 
-/** Height of the wave at `runDistance`; it ends level at the bank's own place. */
-export const getPiggyBankPathY = (bank: Readonly<PiggyBank>, runDistance: number): number =>
-  bank.y -
-  Math.sin(((bank.runDistance - runDistance) / TUNING.trailLength) * Math.PI * 2) *
-    TUNING.trailWave;
+/** Height of the wave at `runDistance`; it ends level before the courier catches up. */
+export const getPiggyBankPathY = (bank: Readonly<PiggyBank>, runDistance: number): number => {
+  const beforeLevel = bank.runDistance - TUNING.levelBefore - runDistance;
+  return beforeLevel <= 0
+    ? bank.y
+    : bank.y -
+        Math.sin((beforeLevel / (TUNING.waveSeconds * bank.speed)) * Math.PI * 2) *
+          TUNING.trailWave;
+};
+
+/** Lead of the bank over the courier in run units; negative once it has been overtaken. */
+const getLead = (bank: Readonly<PiggyBank>, courierDistance: number): number => {
+  const seconds = (courierDistance - getEntersAt(bank)) / bank.speed;
+  if (seconds < arriveSeconds) {
+    const open = 1 - Math.max(0, seconds) / arriveSeconds;
+    return TUNING.lead + (TUNING.farLead - TUNING.lead) * open ** 1.8;
+  }
+  return Math.min(TUNING.lead, (bank.runDistance - courierDistance) * getTireRate(bank));
+};
 
 /** Where the bank is while the courier is at `courierDistance`. */
 export const getPiggyBankPosition = (
   bank: Readonly<PiggyBank>,
   courierDistance: number,
 ): Readonly<{ runDistance: number; y: number }> => {
-  const enters = bank.runDistance - TUNING.entersBefore;
-  const share = Math.max(
-    0,
-    Math.min(1, (courierDistance - enters) / (TUNING.entersBefore - TUNING.settlesBefore)),
-  );
-  // It flies in from behind the left edge and slows down towards its place.
-  const start = enters - 340;
-  const eased = 1 - (1 - share) ** 1.6;
-  const runDistance = start + (bank.runDistance - start) * eased;
-  return { runDistance, y: getPiggyBankPathY(bank, runDistance) };
+  const lead = getLead(bank, courierDistance);
+  const runDistance = courierDistance + lead;
+  // A bank that was left behind flutters away over the roofs.
+  const missed = Math.max(0, -PIGGY_BANK_HALF_SIZE * 2 - lead) / 200;
+  return { runDistance, y: getPiggyBankPathY(bank, runDistance) - missed ** 2 * 130 };
 };
 
 const createCoin = (
@@ -116,12 +171,11 @@ const createCoin = (
     y,
   });
 
-const createTrail = (bank: Readonly<PiggyBank>) =>
-  Array.from({ length: TUNING.trailCoins }, (_, index) => {
-    const runDistance =
-      bank.runDistance -
-      TUNING.trailLength +
-      (index * TUNING.trailLength) / (TUNING.trailCoins + 1);
+const createTrail = (bank: Readonly<PiggyBank>) => {
+  const start = getTrailStart(bank);
+  const length = bank.runDistance - PIGGY_BANK_HALF_SIZE * 3 - start;
+  return Array.from({ length: Math.floor(length / TUNING.trailCoinSpacing) }, (_, index) => {
+    const runDistance = start + index * TUNING.trailCoinSpacing;
     return createCoin(
       bank,
       PIGGY_BANK_TRAIL_ID,
@@ -130,6 +184,7 @@ const createTrail = (bank: Readonly<PiggyBank>) =>
       getPiggyBankPathY(bank, runDistance),
     );
   });
+};
 
 /** Falls to the street and hops twice, lower each time: a courier can fly the same line. */
 const HOPS = [
@@ -144,13 +199,14 @@ const getHopHeight = (share: number): number => {
 };
 
 const createJackpot = (bank: Readonly<PiggyBank>, floorY: number) => {
+  const length = TUNING.jackpotSeconds * bank.speed;
   const coins = Array.from({ length: TUNING.jackpotColumns * 2 }, (_, index) => {
     const share = Math.floor(index / 2) / (TUNING.jackpotColumns - 1);
     return createCoin(
       bank,
       PIGGY_BANK_JACKPOT_ID,
       index,
-      bank.runDistance + TUNING.jackpotStart + share * TUNING.jackpotLength,
+      bank.runDistance + TUNING.jackpotStart + share * length,
       floorY - getHopHeight(share) - (index % 2) * TUNING.jackpotRowSpacing,
     );
   });
@@ -158,26 +214,23 @@ const createJackpot = (bank: Readonly<PiggyBank>, floorY: number) => {
     bank,
     PIGGY_BANK_JACKPOT_ID,
     coins.length,
-    bank.runDistance + TUNING.jackpotStart + TUNING.jackpotLength + TUNING.jackpotRowSpacing,
+    getJackpotEnd(bank),
     floorY - TUNING.jackpotRowSpacing / 2,
     PROTOTYPE_GEM_VALUE,
   );
   return [...coins, gem];
 };
 
+/** Behind the last coin plus the part of the screen behind the courier. */
+const getLeavesAt = (bank: Readonly<PiggyBank>): number => getJackpotEnd(bank) + BEHIND_COURIER;
+
 const getNextBank = (
   runDistance: number,
   bounds: Readonly<VerticalFlightBounds>,
 ): Readonly<PiggyBank> => {
-  const index = Math.max(
-    0,
-    Math.ceil((runDistance - LEAVES_AFTER - FIRST_BANK_DISTANCE) / BANK_REPEAT_DISTANCE),
-  );
-  return Object.freeze({
-    index,
-    runDistance: FIRST_BANK_DISTANCE + index * BANK_REPEAT_DISTANCE,
-    y: (bounds.ceilingY + bounds.floorY) / 2,
-  });
+  const index = Math.max(0, Math.floor((runDistance - FIRST_BANK_DISTANCE) / BANK_REPEAT_DISTANCE));
+  const bank = createPiggyBank(index, bounds);
+  return runDistance <= getLeavesAt(bank) ? bank : createPiggyBank(index + 1, bounds);
 };
 
 export const stepPiggyBank = (
@@ -192,7 +245,7 @@ export const stepPiggyBank = (
   const distance = motion.distance + tuning.baseScrollSpeed * elapsedSeconds;
   if (!state.bank) {
     const bank = getNextBank(distance, bounds);
-    return distance < bank.runDistance - TUNING.entersBefore
+    return distance < getEntersAt(bank)
       ? state
       : Object.freeze({
           bank,
@@ -201,21 +254,19 @@ export const stepPiggyBank = (
         });
   }
   const { bank } = state;
-  if (distance > bank.runDistance + LEAVES_AFTER) return EMPTY_PIGGY_BANK_RUN_STATE;
-  if (
-    state.brokenAtDistance !== null ||
-    distance + PROTOTYPE_PLAYER_COLLISION_EXTENTS.right < bank.runDistance - PIGGY_BANK_HALF_SIZE
-  ) {
-    return state;
-  }
+  if (distance > getLeavesAt(bank)) return EMPTY_PIGGY_BANK_RUN_STATE;
+  if (state.brokenAtDistance !== null) return state;
+  // While its lead melts away the bank is a target that comes closer at a constant, slower speed.
+  const tireRate = getTireRate(bank);
+  const lead = (bank.runDistance - motion.distance) * tireRate;
   const contact = getFirstPlayerContactSeconds(
-    motion.distance,
-    tuning.baseScrollSpeed,
+    0,
+    tuning.baseScrollSpeed * tireRate,
     flight,
     {
       bottom: bank.y + PIGGY_BANK_HALF_SIZE,
-      left: bank.runDistance - PIGGY_BANK_HALF_SIZE,
-      right: bank.runDistance + PIGGY_BANK_HALF_SIZE,
+      left: lead - PIGGY_BANK_HALF_SIZE,
+      right: lead + PIGGY_BANK_HALF_SIZE,
       top: bank.y - PIGGY_BANK_HALF_SIZE,
     },
     elapsedSeconds,

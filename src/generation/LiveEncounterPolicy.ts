@@ -45,6 +45,7 @@ import {
   type EncounterExitStateEnvelope,
   type EncounterTransitionContext,
 } from './EncounterTransitionValidator';
+import { selectEncounterVariants } from './EncounterVariants';
 import {
   createEncounterVarietyHistoryState,
   type EncounterVarietyHistoryState,
@@ -60,6 +61,12 @@ import {
   type PatternValidationConstraints,
   PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
 } from './PatternValidator';
+import type { RunGenerationState } from './RunGenerationState';
+import {
+  combinesWaveIngredients,
+  fitsWaveIngredients,
+  getWaveIngredients,
+} from './WaveIngredients';
 
 export interface LiveEncounterPolicyConfig {
   readonly difficulty: Readonly<DifficultyConfig>;
@@ -190,13 +197,22 @@ export const stepLiveEncounterPolicyState = (
   return Object.freeze({ ...state, difficulty, pacing, readability });
 };
 
-/** Applies metadata policy before generator choice; authored catalog order remains unchanged. */
+/** Fewer fresh encounters than this, and a wave borrows from the ingredients it leaves out. */
+const MINIMUM_WAVE_CHOICE = 2;
+
+/**
+ * Applies metadata policy before generator choice; authored catalog order remains unchanged. With
+ * `generation`, one variant stands in for each family and fresh encounters that fit the ingredients
+ * of the wave go first, at its climax those that combine both; everything else stays available
+ * behind them.
+ */
 export const selectLiveEncounterCandidates = (
   catalog: ReadonlyArray<Readonly<HazardPattern>>,
   patternStartDistance: number,
   state: Readonly<LiveEncounterPolicyState>,
   config: Readonly<LiveEncounterPolicyConfig> = PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
   baseConstraints: Readonly<PatternValidationConstraints> = PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
+  generation?: Readonly<RunGenerationState>,
 ): Readonly<LiveEncounterCandidateSelection> => {
   const difficulty = calculateDifficulty(patternStartDistance, config.difficulty);
   const pacing = calculatePacing(patternStartDistance, config.pacing);
@@ -205,21 +221,60 @@ export const selectLiveEncounterCandidates = (
     difficultyEligible,
     createPacingPatternRequest(pacing),
   );
-  const variety = selectPatternsForVariety(pacingEligible, state.variety, config.variety);
+  const variety = selectPatternsForVariety(
+    generation ? selectEncounterVariants(pacingEligible, generation.prngState) : pacingEligible,
+    state.variety,
+    config.variety,
+  );
+  const ingredients = generation && getWaveIngredients(generation.seed, patternStartDistance);
+  const fitting =
+    ingredients && !variety.fallbackUsed
+      ? variety.candidateCatalog.filter((pattern) => fitsWaveIngredients(pattern, ingredients))
+      : [];
+  const combined =
+    ingredients && (pacing.intensity === 'high' || pacing.intensity === 'peak')
+      ? fitting.filter((pattern) => combinesWaveIngredients(pattern, ingredients))
+      : [];
+  const wanted = combined.length > 0 ? combined : fitting;
+  const themed = combined.length > 0 || fitting.length >= MINIMUM_WAVE_CHOICE;
 
   return Object.freeze({
     constraints: createDifficultyPatternValidationConstraints(difficulty, baseConstraints),
     variety,
-    deferredCatalog: variety.deferredCatalog,
+    deferredCatalog: themed
+      ? Object.freeze([
+          ...variety.candidateCatalog.filter((pattern) => !wanted.includes(pattern)),
+          ...variety.deferredCatalog,
+        ])
+      : variety.deferredCatalog,
     difficulty,
     nextPolicyBoundaryDistance: getNextPolicyBoundaryDistance(difficulty, pacing),
     pacing,
-    primaryCatalog: variety.candidateCatalog,
+    primaryCatalog: themed ? Object.freeze(wanted) : variety.candidateCatalog,
   });
 };
 
 const createWindow = (startSeconds: number, endSeconds: number): EncounterReadabilityWindow =>
   Object.freeze({ startSeconds, endSeconds });
+
+/** Barriers that pass the courier together are read as one obstacle, however many parts it has. */
+const mergeOverlappingWindows = (
+  windows: ReadonlyArray<Readonly<EncounterReadabilityWindow>>,
+): EncounterReadabilityWindow[] => {
+  const merged: EncounterReadabilityWindow[] = [];
+  for (const window of [...windows].sort((a, b) => a.startSeconds - b.startSeconds)) {
+    const previous = merged[merged.length - 1];
+    if (previous && window.startSeconds < previous.endSeconds) {
+      merged[merged.length - 1] = createWindow(
+        previous.startSeconds,
+        Math.max(previous.endSeconds, window.endSeconds),
+      );
+    } else {
+      merged.push(window);
+    }
+  }
+  return merged;
+};
 
 /** Converts one candidate into the relative-time windows consumed by the shared budget authority. */
 export const createLiveEncounterReadabilityReservation = (
@@ -235,14 +290,15 @@ export const createLiveEncounterReadabilityReservation = (
   }
 
   const warningWindows: EncounterReadabilityWindow[] = [];
-  const lethalWindows: EncounterReadabilityWindow[] = [];
+  const strikeWindows: EncounterReadabilityWindow[] = [];
+  const barrierWindows: EncounterReadabilityWindow[] = [];
 
   for (const entry of pattern.entries) {
     if (isTelegraphedHazardBehavior(entry.behavior)) {
       const { activeSeconds, lockSeconds, warningSeconds } = entry.behavior.lifecycle.durations;
       const lethalStart = warningSeconds + lockSeconds;
       warningWindows.push(createWindow(0, lethalStart));
-      lethalWindows.push(createWindow(lethalStart, lethalStart + activeSeconds));
+      strikeWindows.push(createWindow(lethalStart, lethalStart + activeSeconds));
       continue;
     }
 
@@ -253,10 +309,11 @@ export const createLiveEncounterReadabilityReservation = (
     const collisionEnd =
       (patternStartDistance + entry.hitbox.right + playerExtents.left - runDistance) / scrollSpeed;
     if (collisionEnd > collisionStart) {
-      lethalWindows.push(createWindow(collisionStart, collisionEnd));
+      barrierWindows.push(createWindow(collisionStart, collisionEnd));
     }
   }
 
+  const lethalWindows = [...strikeWindows, ...mergeOverlappingWindows(barrierWindows)];
   const allWindows = [...warningWindows, ...lethalWindows];
   if (allWindows.length === 0) {
     throw new RangeError('Live encounter must contribute at least one readability window.');
@@ -408,6 +465,61 @@ const selectRepresentativeExitStates = (
   );
 };
 
+const GUIDED_STEP_SECONDS = 1 / 60;
+/** Drift a pilot expects from the current speed while holding a line. */
+const GUIDED_DRIFT_SECONDS = 0.13;
+/** How early a pilot starts to follow the line; an early start wins where a gate comes soon. */
+const GUIDED_LEAD_SECONDS = [0.13, 0.26, 0.39] as const;
+
+/**
+ * Flies the coin line of an encounter with short taps. Tunnels and zigzags have no way through with
+ * a single switch, but the authored line shows one; it still has to survive every swept hazard.
+ */
+const flyAlongGuide = (
+  start: Readonly<{ positionY: number; velocityY: number }>,
+  pattern: Readonly<HazardPattern>,
+  offsetDistance: number,
+  targetDistance: number,
+  scrollSpeed: number,
+  {
+    flightTuning,
+    playerExtents,
+  }: Readonly<Omit<PatternReachabilityContext, 'availableReactionTimeSeconds'>>,
+  bounds: Readonly<VerticalFlightBounds>,
+  leadSeconds: number,
+): Readonly<{ positionY: number; velocityY: number }> | null => {
+  const guide = pattern.collectiblePaths?.find(({ intent }) => intent === 'safe-guide')?.points;
+  if (!guide?.length) return null;
+  const hazards = pattern.entries
+    .filter((entry) => !isPlayerSeekingHazard(entry))
+    .map(getHazardSweptHitbox);
+  let flight = start;
+  let next = 0;
+  for (let distance = offsetDistance; distance < targetDistance; ) {
+    const step = Math.min(GUIDED_STEP_SECONDS, (targetDistance - distance) / scrollSpeed);
+    const ahead = distance + leadSeconds * scrollSpeed;
+    while (next < guide.length - 1 && (guide[next]?.runDistance ?? 0) < ahead) next += 1;
+    const target = guide[next]?.y ?? flight.positionY;
+    const thrust = flight.positionY + flight.velocityY * GUIDED_DRIFT_SECONDS > target;
+    const after = stepVerticalFlight(flight, step, thrust, flightTuning, bounds);
+    const reached = distance + step * scrollSpeed;
+    const top = Math.min(flight.positionY, after.positionY) - playerExtents.top;
+    const bottom = Math.max(flight.positionY, after.positionY) + playerExtents.bottom;
+    const collides = hazards.some(
+      (hitbox) =>
+        hitbox.left < reached + playerExtents.right &&
+        hitbox.right > distance - playerExtents.left &&
+        hitbox.top < bottom &&
+        hitbox.bottom > top,
+    );
+    if (collides) return null;
+    flight = after;
+    if (reached <= distance) break;
+    distance = reached;
+  }
+  return flight;
+};
+
 /**
  * Bounded one-switch trajectories, checked against every swept hazard slab. Correlated
  * samples must survive the accepted geometry; failure to find a sample is fail-closed.
@@ -514,6 +626,23 @@ export const deriveLiveEncounterExitEnvelope = (
     }
     return samples;
   });
+  if (states.length === 0) {
+    for (const state of envelope.states) {
+      for (const leadSeconds of GUIDED_LEAD_SECONDS) {
+        const exit = flyAlongGuide(
+          state,
+          pattern,
+          envelope.runDistance - patternStartDistance,
+          targetRunDistance - patternStartDistance,
+          scrollSpeed,
+          reachability,
+          bounds,
+          leadSeconds,
+        );
+        if (exit) states.push(exit);
+      }
+    }
+  }
   if (states.length === 0) return null;
 
   return createEncounterExitStateEnvelope({

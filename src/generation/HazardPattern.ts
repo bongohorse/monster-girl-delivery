@@ -44,6 +44,8 @@ export interface CollectiblePath {
   readonly intent: CollectiblePathIntent;
   /** Authored traversal order. Run distance must increase strictly from point to point. */
   readonly points: ReadonlyArray<Readonly<CollectiblePathPoint>>;
+  /** Part of a picture: keeps its shape when the encounter is stretched for a faster run. */
+  readonly rigid?: boolean;
 }
 
 export interface HazardPattern {
@@ -149,6 +151,7 @@ const createCollectiblePaths = (
       id: path.id,
       intent: path.intent,
       points: Object.freeze(points),
+      ...(path.rigid ? { rigid: true } : {}),
     });
   });
 
@@ -181,8 +184,12 @@ export const createHazardPattern = (
     if (entry.type !== 'placeholder-barrier' && entry.type !== 'molten-spike') {
       throw new TypeError(`Unsupported pattern entry type: ${entry.type}`);
     }
-    if (entry.type === 'molten-spike' && entry.behavior?.kind !== 'static') {
-      throw new TypeError('Molten spike trial requires static geometric hazard behavior.');
+    if (
+      entry.type === 'molten-spike' &&
+      entry.behavior?.kind !== 'static' &&
+      entry.behavior?.kind !== 'vertical-patrol'
+    ) {
+      throw new TypeError('Molten spikes either stand still or drift up and down.');
     }
 
     assertValidPatternHitbox(entry.hitbox, definition.runLength);

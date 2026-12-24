@@ -50,7 +50,7 @@ const createTier = (definition: DifficultyTierDefinition): Readonly<DifficultyTi
   Object.freeze({ ...definition });
 
 /**
- * PROTOTYPE progression. The run more than doubles its speed within about 100 seconds. Each tier
+ * PROTOTYPE progression. The run doubles its speed within about 100 seconds. Each tier
  * starts shortly before the calm stretch of a wave (`PROTOTYPE_WAVE_TUNING`), early enough that no
  * encounter behind it has been admitted yet. The stream keeps the old speed until the wave has
  * cleared, so the faster speed arrives with the calm and the next wave is built for it; anything
@@ -65,98 +65,98 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
       minimumReactionTimeSeconds: 2,
       minimumReactionSpacing: 96,
       minimumVerticalCorridor: 96,
-      maximumPatternEntries: 3,
-      maximumHazardsPer1000Distance: 6,
+      maximumPatternEntries: 4,
+      maximumHazardsPer1000Distance: 7,
     }),
     createTier({
       id: 'tier-1',
       startDistance: 4_200,
-      scrollSpeedMultiplier: 1.14,
+      scrollSpeedMultiplier: 1.12,
       minimumReactionTimeSeconds: 1.95,
       minimumReactionSpacing: 96,
       minimumVerticalCorridor: 96,
-      maximumPatternEntries: 3,
-      maximumHazardsPer1000Distance: 6,
+      maximumPatternEntries: 4,
+      maximumHazardsPer1000Distance: 7,
     }),
     createTier({
       id: 'tier-2',
       startDistance: 9_600,
-      scrollSpeedMultiplier: 1.28,
+      scrollSpeedMultiplier: 1.25,
       minimumReactionTimeSeconds: 1.9,
       minimumReactionSpacing: 94,
       minimumVerticalCorridor: 94,
-      maximumPatternEntries: 3,
-      maximumHazardsPer1000Distance: 6,
+      maximumPatternEntries: 4,
+      maximumHazardsPer1000Distance: 7,
     }),
     createTier({
       id: 'tier-3',
       startDistance: 15_000,
-      scrollSpeedMultiplier: 1.44,
+      scrollSpeedMultiplier: 1.39,
       minimumReactionTimeSeconds: 1.85,
       minimumReactionSpacing: 92,
       minimumVerticalCorridor: 92,
       maximumPatternEntries: 4,
-      maximumHazardsPer1000Distance: 6,
+      maximumHazardsPer1000Distance: 7,
     }),
     createTier({
       id: 'tier-4',
       startDistance: 20_400,
-      scrollSpeedMultiplier: 1.6,
+      scrollSpeedMultiplier: 1.53,
       minimumReactionTimeSeconds: 1.8,
       minimumReactionSpacing: 90,
       minimumVerticalCorridor: 90,
       maximumPatternEntries: 4,
-      maximumHazardsPer1000Distance: 6,
+      maximumHazardsPer1000Distance: 7,
     }),
     createTier({
       id: 'tier-5',
       startDistance: 25_800,
-      scrollSpeedMultiplier: 1.75,
+      scrollSpeedMultiplier: 1.67,
       minimumReactionTimeSeconds: 1.72,
       minimumReactionSpacing: 88,
       minimumVerticalCorridor: 88,
       maximumPatternEntries: 5,
-      maximumHazardsPer1000Distance: 6,
+      maximumHazardsPer1000Distance: 7,
     }),
     createTier({
       id: 'tier-6',
       startDistance: 31_200,
-      scrollSpeedMultiplier: 1.9,
+      scrollSpeedMultiplier: 1.8,
       minimumReactionTimeSeconds: 1.65,
       minimumReactionSpacing: 88,
       minimumVerticalCorridor: 88,
       maximumPatternEntries: 5,
-      maximumHazardsPer1000Distance: 6,
+      maximumHazardsPer1000Distance: 7,
     }),
     createTier({
       id: 'tier-7',
       startDistance: 36_600,
-      scrollSpeedMultiplier: 2.05,
+      scrollSpeedMultiplier: 1.93,
       minimumReactionTimeSeconds: 1.58,
       minimumReactionSpacing: 88,
       minimumVerticalCorridor: 88,
       maximumPatternEntries: 5,
-      maximumHazardsPer1000Distance: 6,
+      maximumHazardsPer1000Distance: 7,
     }),
     createTier({
       id: 'tier-8',
       startDistance: 42_000,
-      scrollSpeedMultiplier: 2.19,
+      scrollSpeedMultiplier: 2.05,
       minimumReactionTimeSeconds: 1.52,
       minimumReactionSpacing: 88,
       minimumVerticalCorridor: 88,
       maximumPatternEntries: 5,
-      maximumHazardsPer1000Distance: 6,
+      maximumHazardsPer1000Distance: 7,
     }),
     createTier({
       id: 'tier-9',
       startDistance: 47_400,
-      scrollSpeedMultiplier: 2.31,
+      scrollSpeedMultiplier: 2.15,
       minimumReactionTimeSeconds: 1.45,
       minimumReactionSpacing: 88,
       minimumVerticalCorridor: 88,
       maximumPatternEntries: 5,
-      maximumHazardsPer1000Distance: 6,
+      maximumHazardsPer1000Distance: 7,
     }),
   ]),
 });
@@ -291,8 +291,8 @@ export const scaleRunMotionForDifficulty = (
   return Object.freeze({ baseScrollSpeed });
 };
 
-const FLIGHT_ACCELERATION_RESPONSE_GAIN = 0.15;
-const FLIGHT_VELOCITY_RESPONSE_GAIN = 0.2;
+const FLIGHT_ACCELERATION_RESPONSE_GAIN = 0.35;
+const FLIGHT_VELOCITY_RESPONSE_GAIN = 0.3;
 
 /**
  * Keeps some extra vertical authority as horizontal reaction time shrinks without making late-run

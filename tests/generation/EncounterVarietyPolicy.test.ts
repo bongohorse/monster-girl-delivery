@@ -37,6 +37,7 @@ const createPattern = (
     })),
   });
 
+const WINDOW = PROTOTYPE_ENCOUNTER_VARIETY_POLICY.recentFamilyWindowSize;
 const FAMILY_A_PATTERN = createPattern('family-a-pattern', 'family-a');
 const FAMILY_A_ALTERNATIVE = createPattern('family-a-alternative', 'family-a');
 const FAMILY_B_PATTERN = createPattern('family-b-pattern', 'family-b');
@@ -156,10 +157,10 @@ describe('encounter variety policy', () => {
     for (let index = 0; index < 100; index += 1) {
       repeated = recordAcceptedEncounterForVariety(repeated, FAMILY_A_PATTERN);
     }
-    expect(repeated.recentFamilyIds).toEqual(['family-a', 'family-a', 'family-a', 'family-a']);
+    expect(repeated.recentFamilyIds).toEqual(Array.from({ length: WINDOW }, () => 'family-a'));
   });
 
-  it('prefers a fresh fifth family over the four most recent accepted families', () => {
+  it('prefers a fresh family over the most recent accepted ones', () => {
     const state = createEncounterVarietyHistoryState([
       'family-a',
       'family-b',
@@ -171,7 +172,8 @@ describe('encounter variety policy', () => {
       state,
     );
 
-    expect(PROTOTYPE_ENCOUNTER_VARIETY_POLICY.recentFamilyWindowSize).toBe(4);
+    // Three waves pass before an encounter may return.
+    expect(WINDOW).toBeGreaterThanOrEqual(12);
     expect(selection.candidateCatalog).toEqual([FAMILY_E_PATTERN]);
     expect(selection.deferredCatalog).toEqual([
       FAMILY_A_PATTERN,
@@ -226,7 +228,7 @@ describe('encounter variety policy', () => {
       expect(first.patternIds[index]).not.toBe(first.patternIds[index - 1]);
       expect(first.patternIds[index]).not.toBe(first.patternIds[index - 2]);
     }
-    expect(first.variety.recentFamilyIds).toHaveLength(4);
+    expect(first.variety.recentFamilyIds).toHaveLength(WINDOW);
   });
 
   it('never reintroduces pacing-ineligible content and defers repetition behind hard fairness', () => {
@@ -337,13 +339,9 @@ describe('encounter variety policy', () => {
       }),
     ).toThrow(TypeError);
     expect(() =>
-      createEncounterVarietyHistoryState([
-        'family-a',
-        'family-b',
-        'family-c',
-        'family-d',
-        'family-e',
-      ]),
+      createEncounterVarietyHistoryState(
+        Array.from({ length: WINDOW + 1 }, (_, index) => `family-${index}`),
+      ),
     ).toThrow(RangeError);
     expect(() => createEncounterVarietyHistoryState([' family-a'])).toThrow(TypeError);
     expect(() =>

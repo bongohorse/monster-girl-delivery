@@ -111,7 +111,7 @@ describe('M6 molten spike visual trial', () => {
     expect(Math.max(...centers)).toBeGreaterThan(constraints.playableTop + span * 0.8);
   });
 
-  it('cannot give this static picture a moving or timed collision behavior', () => {
+  it('cannot give a mine a turning or timed collision behavior', () => {
     const entry = M6_MOLTEN_SPIKE_TRIAL.entries[0];
     if (!entry) throw new Error('Missing spike trial entry');
     expect(() =>
@@ -119,6 +119,6 @@ describe('M6 molten spike visual trial', () => {
         ...M6_MOLTEN_SPIKE_TRIAL,
         entries: [{ ...entry, behavior: undefined }],
       }),
-    ).toThrow('requires static geometric hazard behavior');
+    ).toThrow('Molten spikes either stand still or d');
   });
 });

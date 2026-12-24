@@ -3,13 +3,13 @@ import { FIRST_DELIVERY_PROTECTED_INTERVALS } from '../../src/generation/FirstDe
 import { getLogicalCollectibleSpawnIdentity } from '../../src/generation/GeneratedCollectibles';
 import { getDragonLantern } from '../../src/systems/DragonMount';
 import {
+  createPiggyBank,
   EMPTY_PIGGY_BANK_RUN_STATE,
   getPiggyBankPosition,
   mergePiggyBankCoins,
   PIGGY_BANK_JACKPOT_ID,
-  PIGGY_BANK_PROTECTED_INTERVAL,
+  PIGGY_BANK_PROTECTED_INTERVALS,
   type PiggyBankRunState,
-  PROTOTYPE_PIGGY_BANK_TUNING,
 } from '../../src/systems/PiggyBank';
 import { type PrototypeRunState, stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
 import { createAirborneRunState } from '../support/AirborneRunState';
@@ -17,9 +17,12 @@ import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../support/FramePa
 
 const BOUNDS = Object.freeze({ ceilingY: 28, floorY: 362 });
 const MIDDLE = (BOUNDS.ceilingY + BOUNDS.floorY) / 2;
-const SPEED = 450;
-const { start, end, repeatDistance } = PIGGY_BANK_PROTECTED_INTERVAL;
-const BANK_DISTANCE = start + PROTOTYPE_PIGGY_BANK_TUNING.safeBefore;
+const BANK = createPiggyBank(0, BOUNDS);
+const BANK_DISTANCE = BANK.runDistance;
+const [firstInterval, laterIntervals] = PIGGY_BANK_PROTECTED_INTERVALS;
+if (!firstInterval || !laterIntervals?.repeatDistance) throw new Error('Expected both intervals.');
+const { start, end } = firstInterval;
+const { repeatDistance } = laterIntervals;
 
 const fly = (
   positionY: number,
@@ -27,7 +30,8 @@ const fly = (
   {
     enabled = true,
     schedule = STANDARD_FRAME_SCHEDULES['60hz'] as FrameSchedule,
-    from = start - 700,
+    from = start - 1_500,
+    speed = BANK.speed,
   } = {},
 ) => {
   let state: PrototypeRunState = {
@@ -46,7 +50,7 @@ const fly = (
       flightTuning: { gravity: 0, thrust: 0, maxFallVelocity: 0, maxRiseVelocity: 0 },
       hazards: [],
       piggyBanksEnabled: enabled,
-      runMotionTuning: { baseScrollSpeed: SPEED },
+      runMotionTuning: { baseScrollSpeed: speed },
       thrustHeld: false,
     }));
     if (state.piggyBank) seen.push(state.piggyBank);
@@ -97,10 +101,13 @@ describe('PiggyBank', () => {
   });
 
   it('shares its calm stretch with no parcel and no dragon lantern', () => {
-    const banks = Array.from({ length: 12 }, (_, index) => ({
-      start: start + index * repeatDistance,
-      end: end + index * repeatDistance,
-    }));
+    const banks = [
+      firstInterval,
+      ...Array.from({ length: 11 }, (_, index) => ({
+        start: laterIntervals.start + index * repeatDistance,
+        end: laterIntervals.end + index * repeatDistance,
+      })),
+    ];
     for (const bank of banks) {
       expect(getDragonLantern(bank.start - 600, BOUNDS).runDistance).toBeGreaterThan(
         bank.end + 600,
@@ -116,12 +123,45 @@ describe('PiggyBank', () => {
     }
   });
 
-  it('flies in from behind and settles before the courier can reach it', () => {
-    const bank = { index: 0, runDistance: BANK_DISTANCE, y: MIDDLE };
-    const enters = BANK_DISTANCE - PROTOTYPE_PIGGY_BANK_TUNING.entersBefore;
-    expect(getPiggyBankPosition(bank, enters).runDistance).toBeLessThan(enters - 300);
-    const settles = BANK_DISTANCE - PROTOTYPE_PIGGY_BANK_TUNING.settlesBefore;
-    expect(getPiggyBankPosition(bank, settles)).toEqual({ runDistance: BANK_DISTANCE, y: MIDDLE });
+  it('gives time to see it, follow it and catch it', () => {
+    const leads: number[] = [];
+    const step = BANK.speed / 60;
+    for (let courier = BANK_DISTANCE - 6.5 * BANK.speed; courier < end; courier += step) {
+      leads.push(getPiggyBankPosition(BANK, courier).runDistance - courier);
+    }
+    // It enters beyond the right edge of the widest phone and never jumps.
+    expect(leads[0]).toBeGreaterThanOrEqual(900);
+    leads.slice(1).forEach((lead, index) => {
+      const change = (leads[index] ?? 0) - lead;
+      expect(change).toBeGreaterThanOrEqual(-1e-6);
+      expect(change).toBeLessThan(step * 1.4);
+    });
+    // Fully on the screen, ahead of the courier, for more than four seconds.
+    const visible = leads.filter((lead) => lead > 0 && lead < 760);
+    expect(visible.length / 60).toBeGreaterThan(4);
+  });
+
+  it('protects the whole flight of every bank from hazards', () => {
+    for (const index of [0, 1, 2, 5]) {
+      const bank = createPiggyBank(index, BOUNDS);
+      const interval =
+        index === 0
+          ? firstInterval
+          : {
+              start: laterIntervals.start + (index - 1) * repeatDistance,
+              end: laterIntervals.end + (index - 1) * repeatDistance,
+            };
+      const { seen } = fly(MIDDLE, interval.end, {
+        from: interval.start - 1_500,
+        speed: bank.speed,
+      });
+      const coins = seen.flatMap((state) => state.coins);
+      expect(coins.length).toBeGreaterThan(0);
+      for (const coin of coins) {
+        expect(coin.runDistance).toBeGreaterThan(interval.start);
+        expect(coin.runDistance).toBeLessThan(interval.end);
+      }
+    }
   });
 
   it('keeps merged coins in order without rebuilding them every frame', () => {

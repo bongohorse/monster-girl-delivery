@@ -37,6 +37,7 @@ vi.mock('../../src/ui/RunPanels');
 const BOUNDS = { ceilingY: 28, floorY: 362 };
 
 const createFrame = (overrides: Partial<RunShowcaseFrame> = {}): RunShowcaseFrame => ({
+  blastPoints: [],
   courierGrounded: false,
   courierX: 200,
   courierY: 195,

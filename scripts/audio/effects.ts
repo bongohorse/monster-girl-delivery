@@ -682,6 +682,27 @@ export const renderEffects = (): ReadonlyArray<SoundEffect> => [
     },
     { room: 0.35 },
   ),
+  create(
+    'blast',
+    1.3,
+    0.24,
+    (track) => {
+      // The dragon's roar runs over the street and the hazards go off behind it.
+      noise(track, {
+        attack: 0.02,
+        decay: 0.3,
+        duration: 0.7,
+        filter: { fall: 0.5, from: 2_400, kind: 'low', resonance: 0.8, to: 180 },
+        gain: 0.9,
+        start: 0,
+      });
+      [0, 0.07, 0.15, 0.26].forEach((start, index) => {
+        boom(track, start, 0.95 - index * 0.17);
+      });
+      crackle(track, 0.1, 0.5, 0.7);
+    },
+    { room: 0.3 },
+  ),
   create('gate', 0.8, 0.13, (track) => {
     noise(track, {
       attack: 0.22,

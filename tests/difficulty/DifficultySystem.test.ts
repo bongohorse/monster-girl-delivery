@@ -168,10 +168,10 @@ describe('difficulty system', () => {
       baseScrollSpeed: 437.5,
     });
     const effectiveFlight = scaleFlightTuningForDifficulty(TEST_FLIGHT_TUNING, difficulty);
-    expect(effectiveFlight.gravity).toBeCloseTo(1_660, 10);
-    expect(effectiveFlight.thrust).toBeCloseTo(2_697.5, 10);
-    expect(effectiveFlight.maxFallVelocity).toBeCloseTo(735, 10);
-    expect(effectiveFlight.maxRiseVelocity).toBeCloseTo(577.5, 10);
+    expect(effectiveFlight.gravity).toBeCloseTo(1_740, 10);
+    expect(effectiveFlight.thrust).toBeCloseTo(2_827.5, 10);
+    expect(effectiveFlight.maxFallVelocity).toBeCloseTo(752.5, 10);
+    expect(effectiveFlight.maxRiseVelocity).toBeCloseTo(591.25, 10);
     expect(createDifficultyReactionTimeConstraint(difficulty)).toEqual({
       minimumReactionTimeSeconds: 1.9,
     });
@@ -195,18 +195,18 @@ describe('difficulty system', () => {
 
     expect(tierFour.scrollSpeedMultiplier).toBe(1.5);
     expect(scaleFlightTuningForDifficulty(TEST_FLIGHT_TUNING, tierFour)).toEqual({
-      gravity: expect.closeTo(1_720, 9),
-      thrust: expect.closeTo(2_795, 9),
-      maxFallVelocity: expect.closeTo(770, 9),
-      maxRiseVelocity: expect.closeTo(605, 9),
+      gravity: expect.closeTo(1_880, 9),
+      thrust: expect.closeTo(3_055, 9),
+      maxFallVelocity: expect.closeTo(805, 9),
+      maxRiseVelocity: expect.closeTo(632.5, 9),
     });
 
     expect(capped.scrollSpeedMultiplier).toBe(1.6);
     expect(scaleFlightTuningForDifficulty(TEST_FLIGHT_TUNING, capped)).toEqual({
-      gravity: expect.closeTo(1_744, 9),
-      thrust: expect.closeTo(2_834, 9),
-      maxFallVelocity: expect.closeTo(784, 9),
-      maxRiseVelocity: expect.closeTo(616, 9),
+      gravity: expect.closeTo(1_936, 9),
+      thrust: expect.closeTo(3_146, 9),
+      maxFallVelocity: expect.closeTo(826, 9),
+      maxRiseVelocity: expect.closeTo(649, 9),
     });
   });
 
