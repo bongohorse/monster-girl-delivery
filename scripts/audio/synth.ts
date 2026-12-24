@@ -239,17 +239,20 @@ const rootMeanSquare = ({ left, right }: Track): number => {
   return Math.sqrt(sum / (left.length * 2));
 };
 
-/** Drives the mix to the requested loudness and rounds the peaks off instead of clipping them. */
-export const master = (track: Track, targetRms: number): void => {
-  let drive = targetRms / Math.max(1e-6, rootMeanSquare(track));
+/** Drives a mix to the requested loudness and rounds the peaks off instead of clipping them. */
+export const drive = (track: Track, target: number, measure: (track: Track) => number): void => {
+  let gain = target / Math.max(1e-6, measure(track));
   const source = { left: track.left.slice(), right: track.right.slice() };
   for (let round = 0; round < 4; round += 1) {
     track.left.set(source.left);
     track.right.set(source.right);
-    track.map((value) => Math.tanh(value * drive) * 0.97);
-    drive *= targetRms / Math.max(1e-6, rootMeanSquare(track));
+    track.map((value) => Math.tanh(value * gain) * 0.97);
+    gain *= target / Math.max(1e-6, measure(track));
   }
 };
+
+export const master = (track: Track, targetRms: number): void =>
+  drive(track, targetRms, rootMeanSquare);
 
 /** 16-bit PCM file. */
 export const encodeWav = (channels: ReadonlyArray<Float32Array>): Buffer => {

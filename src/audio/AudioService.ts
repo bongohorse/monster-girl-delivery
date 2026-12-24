@@ -1,23 +1,24 @@
 import { publicAssetUrl } from '../core/PublicAsset';
+import generatedSounds from './generatedSounds.json';
+import { listMusicFiles, type MusicMood, MusicPlayer } from './MusicPlayer';
+import { SONGS, SOUND_SETS, type Song, type SoundSet } from './SoundOptions';
 import soundSprite from './soundSprite.json';
 
 export type SoundCue = Exclude<keyof typeof soundSprite.effects, SoundLoop>;
 type SoundLoop = 'beam' | 'hum' | 'jet';
 
-/** `calm` keeps the theme muffled behind menus and results; `run` opens it up and adds the groove. */
-export type MusicMood = 'calm' | 'run';
+const LOOPS: ReadonlyArray<SoundLoop> = ['beam', 'hum', 'jet'];
 
-const SOUND_FILES = ['effects', 'music-groove', 'music-melody'] as const;
-type SoundFile = (typeof SOUND_FILES)[number];
+/** Every set is one file with the same cues at places of its own. */
+const EFFECTS: Readonly<
+  Record<SoundSet, Readonly<{ file: string; markers: typeof soundSprite.effects }>>
+> = {
+  new: { file: 'effects-new', markers: generatedSounds.effects },
+  old: { file: 'effects', markers: soundSprite.effects },
+};
 
 const MASTER_GAIN = 0.85;
 const EFFECTS_GAIN = 0.8;
-const GROOVE_GAIN = 0.44;
-const MELODY_GAIN = { calm: 0.62, run: 0.4 } as const;
-const MUSIC_CUTOFF = { calm: 850, run: 18_000 } as const;
-/** The theme speeds up slightly with every tier; both stems always share one rate. */
-const RATE_PER_TIER = 0.012;
-const MAXIMUM_RATE = 1.09;
 
 const LOOP_GAINS: Readonly<Record<SoundLoop, number>> = { beam: 0.5, hum: 0.55, jet: 0.62 };
 const CUE_GAINS: Partial<Readonly<Record<SoundCue, number>>> = {
@@ -39,20 +40,24 @@ const STREAKS: Partial<Readonly<Record<SoundCue, Readonly<{ hold: number; spacin
 /** Semitones above the first coin: one friendly octave that starts over instead of getting stuck. */
 const COIN_LADDER = [0, 2, 4, 7, 9, 12] as const;
 
-interface MusicStem {
-  readonly gain: GainNode;
-  readonly source: AudioBufferSourceNode;
+interface LoadedEffects {
+  readonly buffer: AudioBuffer;
+  readonly loops: ReadonlyMap<
+    SoundLoop,
+    Readonly<{ gain: GainNode; source: AudioBufferSourceNode }>
+  >;
+  readonly markers: typeof soundSprite.effects;
+  readonly set: SoundSet;
 }
 
 interface Graph {
   readonly context: AudioContext;
   readonly effects: GainNode;
-  readonly loops: Map<SoundLoop, GainNode>;
+  /** Sounds that last as long as something in the run does. */
+  readonly loops: GainNode;
   readonly master: GainNode;
-  readonly musicFilter: BiquadFilterNode;
-  effectsBuffer: AudioBuffer | null;
-  groove: MusicStem | null;
-  melody: MusicStem | null;
+  readonly music: MusicPlayer;
+  loaded: LoadedEffects | null;
 }
 
 export interface AudioEnvironment {
@@ -73,12 +78,14 @@ const browserEnvironment: AudioEnvironment = {
 };
 
 /**
- * Application-level audio boundary. It plays the files rendered by `scripts/audio` and feeds
+ * Application-level audio boundary. It plays the files written by `scripts/audio` and feeds
  * nothing back: a browser without audio, a failed download or a muted player runs the same game.
  */
 export class AudioService {
-  private files: Map<SoundFile, Promise<ArrayBuffer>> | null = null;
+  private readonly files = new Map<string, Promise<ArrayBuffer>>();
   private graph: Graph | null = null;
+  /** The chosen effects are still on their way. */
+  private loadingEffects = false;
   /** Length and last moment of each running streak. */
   private readonly streaks = new Map<SoundCue, Readonly<{ at: number; length: number }>>();
   private readonly loopLevels = new Map<SoundLoop, number>();
@@ -87,21 +94,41 @@ export class AudioService {
   private paused = false;
   /** The latest cue asked for while the effects were still decoding. */
   private pendingCue: SoundCue | null = null;
+  /** The player listens to a choice while the run stands still. */
+  private previewing = false;
+  private song: Song = SONGS[0];
+  private soundSet: SoundSet = SOUND_SETS[0];
   private tier = 0;
 
   constructor(private readonly environment: AudioEnvironment = browserEnvironment) {}
 
-  /** Starts the downloads. Playback still waits for the first gesture. */
+  /** Starts the downloads of the chosen sounds. Playback still waits for the first gesture. */
   preload(): void {
-    if (this.files) return;
-    this.files = new Map(
-      SOUND_FILES.map((name) => {
-        const file = this.environment.fetchFile(publicAssetUrl(`audio/${name}.mp3`));
-        // `connect` handles the failure; this only keeps it from surfacing as unhandled before.
-        file.catch(() => undefined);
-        return [name, file];
-      }),
-    );
+    for (const name of [EFFECTS[this.soundSet].file, ...listMusicFiles(this.song)]) {
+      void this.download(name);
+    }
+  }
+
+  setSoundSet(set: SoundSet): void {
+    this.soundSet = set;
+    if (!this.graph) return;
+    if (this.graph.loaded?.set === set) this.loadingEffects = false;
+    else void this.loadEffects(this.graph);
+  }
+
+  setSong(song: Song): void {
+    this.song = song;
+    void this.graph?.music.choose(song);
+  }
+
+  /** Plays music and one cue even though the game is paused, until it resumes or pauses again. */
+  preview(cue: SoundCue): void {
+    if (this.paused && this.graph) {
+      this.previewing = true;
+      this.graph.loops.gain.value = 0;
+      this.resumeContext();
+    }
+    this.play(cue);
   }
 
   /** Browsers only start audio inside a user gesture, so call this from one. Safe to repeat. */
@@ -118,7 +145,7 @@ export class AudioService {
       this.preload();
       void this.connect(this.graph);
     }
-    if (!this.paused) this.resumeContext();
+    if (!this.isSilent()) this.resumeContext();
   };
 
   setMuted(muted: boolean): void {
@@ -128,16 +155,21 @@ export class AudioService {
   }
 
   setPaused(paused: boolean): void {
-    if (this.paused === paused) return;
+    if (this.paused === paused && !this.previewing) return;
     this.paused = paused;
+    this.previewing = false;
+    this.pendingCue = null;
     if (paused) void this.graph?.context.suspend().catch(() => undefined);
-    else this.resumeContext();
+    else {
+      if (this.graph) this.graph.loops.gain.value = 1;
+      this.resumeContext();
+    }
   }
 
   setMood(mood: MusicMood, tier = 0): void {
     this.mood = mood;
     this.tier = tier;
-    this.applyMood(0.12);
+    this.graph?.music.setMood(mood, tier);
   }
 
   setThrust(active: boolean): void {
@@ -156,9 +188,11 @@ export class AudioService {
 
   play(cue: SoundCue): void {
     const graph = this.graph;
-    if (!graph || this.muted || this.paused) return;
-    if (!graph.effectsBuffer) {
-      // The tap that unlocks the sound also starts the run, so its cue would always be lost.
+    if (!graph || this.muted || this.isSilent()) return;
+    const effects = graph.loaded;
+    if (!effects || (this.loadingEffects && this.previewing)) {
+      // The tap that unlocks the sound also starts the run, so its cue would always be lost. A
+      // choice waits for its own sound, but a run goes on with the loaded ones.
       this.pendingCue = cue;
       return;
     }
@@ -172,9 +206,9 @@ export class AudioService {
       this.streaks.set(cue, { at: now, length: next });
       rate = 2 ** ((COIN_LADDER[next % COIN_LADDER.length] ?? 0) / 12);
     }
-    const { duration, start } = soundSprite.effects[cue];
+    const { duration, start } = effects.markers[cue];
     const source = graph.context.createBufferSource();
-    source.buffer = graph.effectsBuffer;
+    source.buffer = effects.buffer;
     source.playbackRate.value = rate;
     const gain = graph.context.createGain();
     gain.gain.value = CUE_GAINS[cue] ?? 1;
@@ -188,6 +222,10 @@ export class AudioService {
     this.loopLevels.clear();
   }
 
+  private isSilent(): boolean {
+    return this.paused && !this.previewing;
+  }
+
   private resumeContext(): void {
     void this.graph?.context.resume().catch(() => undefined);
   }
@@ -196,23 +234,9 @@ export class AudioService {
     if ((this.loopLevels.get(loop) ?? 0) === level) return;
     this.loopLevels.set(loop, level);
     const graph = this.graph;
-    graph?.loops
+    graph?.loaded?.loops
       .get(loop)
-      ?.gain.setTargetAtTime(LOOP_GAINS[loop] * level, graph.context.currentTime, seconds);
-  }
-
-  private applyMood(seconds: number): void {
-    const graph = this.graph;
-    if (!graph) return;
-    const now = graph.context.currentTime;
-    const running = this.mood === 'run';
-    graph.musicFilter.frequency.setTargetAtTime(MUSIC_CUTOFF[this.mood], now, seconds);
-    graph.groove?.gain.gain.setTargetAtTime(running ? GROOVE_GAIN : 0, now, seconds);
-    graph.melody?.gain.gain.setTargetAtTime(MELODY_GAIN[this.mood], now, seconds);
-    const rate = running ? Math.min(MAXIMUM_RATE, 1 + this.tier * RATE_PER_TIER) : 1;
-    for (const stem of [graph.groove, graph.melody]) {
-      stem?.source.playbackRate.setValueAtTime(rate, now);
-    }
+      ?.gain.gain.setTargetAtTime(LOOP_GAINS[loop] * level, graph.context.currentTime, seconds);
   }
 
   private buildGraph(context: AudioContext): Graph {
@@ -228,79 +252,83 @@ export class AudioService {
     const effects = context.createGain();
     effects.gain.value = EFFECTS_GAIN;
     effects.connect(master);
-    const musicFilter = context.createBiquadFilter();
-    musicFilter.type = 'lowpass';
-    musicFilter.frequency.value = MUSIC_CUTOFF[this.mood];
-    musicFilter.connect(master);
-    return {
-      context,
-      effects,
-      effectsBuffer: null,
-      groove: null,
-      loops: new Map(),
-      master,
-      melody: null,
-      musicFilter,
-    };
+    const loops = context.createGain();
+    loops.connect(effects);
+    const music = new MusicPlayer(context, master, (name) => this.decode(context, name));
+    return { context, effects, loaded: null, loops, master, music };
   }
 
-  /** Decodes the downloads into the running graph. Effects come first, because they are needed first. */
-  private async connect(graph: Graph): Promise<void> {
-    const decode = async (name: SoundFile): Promise<AudioBuffer | null> => {
-      try {
-        const file = await this.files?.get(name);
-        // Decoding detaches its input, and a recreated graph may need the download again.
-        return file ? await graph.context.decodeAudioData(file.slice(0)) : null;
-      } catch {
-        return null;
-      }
-    };
-    const effects = await decode('effects');
-    if (this.graph !== graph) return;
-    if (effects) {
-      graph.effectsBuffer = effects;
-      for (const loop of ['beam', 'hum', 'jet'] as const) {
-        const { duration, start } = soundSprite.effects[loop];
-        const gain = graph.context.createGain();
-        gain.gain.value = LOOP_GAINS[loop] * (this.loopLevels.get(loop) ?? 0);
-        gain.connect(graph.effects);
-        this.startLoop(graph, effects, gain, start, duration, graph.context.currentTime);
-        graph.loops.set(loop, gain);
-      }
-      if (this.pendingCue) this.play(this.pendingCue);
-      this.pendingCue = null;
+  /** One download per file, however often it is chosen; a failed one may be tried again. */
+  private download(name: string): Promise<ArrayBuffer | null> {
+    let file = this.files.get(name);
+    if (!file) {
+      file = this.environment.fetchFile(publicAssetUrl(`audio/${name}.mp3`));
+      this.files.set(name, file);
     }
-    const [groove, melody] = await Promise.all([decode('music-groove'), decode('music-melody')]);
+    return file.catch(() => {
+      this.files.delete(name);
+      return null;
+    });
+  }
+
+  private async decode(context: AudioContext, name: string): Promise<AudioBuffer | null> {
+    const file = await this.download(name);
+    try {
+      // Decoding detaches its input, and a later choice may need the download again.
+      return file ? await context.decodeAudioData(file.slice(0)) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Effects come first, because they are needed first. */
+  private async connect(graph: Graph): Promise<void> {
+    await this.loadEffects(graph);
     if (this.graph !== graph) return;
-    // One shared start time keeps the stems sample-aligned for the whole session.
-    const at = graph.context.currentTime + 0.05;
-    const createStem = (buffer: AudioBuffer): MusicStem => {
-      const gain = graph.context.createGain();
-      gain.gain.value = 0;
-      gain.connect(graph.musicFilter);
-      const { duration, start } = soundSprite.music;
-      return { gain, source: this.startLoop(graph, buffer, gain, start, duration, at) };
-    };
-    if (groove) graph.groove = createStem(groove);
-    if (melody) graph.melody = createStem(melody);
-    this.applyMood(0.3);
+    graph.music.setMood(this.mood, this.tier);
+    await graph.music.choose(this.song);
+  }
+
+  /** Puts the chosen effects in place of the loaded ones, which stay if the new ones fail. */
+  private async loadEffects(graph: Graph): Promise<void> {
+    const set = this.soundSet;
+    const { file, markers } = EFFECTS[set];
+    this.loadingEffects = true;
+    const buffer = await this.decode(graph.context, file);
+    // A later choice or a new graph finishes the loading itself.
+    if (this.graph !== graph || this.soundSet !== set || graph.loaded?.set === set) return;
+    this.loadingEffects = false;
+    if (buffer) {
+      for (const { gain, source } of graph.loaded?.loops.values() ?? []) {
+        source.stop();
+        gain.disconnect();
+      }
+      const loops = new Map(
+        LOOPS.map((loop) => [loop, this.startLoop(graph, buffer, loop, markers[loop])]),
+      );
+      graph.loaded = { buffer, loops, markers, set };
+    }
+    const cue = this.pendingCue;
+    this.pendingCue = null;
+    if (cue && graph.loaded) this.play(cue);
   }
 
   private startLoop(
-    graph: Graph,
+    { context, loops }: Graph,
     buffer: AudioBuffer,
-    output: AudioNode,
-    start: number,
-    duration: number,
-    at: number,
-  ): AudioBufferSourceNode {
-    const source = graph.context.createBufferSource();
+    loop: SoundLoop,
+    { duration, start }: Readonly<{ duration: number; start: number }>,
+  ) {
+    const gain = context.createGain();
+    gain.gain.value = LOOP_GAINS[loop] * (this.loopLevels.get(loop) ?? 0);
+    gain.connect(loops);
+    const source = context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
     source.loopStart = start;
     source.loopEnd = start + duration;
-    source.connect(output);
-    source.start(at, start);
-    return source;
+    source.connect(gain);
+    source.start(context.currentTime, start);
+    return { gain, source };
   }
 }

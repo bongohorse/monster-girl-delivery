@@ -475,7 +475,7 @@ Random paid rewards/gacha are not approved current roadmap requirements.
 
 ### PROTOTYPE — local record
 
-`SaveManager` stores the best run distance and the sound choice in local storage with a schema version. This is the small local-first record permitted in section 11, not the M7 meta architecture. A run that used god mode or switched AUTO hazards off at any point never counts.
+`SaveManager` stores the best run distance, the mute and the chosen sounds and song in local storage with a schema version. This is the small local-first record permitted in section 11, not the M7 meta architecture. A run that used god mode or switched AUTO hazards off at any point never counts.
 
 ### FUTURE
 
@@ -548,9 +548,11 @@ Visual references, scoped acceptance and working profiles live in [`docs/ART_DIR
 
 ## 16. Audio
 
-### PROTOTYPE — composed theme and designed effects
+### PROTOTYPE — two sound sets and a choice of songs
 
-`AudioService` is the application-level audio boundary. It plays an original looping theme with a calm and a driving layer, a jetpack loop, warnings for lasers and Missiles, the hum of nearby Zappers and one effect per game event. The theme speeds up slightly with every difficulty tier. Sound starts after the first user gesture, pauses with the application and has a saved mute. Everything is rendered by `scripts/audio` from code owned by this project, so no third-party license applies.
+`AudioService` is the application-level audio boundary. It plays looping music, a jetpack loop, warnings for lasers and Missiles, the hum of nearby Zappers and one effect per game event. The music speeds up slightly with every difficulty tier. Sound starts after the first user gesture, pauses with the application and has a saved mute.
+
+The pause panel lets the player compare. `Sounds` switches all effects between `New`, recordings made with OpenAI's sound generation, and `Old`, the effects composed in code up to 0.5.16. `Music` offers `Swing`, `Folk`, `Pop` and `Funk`, each a generated song for the run that shares one calm menu song, and `Old`, the composed theme with its calm and driving layers. A choice is heard at once and saved. New players start with `New` and `Swing`; which sounds and songs stay is **TBD** until the Director has listened in play. [`assets/source/audio/README.md`](assets/source/audio/README.md) records where the recordings come from.
 
 ### FUTURE
 
@@ -742,3 +744,4 @@ Backlog / reference idea
 - Director compared the piggy bank's coins in 2D and in real 3D and dropped the 3D version, because it does not fit the painted world. Instead the 2D explosion became larger and wilder, with more coins that hop more often and never lie flat. Their idea for later: a rare piggy bank in real 3D, twice as large, with giant coins.
 - Director saw that super piggy bank as a moving preview and approved it as shown: every fifth piggy bank, 14 giant coins on top of the usual ones, worth 25 coins each. The coins stay painted.
 - Director had the browser Workshop removed: its hand-kept catalogue was outdated and of no use to them. A new, simple one may be discussed later.
+- Director asked for all sounds to be made anew with OpenAI's sound generation, with several songs for the run, and for a switch between new and old in the pause menu so they can compare in play. Nothing is dropped until they have chosen.

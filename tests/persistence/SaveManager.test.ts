@@ -23,8 +23,15 @@ describe('SaveManager', () => {
     const first = new SaveManager(storage);
     expect(first.recordRunDistance(1_250)).toBe(true);
     first.setMuted(true);
+    first.setSong('pop');
+    first.setSoundSet('old');
 
-    expect(new SaveManager(storage).getSnapshot()).toEqual({ bestDistance: 1_250, muted: true });
+    expect(new SaveManager(storage).getSnapshot()).toEqual({
+      bestDistance: 1_250,
+      muted: true,
+      song: 'pop',
+      soundSet: 'old',
+    });
     expect(JSON.parse(read() ?? '')).toMatchObject({ version: SAVE_VERSION });
   });
 
@@ -44,19 +51,23 @@ describe('SaveManager', () => {
       expect(new SaveManager(createStorage(payload).storage).getSnapshot()).toEqual({
         bestDistance: 0,
         muted: false,
+        song: 'swing',
+        soundSet: 'new',
       });
     },
   );
 
   it('repairs invalid fields without dropping the valid ones', () => {
+    // Saves from before 0.5.17 know neither songs nor sound sets.
     expect(migrateSave({ version: 1, bestDistance: 'far', muted: true })).toEqual({
       bestDistance: 0,
       muted: true,
+      song: 'swing',
+      soundSet: 'new',
     });
-    expect(migrateSave({ version: 1, bestDistance: 700, muted: 'yes' })).toEqual({
-      bestDistance: 700,
-      muted: false,
-    });
+    expect(
+      migrateSave({ version: 1, bestDistance: 700, muted: 'yes', song: 'polka', soundSet: 'old' }),
+    ).toEqual({ bestDistance: 700, muted: false, song: 'swing', soundSet: 'old' });
   });
 
   it('keeps the session record when the browser refuses storage', () => {

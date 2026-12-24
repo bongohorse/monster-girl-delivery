@@ -70,7 +70,7 @@ Current major runtime directories are:
 
 ```text
 src/
-├── audio/        application-level sound boundary: music layers, effects, hazard warnings
+├── audio/        application-level sound boundary: songs, sound sets, effects, hazard warnings
 ├── config/       runtime/prototype configuration
 ├── core/         cross-cutting application/game services and state
 ├── devtools/     Director/debug tooling
@@ -322,7 +322,7 @@ The Director performance HUD is read-only instrumentation split between a pure s
 
 ## 12. Persistence
 
-`SaveManager` currently stores the best distance and the sound choice under one versioned local-storage key. Unknown versions fall back to defaults, and blocked storage keeps the record for the session. Broader persistence remains **planned architecture** for the approved later roadmap scope and extends this boundary.
+`SaveManager` currently stores the best distance, the mute and the chosen sounds and song under one versioned local-storage key. Unknown versions and unknown options fall back to defaults, and blocked storage keeps the record for the session. Broader persistence remains **planned architecture** for the approved later roadmap scope and extends this boundary.
 
 Target boundary:
 
@@ -351,7 +351,7 @@ Originals and recipes are versioned in `assets/source` and `assets/metadata`. Ca
 
 The managed-runtime path is source + active recipe → ignored immutable generations in `assets/processed/mgd` and an atomically switched `src/generated/assets.ts` static-import registry → Vite's packaged URLs. Repository entrypoints prepare and verify this set under a shared consumer guard; live dev sessions require an explicit stop before changed runtime output is replaced. The Missile uses this path. Atlas/audio profiles, production budgets and device/art acceptance are not inferred from the static-image pilot.
 
-Art and sound that this project draws or composes itself are code: `scripts/art` renders vector drawings and the paintings in `assets/source/painted` into the texture atlases and the district folders in `public/assets/art`, `scripts/audio` renders music and effects into `public/assets/audio`. The results are committed, so a normal build never renders them. `src/entities/GameArt.ts` is the only place that names art files and texture keys; `src/audio/soundSprite.json` is written by the audio build and names every effect. These files keep their names across releases, so load them through `publicAssetUrl`: it adds a fingerprint of `public/assets`, and a browser never pairs new code with an older cached atlas.
+Art and sound that this project draws or composes itself are code: `scripts/art` renders vector drawings and the paintings in `assets/source/painted` into the texture atlases and the district folders in `public/assets/art`, `scripts/audio` renders the composed music and effects into `public/assets/audio`. It also cuts, loops and levels the generated recordings in `assets/source/audio`. The results are committed, so a normal build never renders them. `src/entities/GameArt.ts` is the only place that names art files and texture keys; `src/audio/soundSprite.json` and `src/audio/generatedSounds.json` are written by the audio build and name every effect and loop of the two sound sets, which always hold the same cues. These files keep their names across releases, so load them through `publicAssetUrl`: it adds a fingerprint of `public/assets`, and a browser never pairs new code with an older cached atlas.
 
 ## 14. Platform abstraction
 
