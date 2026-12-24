@@ -8,7 +8,10 @@ import {
 } from '../hazards/PrototypeZapperHazard';
 import { PROTOTYPE_TIMED_ZAPPER_CONFIG } from '../hazards/TimedZapperLifecycle';
 import type { PacingIntensity } from '../pacing/PacingSystem';
-import { createUniformPolylineCollectiblePath } from './CollectibleFormationGenerator';
+import {
+  createBitmapCollectiblePaths,
+  createUniformPolylineCollectiblePath,
+} from './CollectibleFormationGenerator';
 import type { EncounterBehaviorTag } from './EncounterProfile';
 import {
   type CollectiblePathIntent,
@@ -25,10 +28,12 @@ import {
  * - the floor (player body 338–386) and the ceiling (4–52) are ordinary lanes and must be attacked;
  *   otherwise releasing the screen forever is the best strategy in the game;
  * - every segment asks for a decision, so run lengths stay close to the hazards they contain;
- * - coins trace the intended arc, and riskier coins sit beside the hazard they pay for.
+ * - coins trace the intended arc; the riskier line beside a hazard carries a gem in its middle;
+ * - coin shapes are the breather of a wave: one easy hazard, then a picture made of coins.
  */
 
 const COIN_SPACING = 40;
+const SHAPE_CELL = 28;
 const { short, medium } = PROTOTYPE_ZAPPER_LENGTHS;
 const RELAXED: ReadonlyArray<PacingIntensity> = Object.freeze(['low', 'medium']);
 const STEADY: ReadonlyArray<PacingIntensity> = Object.freeze(['low', 'medium', 'high']);
@@ -147,6 +152,83 @@ const segment = (definition: Readonly<SegmentDefinition>): Readonly<HazardPatter
     ],
   });
 
+/** A coin picture behind a single easy hazard. `#` is a coin; rows run from top to bottom. */
+const coinShape = (
+  id: string,
+  entry: HazardPatternEntryDefinition,
+  bitmap: ReadonlyArray<string>,
+): Readonly<HazardPattern> => {
+  const originRunDistance = 190;
+  const { ceilingY, floorY } = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
+  const width = ((bitmap[0]?.length ?? 1) - 1) * SHAPE_CELL;
+  return createHazardPattern({
+    id: `endless-coins-${id}`,
+    runLength: originRunDistance + width + 40,
+    profile: {
+      behaviorTags: ['static-barrier'],
+      difficultyTierRange: { minimumTierIndex: 0, maximumTierIndex: null },
+      pacingIntensities: RELAXED,
+      pressureCost: 1,
+      readabilityCost: 1,
+      varietyFamilyId: 'endless-coins',
+    },
+    entries: [entry],
+    collectiblePaths: createBitmapCollectiblePaths({
+      id,
+      intent: 'safe-guide',
+      bitmap,
+      cellSpacingX: SHAPE_CELL,
+      cellSpacingY: SHAPE_CELL,
+      originRunDistance,
+      originY: (ceilingY + floorY - (bitmap.length - 1) * SHAPE_CELL) / 2,
+    }),
+  });
+};
+
+const COIN_SHAPE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
+  coinShape('heart', spike('high', 70, 66), [
+    '.##...##.',
+    '####.####',
+    '#########',
+    '#########',
+    '.#######.',
+    '..#####..',
+    '...###...',
+  ]),
+  coinShape('arrow', spike('low', 70, 336), [
+    '......##...',
+    '......###..',
+    '##########.',
+    '###########',
+    '##########.',
+    '......###..',
+    '......##...',
+  ]),
+  coinShape('paw', spike('high', 70, 66), [
+    '...##.##...',
+    '...##.##...',
+    '##.......##',
+    '##.#####.##',
+    '..#######..',
+    '..#######..',
+    '...##.##...',
+  ]),
+  coinShape('initials', spike('low', 70, 336), [
+    '##...##..####..####.',
+    '###.###.##.....##.##',
+    '#######.##.###.##.##',
+    '##.#.##.##..##.##.##',
+    '##...##..####..####.',
+  ]),
+  coinShape('waves', spike('high', 70, 66), [
+    '.##.....##.....',
+    '####...####...#',
+    '##.##.##.##.###',
+    '#...###...####.',
+    '....##.....##..',
+  ]),
+];
+
 export const ENDLESS_ENCOUNTER_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = Object.freeze([
   // One clear question each: over, under, or around.
   segment({
@@ -215,6 +297,10 @@ export const ENDLESS_ENCOUNTER_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> 
       [390, 220],
       [490, 260],
     ],
+    risk: [
+      [230, 314],
+      [310, 314],
+    ],
   }),
   segment({
     id: 'spike-ceiling-floor',
@@ -230,6 +316,10 @@ export const ENDLESS_ENCOUNTER_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> 
       [150, 210],
       [390, 170],
       [490, 170],
+    ],
+    risk: [
+      [230, 76],
+      [310, 76],
     ],
   }),
 
@@ -251,6 +341,10 @@ export const ENDLESS_ENCOUNTER_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> 
       [510, 270],
       [590, 220],
     ],
+    risk: [
+      [260, 76],
+      [340, 76],
+    ],
   }),
   segment({
     id: 'slalom-under-over',
@@ -268,6 +362,10 @@ export const ENDLESS_ENCOUNTER_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> 
       [390, 130],
       [510, 130],
       [590, 180],
+    ],
+    risk: [
+      [260, 314],
+      [340, 314],
     ],
   }),
   segment({
@@ -315,6 +413,10 @@ export const ENDLESS_ENCOUNTER_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> 
       [330, 150],
       [480, 230],
     ],
+    risk: [
+      [390, 314],
+      [470, 314],
+    ],
   }),
   segment({
     id: 'spinner-low',
@@ -342,6 +444,10 @@ export const ENDLESS_ENCOUNTER_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> 
     route: [
       [70, 235],
       [410, 235],
+    ],
+    risk: [
+      [200, 314],
+      [280, 314],
     ],
   }),
 
@@ -510,6 +616,10 @@ export const ENDLESS_ENCOUNTER_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> 
       [570, 170],
       [670, 200],
     ],
+    risk: [
+      [420, 76],
+      [500, 76],
+    ],
   }),
   segment({
     id: 'spinner-gate',
@@ -530,4 +640,5 @@ export const ENDLESS_ENCOUNTER_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> 
       [610, 260],
     ],
   }),
+  ...COIN_SHAPE_SEGMENTS,
 ]);

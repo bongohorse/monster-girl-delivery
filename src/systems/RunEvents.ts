@@ -1,13 +1,20 @@
+import {
+  PROTOTYPE_COLLECTIBLE_VALUE,
+  PROTOTYPE_GEM_VALUE,
+} from '../generation/GeneratedCollectibles';
 import type { PrototypeRunState } from './PrototypeRunSimulation';
 
 export type RunEvent =
-  | { readonly kind: 'coins'; readonly count: number }
+  /** `gems` counts the pickups worth more than one coin. */
+  | { readonly kind: 'coins'; readonly count: number; readonly gems: number }
   | { readonly kind: 'delivered'; readonly completedCount: number }
   | { readonly kind: 'graze'; readonly count: number }
   | { readonly kind: 'missed' }
+  | { readonly kind: 'mounted' }
+  | { readonly kind: 'mount-lost' }
   | { readonly kind: 'pickup' };
 
-type ObservedRunState = Pick<PrototypeRunState, 'collectibles' | 'delivery' | 'graze'>;
+type ObservedRunState = Pick<PrototypeRunState, 'collectibles' | 'delivery' | 'graze' | 'mount'>;
 
 const NO_EVENTS: ReadonlyArray<RunEvent> = Object.freeze([]);
 
@@ -22,7 +29,8 @@ export const readRunEvents = (
   if (
     previous.collectibles === next.collectibles &&
     previous.delivery === next.delivery &&
-    previous.graze === next.graze
+    previous.graze === next.graze &&
+    previous.mount === next.mount
   ) {
     return NO_EVENTS;
   }
@@ -30,9 +38,19 @@ export const readRunEvents = (
   const events: RunEvent[] = [];
   const coins =
     (next.collectibles?.collectedCount ?? 0) - (previous.collectibles?.collectedCount ?? 0);
-  if (coins > 0) events.push({ kind: 'coins', count: coins });
+  if (coins > 0) {
+    const value =
+      (next.collectibles?.collectedValue ?? 0) - (previous.collectibles?.collectedValue ?? 0);
+    const surplus = value - coins * PROTOTYPE_COLLECTIBLE_VALUE;
+    const gems = Math.round(surplus / (PROTOTYPE_GEM_VALUE - PROTOTYPE_COLLECTIBLE_VALUE));
+    events.push({ kind: 'coins', count: coins, gems });
+  }
   const grazes = (next.graze?.count ?? 0) - (previous.graze?.count ?? 0);
   if (grazes > 0) events.push({ kind: 'graze', count: grazes });
+
+  const rode = previous.mount?.riding ?? false;
+  const rides = next.mount?.riding ?? false;
+  if (rides !== rode) events.push({ kind: rides ? 'mounted' : 'mount-lost' });
 
   const before = previous.delivery?.phase;
   const after = next.delivery?.phase;

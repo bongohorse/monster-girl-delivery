@@ -86,7 +86,7 @@ describe('DirectorDebugOverlay geometry', () => {
       available.rectangles.find((rectangle) => rectangle.kind === 'parcel-pickup'),
     ).toMatchObject({
       color: DIRECTOR_DEBUG_COLORS.parcelPickup,
-      hitbox: { left: 286, right: 314, top: 496, bottom: 524 },
+      hitbox: { left: 286, right: 314, top: 272, bottom: 300 },
     });
     expect(available.rectangles.some((rectangle) => rectangle.kind === 'parcel-handoff')).toBe(
       false,
@@ -102,7 +102,7 @@ describe('DirectorDebugOverlay geometry', () => {
       carrying.rectangles.find((rectangle) => rectangle.kind === 'parcel-handoff'),
     ).toMatchObject({
       color: DIRECTOR_DEBUG_COLORS.parcelHandoff,
-      hitbox: { left: 198, right: 302, top: 468, bottom: 612 },
+      hitbox: { left: 198, right: 302, top: 244, bottom: 388 },
     });
     expect(carrying.rectangles.some((rectangle) => rectangle.kind === 'parcel-pickup')).toBe(false);
 
@@ -125,31 +125,31 @@ describe('DirectorDebugOverlay geometry', () => {
 
     expect(byKind.get('player-core')).toMatchObject({
       color: DIRECTOR_DEBUG_COLORS.playerCore,
-      hitbox: { left: 82, right: 118, top: 486, bottom: 534 },
+      hitbox: { left: 82, right: 118, top: 262, bottom: 310 },
     });
     expect(byKind.get('player-graze')).toMatchObject({
       color: DIRECTOR_DEBUG_COLORS.playerGraze,
-      hitbox: { left: 74, right: 126, top: 478, bottom: 542 },
+      hitbox: { left: 74, right: 126, top: 254, bottom: 318 },
     });
     expect(byKind.get('hazard-lethal')).toMatchObject({
       color: DIRECTOR_DEBUG_COLORS.hazardLethal,
-      hitbox: { left: 120, right: 140, top: 490, bottom: 530 },
+      hitbox: { left: 120, right: 140, top: 266, bottom: 306 },
     });
     expect(byKind.get('collectible')).toMatchObject({
       color: DIRECTOR_DEBUG_COLORS.collectible,
-      hitbox: { left: 96, right: 124, top: 496, bottom: 524 },
+      hitbox: { left: 96, right: 124, top: 272, bottom: 300 },
     });
     expect(byKind.get('viewport')?.hitbox).toEqual({ left: 0, right: 400, top: 0, bottom: 800 });
     expect(byKind.get('safe-area')?.hitbox).toEqual({ left: 0, right: 400, top: 0, bottom: 800 });
 
-    expect(lineByKind.get('flight-ceiling')).toMatchObject({ x1: 0, x2: 400, y1: 28, y2: 28 });
-    expect(lineByKind.get('flight-floor')).toMatchObject({ x1: 0, x2: 400, y1: 772, y2: 772 });
-    expect(lineByKind.get('despawn-boundary')).toMatchObject({ x1: -60, x2: -60 });
+    expect(lineByKind.get('flight-ceiling')).toMatchObject({ x1: 0, x2: 400, y1: 214, y2: 214 });
+    expect(lineByKind.get('flight-floor')).toMatchObject({ x1: 0, x2: 400, y1: 548, y2: 548 });
+    expect(lineByKind.get('despawn-boundary')).toMatchObject({ x1: -240, x2: -240 });
     expect(lineByKind.get('despawn-indicator')).toMatchObject({ x1: 1, x2: 1, y1: 0, y2: 800 });
     expect(geometry.labels).toEqual([
       {
         color: DIRECTOR_DEBUG_COLORS.despawnBoundary,
-        text: 'DESPAWN ← 60px',
+        text: 'DESPAWN ← 240px',
         x: 4,
         y: 4,
       },
@@ -195,7 +195,7 @@ describe('DirectorDebugOverlay geometry', () => {
 
     expect(missileBox).toMatchObject({
       color: DIRECTOR_DEBUG_COLORS.hazardLethal,
-      hitbox: { left: 98, right: 162, top: 556, bottom: 604 },
+      hitbox: { left: 98, right: 162, top: 332, bottom: 380 },
     });
   });
 

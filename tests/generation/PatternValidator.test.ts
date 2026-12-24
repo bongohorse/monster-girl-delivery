@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import { createHazardPattern, type HazardPatternEntry } from '../../src/generation/HazardPattern';
 import {
   PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
@@ -10,6 +8,7 @@ import {
   PROTOTYPE_CORRIDOR_PATTERN,
   PROTOTYPE_HAZARD_PATTERN_FIXTURES,
 } from '../../src/generation/PrototypeHazardPatternFixtures';
+import { TEST_FLIGHT_TUNING, TEST_REACHABILITY_CONTEXT } from '../support/SimulationTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
 const createEntry = (
@@ -160,7 +159,7 @@ describe('validatePattern', () => {
       entries: [createEntry('lower-wall', 100, 148, 180, 342)],
     });
     const baseReachability = {
-      ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+      ...TEST_REACHABILITY_CONTEXT,
       availableReactionTimeSeconds: 0.1,
     };
     const reachable = validatePattern(upwardCorridor, PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS, {
@@ -171,7 +170,7 @@ describe('validatePattern', () => {
       ...baseReachability,
       flightState: {
         positionY: 200,
-        velocityY: PROTOTYPE_FLIGHT_TUNING_DEFAULTS.maxFallVelocity,
+        velocityY: TEST_FLIGHT_TUNING.maxFallVelocity,
       },
     });
 
@@ -203,7 +202,7 @@ describe('validatePattern', () => {
 
     expect(
       validatePattern(downwardCorridor, PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS, {
-        ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+        ...TEST_REACHABILITY_CONTEXT,
         availableReactionTimeSeconds: 0.1,
         flightState: { positionY: 200, velocityY: 650 },
       }),
@@ -218,7 +217,7 @@ describe('validatePattern', () => {
       entries: [createEntry('middle-wall', 100, 148, 180, 300)],
     });
     const result = validatePattern(pattern, PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS, {
-      ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+      ...TEST_REACHABILITY_CONTEXT,
       availableReactionTimeSeconds: 0.1,
       flightState: { positionY: 300, velocityY: 650 },
       playerExtents: { left: 0, right: 0, top: 0, bottom: 0 },

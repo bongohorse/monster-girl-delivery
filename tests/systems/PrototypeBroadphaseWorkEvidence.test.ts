@@ -9,11 +9,9 @@ import {
   EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
   evaluatePrototypeCollectibleStep,
 } from '../../src/systems/PrototypeCollectibles';
-import {
-  createPrototypeRunState,
-  stepPrototypeRun,
-} from '../../src/systems/PrototypeRunSimulation';
+import { stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
 import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
+import { createAirborneRunState } from '../support/AirborneRunState';
 
 const FLIGHT_BOUNDS = Object.freeze({ ceilingY: 0, floorY: 390 });
 const FLIGHT_TUNING = Object.freeze({
@@ -62,7 +60,7 @@ describe('PrototypeBroadphaseWork evidence', () => {
     const farHazards = Array.from({ length: 100 }, (_, index) => hazard(10_000 + index * 20));
     const nearbyHazard = hazard(20);
 
-    const result = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 0.1, {
+    const result = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 0.1, {
       broadphaseWorkCounters: counters,
       collectibles: [...farBehindCollectibles, nearbyCollectible, ...farAheadCollectibles],
       flightBounds: FLIGHT_BOUNDS,
@@ -92,7 +90,7 @@ describe('PrototypeBroadphaseWork evidence', () => {
       y: 1_000,
     });
 
-    const result = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 0.1, {
+    const result = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 0.1, {
       broadphaseWorkCounters: counters,
       collectibles: [verticalMiss],
       flightBounds: FLIGHT_BOUNDS,
@@ -112,7 +110,7 @@ describe('PrototypeBroadphaseWork evidence', () => {
 
   it('uses the pickup prefix to reject future hazards without a redundant full-step fallback check', () => {
     const counters = createPrototypeBroadphaseWorkCounters();
-    const initial = createPrototypeRunState(FLIGHT_BOUNDS);
+    const initial = createAirborneRunState(FLIGHT_BOUNDS);
     const trajectory = createVerticalFlightTrajectory(
       initial.flight,
       2,

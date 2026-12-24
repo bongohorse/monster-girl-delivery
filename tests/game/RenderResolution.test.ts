@@ -9,29 +9,33 @@ import {
 } from '../../src/game/RenderResolution';
 
 describe('render resolution policy', () => {
-  it('uses native DPR up to the conservative 2x cap', () => {
+  it('uses native DPR up to the 2.5x cap of the shipped artwork', () => {
     expect(resolveRenderScale(1)).toBe(1);
     expect(resolveRenderScale(1.25)).toBe(1.25);
     expect(resolveRenderScale(1.5)).toBe(1.5);
     expect(resolveRenderScale(2)).toBe(2);
-    expect(resolveRenderScale(3)).toBe(2);
-    expect(resolveRenderScale(4)).toBe(2);
+    expect(resolveRenderScale(3)).toBe(2.5);
+    expect(resolveRenderScale(4)).toBe(2.5);
   });
 
   it('keeps CSS-pixel layout separate from the backing buffer', () => {
     expect(createRenderResolutionSnapshot(390, 844, 3)).toEqual({
       logicalWidth: 390,
       logicalHeight: 844,
-      backingWidth: 780,
-      backingHeight: 1688,
+      backingWidth: 975,
+      backingHeight: 2110,
       devicePixelRatio: 3,
-      renderScale: 2,
+      renderScale: 2.5,
     });
-    expect(getLogicalViewportFromBacking(780, 1688, 0.5)).toEqual({
-      width: 390,
-      height: 844,
-      renderScale: 2,
-    });
+  });
+
+  it('fills the backing buffer with the logical stage', () => {
+    const stage = getLogicalViewportFromBacking(1_920, 960, 0.5);
+
+    // 960 x 480 CSS pixels are narrower than the stage, so the whole width stays visible.
+    expect(stage).toMatchObject({ width: 1_000, height: 500, cssScale: 0.96, renderScale: 1.92 });
+    expect(stage.width * stage.renderScale).toBeCloseTo(1_920, 9);
+    expect(stage.height * stage.renderScale).toBeCloseTo(960, 9);
   });
 
   it('supports a lower presentation cap without changing logical dimensions', () => {

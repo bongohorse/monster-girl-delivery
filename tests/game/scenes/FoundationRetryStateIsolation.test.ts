@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAppServices } from '../../../src/core/AppServices';
 import { ViewportService } from '../../../src/core/ViewportService';
-import { createPrototypeFlightBounds } from '../../../src/game/PrototypeFlightLayout';
 import { Foundation } from '../../../src/game/scenes/Foundation';
 import {
   createGeneratedHazardStream,
@@ -15,7 +14,6 @@ import {
   getLogicalHazardSpawnIdentity,
   type LogicalHazardSpawnInstance,
 } from '../../../src/generation/PatternSpawnScheduler';
-import { createPrototypeHazardVerticalDomain } from '../../../src/generation/PrototypeHazardVerticalDomain';
 import {
   createTelegraphedHazardSimulationState,
   stepTelegraphedHazardSimulation,
@@ -33,6 +31,8 @@ import {
 } from '../../../src/systems/PrototypeDeathRetryFlow';
 import { createPrototypeRunResultSnapshot } from '../../../src/systems/PrototypeRunResult';
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
+import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
+import { LIVE_HAZARD_CONTENT } from '../../support/LiveHazardContent';
 import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
 
 vi.mock('phaser', () => ({
@@ -130,10 +130,7 @@ describe('Foundation M5 retry state isolation', () => {
     const services = createAppServices();
     const foundation = new Foundation(services, false);
     const viewportService = new ViewportService(400, 800);
-    const viewport = viewportService.getSnapshot();
-    const verticalDomain = createPrototypeHazardVerticalDomain(
-      createPrototypeFlightBounds(viewport),
-    );
+    const verticalDomain = LIVE_HAZARD_CONTENT;
     const generatedStream = createGeneratedHazardStream(
       PROTOTYPE_LIVE_RUN_SEED,
       Object.freeze({
@@ -185,19 +182,12 @@ describe('Foundation M5 retry state isolation', () => {
     expect(oldTelegraphs.instances[0]?.spawnIdentity).toBe(oldTelegraphIdentity);
     expect(retryReadyState.phase).toBe('retry-ready');
 
-    const playerPresentation = {
-      setFlightVelocity: vi.fn(),
-      resetFlightPose: vi.fn(),
-      setPosition: vi.fn(),
-      setRotation: vi.fn(),
-      setScale: vi.fn(),
-    };
+    const playerPresentation = createCourierPresentationFake();
     const generatedHazardPresentation = { sync: vi.fn() };
-    const cityBackdropPresentation = { render: vi.fn(), setTier: vi.fn() };
+    const cityBackdropPresentation = { render: vi.fn(), startNextRun: vi.fn() };
     const showcase = createRunShowcaseFake();
 
     Reflect.set(foundation, 'viewportService', viewportService);
-    Reflect.set(foundation, 'hazardVerticalDomain', verticalDomain);
     Reflect.set(foundation, 'hazardStream', oldStream);
     Reflect.set(foundation, 'telegraphedHazardState', oldTelegraphs);
     Reflect.set(foundation, 'runState', {

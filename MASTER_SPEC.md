@@ -3,7 +3,7 @@
 **Document status:** Living product/game specification  
 **Project status:** Pre-Production  
 **Current phase:** M5 complete; Product Gate A decided; Art Gate evidence pending before M6 production work  
-**Current version:** `0.5` (`package.json`: `0.5.0`)
+**Current version:** `0.5` (`package.json`: `0.5.1`)
 
 **Human role:** Game Director / Product Owner  
 **Coding-agent role:** Implementation / Engineering
@@ -54,7 +54,7 @@ Optional in-run parcel deliveries are approved release-core direction under Prod
 
 MGD uses milestone-aligned pre-release versions: M0=`0.0`, M1=`0.1`, continuing in `0.1` steps through M9=`0.9`, with M10=`1.0`. Version `1.0` is the first release milestone.
 
-The visible product version tracks the latest **completed** milestone. Package metadata uses the SemVer-compatible three-component equivalent (`0.4.0`, `0.5.0`, …, `1.0.0`). Work toward a milestone does not claim that milestone's version before its exit gate passes.
+The visible product version tracks the latest **completed** milestone. Package metadata uses the SemVer-compatible three-component equivalent (`0.4.0`, `0.5.0`, …, `1.0.0`). Work toward a milestone does not claim that milestone's version before its exit gate passes. A patch release such as `0.5.1` delivers an in-progress build for testing and claims no milestone.
 
 By M10 / `1.0`, the core game and core arcade loop must be clean, coherent, stable, and release-ready. M10 is a final release gate, not a new large feature-expansion milestone. Detailed sequencing and milestone scope remain owned by [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
@@ -80,10 +80,10 @@ One gameplay codebase remains the source for target platforms where practical. T
 - **Landscape — DECIDED** for the current core game.
 - Core spatial flow reads **left → right**.
 - Landscape was selected after the Director accepted the M1 smartphone/tablet evidence recorded in [`docs/milestones/M1-device-report.md`](docs/milestones/M1-device-report.md).
+- **A modern phone in landscape is the reference view.** Portrait play is rejected (Director, 2026-12-24): a portrait screen pauses the run and asks the player to turn the phone.
 
 ### FUTURE
 
-- Portrait may return as a separate mode/variant; it is not current core gameplay.
 - iOS packaging and release, after the Android focus.
 - Desktop/Steam packaging or an independently supported browser product, only if explicitly promoted.
 - Additional PWA capabilities if they later solve an approved distribution/product need; the existing web preview does not establish a separate product target.
@@ -159,14 +159,14 @@ These are approved product rules and slice boundaries, not claims that the M5 bu
 ### PROTOTYPE tuning
 
 ```text
-gravity          = 1600 px/s²
-thrust           = 2600 px/s² upward
-maxFallVelocity  = 700 px/s
-maxRiseVelocity  = 550 px/s upward
-baseScrollSpeed  = 350 px/s
+gravity          = 1300 px/s²
+thrust           = 3000 px/s² upward
+maxFallVelocity  = 740 px/s
+maxRiseVelocity  = 600 px/s upward
+baseScrollSpeed  = 320 px/s, rising in nine steps to 2.31x
 ```
 
-These values are prototype tuning and must remain configurable where the current Director tooling supports them.
+These values are prototype tuning and must remain configurable where the current Director tooling supports them. A soft fall against a stronger jetpack makes short taps carry the courier; the run starts calm and becomes clearly fast within the first two minutes.
 
 ### PROTOTYPE — M5 speed-coupled flight authority
 
@@ -200,20 +200,13 @@ Browser development/preview must retain working resize and integration behavior,
 
 Physical screen size must not directly determine gameplay fairness.
 
-Landscape is the core target orientation, but viewport systems must still handle resize and different Landscape aspect ratios. Selecting Landscape as a product target does not itself require a runtime orientation lock.
+Landscape is the core target orientation, but viewport systems must still handle resize and different Landscape aspect ratios.
 
-### PROTOTYPE — dynamic vertical flight room
+### PROTOTYPE — one landscape stage
 
-The Director selected actual additional flight room on taller windows, keeping the player roughly
-the same size rather than enlarging the whole scene. Above the 390-unit authored baseline, every
-additional safe CSS pixel extends the flight ceiling upward at 1:1 scale. The floor stays at the
-safe bottom edge. Short windows retain the existing fit-down of the baseline corridor. Canvas
-backing-store pixel density does not add flight room.
+Every device shows the same flight corridor at the same relative size, composed for a modern phone in landscape: the stage is 480 logical units high and at least 1,000 wide. Wider phones see more road ahead. Narrower windows, such as 16:9 desktop windows and tablets, keep the full width and gain scenery above and below the corridor instead of flight room.
 
-This is a staged layout change: flight tuning and hazard distribution will be adjusted separately.
-Existing hazards remain anchored to the authored lower band, so the extra upper space can currently
-be used to avoid them, including the target-lock strike's limited target band. Cross-device gameplay
-equivalence is not claimed for this prototype. Horizontal reaction-time scheduling remains unchanged.
+This replaces the earlier dynamic vertical flight room, in which taller windows raised the ceiling. That version made tablets and desktop windows a different and weaker game.
 
 ### Fairness principle
 
@@ -387,11 +380,18 @@ M4 active readability policy reserves each pending/active encounter's profile pr
 
 ### PROTOTYPE — Endless delivery waves and live AUTO vocabulary
 
-The live run repeats one **delivery wave** of 5,400 logical units: pressure, pickup, more pressure, then a calm handoff. The pacing cycle spans two waves (10,800 units), so its breathers land on the handoff approach, and difficulty tiers change only inside those breathers. `PROTOTYPE_DELIVERY_TUNING`, the default pacing phases and the default difficulty tiers are tuned as one set.
+The live run repeats one **delivery wave** of 5,400 logical units: pressure, pickup, more pressure, then a calm handoff. The pacing cycle spans two waves (10,800 units), so its breathers land on the handoff approach. Each difficulty tier starts shortly before such an approach, so the run gets faster while the screen is calm. Encounters are admitted at least 900 units ahead, beyond the right edge of the widest stage, so nothing appears in view. `PROTOTYPE_DELIVERY_TUNING`, the default pacing phases and the default difficulty tiers are tuned as one set.
 
-The live AUTO catalog in `EndlessEncounterCatalog` replaces the M5 single-decision segments. It holds 24 authored segments with Zappers, spikes, screen lasers and Missiles under three authoring rules: the floor and ceiling lanes are attacked like every other lane, so resting there is never safe; every segment asks for a movement decision; coins trace the intended arc. All segments remain subject to the existing fairness, difficulty, pacing, readability, transition, reachability and seeded scheduling authorities. Taller screens keep edge hazards at their authored distance from floor or ceiling and spread the added room across the middle. A live Missile uses a shorter lifecycle than the Director baseline, 1.2 s scan, 0.5 s lock and 1.9 s flight, so it fits between two breathers. It commits to one height, so route checks skip its target range and rely on warning and lock instead; Missiles are also what makes hovering in the middle of a tall screen fail.
+The live AUTO catalog in `EndlessEncounterCatalog` replaces the M5 single-decision segments. It holds authored segments with Zappers, spikes, screen lasers and Missiles, plus five coin shapes with a single hazard, under three authoring rules: the floor and ceiling lanes are attacked like every other lane, so resting there is never safe; every segment asks for a movement decision; coins trace the intended arc. All segments remain subject to the existing fairness, difficulty, pacing, readability, transition, reachability and seeded scheduling authorities. A live Missile uses a shorter lifecycle than the Director baseline, 1.2 s scan, 0.5 s lock and 1.9 s flight, so it fits between two breathers. It commits to one height, so route checks skip its target range and rely on warning and lock instead.
 
 Five M5 pressure patterns and the M6 spike trial stay live beside it. The other M5 segments, line/corridor/offset demos and Phase-2 combinations remain focused reference/test content. `tests/generation/LiveRunRhythm.test.ts` protects the rhythm with simulated play styles: never touching, always holding and hovering must fail, while attentive play on a phone and on a tablet must survive, deliver and keep meeting encounters. It also requires every authored segment to be admitted by the live policy.
+
+### PROTOTYPE — gems and the lantern dragon
+
+- **Gems** sit in the middle of the optional risky coin lines and count as ten coins. They reward leaving the safe line and are never required.
+- **The lantern dragon** answers the backlog experiments "Monster mounts" and "extra hit". A dragon lantern hangs shortly behind every third customer; flying through it calls the dragon. Riding keeps the one-button controls and the same collision body, draws in nearby coins and absorbs one lethal hit. Losing the dragon grants 1.6 s of protection to find a safe line again. The lantern is optional, and fairness checks assume a courier without a dragon.
+
+Values live in `PROTOTYPE_DRAGON_MOUNT_TUNING` and `PROTOTYPE_GEM_VALUE`. Neither the mount roster nor permanent upgrades are decided.
 
 ### FUTURE
 
@@ -537,14 +537,14 @@ Visual references, scoped acceptance and working profiles live in [`docs/ART_DIR
 
 ## 16. Audio
 
-### PROTOTYPE — synthesized sound
+### PROTOTYPE — composed theme and designed effects
 
-`AudioService` is the application-level audio boundary. It synthesizes a short looping run theme and sound effects at runtime, starts after the first user gesture, pauses with the application and has a saved mute. These sounds are placeholders for the release identity, not accepted production audio.
+`AudioService` is the application-level audio boundary. It plays an original looping theme with a calm and a driving layer, a jetpack loop, warnings for lasers and Missiles, the hum of nearby Zappers and one effect per game event. The theme speeds up slightly with every difficulty tier. Sound starts after the first user gesture, pauses with the application and has a saved mute. Everything is rendered by `scripts/audio` from code owned by this project, so no third-party license applies.
 
 ### FUTURE
 
-- produced BGM, SFX and UI audio;
-- volume categories.
+- separate volume settings for music and effects;
+- one theme per district.
 
 Exact codecs, mastering, and production workflow remain **TBD**.
 
@@ -642,7 +642,7 @@ Current phase:
 - **M5 — Complete Arcade Loop & Skill Layer: complete; parent #197 closed**
 - **Product Gate A: release-core decision recorded above; Issue #486**
 - **Art Gate: representative device, rendering, and pipeline evidence pending; Issue #487**
-- **Current version: `0.5` (`package.json`: `0.5.0`); M6 production work awaits Art Gate evidence**
+- **Current version: `0.5` (`package.json`: `0.5.1`); M6 production work awaits Art Gate evidence**
 - Latest completed milestone report: [`docs/milestones/M5-complete-arcade-loop-skill-layer.md`](docs/milestones/M5-complete-arcade-loop-skill-layer.md)
 
 Completed milestone history and evidence live under [`docs/milestones/`](docs/milestones/).
@@ -704,3 +704,10 @@ Backlog / reference idea
 - Director clarified the product audience: MGD targets mobile devices, with Android first and iOS later. The browser remains a development/debug/preview and supporting test path, not a separate product target.
 - Android hardware/app evidence drives current mobile acceptance. Missing iOS hardware does not block Android development; iOS validation remains pending until its own focused work and evidence.
 - Keep the shared gameplay codebase and existing stack; this decision does not authorize a rewrite, new iOS infrastructure, or additional desktop/web product scope. Distribution-channel and minimum-device decisions remain separately scoped.
+
+### 2026-12-24
+
+- Director set the quality bar: Jetpack Joyride is the reference for flight feel, speed, readability and sound, and MGD should surpass it. MGD takes over what those qualities achieve, never that game's art, names, layouts or music.
+- Director confirmed a modern phone in landscape as the view MGD is made for. Portrait play is rejected, and 16:9 desktop windows follow the phone composition.
+- Director opened every visual element for replacement except the Missile, whose artwork was considered finished.
+- The lantern dragon and gems entered the game as **PROTOTYPE** under this mandate. They await the Director's playtest.

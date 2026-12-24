@@ -5,16 +5,22 @@ import {
 } from '../game/PrototypeFlightLayout';
 import type { LogicalHazardSpawnInstance } from '../generation/PatternSpawnScheduler';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
+import { ART_UNIT, addArt } from './GameArt';
 
-/** Trial art follows the existing static logical hitbox; it never owns collision. */
+/** Diameter of the drawn mine body; the spikes around it only warn and forgive. */
+const DRAWN_BODY_SIZE = 52;
+
+/** The spike mine follows the existing static logical hitbox; it never owns collision. */
 export class MoltenSpikePresentation {
+  private readonly glow: GameObjects.Image;
   private readonly image: GameObjects.Image;
 
   constructor(
     scene: Scene,
     private readonly hazard: Readonly<LogicalHazardSpawnInstance>,
   ) {
-    this.image = scene.add.image(0, 0, 'molten-spike-trial').setDepth(-50).setFlipX(true);
+    this.glow = addArt(scene, 'zapper-halo', -51);
+    this.image = addArt(scene, 'spike-mine', -50);
   }
 
   render(
@@ -24,18 +30,19 @@ export class MoltenSpikePresentation {
   ): void {
     const projection = resolveVerticalProjection(verticalProjection);
     const { hitbox } = this.hazard;
-    const centerX = playerScreenX + (hitbox.left + hitbox.right) / 2 - runState.distance;
-    const centerY = projection.offsetY + ((hitbox.top + hitbox.bottom) / 2) * projection.scaleY;
-    // The visible spikes extend beyond the conservative inner collision box, avoiding invisible hits.
+    const x = playerScreenX + (hitbox.left + hitbox.right) / 2 - runState.distance;
+    const y = projection.offsetY + ((hitbox.top + hitbox.bottom) / 2) * projection.scaleY;
+    const scale = (ART_UNIT * (hitbox.right - hitbox.left)) / DRAWN_BODY_SIZE;
+    const beat = (runState.simulationSeconds ?? 0) * 4;
     this.image
-      .setPosition(centerX, centerY)
-      .setDisplaySize(
-        (hitbox.right - hitbox.left) * 1.5,
-        (hitbox.bottom - hitbox.top) * projection.scaleY * 1.5,
-      );
+      .setPosition(x, y)
+      .setScale(scale * 1.08 * (1 + Math.sin(beat) * 0.035))
+      .setRotation(Math.sin(beat * 0.6) * 0.16);
+    this.glow.setPosition(x, y).setAlpha(0.6 + Math.sin(beat) * 0.2);
   }
 
   destroy(): void {
+    this.glow.destroy();
     this.image.destroy();
   }
 }

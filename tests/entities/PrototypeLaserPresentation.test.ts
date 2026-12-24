@@ -1,49 +1,15 @@
-import type { Scene } from 'phaser';
-import { describe, expect, it, vi } from 'vitest';
-import { PrototypeLaserPresentation } from '../../src/entities/PrototypeLaserPresentation';
+import { describe, expect, it } from 'vitest';
+import {
+  PrototypeLaserPresentation,
+  resolveLaserLook,
+} from '../../src/entities/PrototypeLaserPresentation';
 import type { LogicalHazardSpawnInstance } from '../../src/generation/PatternSpawnScheduler';
 import type { LaserOrientation, LaserSpan } from '../../src/hazards/HazardArchetype';
 import { createPrototypeLaserBehavior } from '../../src/hazards/PrototypeLaserHazard';
+import type { TimedLaserLifecycleState } from '../../src/hazards/TimedLaserLifecycle';
+import { createDisplayScene } from '../support/DisplayObjectFake';
 
-const createGraphicsMock = () => {
-  const graphics = {
-    clear: vi.fn(),
-    destroy: vi.fn(),
-    fillCircle: vi.fn(),
-    fillStyle: vi.fn(),
-    lineBetween: vi.fn(),
-    lineStyle: vi.fn(),
-    setDepth: vi.fn(),
-    setPosition: vi.fn(),
-    setScale: vi.fn(),
-    setVisible: vi.fn(),
-    strokeCircle: vi.fn(),
-  };
-  for (const method of [
-    graphics.clear,
-    graphics.fillCircle,
-    graphics.fillStyle,
-    graphics.lineBetween,
-    graphics.lineStyle,
-    graphics.setDepth,
-    graphics.setPosition,
-    graphics.setScale,
-    graphics.setVisible,
-    graphics.strokeCircle,
-  ]) {
-    method.mockReturnValue(graphics);
-  }
-  return graphics;
-};
-
-const createSceneFake = () => {
-  const graphics = createGraphicsMock();
-  const scene = {
-    add: { graphics: vi.fn(() => graphics) },
-    cameras: { main: { height: 450, width: 800, zoom: 1 } },
-  } as unknown as Scene;
-  return { graphics, scene };
-};
+const STAGE = Object.freeze({ height: 480, width: 1_000, zoom: 1 });
 
 const createSpawn = (
   orientation: LaserOrientation,
@@ -65,59 +31,75 @@ const createSpawn = (
   });
 };
 
-const ON_STATE = Object.freeze({
-  complete: false,
-  elapsedPhaseSeconds: 0.2,
-  phase: 'on' as const,
-});
+const lifecycle = (phase: TimedLaserLifecycleState['phase'], elapsedPhaseSeconds: number) =>
+  Object.freeze({ complete: false, elapsedPhaseSeconds, phase });
+const ON_STATE = lifecycle('on', 0.35);
+
+const createLaser = (orientation: LaserOrientation, span?: LaserSpan) => {
+  const display = createDisplayScene(STAGE);
+  const laser = new PrototypeLaserPresentation(display.scene, createSpawn(orientation, span));
+  return { ...display, laser };
+};
 
 describe('PrototypeLaserPresentation', () => {
-  it('scales horizontal beam thickness with the vertical gameplay projection', () => {
-    const { graphics, scene } = createSceneFake();
-    const presentation = new PrototypeLaserPresentation(scene, createSpawn('horizontal'));
+  it('spans the screen between two emitters at the authoritative height', () => {
+    const { laser, shown } = createLaser('horizontal');
+    laser.render({ distance: 0 }, 100, ON_STATE, { offsetY: 20, scaleY: 1 });
 
-    presentation.render({ distance: 0 }, 100, ON_STATE, { offsetY: 0, scaleY: 0.5 });
-
-    expect(graphics.lineBetween).toHaveBeenNthCalledWith(1, 0, 97.5, 800, 97.5);
-    expect(graphics.lineStyle.mock.calls[0]?.[0]).toBe(26);
-    expect(graphics.lineStyle.mock.calls[1]?.[0]).toBe(12);
+    const [left, right] = shown('laser-emitter');
+    const [beam] = shown('laser-beam');
+    expect([beam?.y, left?.y, right?.y]).toEqual([215, 215, 215]);
+    expect(left?.x).toBeGreaterThan(0);
+    expect(right?.x).toBeLessThan(STAGE.width);
+    expect(beam?.x).toBeCloseTo(STAGE.width / 2);
+    expect(beam?.width).toBeGreaterThan(STAGE.width * 0.8);
   });
 
-  it('keeps vertical beam width horizontal while projecting its screen-span position', () => {
-    const { graphics, scene } = createSceneFake();
-    const presentation = new PrototypeLaserPresentation(scene, createSpawn('vertical'));
+  it('turns the whole device for a vertical beam', () => {
+    const { laser, shown } = createLaser('vertical');
+    laser.render({ distance: 0 }, 100, ON_STATE);
 
-    presentation.render({ distance: 0 }, 100, ON_STATE, { offsetY: 20, scaleY: 0.5 });
-
-    expect(graphics.lineBetween).toHaveBeenNthCalledWith(1, 544, 0, 544, 450);
-    expect(graphics.lineStyle.mock.calls[0]?.[0]).toBe(52);
-    expect(graphics.lineStyle.mock.calls[1]?.[0]).toBe(24);
+    const [beam] = shown('laser-beam');
+    expect(beam?.x).toBeCloseTo(STAGE.width * 0.68, 0);
+    expect(beam?.y).toBeCloseTo(STAGE.height / 2);
+    expect(beam?.rotation).toBeCloseTo(Math.PI / 2);
+    const [top, bottom] = shown('laser-emitter');
+    expect(top?.x).toBe(bottom?.x);
   });
 
-  it('renders finite beams from authored world geometry instead of stretching them across the screen', () => {
-    const { graphics, scene } = createSceneFake();
-    const presentation = new PrototypeLaserPresentation(scene, createSpawn('horizontal', 'finite'));
-
-    presentation.render({ distance: 100 }, 100, ON_STATE);
-
-    expect(graphics.lineBetween).toHaveBeenNthCalledWith(1, 212, 195, 412, 195);
-    expect(graphics.strokeCircle).toHaveBeenCalledWith(212, 195, 20);
-    expect(graphics.strokeCircle).toHaveBeenCalledWith(412, 195, 20);
+  it('keeps finite beams at their authored place in the world', () => {
+    const { laser, shown } = createLaser('horizontal', 'finite');
+    laser.render({ distance: 100 }, 100, ON_STATE);
+    expect(shown('laser-emitter').map(({ x, y }) => [x, y])).toEqual([
+      [212, 195],
+      [412, 195],
+    ]);
   });
 
-  it('hides completed one-shot Lasers and destroys its graphics exactly once', () => {
-    const { graphics, scene } = createSceneFake();
-    const presentation = new PrototypeLaserPresentation(scene, createSpawn('horizontal'));
+  it('shows the beam only while it is lethal and an aiming line before that', () => {
+    const { laser, shown } = createLaser('horizontal');
+    laser.render({ distance: 0 }, 100, lifecycle('telegraph', 0.9));
+    expect(shown('laser-aim')).toHaveLength(1);
+    expect(shown('laser-beam')).toHaveLength(0);
+    laser.render({ distance: 0 }, 100, lifecycle('charge', 0.4));
+    expect(shown('laser-aim')).toHaveLength(1);
+    expect(shown('laser-beam')).toHaveLength(0);
+    laser.render({ distance: 0 }, 100, ON_STATE);
+    expect(shown('laser-aim')).toHaveLength(0);
+    expect(shown('laser-beam')).toHaveLength(1);
+  });
 
-    presentation.render({ distance: 0 }, 100, {
-      complete: true,
-      elapsedPhaseSeconds: 0,
-      phase: 'off',
-    });
-    expect(graphics.setVisible).toHaveBeenLastCalledWith(false);
+  it('draws the lethal beam at least as thick as it kills', () => {
+    for (let progress = 0; progress <= 1; progress += 0.1) {
+      expect(resolveLaserLook('on', progress, progress * 0.7).beamThickness).toBeGreaterThan(0.94);
+    }
+  });
 
-    presentation.destroy();
-    presentation.destroy();
-    expect(graphics.destroy).toHaveBeenCalledOnce();
+  it('hides a completed one-shot laser and releases every sprite', () => {
+    const { laser, objects } = createLaser('horizontal');
+    laser.render({ distance: 0 }, 100, { complete: true, elapsedPhaseSeconds: 0, phase: 'off' });
+    expect(objects.filter(({ visible }) => visible)).toHaveLength(0);
+    laser.destroy();
+    expect(objects.every(({ destroyed }) => destroyed)).toBe(true);
   });
 });

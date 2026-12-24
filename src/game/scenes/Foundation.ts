@@ -1,8 +1,13 @@
 import { Input, Scale, Scene, Scenes } from 'phaser';
+import { readHazardSoundscape } from '../../audio/HazardSoundscape';
 import type { AppServices } from '../../core/AppServices';
 import type { LifecycleListener } from '../../core/LifecycleService';
 import { PhaserLifecycleAdapter } from '../../core/PhaserLifecycleAdapter';
-import { readSafeAreaInsets, ViewportService } from '../../core/ViewportService';
+import {
+  readSafeAreaInsets,
+  ViewportService,
+  type ViewportSnapshot,
+} from '../../core/ViewportService';
 import { DiagnosticsAccess } from '../../devtools/DiagnosticsAccess';
 import { DiagnosticsGestureOverlay } from '../../devtools/DiagnosticsGestureOverlay';
 import { DirectorDebugOverlay } from '../../devtools/DirectorDebugOverlay';
@@ -23,13 +28,17 @@ import {
 } from '../../devtools/PerformanceEvidence';
 import type { PerformanceSnapshot } from '../../devtools/PerformanceSampler';
 import { CityBackdropPresentation } from '../../entities/CityBackdropPresentation';
+import {
+  resolveAftermathGlide,
+  resolveTumble,
+  type TumblePose,
+} from '../../entities/CourierTumble';
+import { DragonMountPresentation } from '../../entities/DragonMountPresentation';
 import { FirstDeliveryPresentation } from '../../entities/FirstDeliveryPresentation';
 import { GeneratedCollectiblePresentation } from '../../entities/GeneratedCollectiblePresentation';
 import { GeneratedHazardPresentation } from '../../entities/GeneratedHazardPresentation';
-import {
-  PrototypePlayerPresentation,
-  resolveCourierDisplayY,
-} from '../../entities/PrototypePlayerPresentation';
+import { PrototypePlayerPresentation } from '../../entities/PrototypePlayerPresentation';
+import { StreetLifePresentation } from '../../entities/StreetLifePresentation';
 import { DIRECTOR_LASER_VARIANTS } from '../../generation/DirectorLaserCatalog';
 import {
   DIRECTOR_ZAPPER_GROUPS,
@@ -51,7 +60,6 @@ import {
 } from '../../generation/GeneratedCollectibles';
 import {
   advanceGeneratedHazardStream,
-  constrainGeneratedHazardStream,
   createGeneratedHazardStream,
   type GeneratedHazardStreamState,
   PROTOTYPE_LIVE_RUN_SEED,
@@ -61,17 +69,15 @@ import type { HazardPattern } from '../../generation/HazardPattern';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../generation/LiveEncounterPolicy';
 import {
   M6_MOLTEN_SPIKE_TRIAL,
+  PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
   selectMoltenSpikeHeightCatalog,
 } from '../../generation/M6MoltenSpikeTrial';
 import {
   getLogicalHazardSpawnIdentity,
   type LogicalHazardSpawnInstance,
 } from '../../generation/PatternSpawnScheduler';
+import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from '../../generation/PatternValidator';
 import { PROTOTYPE_MISSILE_PATTERN } from '../../generation/PrototypeHazardPatternFixtures';
-import {
-  createPrototypeHazardVerticalDomain,
-  type PrototypeHazardVerticalDomain,
-} from '../../generation/PrototypeHazardVerticalDomain';
 import { createRunGenerationState, stepRunGeneration } from '../../generation/RunGenerationState';
 import { isTelegraphedHazardBehavior } from '../../hazards/HazardArchetype';
 import type { TelegraphedHazardTarget } from '../../hazards/TelegraphedHazardLifecycle';
@@ -90,6 +96,11 @@ import {
 } from '../../hazards/TimedZapperSimulation';
 import { PhaserInputAdapter } from '../../input/PhaserInputAdapter';
 import {
+  DRAGON_LANTERN_HALF_SIZE,
+  getDragonLantern,
+  isShieldedByDragon,
+} from '../../systems/DragonMount';
+import {
   createPrototypePlayerHitbox,
   createPrototypeZapperCollisionWorkCounters,
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
@@ -104,7 +115,6 @@ import {
 import {
   createPrototypeDeathRetryState,
   enterPrototypeFailState,
-  getPrototypeFailStateProgress,
   PROTOTYPE_FAIL_STATE_DURATION_SECONDS,
   type PrototypeDeathRetryState,
   stepPrototypeDeathRetryState,
@@ -115,19 +125,18 @@ import {
   type PrototypeRunState,
   stepPrototypeRun,
 } from '../../systems/PrototypeRunSimulation';
-import { stepRunMotion } from '../../systems/RunMotionSimulation';
+
+import { type RunMotionState, stepRunMotion } from '../../systems/RunMotionSimulation';
+import { stepVerticalFlight } from '../../systems/VerticalFlightSimulation';
 import {
-  constrainVerticalFlightState,
-  stepVerticalFlight,
-} from '../../systems/VerticalFlightSimulation';
-import {
-  createPrototypeFlightBounds,
   getPrototypePlayerX,
   getPrototypeVerticalProjection,
+  PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
   projectLogicalYToScreen,
 } from '../PrototypeFlightLayout';
 import { getLogicalViewportFromBacking } from '../RenderResolution';
 import { RunShowcase } from '../RunShowcase';
+import { getStreetTop } from '../Stage';
 
 const DIRECTOR_NORMAL_PERFORMANCE_PRESET_ID = 'normal-run-v1';
 const DIRECTOR_MEMORY_EVIDENCE_PRESET_ID = 'allocation-long-run-v1';
@@ -135,25 +144,20 @@ const DIRECTOR_ZAPPER_OFFSCREEN_PADDING = 24;
 const DIRECTOR_LAST_PERFORMANCE_EVIDENCE_STORAGE_KEY = 'mgd:last-performance-evidence';
 const DIRECTOR_LAST_MEMORY_EVIDENCE_STORAGE_KEY = 'mgd:last-memory-evidence';
 /** Lets the crash read before the result card covers it; retry timing is unaffected. */
-const RESULT_DELAY_SECONDS = 0.22;
-const DELIVERY_RESULT_REVEAL_SECONDS = 0.5;
-const TITLE_DRIFT_SPEED = 70;
+const RESULT_DELAY_SECONDS = 0.6;
+/** Counts the deliveries one by one once the card is open. */
+const DELIVERY_RESULT_REVEAL_SECONDS = 0.45;
+const TITLE_DRIFT_SPEED = 190;
 const DIRECTOR_BAR_CLEARANCE = 34;
 const revealedDeliveryCount = (
   result: Readonly<PrototypeRunResultSnapshot>,
   aftermath: Readonly<PrototypeDeathRetryState>,
 ): number => {
   if (aftermath.phase === 'retry-ready') return result.deliveryCount;
-  const progress = Math.min(1, aftermath.elapsedSeconds / DELIVERY_RESULT_REVEAL_SECONDS);
+  const shownSeconds = Math.max(0, aftermath.elapsedSeconds - RESULT_DELAY_SECONDS);
+  const progress = Math.min(1, shownSeconds / DELIVERY_RESULT_REVEAL_SECONDS);
   return Math.floor(result.deliveryCount * progress * progress);
 };
-const countShownWarnings = (state: Readonly<TelegraphedHazardSimulationState>): number =>
-  state.instances.reduce((count, { laserLifecycle, lifecycle }) => {
-    const announcing = laserLifecycle
-      ? laserLifecycle.phase === 'telegraph'
-      : lifecycle.phase === 'warning';
-    return announcing ? count + 1 : count;
-  }, 0);
 const selectNewRunSeed = (currentSeed: number | undefined): number => {
   const entropy = new Uint32Array(1);
   globalThis.crypto.getRandomValues(entropy);
@@ -167,35 +171,26 @@ const selectNewRunSeed = (currentSeed: number | undefined): number => {
 };
 const createLiveHazardStreamContext = (
   flightTuning: ReturnType<AppServices['flightTuning']['getSnapshot']>,
-  verticalDomain: Readonly<PrototypeHazardVerticalDomain>,
   observeEncounter?: (observation: Readonly<EncounterStreamObservation>) => void,
 ) =>
   Object.freeze({
     baseFlightTuning: flightTuning,
-    catalog: verticalDomain.catalog,
-    constraints: verticalDomain.constraints,
+    catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
+    constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
     observeEncounter,
     protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
     policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
     reachability: Object.freeze({
-      flightState: Object.freeze({
-        ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
-        positionY: verticalDomain.mapAuthoredCenterY(
-          PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState.positionY,
-        ),
-      }),
+      flightState: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
       flightTuning,
       playerExtents: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
     }),
   });
 
-const identityCenterMapper = (centerY: number): number => centerY;
-
 const createDirectorManualSpawns = (
   pattern: Readonly<HazardPattern>,
   patternStartDistance: number,
   serial: number,
-  mapCenterY: (centerY: number) => number = identityCenterMapper,
 ): ReadonlyArray<Readonly<LogicalHazardSpawnInstance>> => {
   if (pattern.entries.length === 0) {
     throw new TypeError(`Director hazard pattern must contain at least one entry: ${pattern.id}`);
@@ -205,22 +200,14 @@ const createDirectorManualSpawns = (
     pattern.entries.map((entry, patternEntryIndex) => {
       const left = patternStartDistance + entry.hitbox.left;
       const right = patternStartDistance + entry.hitbox.right;
-      const authoredCenterY = (entry.hitbox.top + entry.hitbox.bottom) / 2;
-      const halfHeight = (entry.hitbox.bottom - entry.hitbox.top) / 2;
-      const mappedCenterY = mapCenterY(authoredCenterY);
-      if (!Number.isFinite(left) || !Number.isFinite(right) || !Number.isFinite(mappedCenterY)) {
+      if (!Number.isFinite(left) || !Number.isFinite(right)) {
         throw new RangeError('Director hazard spawn coordinates must remain finite.');
       }
 
       return Object.freeze({
         behavior: entry.behavior,
         entryId: entry.id,
-        hitbox: Object.freeze({
-          left,
-          right,
-          top: mappedCenterY - halfHeight,
-          bottom: mappedCenterY + halfHeight,
-        }),
+        hitbox: Object.freeze({ ...entry.hitbox, left, right }),
         patternEntryIndex,
         patternId: `${pattern.id}:director-${serial}`,
         ...(entry.reactionPolicy === undefined ? {} : { reactionPolicy: entry.reactionPolicy }),
@@ -259,25 +246,28 @@ export class Foundation extends Scene {
   private collectibleScheduledPatternCount = -1;
   private nextCollectiblePruneDistance: number | null = null;
   private generatedCollectiblePresentation?: GeneratedCollectiblePresentation;
+  private dragonMountPresentation?: DragonMountPresentation;
   private firstDeliveryPresentation?: FirstDeliveryPresentation;
   private deliveryRoute?: Readonly<ParcelDeliveryRoute>;
   private deliveryRouteIndex = 0;
   private generatedHazardPresentation?: GeneratedHazardPresentation;
   private hazardStream?: Readonly<GeneratedHazardStreamState>;
-  private hazardVerticalDomain = createPrototypeHazardVerticalDomain(createPrototypeFlightBounds());
-  private cachedFlightBoundsViewport?: ReturnType<ViewportService['getSnapshot']>;
-  private cachedFlightBounds?: Readonly<ReturnType<typeof createPrototypeFlightBounds>>;
   private cachedHazardStreamContext?: ReturnType<typeof createLiveHazardStreamContext>;
   private cachedHazardStreamContextFlightTuning?: ReturnType<
     AppServices['flightTuning']['getSnapshot']
   >;
-  private cachedHazardStreamContextVerticalDomain?: Readonly<PrototypeHazardVerticalDomain>;
   private cachedHazardStreamContextObserver?: (
     observation: Readonly<EncounterStreamObservation>,
   ) => void;
   private cachedRunMotionTuning?: Readonly<{ baseScrollSpeed: number }>;
   private playerPresentation?: PrototypePlayerPresentation;
   private cityBackdropPresentation?: CityBackdropPresentation;
+  private streetLifePresentation?: StreetLifePresentation;
+  /** Seconds since the hit, for the presentation of the crash only. */
+  private aftermathSeconds = 0;
+  /** Presentation clock of residents and other scenery. */
+  private scenerySeconds = 0;
+  private renderedScenerySeconds = 0;
   private telegraphedHazardState: Readonly<TelegraphedHazardSimulationState> =
     createTelegraphedHazardSimulationState();
   private timedZapperState: Readonly<TimedZapperSimulationState> =
@@ -309,6 +299,8 @@ export class Foundation extends Scene {
   private directorZapperVariantIndex = 0;
   private directorZapperGroupIndex = 0;
   private shutdownHandled = false;
+  /** CSS pixels per logical stage unit. */
+  private stageCssScale = 1;
 
   constructor(
     private readonly services: AppServices,
@@ -324,18 +316,18 @@ export class Foundation extends Scene {
     this.deathRetryState = createPrototypeDeathRetryState();
     this.retainedGeneratedTelegraphedHazards = Object.freeze([]);
     this.timedZapperState = createTimedZapperSimulationState();
-    const safeArea = readSafeAreaInsets(document.getElementById('safe-area-probe'));
     const renderViewport = getLogicalViewportFromBacking(
       this.scale.width,
       this.scale.height,
       this.scale.zoom,
     );
     this.cameras.main.setOrigin(0, 0).setZoom(renderViewport.renderScale);
+    this.stageCssScale = renderViewport.cssScale;
 
     this.viewportService = new ViewportService(
       renderViewport.width,
       renderViewport.height,
-      safeArea,
+      this.readStageSafeArea(),
     );
     if (!import.meta.env.DEV) {
       this.initializeProductionDiagnostics();
@@ -351,11 +343,9 @@ export class Foundation extends Scene {
     }
 
     const viewport = this.viewportService.getSnapshot();
-    const bounds = this.getCachedFlightBounds(viewport);
-    this.hazardVerticalDomain = createPrototypeHazardVerticalDomain(bounds);
-    this.runState = createPrototypeRunState(bounds);
+    this.runState = createPrototypeRunState(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
     this.deliveryRouteIndex = 0;
-    this.deliveryRoute = createFirstDeliveryRoute(bounds);
+    this.deliveryRoute = createFirstDeliveryRoute(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
     this.hazardStream = createGeneratedHazardStream(
       PROTOTYPE_LIVE_RUN_SEED,
       this.getCachedLiveHazardStreamContext(this.services.flightTuning.getSnapshot()),
@@ -382,8 +372,10 @@ export class Foundation extends Scene {
     );
     this.services.input.releaseAll();
     this.cityBackdropPresentation = new CityBackdropPresentation(this);
+    this.streetLifePresentation = new StreetLifePresentation(this);
     this.generatedCollectiblePresentation = new GeneratedCollectiblePresentation(this);
     this.firstDeliveryPresentation = new FirstDeliveryPresentation(this);
+    this.dragonMountPresentation = new DragonMountPresentation(this);
     this.generatedHazardPresentation = new GeneratedHazardPresentation(this);
     const initialProjection = getPrototypeVerticalProjection(viewport);
     this.playerPresentation = new PrototypePlayerPresentation(
@@ -391,11 +383,11 @@ export class Foundation extends Scene {
       getPrototypePlayerX(viewport),
       projectLogicalYToScreen(this.runState.flight.positionY, initialProjection),
     );
-    this.playerPresentation?.setScale?.(1, initialProjection.scaleY);
-
     this.cameras.main.setBackgroundColor(0x121426);
     this.showcase = new RunShowcase(this, this.services, this.handlePauseToggle);
     this.services.lifecycle.setListener(this.handleLifecycleChange);
+    // A page opened in portrait is already paused, before anything listened.
+    this.services.audio.setPaused(this.services.lifecycle.isPaused());
     this.resultShown = false;
     this.titleSeconds = 0;
     this.assistedRun = false;
@@ -448,6 +440,7 @@ export class Foundation extends Scene {
     if (this.awaitingStart) {
       this.titleSeconds += simulationDeltaSeconds;
       if (this.services.lifecycle.isPaused() || !this.services.input.consumePrimaryActionPress()) {
+        this.animateCourier(simulationDeltaSeconds);
         this.renderRun(viewport);
         return;
       }
@@ -513,7 +506,7 @@ export class Foundation extends Scene {
             this.diagnosticsTouchRetryPending = true;
           }
         } else {
-          this.restartRun(viewport, selectNewRunSeed(this.hazardStream.generationState.seed));
+          this.restartRun(selectNewRunSeed(this.hazardStream.generationState.seed));
         }
       }
 
@@ -525,7 +518,7 @@ export class Foundation extends Scene {
         !this.diagnosticsAccess?.isGestureClaimed()
       ) {
         this.diagnosticsTouchRetryPending = false;
-        this.restartRun(viewport, selectNewRunSeed(this.hazardStream.generationState.seed));
+        this.restartRun(selectNewRunSeed(this.hazardStream.generationState.seed));
       }
     } else {
       this.diagnosticsAccess?.setEligible(false);
@@ -545,7 +538,7 @@ export class Foundation extends Scene {
           requestedRunMotion,
         );
       }
-      const flightBounds = this.getCachedFlightBounds(viewport);
+      const flightBounds = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
       const hazardStreamContext = this.getCachedLiveHazardStreamContext(flightTuning);
       // Resolve parameters before movement, without aging or admitting new content.
       const generatedBeforeMotionAdvance = this.hazardStream.spawns;
@@ -629,6 +622,7 @@ export class Foundation extends Scene {
           deliveryRoute: this.deliveryRoute,
           flightBounds,
           flightTuning: activeFlightTuning,
+          mountsEnabled: true,
           hazards: getCollisionHazardsForTimedZapperSimulation(
             this.timedZapperState,
             telegraphedCollisionHazards,
@@ -707,12 +701,7 @@ export class Foundation extends Scene {
       }
     }
 
-    if (this.runState.phase === 'running') {
-      this.playerPresentation?.setFlightVelocity(
-        this.runState.flight.velocityY,
-        simulationDeltaSeconds,
-      );
-    }
+    this.animateCourier(simulationDeltaSeconds);
     this.renderRun(viewport);
 
     if (this.directorPanel && directorLifecycle) {
@@ -749,29 +738,25 @@ export class Foundation extends Scene {
     );
     this.cameras.resize(backingWidth, backingHeight);
     this.cameras.main.setOrigin(0, 0).setZoom(renderViewport.renderScale);
+    this.stageCssScale = renderViewport.cssScale;
     this.viewportService.resize(
       renderViewport.width,
       renderViewport.height,
-      readSafeAreaInsets(document.getElementById('safe-area-probe')),
+      this.readStageSafeArea(),
     );
-    const viewport = this.viewportService.getSnapshot();
-    const flightBounds = this.getCachedFlightBounds(viewport);
-    this.hazardVerticalDomain = createPrototypeHazardVerticalDomain(flightBounds);
+    this.layout(this.viewportService.getSnapshot());
+  }
 
-    if (this.runState.phase === 'running') {
-      if (this.hazardStream) {
-        this.hazardStream = constrainGeneratedHazardStream(
-          this.hazardStream,
-          this.hazardVerticalDomain.constraints,
-          PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
-        );
-      }
-      this.runState = {
-        ...this.runState,
-        flight: constrainVerticalFlightState(this.runState.flight, flightBounds),
-      };
-    }
-    this.layout(viewport);
+  /** CSS reports cutout insets in CSS pixels; everything on the stage uses logical units. */
+  private readStageSafeArea(): ViewportSnapshot['safeArea'] {
+    const cssScale = this.stageCssScale;
+    const insets = readSafeAreaInsets(document.getElementById('safe-area-probe'));
+    return {
+      bottom: insets.bottom / cssScale,
+      left: insets.left / cssScale,
+      right: insets.right / cssScale,
+      top: insets.top / cssScale,
+    };
   }
 
   private layout(viewport: ReturnType<ViewportService['getSnapshot']>): void {
@@ -789,7 +774,13 @@ export class Foundation extends Scene {
     this.diagnosticsBadge?.setPosition(Math.max(safeLeft + 8, safeRightEdge - 8), safeTop + 56);
     this.diagnosticsGestureOverlay?.layout(safeLeft, safeTop);
     this.renderRun(viewport);
-    this.directorPerformanceHud?.layout(viewport);
+    // The performance HUD is a DOM overlay and therefore laid out in CSS pixels.
+    this.directorPerformanceHud?.layout({
+      height: viewport.height * this.stageCssScale,
+      orientation: viewport.orientation,
+      safeArea: readSafeAreaInsets(document.getElementById('safe-area-probe')),
+      width: viewport.width * this.stageCssScale,
+    });
     this.directorPanel?.layout(viewport);
     this.directorRunControls?.layout(viewport);
     this.directorTuningControls?.layout(viewport);
@@ -1011,10 +1002,7 @@ export class Foundation extends Scene {
       return;
     }
 
-    this.restartRun(
-      this.viewportService.getSnapshot(),
-      this.hazardStream?.generationState.seed ?? PROTOTYPE_LIVE_RUN_SEED,
-    );
+    this.restartRun(this.hazardStream?.generationState.seed ?? PROTOTYPE_LIVE_RUN_SEED);
   };
 
   private readonly handleStartNewSeed = (): void => {
@@ -1023,7 +1011,7 @@ export class Foundation extends Scene {
     }
 
     const seed = selectNewRunSeed(this.hazardStream?.generationState.seed);
-    this.restartRun(this.viewportService.getSnapshot(), seed);
+    this.restartRun(seed);
   };
 
   private readonly handleDirectorGodMode = (enabled: boolean): void => {
@@ -1074,7 +1062,7 @@ export class Foundation extends Scene {
       return;
     }
 
-    this.restartRun(this.viewportService.getSnapshot(), PROTOTYPE_LIVE_RUN_SEED);
+    this.restartRun(PROTOTYPE_LIVE_RUN_SEED);
     this.directorPerformancePresetId = DIRECTOR_MEMORY_EVIDENCE_PRESET_ID;
     this.memoryEvidenceSampler = new MemoryEvidenceSampler();
     this.memoryEvidenceSampler.start(this.readDiagnosticsNow());
@@ -1407,11 +1395,7 @@ export class Foundation extends Scene {
     if (!selection) {
       throw new RangeError('Director Laser variant cycle is empty or out of range.');
     }
-    this.spawnDirectorPattern(
-      selection.pattern,
-      false,
-      this.hazardVerticalDomain.mapAuthoredCenterY,
-    );
+    this.spawnDirectorPattern(selection.pattern, false);
     this.directorLaserVariantIndex =
       (this.directorLaserVariantIndex + 1) % DIRECTOR_LASER_VARIANTS.length;
   };
@@ -1424,11 +1408,7 @@ export class Foundation extends Scene {
     if (!selection) {
       throw new RangeError('Director Zapper variant cycle is empty or out of range.');
     }
-    this.spawnDirectorPattern(
-      selection.pattern,
-      true,
-      this.hazardVerticalDomain.mapAuthoredCenterY,
-    );
+    this.spawnDirectorPattern(selection.pattern, true);
     this.directorZapperVariantIndex =
       (this.directorZapperVariantIndex + 1) % DIRECTOR_ZAPPER_VARIANTS.length;
   };
@@ -1438,7 +1418,7 @@ export class Foundation extends Scene {
       return;
     }
 
-    this.restartRun(this.viewportService.getSnapshot(), PROTOTYPE_LIVE_RUN_SEED);
+    this.restartRun(PROTOTYPE_LIVE_RUN_SEED);
     this.directorPerformancePresetId = DIRECTOR_NORMAL_PERFORMANCE_PRESET_ID;
   };
 
@@ -1447,13 +1427,8 @@ export class Foundation extends Scene {
       return;
     }
 
-    const viewport = this.viewportService.getSnapshot();
-    this.restartRun(viewport, PROTOTYPE_LIVE_RUN_SEED);
-    this.spawnDirectorPattern(
-      DIRECTOR_ZAPPER_PERFORMANCE_PRESET.pattern,
-      true,
-      this.hazardVerticalDomain.mapAuthoredCenterY,
-    );
+    this.restartRun(PROTOTYPE_LIVE_RUN_SEED);
+    this.spawnDirectorPattern(DIRECTOR_ZAPPER_PERFORMANCE_PRESET.pattern, true);
     this.directorPerformancePresetId = DIRECTOR_ZAPPER_PERFORMANCE_PRESET_ID;
   };
 
@@ -1465,11 +1440,7 @@ export class Foundation extends Scene {
     if (!selection) {
       throw new RangeError('Director Zapper group cycle is empty or out of range.');
     }
-    this.spawnDirectorPattern(
-      selection.pattern,
-      true,
-      this.hazardVerticalDomain.mapAuthoredCenterY,
-    );
+    this.spawnDirectorPattern(selection.pattern, true);
     this.directorZapperGroupIndex =
       (this.directorZapperGroupIndex + 1) % DIRECTOR_ZAPPER_GROUPS.length;
   };
@@ -1478,24 +1449,16 @@ export class Foundation extends Scene {
     if (!this.viewportService || this.runState.phase !== 'running') {
       return;
     }
-    const bounds = this.getCachedFlightBounds(this.viewportService.getSnapshot());
-    const pattern = createPrototypeHazardVerticalDomain(bounds, [PROTOTYPE_MISSILE_PATTERN])
-      .catalog[0];
-    if (!pattern) {
-      throw new Error('Director Missile pattern is missing.');
-    }
-    this.spawnDirectorPattern(pattern, false);
+    this.spawnDirectorPattern(PROTOTYPE_MISSILE_PATTERN, false);
   };
 
   private readonly spawnDirectorSpike = (): void => {
     if (!this.viewportService || this.runState.phase !== 'running') {
       return;
     }
-    const bounds = this.getCachedFlightBounds(this.viewportService.getSnapshot());
-    const domain = createPrototypeHazardVerticalDomain(bounds, [M6_MOLTEN_SPIKE_TRIAL]);
     const pattern = selectMoltenSpikeHeightCatalog(
-      domain.catalog,
-      domain.constraints,
+      [M6_MOLTEN_SPIKE_TRIAL],
+      PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
       this.directorSpikeGeneration.prngState,
     )[0];
     if (!pattern) throw new Error('Director Spike pattern is missing.');
@@ -1503,11 +1466,7 @@ export class Foundation extends Scene {
     this.spawnDirectorPattern(pattern, true);
   };
 
-  private spawnDirectorPattern(
-    pattern: Readonly<HazardPattern>,
-    fullyOffscreen: boolean,
-    mapCenterY: (centerY: number) => number = identityCenterMapper,
-  ): void {
+  private spawnDirectorPattern(pattern: Readonly<HazardPattern>, fullyOffscreen: boolean): void {
     this.directorPerformancePresetId = null;
     if (!this.viewportService || this.runState.phase !== 'running') {
       return;
@@ -1530,7 +1489,6 @@ export class Foundation extends Scene {
       pattern,
       patternStartDistance,
       this.directorHazardSerial,
-      mapCenterY,
     );
     this.directorManualHazards = Object.freeze([...this.directorManualHazards, ...spawns]);
     const activeHazards = this.getActiveHazardSpawns();
@@ -1685,9 +1643,11 @@ export class Foundation extends Scene {
       this.hazardStream?.schedulingWindow.scrollSpeed ??
         this.services.runMotion.getSnapshot().baseScrollSpeed,
     );
-    const forcedDeath = stepPrototypeRun(this.runState, 0, {
+    // Without the dragon, which would absorb the forced hit.
+    const { mount: _mount, ...unprotectedRun } = this.runState;
+    const forcedDeath = stepPrototypeRun(unprotectedRun, 0, {
       collectibles: this.collectibleSpawns,
-      flightBounds: this.getCachedFlightBounds(viewport),
+      flightBounds: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
       flightTuning,
       hazards: [
         Object.freeze({
@@ -1730,7 +1690,6 @@ export class Foundation extends Scene {
   }
 
   private restartRun(
-    viewport: ReturnType<ViewportService['getSnapshot']>,
     seed: Parameters<typeof createGeneratedHazardStream>[0] = PROTOTYPE_LIVE_RUN_SEED,
   ): void {
     this.clearDirectorMemoryEvidenceBenchmark();
@@ -1740,17 +1699,19 @@ export class Foundation extends Scene {
     this.directorPerformancePresetId = null;
     this.directorPanel?.reset();
     this.retainedGeneratedTelegraphedHazards = Object.freeze([]);
+    this.dragonMountPresentation?.reset();
     this.directorManualHazards = Object.freeze([]);
     this.directorHazardSerial = 0;
     this.directorSpikeGeneration = createRunGenerationState(seed);
     this.directorLaserVariantIndex = 0;
     this.directorZapperVariantIndex = 0;
     this.directorZapperGroupIndex = 0;
-    const flightBounds = this.getCachedFlightBounds(viewport);
-    this.runState = createPrototypeRunState(flightBounds);
-    this.playerPresentation?.resetFlightPose();
+    this.runState = createPrototypeRunState(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
+    this.aftermathSeconds = 0;
+    this.playerPresentation?.reset();
+    this.cityBackdropPresentation?.startNextRun();
     this.deliveryRouteIndex = 0;
-    this.deliveryRoute = createFirstDeliveryRoute(flightBounds);
+    this.deliveryRoute = createFirstDeliveryRoute(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
     this.deathRetryState = createPrototypeDeathRetryState();
     this.hazardStream = createGeneratedHazardStream(
       seed,
@@ -1787,19 +1748,6 @@ export class Foundation extends Scene {
     this.assistedRun = false;
   }
 
-  private getCachedFlightBounds(
-    viewport: ReturnType<ViewportService['getSnapshot']>,
-  ): Readonly<ReturnType<typeof createPrototypeFlightBounds>> {
-    if (this.cachedFlightBounds && this.cachedFlightBoundsViewport === viewport) {
-      return this.cachedFlightBounds;
-    }
-
-    const bounds = Object.freeze(createPrototypeFlightBounds(viewport));
-    this.cachedFlightBoundsViewport = viewport;
-    this.cachedFlightBounds = bounds;
-    return bounds;
-  }
-
   private getCachedLiveHazardStreamContext(
     flightTuning: ReturnType<AppServices['flightTuning']['getSnapshot']>,
   ): ReturnType<typeof createLiveHazardStreamContext> {
@@ -1807,20 +1755,14 @@ export class Foundation extends Scene {
     if (
       this.cachedHazardStreamContext &&
       this.cachedHazardStreamContextFlightTuning === flightTuning &&
-      this.cachedHazardStreamContextVerticalDomain === this.hazardVerticalDomain &&
       this.cachedHazardStreamContextObserver === observeEncounter
     ) {
       return this.cachedHazardStreamContext;
     }
 
-    const context = createLiveHazardStreamContext(
-      flightTuning,
-      this.hazardVerticalDomain,
-      observeEncounter,
-    );
+    const context = createLiveHazardStreamContext(flightTuning, observeEncounter);
     this.cachedHazardStreamContext = context;
     this.cachedHazardStreamContextFlightTuning = flightTuning;
-    this.cachedHazardStreamContextVerticalDomain = this.hazardVerticalDomain;
     this.cachedHazardStreamContextObserver = observeEncounter;
     return context;
   }
@@ -1839,11 +1781,8 @@ export class Foundation extends Scene {
   }
 
   private clearRuntimeCaches(): void {
-    this.cachedFlightBoundsViewport = undefined;
-    this.cachedFlightBounds = undefined;
     this.cachedHazardStreamContext = undefined;
     this.cachedHazardStreamContextFlightTuning = undefined;
-    this.cachedHazardStreamContextVerticalDomain = undefined;
     this.cachedHazardStreamContextObserver = undefined;
     this.cachedRunMotionTuning = undefined;
   }
@@ -1875,7 +1814,7 @@ export class Foundation extends Scene {
     this.collectibleSpawns = reconcileGeneratedCollectibles(
       this.collectibleSpawns,
       this.hazardStream.spawns,
-      this.hazardVerticalDomain.catalog,
+      PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
       runDistance,
     );
     this.collectibleScheduledPatternCount = this.hazardStream.scheduledPatternCount;
@@ -1892,15 +1831,20 @@ export class Foundation extends Scene {
     const tierIndex = this.hazardStream?.policy?.difficulty.tierIndex ?? 0;
     const courierScreenY = this.getCourierScreenY(viewport);
 
-    this.cityBackdropPresentation?.setTier(tierIndex);
-    this.cityBackdropPresentation?.render(
-      this.runState.motion.distance + this.titleSeconds * TITLE_DRIFT_SPEED,
+    const tumble = this.resolveCourierTumble();
+    const motion = this.getPresentedMotion();
+    const idleDistance = this.titleSeconds * TITLE_DRIFT_SPEED;
+    this.cityBackdropPresentation?.render(motion.distance, idleDistance, playerScreenX, viewport);
+    this.streetLifePresentation?.render(
+      motion.distance + idleDistance,
+      this.scenerySeconds,
+      playerScreenX,
       viewport,
     );
     if (this.timedZapperState.instances.length > 0) {
       this.generatedHazardPresentation?.sync(
         activeHazards,
-        this.runState.motion,
+        motion,
         playerScreenX,
         this.telegraphedHazardState,
         projection,
@@ -1909,7 +1853,7 @@ export class Foundation extends Scene {
     } else {
       this.generatedHazardPresentation?.sync(
         activeHazards,
-        this.runState.motion,
+        motion,
         playerScreenX,
         this.telegraphedHazardState,
         projection,
@@ -1918,15 +1862,16 @@ export class Foundation extends Scene {
     this.generatedCollectiblePresentation?.sync(
       this.collectibleSpawns,
       this.runState.collectibles?.consumedCollectibleIds ?? [],
-      this.runState.motion,
+      motion,
       playerScreenX,
       projection,
+      this.runState.mount?.riding ? courierScreenY : null,
     );
     if (this.deliveryRoute) {
       this.firstDeliveryPresentation?.render(
         this.deliveryRoute,
         this.runState.delivery,
-        this.runState.motion.distance,
+        motion.distance,
         playerScreenX,
         viewport.width,
         projection,
@@ -1934,21 +1879,28 @@ export class Foundation extends Scene {
       );
     }
     this.playerPresentation?.setPosition(playerScreenX, courierScreenY);
-    this.playerPresentation?.setScale?.(1, projection.scaleY);
-    this.playerPresentation?.setRotation?.(
-      getPrototypeFailStateProgress(this.deathRetryState) * Math.PI * 0.7,
-    );
+    this.playerPresentation?.setRotation(tumble?.rotation ?? 0);
+    this.renderDragonMount(motion, playerScreenX, courierScreenY, viewport.width, projection);
     if (!this.awaitingStart) {
       this.showcase?.update({
-        courierScale: projection.scaleY,
+        courierGrounded: this.playerPresentation?.isGrounded() ?? false,
         courierX: playerScreenX,
         courierY: courierScreenY,
         deliveryRoute: this.deliveryRoute,
+        frozen: this.services.lifecycle.isPaused() || this.directorSimulationFrozen,
         runState: this.runState,
         scrollSpeed: this.hazardStream?.schedulingWindow.scrollSpeed ?? 0,
+        streetY: getStreetTop(viewport.height),
         thrustHeld: this.services.input.isThrustHeld() && !this.services.lifecycle.isPaused(),
         tierIndex,
-        warningCount: countShownWarnings(this.telegraphedHazardState),
+        soundscape: readHazardSoundscape(
+          activeHazards,
+          this.telegraphedHazardState,
+          motion.distance,
+          this.runState.flight.positionY,
+          motion.simulationSeconds ?? 0,
+        ),
+        stepCount: this.playerPresentation?.getStepCount() ?? 0,
       });
     }
     this.directorDebugOverlay?.render({
@@ -1968,15 +1920,81 @@ export class Foundation extends Scene {
 
   /** Where the courier is drawn; collision and pickups keep using the raw flight position. */
   private getCourierScreenY(viewport: ReturnType<ViewportService['getSnapshot']>): number {
-    const bounds = this.getCachedFlightBounds(viewport);
-    let displayY = resolveCourierDisplayY(this.runState.flight.positionY, bounds);
-    if (this.awaitingStart) displayY += Math.sin(this.titleSeconds * 2.6) * 9;
-    const fall = getPrototypeFailStateProgress(this.deathRetryState);
-    if (fall > 0) {
-      const streetY = resolveCourierDisplayY(bounds.floorY, bounds);
-      displayY += (streetY - displayY) * fall * fall;
-    }
+    const displayY = this.runState.flight.positionY + (this.resolveCourierTumble()?.offsetY ?? 0);
     return projectLogicalYToScreen(displayY, getPrototypeVerticalProjection(viewport));
+  }
+
+  private resolveCourierTumble(): Readonly<TumblePose> | null {
+    if (this.runState.phase !== 'dead') return null;
+    return resolveTumble(
+      this.aftermathSeconds,
+      PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.floorY - this.runState.flight.positionY,
+    );
+  }
+
+  /** The world the player sees; after a hit it glides on briefly while the run itself is over. */
+  private getPresentedMotion(): Readonly<RunMotionState> {
+    const { motion, phase } = this.runState;
+    if (phase !== 'dead' || this.aftermathSeconds <= 0) return motion;
+    const speed = this.hazardStream?.schedulingWindow.scrollSpeed ?? 0;
+    return {
+      ...motion,
+      distance: motion.distance + resolveAftermathGlide(this.aftermathSeconds, speed),
+    };
+  }
+
+  private renderDragonMount(
+    motion: Readonly<RunMotionState>,
+    courierX: number,
+    courierY: number,
+    viewportWidth: number,
+    projection: ReturnType<typeof getPrototypeVerticalProjection>,
+  ): void {
+    const { mount, phase } = this.runState;
+    const riding = phase === 'running' && (mount?.riding ?? false);
+    const lantern = getDragonLantern(
+      motion.distance,
+      PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
+      courierX + DRAGON_LANTERN_HALF_SIZE * 2,
+    );
+    const lit = !this.awaitingStart && !riding && lantern.index > (mount?.takenLanternIndex ?? -1);
+    this.dragonMountPresentation?.render({
+      courierX,
+      courierY,
+      elapsedSeconds: this.scenerySeconds - this.renderedScenerySeconds,
+      lantern: lit ? lantern : null,
+      projection,
+      riding,
+      runDistance: motion.distance,
+      viewportWidth,
+    });
+    this.renderedScenerySeconds = this.scenerySeconds;
+    this.playerPresentation?.setGuarded(
+      phase === 'running' &&
+        !riding &&
+        isShieldedByDragon(mount, this.runState.motion.simulationSeconds ?? 0),
+    );
+  }
+
+  private animateCourier(elapsedSeconds: number): void {
+    this.scenerySeconds += elapsedSeconds;
+    if (this.runState.phase === 'dead') {
+      this.aftermathSeconds += elapsedSeconds;
+      this.playerPresentation?.animateHit(this.aftermathSeconds);
+      return;
+    }
+    const { positionY, velocityY } = this.runState.flight;
+    this.playerPresentation?.animate({
+      bounds: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
+      elapsedSeconds,
+      positionY,
+      riding: this.runState.mount?.riding ?? false,
+      scrollSpeed: this.awaitingStart
+        ? TITLE_DRIFT_SPEED
+        : (this.hazardStream?.schedulingWindow.scrollSpeed ?? 0),
+      thrusting: !this.awaitingStart && this.services.input.isThrustHeld(),
+      velocityY,
+    });
   }
 
   private readonly handlePauseToggle = (): void => {
@@ -2021,10 +2039,14 @@ export class Foundation extends Scene {
     this.diagnosticsTouchRetryPending = false;
     this.cityBackdropPresentation?.destroy();
     this.cityBackdropPresentation = undefined;
+    this.streetLifePresentation?.destroy();
+    this.streetLifePresentation = undefined;
     this.generatedCollectiblePresentation?.destroy();
     this.generatedCollectiblePresentation = undefined;
     this.firstDeliveryPresentation?.destroy();
     this.firstDeliveryPresentation = undefined;
+    this.dragonMountPresentation?.destroy();
+    this.dragonMountPresentation = undefined;
     this.deliveryRoute = undefined;
     this.generatedHazardPresentation?.destroy();
     this.generatedHazardPresentation = undefined;

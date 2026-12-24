@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createAppServices } from '../../../src/core/AppServices';
 import { ViewportService } from '../../../src/core/ViewportService';
-import {
-  createPrototypeFlightBounds,
-  getPrototypePlayerX,
-} from '../../../src/game/PrototypeFlightLayout';
+import { getPrototypePlayerX } from '../../../src/game/PrototypeFlightLayout';
 import { Foundation } from '../../../src/game/scenes/Foundation';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../../src/generation/FlightReachability';
 import {
@@ -14,7 +11,6 @@ import {
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../../src/generation/LiveEncounterPolicy';
 import { scheduleNextPattern } from '../../../src/generation/PatternSpawnScheduler';
 import { PROTOTYPE_MISSILE_PATTERN } from '../../../src/generation/PrototypeHazardPatternFixtures';
-import { createPrototypeHazardVerticalDomain } from '../../../src/generation/PrototypeHazardVerticalDomain';
 import { createRunGenerationState } from '../../../src/generation/RunGenerationState';
 import {
   createTelegraphedHazardSimulationState,
@@ -25,6 +21,8 @@ import {
   type TelegraphedHazardSimulationState,
 } from '../../../src/hazards/TelegraphedHazardSimulation';
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
+import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
+import { LIVE_HAZARD_CONTENT } from '../../support/LiveHazardContent';
 
 vi.mock('phaser', () => ({
   Scale: { Events: { RESIZE: 'resize' } },
@@ -45,10 +43,7 @@ describe('Foundation M5 Missile resize integration', () => {
     const services = createAppServices();
     const foundation = new Foundation(services, false);
     const viewportService = new ViewportService(400, 800);
-    const viewport = viewportService.getSnapshot();
-    const verticalDomain = createPrototypeHazardVerticalDomain(
-      createPrototypeFlightBounds(viewport),
-    );
+    const verticalDomain = LIVE_HAZARD_CONTENT;
     const stream = createGeneratedHazardStream(
       PROTOTYPE_LIVE_RUN_SEED,
       Object.freeze({
@@ -88,19 +83,12 @@ describe('Foundation M5 Missile resize integration', () => {
     );
     expect(getTelegraphedHazardLifecycle(telegraphedState, missile)?.phase).toBe('lock');
 
-    const playerPresentation = {
-      setFlightVelocity: vi.fn(),
-      resetFlightPose: vi.fn(),
-      setPosition: vi.fn(),
-      setRotation: vi.fn(),
-      setScale: vi.fn(),
-    };
+    const playerPresentation = createCourierPresentationFake();
     const cameraMain = { setOrigin: vi.fn(), setZoom: vi.fn() };
     cameraMain.setOrigin.mockReturnValue(cameraMain);
     cameraMain.setZoom.mockReturnValue(cameraMain);
 
     Reflect.set(foundation, 'viewportService', viewportService);
-    Reflect.set(foundation, 'hazardVerticalDomain', verticalDomain);
     Reflect.set(foundation, 'hazardStream', stream);
     Reflect.set(foundation, 'directorAutoHazardsEnabled', false);
     Reflect.set(foundation, 'directorManualHazards', Object.freeze([missile]));
@@ -172,7 +160,7 @@ describe('Foundation M5 Missile resize integration', () => {
     const beforeRelativeScreenLeft = before.hitbox.left - motion.distance;
     const afterRelativeScreenLeft = after.hitbox.left - motion.distance;
     expect(afterRelativeScreenLeft).toBe(beforeRelativeScreenLeft);
-    expect(afterPlayerX).toBe(160);
+    expect(afterPlayerX).toBe(250);
 
     // Stepping subsequent frames after resize continues along the frozen player-relative trajectory
     foundation.update(0, 50);

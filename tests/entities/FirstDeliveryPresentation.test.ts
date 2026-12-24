@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_DELIVERY_TUNING } from '../../src/config/DeliveryTuning';
 import { FirstDeliveryPresentation } from '../../src/entities/FirstDeliveryPresentation';
-import { customerTextureKey } from '../../src/entities/PixelSprites';
+import { residentFrame } from '../../src/entities/GameArt';
 import { createFirstDeliveryRoute } from '../../src/generation/FirstDeliveryRoute';
 import type { ParcelDeliveryRoute, ParcelDeliveryRunState } from '../../src/systems/ParcelDelivery';
 import { createDisplayScene } from '../support/DisplayObjectFake';
@@ -62,26 +62,26 @@ describe('delivery presentation', () => {
       { ...carrying, routeId: nextRoute.id },
       nextRoute.recipient.runDistance - 300,
     );
-    expect(shown(customerTextureKey(1))).toHaveLength(1);
+    expect(shown(residentFrame(1, 'wave'))).toHaveLength(1);
   });
 
   it('shows the waiting parcel at its contact point and removes it once aboard', () => {
     const { render, shown } = createPresentation();
     render(route, undefined, PICKUP - 200);
-    const parcel = shown('mgd-parcel')[0];
+    const parcel = shown('parcel')[0];
     expect(parcel?.x).toBeCloseTo(PLAYER_X + 200);
-    expect(Math.abs((parcel?.y ?? 0) - route.pickup.y)).toBeLessThanOrEqual(3);
+    expect(Math.abs((parcel?.y ?? 0) - route.pickup.y)).toBeLessThanOrEqual(4);
 
     render(route, carrying, PICKUP, 210);
     // The one remaining parcel now hangs below the courier.
-    expect(shown('mgd-parcel')).toHaveLength(1);
-    expect(shown('mgd-parcel')[0]?.y).toBeGreaterThan(210);
-    expect(shown('mgd-parcel')[0]?.x).toBeLessThan(PLAYER_X);
+    expect(shown('parcel')).toHaveLength(1);
+    expect(shown('parcel')[0]?.y).toBeGreaterThan(210);
+    expect(shown('parcel')[0]?.x).toBeLessThan(PLAYER_X);
   });
 
   it('announces the customer at the screen edge only within the cue lead distance', () => {
     const { render, shown } = createPresentation();
-    const customer = customerTextureKey(0);
+    const customer = residentFrame(0, 'wave');
     render(route, carrying, DROP - LEAD - 1, 200);
     expect(shown(customer)).toHaveLength(0);
 
@@ -94,7 +94,7 @@ describe('delivery presentation', () => {
   it('shows the waiting customer at the drop and replaces the edge cue', () => {
     const { render, shown } = createPresentation();
     render(route, carrying, DROP - 300, 200);
-    const customers = shown(customerTextureKey(0));
+    const customers = shown(residentFrame(0, 'wave'));
     expect(customers).toHaveLength(1);
     expect(customers[0]?.x).toBeCloseTo(PLAYER_X + 300);
   });
@@ -104,9 +104,9 @@ describe('delivery presentation', () => {
     render(route, carrying, DROP - 20, 200);
     render(nextRoute, { ...carrying, phase: 'delivered', completedCount: 1 }, DROP + 10, 200);
 
-    expect(shown(customerTextureKey(0))).toHaveLength(1);
-    expect(shown('mgd-heart')).toHaveLength(1);
-    expect(shown('mgd-parcel')).toHaveLength(0);
+    expect(shown(residentFrame(0, 'happy'))).toHaveLength(1);
+    expect(shown('heart')).toHaveLength(1);
+    expect(shown('parcel')).toHaveLength(0);
   });
 
   it('shows no heart when the parcel was not handed over', () => {
@@ -114,9 +114,9 @@ describe('delivery presentation', () => {
     render(route, carrying, DROP - 20, 200);
     render(nextRoute, { ...carrying, phase: 'missed' }, DROP + 80, 200);
 
-    const [customer] = shown(customerTextureKey(0));
+    const [customer] = shown(residentFrame(0, 'walk'));
     expect(customer?.alpha).toBeLessThan(1);
-    expect(shown('mgd-heart')).toHaveLength(0);
+    expect(shown('heart')).toHaveLength(0);
   });
 
   it('starts again with the first customer after a retry', () => {
@@ -124,8 +124,8 @@ describe('delivery presentation', () => {
     render(route, carrying, DROP - 20, 200);
     render(nextRoute, { ...carrying, phase: 'delivered', completedCount: 1 }, DROP + 10, 200);
     render(route, undefined, 0);
-    expect(shown(customerTextureKey(0))).toHaveLength(0);
+    expect(shown(residentFrame(0, 'wave'))).toHaveLength(0);
     render(route, carrying, DROP - 300, 200);
-    expect(shown(customerTextureKey(0))).toHaveLength(1);
+    expect(shown(residentFrame(0, 'wave'))).toHaveLength(1);
   });
 });

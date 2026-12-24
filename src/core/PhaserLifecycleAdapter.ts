@@ -4,6 +4,11 @@ import type { LifecycleService } from './LifecycleService';
 /** Bridges browser and Phaser lifecycle events to the pure lifecycle service. */
 export class PhaserLifecycleAdapter {
   private destroyed = false;
+  /** The page covers the game with a rotate hint under the same condition. */
+  private readonly portrait =
+    typeof window.matchMedia === 'function'
+      ? window.matchMedia('(orientation: portrait)')
+      : undefined;
 
   constructor(
     private readonly game: Game,
@@ -17,6 +22,9 @@ export class PhaserLifecycleAdapter {
 
     window.addEventListener('pagehide', this.handlePageHide);
     window.addEventListener('pageshow', this.handlePageShow);
+
+    this.portrait?.addEventListener('change', this.handleOrientation);
+    if (this.portrait?.matches) lifecycleService.pause('portrait');
 
     if (document.hidden) {
       lifecycleService.pause('hidden');
@@ -37,6 +45,12 @@ export class PhaserLifecycleAdapter {
 
     window.removeEventListener('pagehide', this.handlePageHide);
     window.removeEventListener('pageshow', this.handlePageShow);
+    this.portrait?.removeEventListener('change', this.handleOrientation);
+  };
+
+  private readonly handleOrientation = (): void => {
+    if (this.portrait?.matches) this.lifecycleService.pause('portrait');
+    else this.lifecycleService.resume('portrait');
   };
 
   private readonly handleBlur = (): void => {

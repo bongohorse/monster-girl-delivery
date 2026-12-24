@@ -1,18 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
-import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
-import { ViewportService } from '../../src/core/ViewportService';
-import { getStreetTopY } from '../../src/game/CityBackdropLayout';
 import {
-  createPrototypeFlightBounds,
-  getPrototypePlayerX,
-  getPrototypeVerticalOffset,
-  getPrototypeVerticalProjection,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
-  PROTOTYPE_LOGICAL_PLAYABLE_HEIGHT,
   PROTOTYPE_PLAYER_LOGICAL_VERTICAL_EXTENTS,
-  projectLogicalYToScreen,
 } from '../../src/game/PrototypeFlightLayout';
+import { CORRIDOR_HEIGHT } from '../../src/game/Stage';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
   PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
@@ -23,31 +14,15 @@ import {
   PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
   PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
 } from '../../src/generation/PrototypeHazardPatternFixtures';
-import { projectHazardHitboxToScreen } from '../../src/hazards/PrototypeHazard';
 import {
   createPrototypePlayerHitbox,
   doLogicalHitboxesOverlap,
   isPlayerCollidingWithHazard,
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
 } from '../../src/systems/HazardCollision';
-import {
-  createPrototypeRunState,
-  stepPrototypeRun,
-} from '../../src/systems/PrototypeRunSimulation';
 import type { VerticalFlightState } from '../../src/systems/VerticalFlightSimulation';
 
-describe('Issue #177: viewport-height-dependent permanent floor safe lane regression', () => {
-  const VIEWPORT_BASELINE_PHONE = new ViewportService(844, 390).getSnapshot();
-  const VIEWPORT_TALL_DESKTOP = new ViewportService(1_280, 720).getSnapshot();
-  const VIEWPORT_TABLET = new ViewportService(1_024, 768).getSnapshot();
-  const VIEWPORT_ULTRAWIDE_1080P = new ViewportService(1_920, 1_080).getSnapshot();
-  const VIEWPORT_IPHONE_SAFE_AREA = new ViewportService(844, 390, {
-    top: 0,
-    right: 44,
-    bottom: 21,
-    left: 44,
-  }).getSnapshot();
-
+describe('Issue #177: permanent floor safe lane regression', () => {
   const corridorBottomHazard = PROTOTYPE_CORRIDOR_PATTERN.entries.find(
     (entry) => entry.id === 'corridor-bottom',
   );
@@ -55,23 +30,7 @@ describe('Issue #177: viewport-height-dependent permanent floor safe lane regres
     throw new Error('Expected corridor-bottom fixture in PROTOTYPE_CORRIDOR_PATTERN.');
   }
 
-  it('preserves the authored floor while allowing a higher ceiling on taller viewports', () => {
-    const viewports = [
-      VIEWPORT_BASELINE_PHONE,
-      VIEWPORT_TALL_DESKTOP,
-      VIEWPORT_TABLET,
-      VIEWPORT_ULTRAWIDE_1080P,
-      VIEWPORT_IPHONE_SAFE_AREA,
-    ];
-
-    for (const vp of viewports) {
-      const bounds = createPrototypeFlightBounds(vp);
-      expect(bounds.ceilingY).toBeLessThanOrEqual(28);
-      expect(bounds.floorY).toBe(362);
-    }
-  });
-
-  it('eliminates the permanent floor safe lane on tall viewports (player at floor collides with corridor-bottom)', () => {
+  it('eliminates the permanent floor safe lane (player at floor collides with corridor-bottom)', () => {
     const floorFlightState: VerticalFlightState = {
       positionY: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.floorY,
       velocityY: 0,
@@ -101,160 +60,9 @@ describe('Issue #177: viewport-height-dependent permanent floor safe lane regres
     ).toBe(true);
   });
 
-  it('produces bit-for-bit identical run simulation outcomes when idling at floor across all viewports', () => {
-    const viewports = [
-      VIEWPORT_BASELINE_PHONE,
-      VIEWPORT_TALL_DESKTOP,
-      VIEWPORT_TABLET,
-      VIEWPORT_ULTRAWIDE_1080P,
-      VIEWPORT_IPHONE_SAFE_AREA,
-    ];
-
-    const simulationResults = viewports.map((vp) => {
-      const bounds = createPrototypeFlightBounds(vp);
-      let run = createPrototypeRunState(bounds);
-
-      // Place player at the floor from distance 0
-      run = {
-        ...run,
-        flight: { positionY: bounds.floorY, velocityY: 0 },
-      };
-
-      const dt = 1 / 60;
-      let totalSteps = 0;
-      const maxSteps = 300;
-
-      while (run.phase === 'running' && totalSteps < maxSteps) {
-        const stepResult = stepPrototypeRun(run, dt, {
-          flightBounds: bounds,
-          flightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-          hazards: [corridorBottomHazard],
-          runMotionTuning: PROTOTYPE_RUN_MOTION_DEFAULTS,
-          thrustHeld: false,
-        });
-        run = stepResult.state;
-        totalSteps += 1;
-      }
-
-      return {
-        phase: run.phase,
-        finalDistance: run.motion.distance,
-        finalPositionY: run.flight.positionY,
-        stepsUntilDeath: totalSteps,
-      };
-    });
-
-    // Every viewport must produce death at the exact same step and distance!
-    const baselineResult = simulationResults[0];
-    expect(baselineResult).toBeDefined();
-    if (!baselineResult) return;
-
-    expect(baselineResult.phase).toBe('dead');
-    expect(baselineResult.finalPositionY).toBe(362);
-
-    for (let index = 1; index < simulationResults.length; index += 1) {
-      expect(simulationResults[index]).toEqual(baselineResult);
-    }
-  });
-
-  it('preserves exact presentation-simulation collision alignment via unified vertical projection', () => {
-    const viewports = [
-      { vp: VIEWPORT_BASELINE_PHONE, expectedScale: 1, expectedOffset: 0 },
-      { vp: VIEWPORT_TALL_DESKTOP, expectedScale: 1, expectedOffset: 330 },
-      { vp: VIEWPORT_TABLET, expectedScale: 1, expectedOffset: 378 },
-      { vp: VIEWPORT_ULTRAWIDE_1080P, expectedScale: 1, expectedOffset: 690 },
-      {
-        vp: new ViewportService(800, 300).getSnapshot(),
-        expectedScale: 300 / 390,
-        expectedOffset: 0,
-      },
-      {
-        vp: new ViewportService(640, 360).getSnapshot(),
-        expectedScale: 360 / 390,
-        expectedOffset: 0,
-      },
-    ];
-
-    for (const { vp, expectedScale, expectedOffset } of viewports) {
-      const projection = getPrototypeVerticalProjection(vp);
-      expect(projection.scaleY).toBeCloseTo(expectedScale, 6);
-      expect(projection.offsetY).toBe(expectedOffset);
-
-      const playerScreenX = getPrototypePlayerX(vp);
-      const runState = { distance: 180 };
-      const floorFlightState = {
-        positionY: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.floorY,
-        velocityY: 0,
-      };
-
-      const projectedHazardHitbox = projectHazardHitboxToScreen(
-        corridorBottomHazard,
-        runState,
-        playerScreenX,
-        projection,
-      );
-
-      const playerLogicalHitbox = createPrototypePlayerHitbox(
-        runState,
-        floorFlightState,
-        PROTOTYPE_PLAYER_COLLISION_EXTENTS,
-      );
-      const playerScreenHitbox = {
-        left: playerLogicalHitbox.left + (playerScreenX - runState.distance),
-        right: playerLogicalHitbox.right + (playerScreenX - runState.distance),
-        top: projectLogicalYToScreen(playerLogicalHitbox.top, projection),
-        bottom: projectLogicalYToScreen(playerLogicalHitbox.bottom, projection),
-      };
-
-      // Screen overlap must match logical overlap scaled by projection.scaleY
-      const logicalVerticalOverlap = corridorBottomHazard.hitbox.bottom - playerLogicalHitbox.top;
-      const screenVerticalOverlap = projectedHazardHitbox.bottom - playerScreenHitbox.top;
-      expect(logicalVerticalOverlap).toBe(4);
-      expect(screenVerticalOverlap).toBeCloseTo(4 * projection.scaleY, 6);
-      expect(screenVerticalOverlap).toBeGreaterThan(0);
-      expect(doLogicalHitboxesOverlap(playerScreenHitbox, projectedHazardHitbox)).toBe(true);
-    }
-  });
-
-  it('keeps ground presentation anchored to the logical arena across viewports', () => {
-    const baselineStreetTop = getStreetTopY(VIEWPORT_BASELINE_PHONE);
-    const tallStreetTop = getStreetTopY(VIEWPORT_TALL_DESKTOP);
-    const tabletStreetTop = getStreetTopY(VIEWPORT_TABLET);
-    const shortStreetTop = getStreetTopY(new ViewportService(800, 300).getSnapshot());
-
-    // Logical ground is at 390 - 12 = 378
-    expect(baselineStreetTop).toBe(378);
-    // On 720p: bottom anchor 330 + 378 = 708
-    expect(tallStreetTop).toBe(708);
-    // On 768p: bottom anchor 378 + 378 = 756
-    expect(tabletStreetTop).toBe(756);
-    // On 300p: 378 * (300 / 390) = 290.769...
-    expect(shortStreetTop).toBeCloseTo(378 * (300 / 390), 2);
-
-    // On 1:1 viewports, player at floor (positionY 362) has feet at screenY:
-    // playerScreenY = positionY + verticalOffset = 362 + offset
-    // streetTop = 378 + offset
-    // Difference is ALWAYS 16px!
-    const baselineOffset = getPrototypeVerticalOffset(VIEWPORT_BASELINE_PHONE);
-    const tallOffset = getPrototypeVerticalOffset(VIEWPORT_TALL_DESKTOP);
-    const tabletOffset = getPrototypeVerticalOffset(VIEWPORT_TABLET);
-
-    expect(baselineStreetTop - (362 + baselineOffset)).toBe(16);
-    expect(tallStreetTop - (362 + tallOffset)).toBe(16);
-    expect(tabletStreetTop - (362 + tabletOffset)).toBe(16);
-
-    // On short viewport, difference is 16 * scaleY
-    const shortProjection = getPrototypeVerticalProjection({
-      height: 300,
-      safeArea: { top: 0, bottom: 0, left: 0, right: 0 },
-    });
-    const playerScreenY = projectLogicalYToScreen(362, shortProjection);
-    expect(shortStreetTop - playerScreenY).toBeCloseTo(16 * shortProjection.scaleY, 2);
-  });
-
   it('retains the authored baseline for pattern validation, reachability and hazard templates', () => {
-    // 1. Authored baseline size (live tall viewports additionally expose negative Y)
-    expect(PROTOTYPE_LOGICAL_PLAYABLE_HEIGHT).toBe(390);
+    // 1. Authored baseline size
+    expect(CORRIDOR_HEIGHT).toBe(390);
 
     // 2. Flight bounds and vertical extents
     expect(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.ceilingY).toBe(28);
@@ -273,7 +81,7 @@ describe('Issue #177: viewport-height-dependent permanent floor safe lane regres
       (PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS.playableTop +
         PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS.playableBottom) /
       2;
-    const arenaCenter = PROTOTYPE_LOGICAL_PLAYABLE_HEIGHT / 2;
+    const arenaCenter = CORRIDOR_HEIGHT / 2;
 
     expect(flightBoundsCenter).toBe(195);
     expect(playableCorridorCenter).toBe(195);
@@ -316,7 +124,7 @@ describe('Issue #177: viewport-height-dependent permanent floor safe lane regres
     for (const pattern of PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES) {
       for (const entry of pattern.entries) {
         expect(entry.hitbox.top).toBeGreaterThanOrEqual(0);
-        expect(entry.hitbox.bottom).toBeLessThanOrEqual(PROTOTYPE_LOGICAL_PLAYABLE_HEIGHT);
+        expect(entry.hitbox.bottom).toBeLessThanOrEqual(CORRIDOR_HEIGHT);
         expect(entry.hitbox.top).toBeLessThan(entry.hitbox.bottom);
         expect(entry.hitbox.left).toBeLessThan(entry.hitbox.right);
       }
@@ -328,120 +136,6 @@ describe('Issue #177: viewport-height-dependent permanent floor safe lane regres
       );
       expect(validationResult.valid).toBe(true);
       expect(validationResult.issues).toHaveLength(0);
-    }
-  });
-
-  it('guarantees presentation safety across short and tall viewports with and without safe-area insets', () => {
-    const testViewports = [
-      // Short viewports
-      { name: '800x300 short landscape', vp: new ViewportService(800, 300).getSnapshot() },
-      { name: '640x360 Android landscape', vp: new ViewportService(640, 360).getSnapshot() },
-      { name: '667x375 iPhone 8/SE landscape', vp: new ViewportService(667, 375).getSnapshot() },
-      // Baseline and tall viewports
-      { name: '844x390 baseline landscape', vp: VIEWPORT_BASELINE_PHONE },
-      { name: '1280x720 tall desktop', vp: VIEWPORT_TALL_DESKTOP },
-      { name: '1024x768 tablet', vp: VIEWPORT_TABLET },
-      // Safe-area insets on short viewports
-      {
-        name: '800x300 with insets',
-        vp: new ViewportService(800, 300, {
-          top: 12,
-          right: 20,
-          bottom: 16,
-          left: 20,
-        }).getSnapshot(),
-      },
-      {
-        name: '640x360 with insets',
-        vp: new ViewportService(640, 360, {
-          top: 10,
-          right: 30,
-          bottom: 15,
-          left: 30,
-        }).getSnapshot(),
-      },
-      // Safe-area insets on baseline and tall viewports
-      {
-        name: '844x390 with iPhone insets',
-        vp: VIEWPORT_IPHONE_SAFE_AREA,
-      },
-      {
-        name: '1280x720 with insets',
-        vp: new ViewportService(1280, 720, {
-          top: 24,
-          right: 0,
-          bottom: 34,
-          left: 0,
-        }).getSnapshot(),
-      },
-    ];
-
-    for (const { name, vp } of testViewports) {
-      // 1. Floor remains fixed; taller viewports extend the ceiling
-      const bounds = createPrototypeFlightBounds(vp);
-      expect(bounds.floorY, `${name}: floor`).toBe(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.floorY);
-
-      const projection = getPrototypeVerticalProjection(vp);
-      expect(projection.scaleY, `${name}: scaleY must be positive`).toBeGreaterThan(0);
-      expect(projection.scaleY, `${name}: scaleY must be <= 1`).toBeLessThanOrEqual(1);
-
-      const safeTop = Math.min(vp.height, vp.safeArea.top);
-      const safeBottom = vp.height - Math.min(vp.height - safeTop, vp.safeArea.bottom);
-
-      // 2. Player body and collision bounds at the actual dynamic ceiling
-      const playerCeilingY = projectLogicalYToScreen(bounds.ceilingY, projection);
-      const playerCeilingCollisionTop = projectLogicalYToScreen(bounds.ceilingY - 24, projection);
-      const playerCeilingVisualTop = projectLogicalYToScreen(bounds.ceilingY - 28, projection);
-
-      expect(playerCeilingY, `${name}: player ceiling Y >= safeTop`).toBeGreaterThanOrEqual(
-        safeTop - 1e-6,
-      );
-      expect(
-        playerCeilingCollisionTop,
-        `${name}: player ceiling collision top >= safeTop`,
-      ).toBeGreaterThanOrEqual(safeTop - 1e-6);
-      expect(
-        playerCeilingVisualTop,
-        `${name}: player ceiling visual top >= safeTop`,
-      ).toBeGreaterThanOrEqual(safeTop - 1e-6);
-
-      // 3. Player presentation bounds at floor (positionY = 362)
-      const playerFloorY = projectLogicalYToScreen(362, projection);
-      const playerFloorCollisionBottom = projectLogicalYToScreen(362 + 24, projection);
-      const playerFloorVisualBottom = projectLogicalYToScreen(390, projection);
-
-      expect(playerFloorY, `${name}: player floor Y <= safeBottom`).toBeLessThanOrEqual(
-        safeBottom + 1e-6,
-      );
-      expect(
-        playerFloorCollisionBottom,
-        `${name}: player floor collision bottom <= safeBottom`,
-      ).toBeLessThanOrEqual(safeBottom + 1e-6);
-      expect(
-        playerFloorVisualBottom,
-        `${name}: player floor visual bottom <= safeBottom`,
-      ).toBeLessThanOrEqual(safeBottom + 1e-6);
-
-      // 4. Catalog hazards projection
-      for (const pattern of PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES) {
-        for (const entry of pattern.entries) {
-          const screenTop = projectLogicalYToScreen(entry.hitbox.top, projection);
-          const screenBottom = projectLogicalYToScreen(entry.hitbox.bottom, projection);
-
-          expect(screenTop, `${name}: hazard ${entry.id} top >= safeTop`).toBeGreaterThanOrEqual(
-            safeTop - 1e-6,
-          );
-          expect(
-            screenBottom,
-            `${name}: hazard ${entry.id} bottom <= safeBottom`,
-          ).toBeLessThanOrEqual(safeBottom + 1e-6);
-        }
-      }
-
-      // 5. World ground layout
-      const streetTop = getStreetTopY(vp);
-      expect(streetTop, `${name}: street top >= safeTop`).toBeGreaterThanOrEqual(safeTop - 1e-6);
-      expect(streetTop, `${name}: street top <= safeBottom`).toBeLessThanOrEqual(safeBottom + 1e-6);
     }
   });
 

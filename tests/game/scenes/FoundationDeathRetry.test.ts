@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAppServices } from '../../../src/core/AppServices';
 import { ViewportService } from '../../../src/core/ViewportService';
 import { DiagnosticsAccess } from '../../../src/devtools/DiagnosticsAccess';
-import { createPrototypeFlightBounds } from '../../../src/game/PrototypeFlightLayout';
 import { Foundation } from '../../../src/game/scenes/Foundation';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../../src/generation/FlightReachability';
 import {
@@ -11,19 +10,22 @@ import {
   PROTOTYPE_LIVE_RUN_SEED,
 } from '../../../src/generation/GeneratedHazardStream';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../../src/generation/LiveEncounterPolicy';
-import { createPrototypeHazardVerticalDomain } from '../../../src/generation/PrototypeHazardVerticalDomain';
 import * as TelegraphedHazardSimulation from '../../../src/hazards/TelegraphedHazardSimulation';
 import {
   createTelegraphedHazardSimulationState,
   stepTelegraphedHazardSimulation,
   type TelegraphedHazardSimulationState,
 } from '../../../src/hazards/TelegraphedHazardSimulation';
+import { EMPTY_DRAGON_MOUNT_RUN_STATE } from '../../../src/systems/DragonMount';
 import {
   enterPrototypeFailState,
+  PROTOTYPE_FAIL_STATE_DURATION_SECONDS,
   type PrototypeDeathRetryState,
 } from '../../../src/systems/PrototypeDeathRetryFlow';
 import { createPrototypeRunResultSnapshot } from '../../../src/systems/PrototypeRunResult';
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
+import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
+import { LIVE_HAZARD_CONTENT } from '../../support/LiveHazardContent';
 import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
 
 vi.mock('phaser', () => ({
@@ -44,8 +46,7 @@ const createHarness = () => {
   const services = createAppServices();
   const foundation = new Foundation(services, false);
   const viewportService = new ViewportService(400, 800);
-  const viewport = viewportService.getSnapshot();
-  const verticalDomain = createPrototypeHazardVerticalDomain(createPrototypeFlightBounds(viewport));
+  const verticalDomain = LIVE_HAZARD_CONTENT;
   const streamContext = Object.freeze({
     catalog: verticalDomain.catalog,
     constraints: verticalDomain.constraints,
@@ -53,9 +54,7 @@ const createHarness = () => {
     reachability: Object.freeze({
       flightState: Object.freeze({
         ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
-        positionY: verticalDomain.mapAuthoredCenterY(
-          PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState.positionY,
-        ),
+        positionY: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState.positionY,
       }),
       flightTuning: services.flightTuning.getSnapshot(),
       playerExtents: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
@@ -73,22 +72,14 @@ const createHarness = () => {
     { positionY: -10, runDistance: 0 },
   );
   const showcase = createRunShowcaseFake();
-  const playerPresentation = {
-    setFlightVelocity: vi.fn(),
-    resetFlightPose: vi.fn(),
-    destroy: vi.fn(),
-    setPosition: vi.fn(),
-    setRotation: vi.fn(),
-    setScale: vi.fn(),
-  };
+  const playerPresentation = createCourierPresentationFake();
   const generatedHazardPresentation = { destroy: vi.fn(), sync: vi.fn() };
-  const cityBackdropPresentation = { destroy: vi.fn(), render: vi.fn(), setTier: vi.fn() };
+  const cityBackdropPresentation = { destroy: vi.fn(), render: vi.fn(), startNextRun: vi.fn() };
   const cameraMain = { setOrigin: vi.fn(), setZoom: vi.fn() };
   cameraMain.setOrigin.mockReturnValue(cameraMain);
   cameraMain.setZoom.mockReturnValue(cameraMain);
 
   Reflect.set(foundation, 'viewportService', viewportService);
-  Reflect.set(foundation, 'hazardVerticalDomain', verticalDomain);
   Reflect.set(foundation, 'hazardStream', hazardStream);
   Reflect.set(foundation, 'telegraphedHazardState', telegraphedHazardState);
   Reflect.set(foundation, 'showcase', showcase);
@@ -157,6 +148,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Frames of 50 milliseconds from the hit to the moment a tap may retry. */
+const FRAMES_UNTIL_RETRY = Math.ceil(PROTOTYPE_FAIL_STATE_DURATION_SECONDS / 0.05);
+
 describe('Foundation M5 death-to-retry flow', () => {
   it('reveals the same earned delivery coins automatically or immediately on tap, then retries on a fresh tap', () => {
     const { foundation, services, showcase } = createHarness();
@@ -165,7 +159,7 @@ describe('Foundation M5 death-to-retry flow', () => {
       collectedValue: 2,
       earnedReward: 2,
       grazeCount: 0,
-      deliveryCount: 1,
+      deliveryCount: 4,
     });
     Reflect.set(foundation, 'runState', {
       phase: 'dead',
@@ -175,16 +169,17 @@ describe('Foundation M5 death-to-retry flow', () => {
     } satisfies PrototypeRunState);
     Reflect.set(foundation, 'deathRetryState', enterPrototypeFailState(result));
 
-    for (let frame = 0; frame < 11; frame++) foundation.update(0, 50);
+    for (let frame = 1; frame < FRAMES_UNTIL_RETRY; frame += 1) foundation.update(0, 50);
     expect(getDeathRetryState(foundation).phase).toBe('fail-state');
-    expect(showcase.showResult).toHaveBeenLastCalledWith(result, 1, false);
+    const counted = showcase.showResult.mock.calls.map(([, shown]) => shown);
+    expect(counted).toEqual([0, 1, 2, 3]);
     expect(getRunState(foundation).finalResult).toBe(result);
 
     Reflect.set(foundation, 'deathRetryState', enterPrototypeFailState(result));
     services.input.pressPointer(1, 'touch');
     foundation.update(0, 0);
     expect(getDeathRetryState(foundation).phase).toBe('retry-ready');
-    expect(showcase.showResult).toHaveBeenLastCalledWith(result, 1, true);
+    expect(showcase.showResult).toHaveBeenLastCalledWith(result, 4, true);
     expect(getRunState(foundation).finalResult).toBe(result);
 
     services.input.releasePointer(1);
@@ -219,7 +214,7 @@ describe('Foundation M5 death-to-retry flow', () => {
     expect(access.getGestureSnapshot(1_080)).toMatchObject({ phase: 'holding', claimed: true });
     expect(render).toHaveBeenCalled();
     now.mockReturnValue(1_500);
-    for (let frame = 0; frame < 15; frame += 1) foundation.update(0, 50);
+    for (let frame = 0; frame < FRAMES_UNTIL_RETRY; frame += 1) foundation.update(0, 50);
     expect(getDeathRetryState(foundation).phase).toBe('retry-ready');
     expect(getRunState(foundation).phase).toBe('dead');
     expect(access.getGestureSnapshot(1_500).phase).toBe('holding');
@@ -281,7 +276,7 @@ describe('Foundation M5 death-to-retry flow', () => {
   it('claims a failed multi-touch diagnostics attempt without retrying, then allows a normal single-touch retry', () => {
     const { foundation, services } = createHarness();
     forceLethalCollision(foundation);
-    for (let frame = 0; frame < 15; frame += 1) foundation.update(0, 50);
+    for (let frame = 0; frame < FRAMES_UNTIL_RETRY; frame += 1) foundation.update(0, 50);
     expect(getDeathRetryState(foundation).phase).toBe('retry-ready');
 
     const access = new DiagnosticsAccess(null);
@@ -377,7 +372,7 @@ describe('Foundation M5 death-to-retry flow', () => {
     services.input.pressPointer(4, 'touch');
     foundation.update(0, 50);
     services.input.releasePointer(4);
-    for (let frame = 0; frame < 11; frame += 1) {
+    for (let frame = 2; frame < FRAMES_UNTIL_RETRY; frame += 1) {
       foundation.update(0, 50);
     }
 
@@ -482,6 +477,17 @@ describe('Foundation M5 death-to-retry flow', () => {
     expect(getRunState(foundation).motion.distance).toBeGreaterThan(0);
   });
 
+  it('ends the run from the Director panel even while the dragon protects her', () => {
+    const { foundation, showcase } = createHarness();
+    Reflect.set(foundation, 'runState', {
+      ...getRunState(foundation),
+      mount: { ...EMPTY_DRAGON_MOUNT_RUN_STATE, riding: true },
+    });
+    (Reflect.get(foundation, 'handleDirectorDeath') as () => void)();
+    expect(getRunState(foundation).phase).toBe('dead');
+    expect(showcase.endRun).toHaveBeenCalledOnce();
+  });
+
   it.each(['directorGodModeEnabled', 'directorAutoHazardsEnabled'])(
     'keeps a run out of the records once %s helped, until the next run',
     (setting) => {
@@ -530,14 +536,10 @@ describe('Foundation M5 death-to-retry flow', () => {
       playerPresentation,
       cityBackdropPresentation,
       services,
-      viewportService,
     } = createHarness();
-    const restartRun = (
-      Reflect.get(foundation, 'restartRun') as (
-        viewport: ReturnType<ViewportService['getSnapshot']>,
-        seed: number,
-      ) => void
-    ).bind(foundation);
+    const restartRun = (Reflect.get(foundation, 'restartRun') as (seed: number) => void).bind(
+      foundation,
+    );
     const result = createPrototypeRunResultSnapshot(600, {
       collectedCount: 0,
       collectedValue: 0,
@@ -555,7 +557,7 @@ describe('Foundation M5 death-to-retry flow', () => {
       Reflect.set(foundation, 'deathRetryState', enterPrototypeFailState(result));
       services.input.pressPointer(seed, 'touch');
 
-      restartRun(viewportService.getSnapshot(), seed);
+      restartRun(seed);
 
       expect(getRunState(foundation)).toMatchObject({ phase: 'running', motion: { distance: 0 } });
       expect(getRunState(foundation).finalResult).toBeUndefined();

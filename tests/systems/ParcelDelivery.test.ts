@@ -5,11 +5,9 @@ import {
   type ParcelDeliveryRunState,
   stepParcelDelivery,
 } from '../../src/systems/ParcelDelivery';
-import {
-  createPrototypeRunState,
-  stepPrototypeRun,
-} from '../../src/systems/PrototypeRunSimulation';
+import { stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
 import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
+import { createAirborneRunState } from '../support/AirborneRunState';
 
 const route = Object.freeze({
   customerIndex: 0,
@@ -50,7 +48,7 @@ describe('one optional parcel in the Endless run', () => {
       pickup: { runDistance: 800, y: 195 },
       recipient: { runDistance: 1_100, y: 195 },
     };
-    const first = stepPrototypeRun(createPrototypeRunState(bounds), 6, {
+    const first = stepPrototypeRun(createAirborneRunState(bounds), 6, {
       deliveryRoute: route,
       flightBounds: bounds,
       flightTuning,
@@ -106,7 +104,7 @@ describe('one optional parcel in the Endless run', () => {
   });
 
   it('adds 100 bonus coins at death after a completed handoff, without changing meters', () => {
-    const delivered = stepPrototypeRun(createPrototypeRunState(bounds), 6, {
+    const delivered = stepPrototypeRun(createAirborneRunState(bounds), 6, {
       deliveryRoute: route,
       flightBounds: bounds,
       flightTuning,
@@ -132,7 +130,7 @@ describe('one optional parcel in the Endless run', () => {
   });
 
   it('is driven by the authoritative run simulation when a safe route is supplied', () => {
-    const result = stepPrototypeRun(createPrototypeRunState(bounds), 6, {
+    const result = stepPrototypeRun(createAirborneRunState(bounds), 6, {
       deliveryRoute: route,
       flightBounds: bounds,
       flightTuning,
@@ -171,7 +169,7 @@ describe('one optional parcel in the Endless run', () => {
   });
 
   it('awards nothing for a package still being carried when the run ends', () => {
-    const pickedUp = stepPrototypeRun(createPrototypeRunState(bounds), 3, {
+    const pickedUp = stepPrototypeRun(createAirborneRunState(bounds), 3, {
       deliveryRoute: route,
       flightBounds: bounds,
       flightTuning,

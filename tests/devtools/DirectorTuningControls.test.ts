@@ -156,7 +156,7 @@ describe('DirectorTuningControls', () => {
     interactive.handlers.get('pointerdown')?.(undefined, undefined, undefined, { stopPropagation });
     expect(stopPropagation).toHaveBeenCalledOnce();
     expect(input.getSnapshot().gameplayBlocked).toBe(true);
-    expect(runMotion.getSnapshot().baseScrollSpeed).toBe(375);
+    expect(runMotion.getSnapshot().baseScrollSpeed).toBe(345);
 
     interactive.handlers.get('pointerup')?.(undefined, undefined, undefined, { stopPropagation });
     expect(input.getSnapshot().gameplayBlocked).toBe(false);

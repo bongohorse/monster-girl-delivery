@@ -25,7 +25,7 @@ describe('spaced parcel routes', () => {
     );
     expect(FIRST_DELIVERY_PROTECTED_INTERVALS).toMatchObject([
       { start: 1_410, end: 1_560 },
-      { start: 4_320, end: 4_920 },
+      { start: 4_320, end: 4_960 },
     ]);
   });
 

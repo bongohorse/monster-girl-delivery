@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   getLogicalCollectibleSpawnIdentity,
   getNextGeneratedCollectiblePruneDistance,
+  PROTOTYPE_COLLECTIBLE_RETAIN_BEHIND_DISTANCE,
+  PROTOTYPE_GEM_VALUE,
   reconcileGeneratedCollectibles,
 } from '../../src/generation/GeneratedCollectibles';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
@@ -69,6 +71,7 @@ describe('GeneratedCollectibles', () => {
 
     expect(initial).toHaveLength(5);
     expect(initial.every((spawn) => spawn.intent === 'risk-reward')).toBe(true);
+    expect(initial.filter((spawn) => spawn.value === PROTOTYPE_GEM_VALUE)).toHaveLength(1);
     expect(preserved).toEqual(initial);
     expect(preserved[0]).toBe(initial[0]);
   });
@@ -87,7 +90,9 @@ describe('GeneratedCollectibles', () => {
     const second = Object.freeze({ ...first, pathId: 'second', runDistance: 140 });
 
     expect(getNextGeneratedCollectiblePruneDistance([])).toBeNull();
-    expect(getNextGeneratedCollectiblePruneDistance([first, second])).toBe(240);
+    expect(getNextGeneratedCollectiblePruneDistance([first, second])).toBe(
+      80 + PROTOTYPE_COLLECTIBLE_RETAIN_BEHIND_DISTANCE,
+    );
     expect(getNextGeneratedCollectiblePruneDistance([first], 20)).toBe(100);
     expect(() => getNextGeneratedCollectiblePruneDistance([first], -1)).toThrow(RangeError);
   });
@@ -110,8 +115,18 @@ describe('GeneratedCollectibles', () => {
       [PROTOTYPE_CORRIDOR_PATTERN],
       0,
     );
-    const retained = reconcileGeneratedCollectibles(initial, [], [], 240);
-    const evicted = reconcileGeneratedCollectibles(initial, [], [], 500);
+    const retained = reconcileGeneratedCollectibles(
+      initial,
+      [],
+      [],
+      80 + PROTOTYPE_COLLECTIBLE_RETAIN_BEHIND_DISTANCE,
+    );
+    const evicted = reconcileGeneratedCollectibles(
+      initial,
+      [],
+      [],
+      321 + PROTOTYPE_COLLECTIBLE_RETAIN_BEHIND_DISTANCE,
+    );
 
     expect(retained.map((spawn) => spawn.runDistance)).toEqual([80, 140, 184, 248, 320]);
     expect(evicted).toEqual([]);

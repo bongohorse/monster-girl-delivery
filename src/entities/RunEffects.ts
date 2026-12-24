@@ -1,79 +1,157 @@
 import type { GameObjects, Scene } from 'phaser';
-import { createGameText, toFontSize } from '../ui/GameTextStyle';
+import { createGameText, UI_COLORS } from '../ui/GameTextStyle';
+import { ART_ATLAS_KEY, ART_UNIT, addArt } from './GameArt';
 
 const EFFECT_DEPTH = 40;
 const POPUP_COUNT = 6;
-const FLAME_TINTS = [0xffe08a, 0xffb03b, 0xff7a2f, 0xe2484f];
+const FIRE_TINTS = [0xffffff, 0xffe27a, 0xffa52e, 0xff5a2a];
 const CONFETTI_TINTS = [0xffd24a, 0xff8fa8, 0x8fe3c4, 0x9fd0ff, 0xffffff];
+const DUST_TINTS = [0xd9cdf2, 0xb7a6dc];
+/** Pack nozzle relative to the courier's position anchor. */
+const NOZZLE = { x: -20, y: 26 } as const;
+/** The jet only stirs up the street while she flies this close to it. */
+const GROUND_EFFECT_HEIGHT = 150;
+
+export interface CourierTrail {
+  readonly grounded: boolean;
+  /** True only in the frame that touches the street after a flight. */
+  readonly landed: boolean;
+  readonly streetY: number;
+  readonly thrusting: boolean;
+  readonly x: number;
+  readonly y: number;
+}
+
+type Emitter = GameObjects.Particles.ParticleEmitter;
 
 /** Short-lived visual feedback. It reacts to run events and never decides or counts anything. */
 export class RunEffects {
-  private readonly bursts: GameObjects.Particles.ParticleEmitter;
-  private readonly confetti: GameObjects.Particles.ParticleEmitter;
-  private readonly flame: GameObjects.Particles.ParticleEmitter;
-  private readonly hearts: GameObjects.Particles.ParticleEmitter;
-  private readonly streaks: GameObjects.Particles.ParticleEmitter;
+  private readonly bursts: Emitter;
+  private readonly confetti: Emitter;
+  private readonly dust: Emitter;
+  private readonly dustBursts: Emitter;
+  private readonly exhaust: Emitter;
+  private readonly exhaustFloor: GameObjects.Particles.ParticleBounds;
+  private readonly hearts: Emitter;
   private readonly popups: GameObjects.Text[];
+  private readonly rings: GameObjects.Image[];
+  private readonly shadow: GameObjects.Image;
+  private readonly smoke: Emitter;
+  private readonly splash: Emitter;
+  private readonly streaks: Emitter;
+  private readonly twinkles: Emitter;
   private nextPopup = 0;
+  private nextRing = 0;
 
   constructor(private readonly scene: Scene) {
-    this.flame = scene.add
-      .particles(0, 0, 'mgd-pixel', {
-        alpha: { start: 0.95, end: 0 },
-        emitting: false,
-        frequency: 14,
-        lifespan: { min: 160, max: 340 },
-        scale: { start: 1.5, end: 0.4 },
-        speedX: { min: -260, max: -120 },
-        speedY: { min: 90, max: 230 },
-        tint: FLAME_TINTS,
-      })
-      .setDepth(-2);
-    this.bursts = scene.add
-      .particles(0, 0, 'mgd-pixel', {
-        alpha: { start: 1, end: 0 },
-        emitting: false,
-        lifespan: { min: 200, max: 460 },
-        scale: { start: 1.3, end: 0.2 },
-        speed: { min: 60, max: 240 },
-        tint: FLAME_TINTS,
-      })
-      .setDepth(EFFECT_DEPTH);
-    this.confetti = scene.add
-      .particles(0, 0, 'mgd-pixel', {
-        alpha: { start: 1, end: 0 },
-        emitting: false,
-        gravityY: 420,
-        lifespan: { min: 600, max: 1_100 },
-        rotate: { min: 0, max: 360 },
-        scale: { min: 0.9, max: 1.9 },
-        speedX: { min: -260, max: 160 },
-        speedY: { min: -300, max: -60 },
-        tint: CONFETTI_TINTS,
-      })
-      .setDepth(EFFECT_DEPTH);
-    this.hearts = scene.add
-      .particles(0, 0, 'mgd-heart', {
-        alpha: { start: 1, end: 0 },
-        emitting: false,
-        lifespan: { min: 700, max: 1_200 },
-        scale: { start: 0.7, end: 0.4 },
-        speedX: { min: -230, max: -90 },
-        speedY: { min: -140, max: -40 },
-      })
-      .setDepth(EFFECT_DEPTH);
-    this.streaks = scene.add
-      .particles(0, 0, 'mgd-pixel', {
-        alpha: { start: 0.45, end: 0 },
-        emitting: false,
-        lifespan: 620,
-        scaleX: { min: 14, max: 34 },
-        scaleY: 0.5,
-        speedX: { min: -1_700, max: -1_100 },
-      })
-      .setDepth(-60);
+    const emitter = (
+      frame: string,
+      depth: number,
+      config: Phaser.Types.GameObjects.Particles.ParticleEmitterConfig,
+    ): Emitter =>
+      scene.add
+        .particles(0, 0, ART_ATLAS_KEY, { emitting: false, frame, ...config })
+        .setDepth(depth);
+    const size = (start: number, end: number) => ({ start: ART_UNIT * start, end: ART_UNIT * end });
+
+    // Hidden until the first `follow` places it below the courier.
+    this.shadow = addArt(scene, 'shadow', -3).setVisible(false);
+    this.exhaust = emitter('spark', -2, {
+      alpha: { start: 1, end: 0 },
+      bounce: 0.4,
+      frequency: 16,
+      gravityY: 500,
+      lifespan: { min: 220, max: 420 },
+      rotate: { onEmit: (particle) => 90 + (particle ? -particle.velocityX * 0.12 : 0) },
+      scale: size(1.3, 0.5),
+      speedX: { min: -190, max: -40 },
+      speedY: { min: 330, max: 620 },
+      tint: FIRE_TINTS,
+    });
+    // Sparks skip over the street instead of falling through it.
+    this.exhaustFloor = this.exhaust.addParticleBounds(-200, -400, 4_000, 800, false, false, false);
+    this.smoke = emitter('puff', -4, {
+      alpha: { start: 0.4, end: 0 },
+      frequency: 42,
+      lifespan: { min: 380, max: 620 },
+      scale: size(0.25, 0.95),
+      speedX: { min: -300, max: -200 },
+      speedY: { min: 90, max: 190 },
+      tint: DUST_TINTS,
+    });
+    this.splash = emitter('puff', -2, {
+      alpha: { start: 0.6, end: 0 },
+      frequency: 34,
+      lifespan: { min: 240, max: 440 },
+      scale: size(0.25, 0.85),
+      speedX: { min: -420, max: 80 },
+      speedY: { min: -90, max: -10 },
+      tint: DUST_TINTS,
+    });
+    // Bursts need their own emitter: `explode` permanently ends the flow of a streaming one.
+    this.dustBursts = emitter('puff', -2, {
+      alpha: { start: 0.6, end: 0 },
+      lifespan: { min: 260, max: 480 },
+      scale: size(0.25, 0.9),
+      speedX: { min: -420, max: 120 },
+      speedY: { min: -90, max: -10 },
+      tint: DUST_TINTS,
+    });
+    this.dust = emitter('puff', -2, {
+      alpha: { start: 0.5, end: 0 },
+      frequency: 95,
+      lifespan: { min: 260, max: 420 },
+      scale: size(0.18, 0.6),
+      speedX: { min: -300, max: -190 },
+      speedY: { min: -60, max: -15 },
+      tint: DUST_TINTS,
+    });
+    this.bursts = emitter('spark', EFFECT_DEPTH, {
+      alpha: { start: 1, end: 0 },
+      lifespan: { min: 240, max: 520 },
+      rotate: {
+        onEmit: (particle) =>
+          particle ? (Math.atan2(particle.velocityY, particle.velocityX) * 180) / Math.PI : 0,
+      },
+      scale: size(1.9, 0.4),
+      speed: { min: 110, max: 420 },
+      tint: FIRE_TINTS,
+    });
+    this.twinkles = emitter('twinkle', EFFECT_DEPTH, {
+      alpha: { start: 1, end: 0 },
+      lifespan: { min: 220, max: 420 },
+      rotate: { min: 0, max: 90 },
+      scale: size(1, 0.15),
+      speedX: { min: -210, max: 40 },
+      speedY: { min: -120, max: 120 },
+      tint: [0xffffff, 0xfff2a0, 0xffd84a],
+    });
+    this.confetti = emitter('shard', EFFECT_DEPTH, {
+      alpha: { start: 1, end: 0 },
+      gravityY: 520,
+      lifespan: { min: 700, max: 1_200 },
+      rotate: { start: 0, end: 540 },
+      scale: { min: ART_UNIT * 0.6, max: ART_UNIT * 1.15 },
+      speedX: { min: -330, max: 190 },
+      speedY: { min: -380, max: -90 },
+      tint: CONFETTI_TINTS,
+    });
+    this.hearts = emitter('heart', EFFECT_DEPTH, {
+      alpha: { start: 1, end: 0 },
+      lifespan: { min: 700, max: 1_200 },
+      scale: size(0.7, 0.35),
+      speedX: { min: -230, max: -90 },
+      speedY: { min: -170, max: -50 },
+    });
+    this.streaks = emitter('streak', -60, {
+      alpha: { start: 0.55, end: 0 },
+      lifespan: 700,
+      scale: { min: ART_UNIT * 1.2, max: ART_UNIT * 2.4 },
+      speedX: { min: -2_300, max: -1_500 },
+    });
+    this.rings = [0, 1].map(() => addArt(scene, 'ring', EFFECT_DEPTH).setVisible(false));
     this.popups = Array.from({ length: POPUP_COUNT }, () =>
-      createGameText(scene, 18, '#ffffff')
+      createGameText(scene, 24, UI_COLORS.white)
         .setOrigin(0.5)
         .setDepth(EFFECT_DEPTH + 1)
         .setVisible(false),
@@ -84,60 +162,133 @@ export class RunEffects {
     for (const popup of this.popups) popup.setResolution(resolution);
   }
 
-  setThrust(active: boolean, courierX: number, courierY: number, scale: number): void {
-    this.flame.setPosition(courierX - 24 * scale, courierY + 18 * scale);
-    if (active === this.flame.emitting) return;
-    if (active) this.flame.start();
-    else this.flame.stop();
+  /** Continuous effects that follow the courier: jet, stirred dust, footfall and shadow. */
+  follow({ grounded, landed, streetY, thrusting, x, y }: Readonly<CourierTrail>): void {
+    const jetX = x + NOZZLE.x;
+    this.exhaust.setPosition(jetX, y + NOZZLE.y);
+    this.exhaustFloor.bounds.height = streetY + 6 - this.exhaustFloor.bounds.y;
+    this.smoke.setPosition(jetX, y + NOZZLE.y + 16);
+    this.splash.setPosition(jetX - 6, streetY + 4);
+    this.dust.setPosition(x - 8, streetY + 3);
+    this.toggle(this.exhaust, thrusting);
+    this.toggle(this.smoke, thrusting);
+    this.toggle(this.splash, thrusting && streetY - y < GROUND_EFFECT_HEIGHT);
+    this.toggle(this.dust, grounded);
+    if (landed) this.dustBursts.explode(7, x - 6, streetY + 3);
+    const height = Math.max(0, streetY - 28 - y);
+    this.shadow
+      .setVisible(true)
+      .setPosition(x - 2, streetY + 5)
+      .setScale(ART_UNIT * Math.max(0.35, 0.95 - height / 520), ART_UNIT * 0.8)
+      .setAlpha(Math.max(0.2, 0.9 - height / 420));
+  }
+
+  stopTrail(): void {
+    for (const emitter of [this.exhaust, this.smoke, this.splash, this.dust]) emitter.stop();
   }
 
   coins(x: number, y: number): void {
-    this.bursts.explode(3, x + 14, y);
+    this.twinkles.explode(4, x + 16, y - 4);
   }
 
   graze(x: number, y: number, text: string): void {
-    this.bursts.explode(9, x + 10, y);
-    this.popup(text, x + 34, y - 40, '#8ff0ff', 17);
+    this.bursts.explode(12, x + 10, y);
+    this.ring(x, y, 0x8ff0ff, 0.9);
+    this.popup(text, x + 44, y - 58, UI_COLORS.cool, 24);
   }
 
   pickup(x: number, y: number, text: string): void {
-    this.bursts.explode(12, x, y);
-    this.popup(text, x + 40, y - 52, '#ffe08a', 20);
+    this.twinkles.explode(14, x, y);
+    this.ring(x, y, 0xffd84a, 1.2);
+    this.popup(text, x + 50, y - 66, UI_COLORS.gold, 28);
   }
 
   delivered(x: number, y: number, text: string): void {
-    this.confetti.explode(34, x + 30, y);
-    this.hearts.explode(7, x + 30, y - 10);
-    this.popup(text, x + 90, y - 58, '#ffd24a', 26);
+    this.confetti.explode(46, x + 30, y);
+    this.hearts.explode(9, x + 30, y - 10);
+    this.ring(x + 20, y, 0xff8fa8, 1.7);
+    this.popup(text, x + 110, y - 74, UI_COLORS.gold, 36);
   }
 
   missed(x: number, y: number, text: string): void {
-    this.popup(text, x + 40, y - 48, '#ff9d9d', 20);
+    this.popup(text, x + 50, y - 62, UI_COLORS.bad, 26);
+  }
+
+  mounted(x: number, y: number, text: string): void {
+    this.bursts.explode(34, x, y);
+    this.twinkles.explode(20, x, y);
+    this.ring(x, y, 0x7dffc8, 2.6);
+    this.popup(text, x + 120, y - 78, UI_COLORS.gold, 34);
+  }
+
+  mountLost(x: number, y: number, text: string): void {
+    this.bursts.explode(38, x, y);
+    this.ring(x, y, 0xffffff, 2.2);
+    this.popup(text, x + 60, y - 70, UI_COLORS.bad, 28);
+    this.scene.cameras.main.shake(180, 0.004);
   }
 
   death(x: number, y: number): void {
-    this.bursts.explode(44, x, y);
-    this.scene.cameras.main.shake(260, 0.014);
-    this.scene.cameras.main.flash(90, 255, 235, 220, false);
+    this.stopTrail();
+    this.bursts.explode(46, x, y);
+    this.dustBursts.explode(16, x, y);
+    this.ring(x, y, 0xffffff, 2.4);
+    this.scene.cameras.main.shake(320, 0.006);
+    this.scene.cameras.main.flash(110, 255, 235, 220, false);
   }
 
   speedUp(width: number, height: number, text: string): void {
-    this.popup(text, width * 0.62, height * 0.62, '#ffd24a', 34);
+    this.popup(text, width * 0.6, height * 0.4, UI_COLORS.gold, 48);
     for (let index = 0; index < 18; index += 1) {
-      this.streaks.emitParticleAt(width + (index % 6) * 70, ((index * 67) % 100) * 0.01 * height);
+      this.streaks.emitParticleAt(width + (index % 6) * 90, ((index * 67) % 100) * 0.01 * height);
     }
   }
 
   destroy(): void {
-    this.flame.destroy();
-    this.bursts.destroy();
-    this.confetti.destroy();
-    this.hearts.destroy();
-    this.streaks.destroy();
-    for (const popup of this.popups) {
-      this.scene.tweens.killTweensOf(popup);
-      popup.destroy();
+    for (const emitter of [
+      this.bursts,
+      this.confetti,
+      this.dust,
+      this.dustBursts,
+      this.exhaust,
+      this.hearts,
+      this.smoke,
+      this.splash,
+      this.streaks,
+      this.twinkles,
+    ]) {
+      emitter.destroy();
     }
+    this.shadow.destroy();
+    this.scene.tweens.killTweensOf([...this.popups, ...this.rings]);
+    for (const object of [...this.popups, ...this.rings]) object.destroy();
+  }
+
+  private toggle(emitter: Emitter, active: boolean): void {
+    if (active === emitter.emitting) return;
+    if (active) emitter.start();
+    else emitter.stop();
+  }
+
+  private ring(x: number, y: number, tint: number, size: number): void {
+    const ring = this.rings[this.nextRing];
+    this.nextRing = (this.nextRing + 1) % this.rings.length;
+    if (!ring) return;
+    this.scene.tweens.killTweensOf(ring);
+    ring
+      .setPosition(x, y)
+      .setTint(tint)
+      .setAlpha(0.9)
+      .setScale(ART_UNIT * 0.3)
+      .setVisible(true);
+    this.scene.tweens.add({
+      targets: ring,
+      alpha: 0,
+      scale: ART_UNIT * size,
+      duration: 300,
+      ease: 'Quad.easeOut',
+      onComplete: () => ring.setVisible(false),
+    });
   }
 
   private popup(text: string, x: number, y: number, color: string, size: number): void {
@@ -148,17 +299,17 @@ export class RunEffects {
     popup
       .setText(text)
       .setColor(color)
-      .setFontSize(toFontSize(size))
-      .setPosition(x, Math.max(24, y))
+      .setFontSize(size)
+      .setPosition(x, Math.max(34, y))
       .setAlpha(1)
-      .setScale(0.5)
+      .setScale(0.4)
       .setVisible(true);
-    this.scene.tweens.add({ targets: popup, scale: 1, duration: 140, ease: 'Back.easeOut' });
+    this.scene.tweens.add({ targets: popup, scale: 1, duration: 180, ease: 'Back.easeOut' });
     this.scene.tweens.add({
       targets: popup,
-      y: Math.max(12, y - 26),
+      y: Math.max(20, y - 30),
       alpha: 0,
-      delay: 420,
+      delay: 520,
       duration: 380,
       onComplete: () => popup.setVisible(false),
     });

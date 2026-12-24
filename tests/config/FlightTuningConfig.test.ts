@@ -12,10 +12,10 @@ describe('FlightTuningConfig', () => {
     const config = new FlightTuningConfig();
 
     expect(PROTOTYPE_FLIGHT_TUNING_DEFAULTS).toEqual({
-      gravity: 1_600,
-      thrust: 2_600,
-      maxFallVelocity: 700,
-      maxRiseVelocity: 550,
+      gravity: 1_300,
+      thrust: 3_000,
+      maxFallVelocity: 740,
+      maxRiseVelocity: 600,
     });
     expect(config.getSnapshot()).toEqual(PROTOTYPE_FLIGHT_TUNING_DEFAULTS);
   });
@@ -24,7 +24,7 @@ describe('FlightTuningConfig', () => {
     const services = createAppServices();
     const sharedConfig = services.flightTuning;
 
-    sharedConfig.update({ gravity: 1_600, maxRiseVelocity: 600 });
+    sharedConfig.update({ gravity: 1_600, maxRiseVelocity: 650 });
     sharedConfig.update({ thrust: 0, maxFallVelocity: 0 });
 
     expect(services.flightTuning).toBe(sharedConfig);
@@ -32,7 +32,7 @@ describe('FlightTuningConfig', () => {
       gravity: 1_600,
       thrust: 0,
       maxFallVelocity: 0,
-      maxRiseVelocity: 600,
+      maxRiseVelocity: 650,
     });
   });
 
@@ -85,7 +85,7 @@ describe('FlightTuningConfig', () => {
     config.update({ gravity: 1_500 });
     const updated = config.getSnapshot();
 
-    expect(original.gravity).toBe(1_600);
+    expect(original.gravity).toBe(1_300);
     expect(updated.gravity).toBe(1_500);
     expect(updated).not.toBe(original);
     expect(config.getSnapshot()).toBe(updated);

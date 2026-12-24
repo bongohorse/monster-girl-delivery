@@ -1,107 +1,183 @@
 import type { GameObjects, Scene } from 'phaser';
 import type { ViewportSnapshot } from '../core/ViewportService';
-import { getStreetTopY } from '../game/CityBackdropLayout';
+import { getCorridorTop, getStreetTop, STAGE_HEADROOM } from '../game/Stage';
+import { resolveDistrictStretch } from './DistrictPlan';
 import {
-  BACKDROP_LAYER_SIZES,
-  BACKDROP_MOON_KEY,
-  BACKDROP_PIXEL_SIZE,
-  BACKDROP_SKY_KEY,
-  BACKDROP_STARS_KEY,
-  type BackdropLayerKey,
-} from './CityBackdropTextures';
+  ART_GATE_KEY,
+  ART_GATE_UNIT,
+  DISTRICT_LAYER_SCALES,
+  DISTRICT_LAYERS,
+  type District,
+  type DistrictLayer,
+  districtLayerKey,
+} from './GameArt';
 
-interface Layer {
-  readonly image: GameObjects.TileSprite;
-  readonly key: BackdropLayerKey;
-  /** Share of the run speed; the street is the only layer that moves with the world. */
+interface LayerSpec {
+  readonly depth: number;
+  /** Share of the run speed; street and ceiling move with the world. */
   readonly parallax: number;
 }
 
-const LAYERS: ReadonlyArray<Readonly<{ key: BackdropLayerKey; parallax: number }>> = [
-  { key: 'mgd-city-far', parallax: 0.06 },
-  { key: 'mgd-city-middle', parallax: 0.16 },
-  { key: 'mgd-city-near', parallax: 0.38 },
-  { key: 'mgd-street', parallax: 1 },
-];
-const STAR_PARALLAX = 0.015;
-const BASE_DEPTH = -100;
+const LAYER_SPECS: Readonly<Record<DistrictLayer, LayerSpec>> = {
+  ceiling: { depth: -70, parallax: 1 },
+  far: { depth: -100, parallax: 0.07 },
+  floor: { depth: -70, parallax: 1 },
+  mid: { depth: -99, parallax: 0.22 },
+  near: { depth: -98, parallax: 0.5 },
+};
+/** Distant scenery starts higher than the corridor, so it also shows between ceiling parts. */
+const FAR_RISE = 40;
+/** Scenery beyond every screen edge, so a camera shake never uncovers the empty canvas. */
+const OVERSCAN = 24;
+const GATE_DEPTH = -65;
+const GATE_HALF_WIDTH = 64;
 
-/** Each speed tier shifts the evening light, so a long run visibly leaves the first district. */
-const TIER_LIGHT: ReadonlyArray<number> = [
-  0xffffff, 0xf0dcff, 0xcfe0ff, 0xb8f0f0, 0xffd6d6, 0xffc4b0,
-];
+/** Solid extension of the frame on windows taller than the stage. */
+const FRAME_COLORS: Readonly<Record<District, Readonly<{ ceiling: number; floor: number }>>> = {
+  depot: { ceiling: 0x1d2649, floor: 0x151c43 },
+  metro: { ceiling: 0x18383f, floor: 0x0e2232 },
+  oldtown: { ceiling: 0x1d1b45, floor: 0x1d193d },
+  rooftops: { ceiling: 0x333269, floor: 0x23214d },
+};
 
-/** Decorative parallax city. It reads run distance and never owns or feeds gameplay. */
-export class CityBackdropPresentation {
-  private readonly layers: ReadonlyArray<Readonly<Layer>>;
-  private readonly moon: GameObjects.Image;
-  private readonly sky: GameObjects.Image;
-  private readonly stars: GameObjects.TileSprite;
-  private layoutViewport: Readonly<ViewportSnapshot> | null = null;
-  private tierIndex = 0;
+/** All strips of one district, cropped to the part of the stage it owns. */
+class DistrictScenery {
+  private readonly fills: ReadonlyArray<GameObjects.Rectangle>;
+  private readonly layers: ReadonlyArray<
+    Readonly<{ image: GameObjects.TileSprite; name: DistrictLayer }>
+  >;
+  private district: District;
 
-  constructor(scene: Scene) {
-    this.sky = scene.add.image(0, 0, BACKDROP_SKY_KEY).setOrigin(0, 0).setDepth(BASE_DEPTH);
-    this.stars = scene.add
-      .tileSprite(0, 0, 1, 1, BACKDROP_STARS_KEY)
-      .setOrigin(0, 0)
-      .setTileScale(BACKDROP_PIXEL_SIZE)
-      .setDepth(BASE_DEPTH + 1);
-    this.moon = scene.add
-      .image(0, 0, BACKDROP_MOON_KEY)
-      .setScale(BACKDROP_PIXEL_SIZE)
-      .setDepth(BASE_DEPTH + 2);
-    this.layers = LAYERS.map(({ key, parallax }, index) => ({
-      image: scene.add
-        .tileSprite(0, 0, 1, BACKDROP_LAYER_SIZES[key].height * BACKDROP_PIXEL_SIZE, key)
-        .setOrigin(0, 0)
-        .setTileScale(BACKDROP_PIXEL_SIZE)
-        .setDepth(BASE_DEPTH + 3 + index),
-      key,
-      parallax,
-    }));
+  constructor(scene: Scene, district: District) {
+    this.district = district;
+    this.layers = DISTRICT_LAYERS.map((name) => {
+      const { depth } = LAYER_SPECS[name];
+      const pixels = DISTRICT_LAYER_SCALES[name];
+      return {
+        image: scene.add
+          .tileSprite(0, 0, 1, 1, districtLayerKey(district, name))
+          .setOrigin(0, 0)
+          .setTileScale(1 / pixels)
+          .setDepth(depth),
+        name,
+      };
+    });
+    this.fills = ['ceiling', 'floor'].map(() =>
+      scene.add.rectangle(0, 0, 1, 1, 0).setOrigin(0, 0).setDepth(LAYER_SPECS.floor.depth),
+    );
   }
 
-  render(distance: number, viewport: Readonly<ViewportSnapshot>): void {
-    if (this.layoutViewport !== viewport) this.layout(viewport);
-    this.stars.tilePositionX = (distance * STAR_PARALLAX) / BACKDROP_PIXEL_SIZE;
-    for (const { image, key, parallax } of this.layers) {
+  show(district: District, left: number, right: number, distance: number, height: number): void {
+    const width = right - left;
+    const visible = width > 0;
+    if (district !== this.district) {
+      this.district = district;
+      for (const { image, name } of this.layers) {
+        image.setTexture(districtLayerKey(district, name));
+      }
+    }
+    const corridorTop = getCorridorTop(height);
+    const streetTop = getStreetTop(height);
+    for (const { image, name } of this.layers) {
+      image.setVisible(visible);
+      if (!visible) continue;
+      const { parallax } = LAYER_SPECS[name];
+      const pixels = DISTRICT_LAYER_SCALES[name];
+      const { width: textureWidth, height: textureHeight } = image.frame;
+      image.setPosition(
+        left,
+        name === 'floor'
+          ? streetTop
+          : name === 'ceiling'
+            ? corridorTop - STAGE_HEADROOM
+            : name === 'far'
+              ? corridorTop - FAR_RISE
+              : corridorTop,
+      );
+      // One texel less keeps the filter from blending the wrapped first row into the last one.
+      image.setSize(width, (textureHeight - 1) / pixels);
       // Wrapping to one texture width keeps far runs inside precise GPU coordinates.
-      image.tilePositionX =
-        ((distance * parallax) / BACKDROP_PIXEL_SIZE) % BACKDROP_LAYER_SIZES[key].width;
+      image.tilePositionX = ((distance * parallax + left) * pixels) % textureWidth;
     }
-  }
-
-  setTier(tierIndex: number): void {
-    if (this.tierIndex === tierIndex) return;
-    this.tierIndex = tierIndex;
-    const light = TIER_LIGHT[Math.min(tierIndex, TIER_LIGHT.length - 1)] ?? 0xffffff;
-    this.sky.setTint(light);
-    for (const { image, key } of this.layers) {
-      if (key !== 'mgd-street') image.setTint(light);
-    }
+    const colors = FRAME_COLORS[district];
+    const ceilingHeight = corridorTop - STAGE_HEADROOM + 1;
+    const floorTop = streetTop + this.floorHeight() - 1;
+    const [ceiling, floor] = this.fills;
+    ceiling
+      ?.setFillStyle(colors.ceiling)
+      .setPosition(left, -OVERSCAN)
+      .setSize(Math.max(1, width), OVERSCAN + ceilingHeight)
+      .setVisible(visible);
+    floor
+      ?.setFillStyle(colors.floor)
+      .setPosition(left, floorTop)
+      .setSize(Math.max(1, width), Math.max(1, height + OVERSCAN - floorTop))
+      .setVisible(visible);
   }
 
   destroy(): void {
-    this.sky.destroy();
-    this.stars.destroy();
-    this.moon.destroy();
     for (const { image } of this.layers) image.destroy();
+    for (const fill of this.fills) fill.destroy();
   }
 
-  private layout(viewport: Readonly<ViewportSnapshot>): void {
-    this.layoutViewport = viewport;
-    const streetTop = getStreetTopY(viewport);
-    this.sky.setDisplaySize(viewport.width, viewport.height);
-    this.stars.setSize(viewport.width, Math.max(1, streetTop * 0.75));
-    this.moon.setPosition(viewport.width * 0.72, Math.max(64, streetTop * 0.24));
-    for (const { image, key } of this.layers) {
-      const height = BACKDROP_LAYER_SIZES[key].height * BACKDROP_PIXEL_SIZE;
-      image.setPosition(0, key === 'mgd-street' ? streetTop : streetTop - height);
-      image.setSize(
-        viewport.width,
-        key === 'mgd-street' ? Math.max(height, viewport.height - streetTop) : height,
-      );
-    }
+  private floorHeight(): number {
+    const floor = this.layers.find(({ name }) => name === 'floor');
+    return (floor?.image.frame.height ?? 0) / DISTRICT_LAYER_SCALES.floor;
+  }
+}
+
+/** Decorative districts behind the corridor. They read run distance and never feed gameplay. */
+export class CityBackdropPresentation {
+  private readonly current: DistrictScenery;
+  private readonly gate: GameObjects.Image;
+  private readonly upcoming: DistrictScenery;
+  private firstDistrict = 0;
+
+  constructor(scene: Scene) {
+    const { district, next } = resolveDistrictStretch(0);
+    this.current = new DistrictScenery(scene, district);
+    this.upcoming = new DistrictScenery(scene, next);
+    this.gate = scene.add
+      .image(0, 0, ART_GATE_KEY)
+      .setScale(ART_GATE_UNIT)
+      .setDepth(GATE_DEPTH)
+      .setVisible(false);
+  }
+
+  /** The next run starts one district further, so a retry never looks like a rewind. */
+  startNextRun(): void {
+    this.firstDistrict += 1;
+  }
+
+  /**
+   * `playerScreenX` is where `runDistance` meets the screen; `idleDistance` only drifts the scenery
+   * on the title and never moves a gate.
+   */
+  render(
+    runDistance: number,
+    idleDistance: number,
+    playerScreenX: number,
+    viewport: Readonly<ViewportSnapshot>,
+  ): void {
+    const { height, width } = viewport;
+    // The passed gate stays on screen until it has left on the left.
+    const { district, end, next } = resolveDistrictStretch(
+      Math.max(0, runDistance - playerScreenX - GATE_HALF_WIDTH),
+      this.firstDistrict,
+    );
+    const distance = runDistance + idleDistance;
+    const gateX = playerScreenX + end - runDistance;
+    const seam = gateX < width ? Math.max(-OVERSCAN, gateX) : width + OVERSCAN;
+    this.current.show(district, -OVERSCAN, seam, distance, height);
+    this.upcoming.show(next, seam, seam < width ? width + OVERSCAN : seam, distance, height);
+    this.gate
+      .setPosition(gateX, getCorridorTop(height) - STAGE_HEADROOM + this.gate.displayHeight / 2)
+      .setVisible(gateX < width + GATE_HALF_WIDTH);
+  }
+
+  destroy(): void {
+    this.current.destroy();
+    this.upcoming.destroy();
+    this.gate.destroy();
   }
 }

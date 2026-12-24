@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
-import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import {
   PROTOTYPE_PLACEHOLDER_HAZARD,
   projectHazardHitboxToScreen,
@@ -16,13 +14,14 @@ import {
   type PrototypeRunState,
   stepPrototypeRun,
 } from '../../src/systems/PrototypeRunSimulation';
+import { TEST_FLIGHT_TUNING, TEST_RUN_MOTION } from '../support/SimulationTuning';
 
 const FLIGHT_BOUNDS = Object.freeze({ ceilingY: 28, floorY: 362 });
 const STEP_CONTEXT = Object.freeze({
   flightBounds: FLIGHT_BOUNDS,
-  flightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+  flightTuning: TEST_FLIGHT_TUNING,
   hazards: [PROTOTYPE_PLACEHOLDER_HAZARD],
-  runMotionTuning: PROTOTYPE_RUN_MOTION_DEFAULTS,
+  runMotionTuning: TEST_RUN_MOTION,
   thrustHeld: false,
 });
 
@@ -126,7 +125,7 @@ describe('prototype run simulation', () => {
       flightBounds: { ceilingY: -1_000, floorY: 1_000 },
       flightTuning: { gravity: 0, thrust: 0, maxFallVelocity: 1_000, maxRiseVelocity: 1_000 },
       hazards: [movingHazard],
-      runMotionTuning: PROTOTYPE_RUN_MOTION_DEFAULTS,
+      runMotionTuning: TEST_RUN_MOTION,
       thrustHeld: false,
     };
 
@@ -194,7 +193,7 @@ describe('prototype run simulation', () => {
     expect(first).toEqual({
       phase: 'running',
       motion: { distance: 0, simulationSeconds: 0 },
-      flight: { positionY: 195, velocityY: 0 },
+      flight: { positionY: FLIGHT_BOUNDS.floorY, velocityY: 0 },
     });
     expect(repeated).toEqual(first);
     expect(projectHazardHitboxToScreen(PROTOTYPE_PLACEHOLDER_HAZARD, first.motion, 200)).toEqual(

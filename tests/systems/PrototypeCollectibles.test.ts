@@ -5,12 +5,9 @@ import {
 } from '../../src/generation/GeneratedCollectibles';
 import type { LogicalHazard } from '../../src/systems/HazardCollision';
 import { evaluatePrototypeCollectibleStep } from '../../src/systems/PrototypeCollectibles';
-import {
-  createPrototypeRunState,
-  type PrototypeRunState,
-  stepPrototypeRun,
-} from '../../src/systems/PrototypeRunSimulation';
+import { type PrototypeRunState, stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
 import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
+import { createAirborneRunState } from '../support/AirborneRunState';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
 
 const FLIGHT_TUNING = Object.freeze({
@@ -36,7 +33,7 @@ const runForSeconds = (
   schedule: FrameSchedule,
   durationSeconds: number,
 ): Readonly<PrototypeRunState> => {
-  let state: Readonly<PrototypeRunState> = createPrototypeRunState(FLIGHT_BOUNDS);
+  let state: Readonly<PrototypeRunState> = createAirborneRunState(FLIGHT_BOUNDS);
   let elapsed = 0;
   let steps = 0;
 
@@ -60,7 +57,7 @@ const runForSeconds = (
 
 describe('PrototypeCollectibles', () => {
   it('preserves pickup state on a zero-delta pause boundary', () => {
-    const initial = createPrototypeRunState(FLIGHT_BOUNDS);
+    const initial = createAirborneRunState(FLIGHT_BOUNDS);
     const zeroDelta = stepPrototypeRun(initial, 0, {
       collectibles: [
         Object.freeze({
@@ -81,7 +78,7 @@ describe('PrototypeCollectibles', () => {
   });
 
   it('awards on the first contact frame instead of waiting for the coin to pass the player', () => {
-    const result = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 1.7, {
+    const result = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 1.7, {
       collectibles: [COLLECTIBLE],
       flightBounds: FLIGHT_BOUNDS,
       flightTuning: FLIGHT_TUNING,
@@ -118,7 +115,7 @@ describe('PrototypeCollectibles', () => {
     const farBehind = createPoisonCollectible('far-behind', -10_000);
     const farAhead = createPoisonCollectible('far-ahead', 10_000);
 
-    const result = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 1.7, {
+    const result = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 1.7, {
       collectibles: [farBehind, COLLECTIBLE, farAhead],
       flightBounds: FLIGHT_BOUNDS,
       flightTuning: FLIGHT_TUNING,
@@ -135,7 +132,7 @@ describe('PrototypeCollectibles', () => {
   });
 
   it('does not evaluate lethal hazards when every broadphase candidate is already consumed', () => {
-    const initial = createPrototypeRunState(FLIGHT_BOUNDS);
+    const initial = createAirborneRunState(FLIGHT_BOUNDS);
     const nearby = Object.freeze({ ...COLLECTIBLE, runDistance: 10 });
     const consumedState = Object.freeze({
       collectedCount: 1,
@@ -188,7 +185,7 @@ describe('PrototypeCollectibles', () => {
       runDistance: 32 + 1e-6,
     });
 
-    const touchResult = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 0.1, {
+    const touchResult = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 0.1, {
       collectibles: [edgeTouch],
       flightBounds: FLIGHT_BOUNDS,
       flightTuning: FLIGHT_TUNING,
@@ -196,7 +193,7 @@ describe('PrototypeCollectibles', () => {
       runMotionTuning: stationaryRunMotion,
       thrustHeld: false,
     }).state;
-    const insideResult = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 0.1, {
+    const insideResult = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 0.1, {
       collectibles: [justInside],
       flightBounds: FLIGHT_BOUNDS,
       flightTuning: FLIGHT_TUNING,
@@ -204,7 +201,7 @@ describe('PrototypeCollectibles', () => {
       runMotionTuning: stationaryRunMotion,
       thrustHeld: false,
     }).state;
-    const outsideResult = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 0.1, {
+    const outsideResult = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 0.1, {
       collectibles: [justOutside],
       flightBounds: FLIGHT_BOUNDS,
       flightTuning: FLIGHT_TUNING,
@@ -222,7 +219,7 @@ describe('PrototypeCollectibles', () => {
     const nearEdge = Object.freeze({ ...COLLECTIBLE, pathId: 'near-edge', y: 232 });
     const visibleMiss = Object.freeze({ ...COLLECTIBLE, pathId: 'visible-miss', y: 234 });
 
-    const collected = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 1.7, {
+    const collected = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 1.7, {
       collectibles: [nearEdge],
       flightBounds: FLIGHT_BOUNDS,
       flightTuning: FLIGHT_TUNING,
@@ -230,7 +227,7 @@ describe('PrototypeCollectibles', () => {
       runMotionTuning: RUN_MOTION,
       thrustHeld: false,
     }).state;
-    const missed = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 1.7, {
+    const missed = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 1.7, {
       collectibles: [visibleMiss],
       flightBounds: FLIGHT_BOUNDS,
       flightTuning: FLIGHT_TUNING,
@@ -286,7 +283,7 @@ describe('PrototypeCollectibles', () => {
       runDistance: 50,
     });
 
-    const result = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 2, {
+    const result = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 2, {
       collectibles: [beforeDeath],
       flightBounds: FLIGHT_BOUNDS,
       flightTuning: FLIGHT_TUNING,
@@ -316,7 +313,7 @@ describe('PrototypeCollectibles', () => {
       runDistance: 180,
     });
 
-    const result = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 2, {
+    const result = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 2, {
       collectibles: [beforeDeath, afterDeath],
       flightBounds: FLIGHT_BOUNDS,
       flightTuning: FLIGHT_TUNING,
@@ -357,7 +354,7 @@ describe('PrototypeCollectibles', () => {
     const afterDeath = Object.freeze({ ...COLLECTIBLE, pathId: 'after-death', runDistance: 180 });
 
     for (const schedule of Object.values(STANDARD_FRAME_SCHEDULES)) {
-      let state: Readonly<PrototypeRunState> = createPrototypeRunState(FLIGHT_BOUNDS);
+      let state: Readonly<PrototypeRunState> = createAirborneRunState(FLIGHT_BOUNDS);
       let elapsed = 0;
       let steps = 0;
 

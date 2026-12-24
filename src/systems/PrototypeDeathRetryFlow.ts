@@ -1,7 +1,7 @@
 import type { PrototypeRunResultSnapshot } from './PrototypeRunResult';
 
 /** Short M5 prototype aftermath before retry is accepted. Tune through focused playtest work. */
-export const PROTOTYPE_FAIL_STATE_DURATION_SECONDS = 0.65;
+export const PROTOTYPE_FAIL_STATE_DURATION_SECONDS = 1.05;
 
 export type PrototypeDeathRetryPhase = 'running' | 'fail-state' | 'retry-ready';
 
@@ -55,19 +55,4 @@ export const stepPrototypeDeathRetryState = (
     phase,
     result: state.result,
   });
-};
-
-/** Presentation-only progress for the placeholder tumble; never feeds gameplay authority. */
-export const getPrototypeFailStateProgress = (
-  state: Readonly<PrototypeDeathRetryState>,
-): number => {
-  if (state.phase === 'running') {
-    return 0;
-  }
-
-  if (state.phase === 'retry-ready') {
-    return 1;
-  }
-
-  return state.elapsedSeconds / PROTOTYPE_FAIL_STATE_DURATION_SECONDS;
 };

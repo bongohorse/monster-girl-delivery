@@ -20,6 +20,10 @@ const StartGame = (parent: string, options: StartGameOptions) => {
     type: AUTO,
     backgroundColor: '#121426',
     antialias: true,
+    // Every drawing brings its own soft edges and nearly all share one atlas. Multisampling and
+    // multi-texture batches would only cost fill rate, which decides the frame time on phones.
+    antialiasGL: false,
+    maxTextures: 1,
     pixelArt: false,
     disableContextMenu: true,
     input: {

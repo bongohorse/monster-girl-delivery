@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
 import {
   calculateDifficulty,
   createDifficultyPatternValidationConstraints,
@@ -10,7 +9,6 @@ import {
   scaleFlightTuningForDifficulty,
   scaleRunMotionForDifficulty,
 } from '../../src/difficulty/DifficultySystem';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import { createHazardPattern } from '../../src/generation/HazardPattern';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from '../../src/generation/PatternValidator';
@@ -20,6 +18,7 @@ import {
 } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import { M5_DIFFICULTY_CONFIG } from '../support/M5PolicyTuning';
+import { TEST_FLIGHT_TUNING, TEST_REACHABILITY_CONTEXT } from '../support/SimulationTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
 const COMPLEX_PATTERN = createHazardPattern({
@@ -168,14 +167,11 @@ describe('difficulty system', () => {
     expect(scaleRunMotionForDifficulty({ baseScrollSpeed: 350 }, difficulty)).toEqual({
       baseScrollSpeed: 437.5,
     });
-    const effectiveFlight = scaleFlightTuningForDifficulty(
-      PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-      difficulty,
-    );
-    expect(effectiveFlight.gravity).toBeCloseTo(1_760, 10);
-    expect(effectiveFlight.thrust).toBeCloseTo(2_860, 10);
-    expect(effectiveFlight.maxFallVelocity).toBeCloseTo(787.5, 10);
-    expect(effectiveFlight.maxRiseVelocity).toBeCloseTo(618.75, 10);
+    const effectiveFlight = scaleFlightTuningForDifficulty(TEST_FLIGHT_TUNING, difficulty);
+    expect(effectiveFlight.gravity).toBeCloseTo(1_660, 10);
+    expect(effectiveFlight.thrust).toBeCloseTo(2_697.5, 10);
+    expect(effectiveFlight.maxFallVelocity).toBeCloseTo(735, 10);
+    expect(effectiveFlight.maxRiseVelocity).toBeCloseTo(577.5, 10);
     expect(createDifficultyReactionTimeConstraint(difficulty)).toEqual({
       minimumReactionTimeSeconds: 1.9,
     });
@@ -198,19 +194,19 @@ describe('difficulty system', () => {
     const capped = calculateDifficulty(26_000, M5_DIFFICULTY_CONFIG);
 
     expect(tierFour.scrollSpeedMultiplier).toBe(1.5);
-    expect(scaleFlightTuningForDifficulty(PROTOTYPE_FLIGHT_TUNING_DEFAULTS, tierFour)).toEqual({
-      gravity: 1_920,
-      thrust: 3_120,
-      maxFallVelocity: 875,
-      maxRiseVelocity: 687.5,
+    expect(scaleFlightTuningForDifficulty(TEST_FLIGHT_TUNING, tierFour)).toEqual({
+      gravity: expect.closeTo(1_720, 9),
+      thrust: expect.closeTo(2_795, 9),
+      maxFallVelocity: expect.closeTo(770, 9),
+      maxRiseVelocity: expect.closeTo(605, 9),
     });
 
     expect(capped.scrollSpeedMultiplier).toBe(1.6);
-    expect(scaleFlightTuningForDifficulty(PROTOTYPE_FLIGHT_TUNING_DEFAULTS, capped)).toEqual({
-      gravity: 1_984,
-      thrust: 3_224,
-      maxFallVelocity: 910,
-      maxRiseVelocity: 715,
+    expect(scaleFlightTuningForDifficulty(TEST_FLIGHT_TUNING, capped)).toEqual({
+      gravity: expect.closeTo(1_744, 9),
+      thrust: expect.closeTo(2_834, 9),
+      maxFallVelocity: expect.closeTo(784, 9),
+      maxRiseVelocity: expect.closeTo(616, 9),
     });
   });
 
@@ -248,7 +244,7 @@ describe('difficulty system', () => {
     const catalog = filterPatternsForDifficulty(PROTOTYPE_HAZARD_PATTERN_FIXTURES, difficulty);
     const constraints = createDifficultyPatternValidationConstraints(difficulty);
     const reachability = {
-      ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+      ...TEST_REACHABILITY_CONTEXT,
       availableReactionTimeSeconds: difficulty.minimumReactionTimeSeconds,
     };
     const first = scheduleNextPattern({

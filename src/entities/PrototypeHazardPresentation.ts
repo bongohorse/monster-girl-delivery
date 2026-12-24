@@ -26,11 +26,86 @@ import type {
 } from '../hazards/TelegraphedHazardLifecycle';
 import type { LogicalHazard } from '../systems/HazardCollision';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
+import { ART_UNIT, addArt } from './GameArt';
+
+const MISSILE_DEPTH = -44;
+/** The accepted rocket drawing is slightly wider and taller than its forgiving hitbox. */
+const MISSILE_WIDTH_SCALE = 1.75;
+const MISSILE_HEIGHT_SCALE = 1.25;
+/** In front of parcels and customers, which enter from the same edge. */
+const WARNING_DEPTH = 30;
+const FLAME_FRAMES = 4;
+
+/** Warning sign, rocket and exhaust of one missile. */
+class MissileSprites {
+  private readonly flame: GameObjects.Image;
+  private readonly glow: GameObjects.Image;
+  private readonly rocket: GameObjects.Image;
+  private readonly sign: GameObjects.Image;
+
+  constructor(
+    scene: Scene,
+    private readonly fromLeft: boolean,
+  ) {
+    this.glow = addArt(scene, 'zapper-halo', MISSILE_DEPTH - 2);
+    this.flame = addArt(scene, 'flame-0', MISSILE_DEPTH - 1)
+      .setOrigin(0.5, 0.06)
+      .setRotation(fromLeft ? Math.PI / 2 : -Math.PI / 2);
+    this.rocket = scene.add
+      .image(0, 0, 'red-monster-missile')
+      .setDepth(MISSILE_DEPTH)
+      .setFlipX(fromLeft);
+    this.sign = addArt(scene, 'missile-warning', WARNING_DEPTH);
+    this.hide();
+  }
+
+  hide(): void {
+    for (const image of [this.flame, this.glow, this.rocket, this.sign]) image.setVisible(false);
+  }
+
+  /** The sign follows the courier's height, then locks, turns yellow and trembles. */
+  warn(x: number, y: number, locked: boolean, seconds: number): void {
+    this.hide();
+    const lit = locked || Math.floor(seconds / PROTOTYPE_MISSILE_WARNING_BLINK_SECONDS) % 2 === 0;
+    const shake = locked ? Math.sin(seconds * 70) * 2.4 : 0;
+    this.sign
+      .setFrame(locked ? 'missile-lock' : 'missile-warning')
+      .setPosition(x + shake, y)
+      .setScale(ART_UNIT * (locked ? 1.18 : 0.96 + Math.sin(seconds * 9) * 0.05))
+      .setAlpha(lit ? 1 : 0.45)
+      .setVisible(true);
+  }
+
+  fly(x: number, y: number, width: number, height: number, seconds: number): void {
+    this.hide();
+    const tail = this.fromLeft ? -1 : 1;
+    const drawnWidth = width * MISSILE_WIDTH_SCALE;
+    const wobble = Math.sin(seconds * 23) * 1.6;
+    this.rocket
+      .setPosition(x, y + wobble)
+      .setDisplaySize(drawnWidth, height * MISSILE_HEIGHT_SCALE)
+      .setRotation(Math.sin(seconds * 17) * 0.03)
+      .setVisible(true);
+    this.flame
+      .setFrame(`flame-${Math.floor(seconds * 24) % FLAME_FRAMES}`)
+      .setPosition(x + tail * drawnWidth * 0.4, y + wobble)
+      .setScale(ART_UNIT * 0.95, ART_UNIT * (1.15 + Math.sin(seconds * 53) * 0.15))
+      .setVisible(true);
+    this.glow
+      .setPosition(x + tail * drawnWidth * 0.5, y)
+      .setScale(ART_UNIT * 1.3)
+      .setVisible(true);
+  }
+
+  destroy(): void {
+    for (const image of [this.flame, this.glow, this.rocket, this.sign]) image.destroy();
+  }
+}
 
 /** Temporary barrier presentation; logical collision and generated identity remain outside Phaser. */
 export class PrototypeHazardPresentation {
   private graphics?: GameObjects.Graphics;
-  private missileImage?: GameObjects.Image;
+  private missile?: MissileSprites;
   private telegraphedPhase?: TelegraphedHazardPhase;
 
   constructor(
@@ -47,11 +122,10 @@ export class PrototypeHazardPresentation {
       isTargetLockStrikeHazardBehavior(hazard.behavior) &&
       isPrototypeMissileBehavior(hazard.behavior)
     ) {
-      this.missileImage = scene.add
-        .image(0, 0, 'red-monster-missile')
-        .setDepth(-49)
-        .setFlipX(hazard.behavior.missile.launchSide === 'left')
-        .setVisible(false);
+      // Missiles use drawn sprites in every phase; the primitive shape stays for fixtures only.
+      this.missile = new MissileSprites(scene, hazard.behavior.missile.launchSide === 'left');
+      graphics.setVisible(false);
+      return;
     }
 
     if (
@@ -85,7 +159,7 @@ export class PrototypeHazardPresentation {
     missileLaunchRelativeLeft: number | null = null,
   ): void {
     const graphics = this.graphics;
-    const missileImage = this.missileImage;
+    const missileSprites = this.missile;
 
     if (!graphics) {
       return;
@@ -109,7 +183,7 @@ export class PrototypeHazardPresentation {
       this.drawTelegraphedPhase(phase);
 
       if (phase === 'expired') {
-        missileImage?.setVisible(false);
+        missileSprites?.hide();
         return;
       }
 
@@ -179,28 +253,24 @@ export class PrototypeHazardPresentation {
         }
       }
 
-      if (missile && missileImage && phase === 'active') {
-        const width = screenHitbox.right - screenHitbox.left;
-        const height = screenHitbox.bottom - screenHitbox.top;
-        missileImage
-          .setVisible(true)
-          .setPosition(
-            (screenHitbox.left + screenHitbox.right) / 2,
-            (screenHitbox.top + screenHitbox.bottom) / 2,
-          )
-          .setDisplaySize(width * 1.75, height * 1.25);
-        graphics.setVisible(false);
-      } else {
-        missileImage?.setVisible(false);
-        if (missile && lifecycle && phase === 'warning') {
-          const blinkIndex = Math.floor(
-            lifecycle.elapsedPhaseSeconds / PROTOTYPE_MISSILE_WARNING_BLINK_SECONDS,
+      if (missileSprites) {
+        const x = (screenHitbox.left + screenHitbox.right) / 2;
+        const y = (screenHitbox.top + screenHitbox.bottom) / 2;
+        const seconds = lifecycle?.elapsedPhaseSeconds ?? 0;
+        if (phase === 'active') {
+          missileSprites.fly(
+            x,
+            y,
+            screenHitbox.right - screenHitbox.left,
+            screenHitbox.bottom - screenHitbox.top,
+            seconds,
           );
-          graphics.setVisible(blinkIndex % 2 === 0);
         } else {
-          graphics.setVisible(true);
+          missileSprites.warn(x, y, phase === 'lock', seconds);
         }
+        return;
       }
+      graphics.setVisible(true);
     }
 
     graphics.setPosition(screenHitbox.left, screenHitbox.top);
@@ -211,6 +281,7 @@ export class PrototypeHazardPresentation {
     const graphics = this.graphics;
     if (
       !graphics ||
+      this.missile ||
       this.telegraphedPhase === phase ||
       !isBehavioralLogicalHazard(this.hazard) ||
       !isTelegraphedHazardBehavior(this.hazard.behavior) ||
@@ -238,29 +309,20 @@ export class PrototypeHazardPresentation {
     const width = safePhase ? warningWidth : activeWidth;
     const height = safePhase ? warningHeight : activeHeight;
     const reactive = isTargetLockStrikeHazardBehavior(this.hazard.behavior);
-    const missile = reactive && isPrototypeMissileBehavior(this.hazard.behavior);
     const fillColor = reactive
       ? phase === 'warning'
         ? 0x6fffe9
         : phase === 'lock'
-          ? missile
-            ? 0xff9f1c
-            : 0x3a86ff
+          ? 0x3a86ff
           : 0xff2d95
       : phase === 'warning'
         ? 0xffd166
         : phase === 'lock'
           ? 0xff9f1c
           : 0xf72545;
-    const fillAlpha =
-      phase === 'warning' ? 0.16 : phase === 'lock' ? (missile ? 0.64 : 0.36) : 0.95;
-    const strokeColor =
-      phase === 'active' || (missile && phase === 'lock')
-        ? 0xffffff
-        : reactive
-          ? 0x6fffe9
-          : 0xffd166;
-    const lineWidth = phase === 'warning' ? 3 : missile && phase === 'lock' ? 6 : 5;
+    const fillAlpha = phase === 'warning' ? 0.16 : phase === 'lock' ? 0.36 : 0.95;
+    const strokeColor = phase === 'active' ? 0xffffff : reactive ? 0x6fffe9 : 0xffd166;
+    const lineWidth = phase === 'warning' ? 3 : 5;
 
     graphics
       .fillStyle(fillColor, fillAlpha)
@@ -282,8 +344,8 @@ export class PrototypeHazardPresentation {
     }
 
     this.graphics = undefined;
-    this.missileImage?.destroy();
-    this.missileImage = undefined;
+    this.missile?.destroy();
+    this.missile = undefined;
     graphics.destroy();
   }
 }

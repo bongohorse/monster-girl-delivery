@@ -91,6 +91,25 @@ describe('PhaserLifecycleAdapter', () => {
     expect(services.time.isPaused()).toBe(false);
   });
 
+  it('waits while the page asks to turn the phone', () => {
+    const browserWindow = installBrowserFakes();
+    const portrait = Object.assign(new EventTarget(), { matches: true });
+    Object.assign(browserWindow, { matchMedia: () => portrait });
+    const { game } = createGame();
+    const services = createAppServices();
+    const adapter = new PhaserLifecycleAdapter(game, services.lifecycle);
+    expect(services.lifecycle.isPaused()).toBe(true);
+
+    portrait.matches = false;
+    portrait.dispatchEvent(new Event('change'));
+    expect(services.lifecycle.isPaused()).toBe(false);
+
+    adapter.destroy();
+    portrait.matches = true;
+    portrait.dispatchEvent(new Event('change'));
+    expect(services.lifecycle.isPaused()).toBe(false);
+  });
+
   it('keeps browser suspension independent from Phaser focus state', () => {
     const browserWindow = installBrowserFakes();
     const { events, game } = createGame();

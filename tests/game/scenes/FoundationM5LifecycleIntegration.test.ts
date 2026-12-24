@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAppServices } from '../../../src/core/AppServices';
 import { ViewportService } from '../../../src/core/ViewportService';
-import { createPrototypeFlightBounds } from '../../../src/game/PrototypeFlightLayout';
 import { Foundation } from '../../../src/game/scenes/Foundation';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../../src/generation/FlightReachability';
 import {
@@ -16,7 +15,6 @@ import {
 } from '../../../src/generation/GeneratedHazardStream';
 import { evaluateHazardApproachTiming } from '../../../src/generation/HazardApproachTiming';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../../src/generation/LiveEncounterPolicy';
-import { createPrototypeHazardVerticalDomain } from '../../../src/generation/PrototypeHazardVerticalDomain';
 import {
   createTelegraphedHazardSimulationState,
   type TelegraphedHazardSimulationState,
@@ -30,7 +28,9 @@ import {
   type PrototypeDeathRetryState,
 } from '../../../src/systems/PrototypeDeathRetryFlow';
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
+import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../../support/FramePartitionHarness';
+import { LIVE_HAZARD_CONTENT } from '../../support/LiveHazardContent';
 import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
 
 vi.mock('phaser', () => ({
@@ -127,8 +127,7 @@ const createHarness = () => {
 
   const foundation = new Foundation(services, false);
   const viewportService = new ViewportService(400, 800);
-  const viewport = viewportService.getSnapshot();
-  const verticalDomain = createPrototypeHazardVerticalDomain(createPrototypeFlightBounds(viewport));
+  const verticalDomain = LIVE_HAZARD_CONTENT;
   const generatedStream = createGeneratedHazardStream(
     PROTOTYPE_LIVE_RUN_SEED,
     Object.freeze({
@@ -157,22 +156,14 @@ const createHarness = () => {
   });
   const generatedCollectiblePresentation = { destroy: vi.fn(), sync: vi.fn() };
   const generatedHazardPresentation = { destroy: vi.fn(), sync: vi.fn() };
-  const playerPresentation = {
-    setFlightVelocity: vi.fn(),
-    resetFlightPose: vi.fn(),
-    destroy: vi.fn(),
-    setPosition: vi.fn(),
-    setRotation: vi.fn(),
-    setScale: vi.fn(),
-  };
-  const cityBackdropPresentation = { destroy: vi.fn(), render: vi.fn(), setTier: vi.fn() };
+  const playerPresentation = createCourierPresentationFake();
+  const cityBackdropPresentation = { destroy: vi.fn(), render: vi.fn(), startNextRun: vi.fn() };
   const showcase = createRunShowcaseFake();
   const cameraMain = { setOrigin: vi.fn(), setZoom: vi.fn() };
   cameraMain.setOrigin.mockReturnValue(cameraMain);
   cameraMain.setZoom.mockReturnValue(cameraMain);
 
   Reflect.set(foundation, 'viewportService', viewportService);
-  Reflect.set(foundation, 'hazardVerticalDomain', verticalDomain);
   Reflect.set(foundation, 'hazardStream', hazardStream);
   Reflect.set(foundation, 'collectibleSpawns', Object.freeze([COLLECTIBLE]));
   Reflect.set(foundation, 'telegraphedHazardState', createTelegraphedHazardSimulationState());

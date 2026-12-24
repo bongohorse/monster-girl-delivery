@@ -1,13 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
-import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
-import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import { FIRST_DELIVERY_PROTECTED_INTERVALS } from '../../src/generation/FirstDeliveryRoute';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
   PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
   PROTOTYPE_LIVE_RUN_SEED,
+  PROTOTYPE_MINIMUM_ADMISSION_DISTANCE,
   planGeneratedHazardMotion,
   resolveGeneratedHazardMotionRunDistance,
   resolveHazardSafeSpeedChange,
@@ -22,6 +20,11 @@ import {
 } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
 import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
+import {
+  TEST_FLIGHT_TUNING,
+  TEST_REACHABILITY_CONTEXT,
+  TEST_RUN_MOTION,
+} from '../support/SimulationTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
 const LIVE_CONTEXT = Object.freeze({ catalog: PROTOTYPE_HAZARD_PATTERN_FIXTURES });
@@ -34,18 +37,18 @@ describe('reserved delivery handoff', () => {
       const context = {
         catalog: PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG,
         policy: M5_POLICY_CONFIG,
-        reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+        reachability: TEST_REACHABILITY_CONTEXT,
         protectedInterval,
       };
-      let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
+      let stream = createGeneratedHazardStream(seed, context, TEST_RUN_MOTION);
       let sawAfter = false;
       for (let distance = 0; distance <= 3_600; distance += 100) {
         stream = advanceGeneratedHazardStream(
           stream,
           distance,
           context,
-          PROTOTYPE_RUN_MOTION_DEFAULTS,
-          distance === 0 ? 0 : 100 / PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed,
+          TEST_RUN_MOTION,
+          distance === 0 ? 0 : 100 / TEST_RUN_MOTION.baseScrollSpeed,
         );
         expect(
           stream.spawns.some(
@@ -64,18 +67,18 @@ describe('reserved delivery handoff', () => {
     const context = {
       catalog: PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG,
       policy: M5_POLICY_CONFIG,
-      reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+      reachability: TEST_REACHABILITY_CONTEXT,
       protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
     };
     for (const seed of [PROTOTYPE_LIVE_RUN_SEED, 'delivery-seed-a', 'delivery-seed-b']) {
-      let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
+      let stream = createGeneratedHazardStream(seed, context, TEST_RUN_MOTION);
       for (let distance = 0; distance <= 20_200; distance += 100) {
         stream = advanceGeneratedHazardStream(
           stream,
           distance,
           context,
-          PROTOTYPE_RUN_MOTION_DEFAULTS,
-          distance === 0 ? 0 : 100 / PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed,
+          TEST_RUN_MOTION,
+          distance === 0 ? 0 : 100 / TEST_RUN_MOTION.baseScrollSpeed,
         );
         for (const routeIndex of [0, 1]) {
           for (const interval of FIRST_DELIVERY_PROTECTED_INTERVALS) {
@@ -141,27 +144,27 @@ describe('generated hazard motion planning', () => {
   const EMPTY_POLICY_CONTEXT = Object.freeze({
     catalog: Object.freeze([]),
     policy: M5_POLICY_CONFIG,
-    reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+    reachability: TEST_REACHABILITY_CONTEXT,
   });
 
   it('splits an exact difficulty-speed boundary without consuming generation state', () => {
     const initial = createGeneratedHazardStream(
       'motion-boundary',
       EMPTY_POLICY_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
+      TEST_RUN_MOTION,
     );
     const beforeBoundary = advanceGeneratedHazardStream(
       initial,
       2_990,
       EMPTY_POLICY_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-      2_990 / PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed,
+      TEST_RUN_MOTION,
+      2_990 / TEST_RUN_MOTION.baseScrollSpeed,
       false,
     );
     const plan = planGeneratedHazardMotion(
       beforeBoundary,
       EMPTY_POLICY_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
+      TEST_RUN_MOTION,
       0.1,
     );
 
@@ -171,15 +174,15 @@ describe('generated hazard motion planning', () => {
     expect(firstSegment?.startRunDistance).toBeCloseTo(2_990, 12);
     expect(firstSegment?.endRunDistance).toBeCloseTo(3_000, 12);
     expect(firstSegment?.scrollSpeed).toBeCloseTo(350, 12);
-    expect(firstSegment?.flightTuning).toEqual(PROTOTYPE_FLIGHT_TUNING_DEFAULTS);
+    expect(firstSegment?.flightTuning).toEqual(TEST_FLIGHT_TUNING);
     expect(firstSegment?.durationSeconds).toBeCloseTo(10 / 350, 12);
     expect(secondSegment?.startRunDistance).toBeCloseTo(3_000, 12);
     expect(secondSegment?.endRunDistance).toBeCloseTo(3_028, 12);
     expect(secondSegment?.scrollSpeed).toBeCloseTo(392, 12);
-    expect(secondSegment?.flightTuning.gravity).toBeCloseTo(1_676.8, 10);
-    expect(secondSegment?.flightTuning.thrust).toBeCloseTo(2_724.8, 10);
-    expect(secondSegment?.flightTuning.maxFallVelocity).toBeCloseTo(742, 10);
-    expect(secondSegment?.flightTuning.maxRiseVelocity).toBeCloseTo(583, 10);
+    expect(secondSegment?.flightTuning.gravity).toBeCloseTo(1_628.8, 10);
+    expect(secondSegment?.flightTuning.thrust).toBeCloseTo(2_646.8, 10);
+    expect(secondSegment?.flightTuning.maxFallVelocity).toBeCloseTo(716.8, 10);
+    expect(secondSegment?.flightTuning.maxRiseVelocity).toBeCloseTo(563.2, 10);
     expect(plan.endRunDistance).toBeCloseTo(3_028, 12);
     expect(plan.averageScrollSpeed).toBeCloseTo(380, 12);
     expect(resolveGeneratedHazardMotionRunDistance(plan, 10 / 350)).toBeCloseTo(3_000, 12);
@@ -213,17 +216,13 @@ describe('generated hazard motion planning', () => {
       catalog: Object.freeze([PROTOTYPE_ZAPPER_PATTERN]),
       observeEncounter,
       policy: lowPolicy,
-      reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+      reachability: TEST_REACHABILITY_CONTEXT,
     });
-    const state = createGeneratedHazardStream(
-      'motion-observer',
-      context,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
+    const state = createGeneratedHazardStream('motion-observer', context, TEST_RUN_MOTION);
     expect(state.scheduledPatternCount).toBeGreaterThan(0);
     observeEncounter.mockClear();
 
-    const zero = planGeneratedHazardMotion(state, context, PROTOTYPE_RUN_MOTION_DEFAULTS, 0);
+    const zero = planGeneratedHazardMotion(state, context, TEST_RUN_MOTION, 0);
     expect(zero.segments).toEqual([]);
     expect(zero.endRunDistance).toBe(state.runDistance);
     expect(resolveGeneratedHazardMotionRunDistance(zero, 0)).toBe(state.runDistance);
@@ -240,17 +239,8 @@ describe('generated hazard motion planning', () => {
 
 describe('generated hazard stream', () => {
   it('pre-fills and advances multiple deterministic patterns from run distance', () => {
-    const initial = createGeneratedHazardStream(
-      'stream-progress',
-      LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
-    const advanced = advanceGeneratedHazardStream(
-      initial,
-      1_000,
-      LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
+    const initial = createGeneratedHazardStream('stream-progress', LIVE_CONTEXT, TEST_RUN_MOTION);
+    const advanced = advanceGeneratedHazardStream(initial, 1_000, LIVE_CONTEXT, TEST_RUN_MOTION);
 
     expect(initial.scheduledPatternCount).toBe(1);
     expect(initial.spawns.length).toBeGreaterThan(1);
@@ -260,27 +250,14 @@ describe('generated hazard stream', () => {
   });
 
   it('reproduces the same logical sequence when restarted from the same seed', () => {
-    const first = createGeneratedHazardStream(
-      'same-run-seed',
-      LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
-    const progressed = advanceGeneratedHazardStream(
-      first,
-      900,
-      LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
-    const restarted = createGeneratedHazardStream(
-      'same-run-seed',
-      LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
+    const first = createGeneratedHazardStream('same-run-seed', LIVE_CONTEXT, TEST_RUN_MOTION);
+    const progressed = advanceGeneratedHazardStream(first, 900, LIVE_CONTEXT, TEST_RUN_MOTION);
+    const restarted = createGeneratedHazardStream('same-run-seed', LIVE_CONTEXT, TEST_RUN_MOTION);
     const replayedProgress = advanceGeneratedHazardStream(
       restarted,
       900,
       LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
+      TEST_RUN_MOTION,
     );
 
     expect(restarted).toEqual(first);
@@ -295,7 +272,7 @@ describe('generated hazard stream', () => {
         reactionTime: { minimumReactionTimeSeconds: 0.1 },
       },
       reachability: {
-        flightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+        flightTuning: TEST_FLIGHT_TUNING,
         playerExtents: PROTOTYPE_PLAYER_COLLISION_EXTENTS,
       },
     };
@@ -317,21 +294,17 @@ describe('generated hazard stream', () => {
     const unreachable = createGeneratedHazardStream(
       'stream-reachability',
       unreachableContext,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
+      TEST_RUN_MOTION,
     );
     const reachable = createGeneratedHazardStream(
       'stream-reachability',
       reachableContext,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
+      TEST_RUN_MOTION,
     );
 
     expect(unreachable).toMatchObject({ status: 'exhausted', spawns: [] });
     expect(
-      createGeneratedHazardStream(
-        'stream-reachability',
-        unreachableContext,
-        PROTOTYPE_RUN_MOTION_DEFAULTS,
-      ),
+      createGeneratedHazardStream('stream-reachability', unreachableContext, TEST_RUN_MOTION),
     ).toEqual(unreachable);
     expect(reachable.status).toBe('active');
     expect(reachable.spawns).not.toHaveLength(0);
@@ -347,12 +320,12 @@ describe('generated hazard stream', () => {
     const narrowEncounter = createGeneratedHazardStream(
       'viewport-independent-timing',
       LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
+      TEST_RUN_MOTION,
     );
     const wideEncounter = createGeneratedHazardStream(
       'viewport-independent-timing',
       LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
+      TEST_RUN_MOTION,
     );
 
     expect(wideEncounter).toEqual(narrowEncounter);
@@ -372,21 +345,28 @@ describe('generated hazard stream', () => {
     const boundaryEncounter = createGeneratedHazardStream(
       'collision-boundary-timing',
       { catalog: [ZERO_OFFSET_PATTERN] },
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
+      TEST_RUN_MOTION,
     );
     expect(boundaryEncounter.spawns[0]?.approachTiming).toMatchObject({
-      distanceToImpact: 700,
+      distanceToImpact: PROTOTYPE_MINIMUM_ADMISSION_DISTANCE,
       meetsMinimumReactionTime: true,
+      timeToImpactSeconds: PROTOTYPE_MINIMUM_ADMISSION_DISTANCE / 350,
+    });
+
+    // Faster runs need more room than the widest screen, so the reaction time decides.
+    const fastEncounter = createGeneratedHazardStream(
+      'collision-boundary-timing',
+      { catalog: [ZERO_OFFSET_PATTERN] },
+      { baseScrollSpeed: 600 },
+    );
+    expect(fastEncounter.spawns[0]?.approachTiming).toMatchObject({
+      distanceToImpact: 1_200,
       timeToImpactSeconds: 2,
     });
   });
 
   it('deterministically defers an unsafe speed increase without moving scheduled hazards', () => {
-    const initial = createGeneratedHazardStream(
-      'speed-change',
-      LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
+    const initial = createGeneratedHazardStream('speed-change', LIVE_CONTEXT, TEST_RUN_MOTION);
     const existingSpawns = initial.spawns;
     const resolution = resolveHazardSafeSpeedChange(initial, 0, LIVE_CONTEXT, {
       baseScrollSpeed: 700,
@@ -413,11 +393,7 @@ describe('generated hazard stream', () => {
   });
 
   it('applies an accepted speed increase only when every future hazard keeps the minimum time', () => {
-    const initial = createGeneratedHazardStream(
-      'speed-change',
-      LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
+    const initial = createGeneratedHazardStream('speed-change', LIVE_CONTEXT, TEST_RUN_MOTION);
     const unsafeResolution = resolveHazardSafeSpeedChange(initial, 0, LIVE_CONTEXT, {
       baseScrollSpeed: 700,
     });
@@ -427,7 +403,7 @@ describe('generated hazard stream', () => {
     if (acceptedSpeed === null) {
       throw new Error('Expected a scheduled hazard to provide a finite safe speed boundary.');
     }
-    expect(acceptedSpeed).toBeGreaterThan(PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed);
+    expect(acceptedSpeed).toBeGreaterThan(TEST_RUN_MOTION.baseScrollSpeed);
 
     const resolution = resolveHazardSafeSpeedChange(initial, 0, LIVE_CONTEXT, {
       baseScrollSpeed: acceptedSpeed,
@@ -495,24 +471,20 @@ describe('generated hazard stream', () => {
   });
 
   it('commits newly reachable encounters at the same distance after a planning-only advance', () => {
-    const initial = createGeneratedHazardStream(
-      'planning-commit',
-      LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
+    const initial = createGeneratedHazardStream('planning-commit', LIVE_CONTEXT, TEST_RUN_MOTION);
     const preview = advanceGeneratedHazardStream(
       initial,
       1_000,
       LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-      1_000 / PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed,
+      TEST_RUN_MOTION,
+      1_000 / TEST_RUN_MOTION.baseScrollSpeed,
       false,
     );
     const committed = advanceGeneratedHazardStream(
       preview,
       preview.runDistance,
       LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
+      TEST_RUN_MOTION,
       0,
       true,
     );
@@ -526,13 +498,13 @@ describe('generated hazard stream', () => {
     const initial = createGeneratedHazardStream(
       'stable-spawn-array',
       LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
+      TEST_RUN_MOTION,
     );
     const advanced = advanceGeneratedHazardStream(
       initial,
       initial.runDistance + 1,
       LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
+      TEST_RUN_MOTION,
     );
 
     expect(advanced.runDistance).toBe(initial.runDistance + 1);
@@ -542,51 +514,24 @@ describe('generated hazard stream', () => {
   });
 
   it('returns the same state without duplicate spawns at repeated run distance', () => {
-    const initial = createGeneratedHazardStream(
-      'no-duplicates',
-      LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
-    const advanced = advanceGeneratedHazardStream(
-      initial,
-      700,
-      LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
-    const repeated = advanceGeneratedHazardStream(
-      advanced,
-      700,
-      LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
+    const initial = createGeneratedHazardStream('no-duplicates', LIVE_CONTEXT, TEST_RUN_MOTION);
+    const advanced = advanceGeneratedHazardStream(initial, 700, LIVE_CONTEXT, TEST_RUN_MOTION);
+    const repeated = advanceGeneratedHazardStream(advanced, 700, LIVE_CONTEXT, TEST_RUN_MOTION);
 
     expect(repeated).toBe(advanced);
     expect(new Set(repeated.spawns).size).toBe(repeated.spawns.length);
   });
 
   it('does not consume generation state for zero-delta progress', () => {
-    const initial = createGeneratedHazardStream(
-      'paused-stream',
-      LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
-    const paused = advanceGeneratedHazardStream(
-      initial,
-      0,
-      LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
+    const initial = createGeneratedHazardStream('paused-stream', LIVE_CONTEXT, TEST_RUN_MOTION);
+    const paused = advanceGeneratedHazardStream(initial, 0, LIVE_CONTEXT, TEST_RUN_MOTION);
 
     expect(paused).toBe(initial);
     expect(paused.generationState).toBe(initial.generationState);
   });
 
   it('removes hazards only after they leave the fixed logical retention window', () => {
-    const initial = createGeneratedHazardStream(
-      'retention-window',
-      LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
+    const initial = createGeneratedHazardStream('retention-window', LIVE_CONTEXT, TEST_RUN_MOTION);
     const firstSpawn = initial.spawns[0];
 
     expect(firstSpawn).toBeDefined();
@@ -598,7 +543,7 @@ describe('generated hazard stream', () => {
       initial,
       firstSpawn.hitbox.right + PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG.retainBehindDistance + 1,
       LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
+      TEST_RUN_MOTION,
     );
 
     expect(advanced.spawns).not.toBe(initial.spawns);
@@ -617,18 +562,9 @@ describe('generated hazard stream', () => {
         maxCandidateAttempts: 3,
       },
     };
-    const exhausted = createGeneratedHazardStream(
-      'exhausted-stream',
-      context,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
+    const exhausted = createGeneratedHazardStream('exhausted-stream', context, TEST_RUN_MOTION);
     const generationStateAfterFailure = exhausted.generationState;
-    const advanced = advanceGeneratedHazardStream(
-      exhausted,
-      100,
-      context,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
+    const advanced = advanceGeneratedHazardStream(exhausted, 100, context, TEST_RUN_MOTION);
 
     expect(exhausted.status).toBe('exhausted');
     expect(exhausted.spawns).toEqual([]);
@@ -637,30 +573,16 @@ describe('generated hazard stream', () => {
   });
 
   it('rejects invalid or backward progress and invalid logical window configuration', () => {
-    const initial = createGeneratedHazardStream(
-      'invalid-progress',
-      LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
+    const initial = createGeneratedHazardStream('invalid-progress', LIVE_CONTEXT, TEST_RUN_MOTION);
 
+    expect(() => advanceGeneratedHazardStream(initial, -1, LIVE_CONTEXT, TEST_RUN_MOTION)).toThrow(
+      RangeError,
+    );
     expect(() =>
-      advanceGeneratedHazardStream(initial, -1, LIVE_CONTEXT, PROTOTYPE_RUN_MOTION_DEFAULTS),
+      advanceGeneratedHazardStream(initial, Number.NaN, LIVE_CONTEXT, TEST_RUN_MOTION),
     ).toThrow(RangeError);
     expect(() =>
-      advanceGeneratedHazardStream(
-        initial,
-        Number.NaN,
-        LIVE_CONTEXT,
-        PROTOTYPE_RUN_MOTION_DEFAULTS,
-      ),
-    ).toThrow(RangeError);
-    expect(() =>
-      advanceGeneratedHazardStream(
-        initial,
-        initial.runDistance - 1,
-        LIVE_CONTEXT,
-        PROTOTYPE_RUN_MOTION_DEFAULTS,
-      ),
+      advanceGeneratedHazardStream(initial, initial.runDistance - 1, LIVE_CONTEXT, TEST_RUN_MOTION),
     ).toThrow(RangeError);
     expect(() =>
       createGeneratedHazardStream(
@@ -672,17 +594,13 @@ describe('generated hazard stream', () => {
             reactionTime: { minimumReactionTimeSeconds: 0 },
           },
         },
-        PROTOTYPE_RUN_MOTION_DEFAULTS,
+        TEST_RUN_MOTION,
       ),
     ).toThrow(RangeError);
   });
 
   it('keeps immutable logical output independent of viewport state', () => {
-    const stream = createGeneratedHazardStream(
-      'logical-stream',
-      LIVE_CONTEXT,
-      PROTOTYPE_RUN_MOTION_DEFAULTS,
-    );
+    const stream = createGeneratedHazardStream('logical-stream', LIVE_CONTEXT, TEST_RUN_MOTION);
 
     expect(Object.isFrozen(stream)).toBe(true);
     expect(Object.isFrozen(stream.spawns)).toBe(true);

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   createPrototypeDeathRetryState,
   enterPrototypeFailState,
-  getPrototypeFailStateProgress,
   PROTOTYPE_FAIL_STATE_DURATION_SECONDS,
   stepPrototypeDeathRetryState,
 } from '../../src/systems/PrototypeDeathRetryFlow';
@@ -26,7 +25,6 @@ describe('PrototypeDeathRetryFlow', () => {
     });
     expect(state.result).toBe(RESULT);
     expect(Object.isFrozen(state)).toBe(true);
-    expect(getPrototypeFailStateProgress(state)).toBe(0);
   });
 
   it('becomes retry-ready only after the configured normalized-time boundary', () => {
@@ -38,13 +36,11 @@ describe('PrototypeDeathRetryFlow', () => {
     const ready = stepPrototypeDeathRetryState(beforeBoundary, 0.01);
 
     expect(beforeBoundary.phase).toBe('fail-state');
-    expect(getPrototypeFailStateProgress(beforeBoundary)).toBeLessThan(1);
     expect(ready).toEqual({
       elapsedSeconds: PROTOTYPE_FAIL_STATE_DURATION_SECONDS,
       phase: 'retry-ready',
       result: RESULT,
     });
-    expect(getPrototypeFailStateProgress(ready)).toBe(1);
   });
 
   it('does not advance on zero delta and keeps retry-ready stable', () => {

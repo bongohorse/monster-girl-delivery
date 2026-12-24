@@ -3,22 +3,23 @@ import { GeneratedCollectiblePresentation } from '../../src/entities/GeneratedCo
 import {
   getLogicalCollectibleSpawnIdentity,
   type LogicalCollectibleSpawnInstance,
+  PROTOTYPE_GEM_VALUE,
 } from '../../src/generation/GeneratedCollectibles';
 import { createDisplayScene } from '../support/DisplayObjectFake';
 
 const createSpawn = (
   pathId: string,
   runDistance: number,
-  intent: 'safe-guide' | 'risk-reward' = 'safe-guide',
+  value = 1,
 ): Readonly<LogicalCollectibleSpawnInstance> =>
   Object.freeze({
-    intent,
+    intent: 'safe-guide',
     pathId,
     pathPointIndex: 0,
     patternId: `pattern-${pathId}`,
     patternStartDistance: runDistance - 40,
     runDistance,
-    value: 1,
+    value,
     y: 195,
   });
 
@@ -26,19 +27,19 @@ const visible = (objects: ReturnType<typeof createDisplayScene>['objects']) =>
   objects.filter((entry) => entry.visible && !entry.destroyed);
 
 describe('GeneratedCollectiblePresentation', () => {
-  it('places every coin at its authoritative position and sets risky coins apart', () => {
+  it('places every coin at its authoritative position and shows precious ones as gems', () => {
     const { objects, scene } = createDisplayScene();
     const presentation = new GeneratedCollectiblePresentation(scene);
     const safe = createSpawn('safe', 500);
-    const risk = createSpawn('risk', 650, 'risk-reward');
+    const gem = createSpawn('gem', 650, PROTOTYPE_GEM_VALUE);
 
-    presentation.sync([safe, risk], [], { distance: 100 }, 200, { offsetY: 10, scaleY: 0.5 });
+    presentation.sync([safe, gem], [], { distance: 100 }, 200, { offsetY: 10, scaleY: 0.5 });
 
-    const [safeCoin, riskCoin] = visible(objects);
+    const [safeCoin, gemSprite] = visible(objects);
     expect(safeCoin).toMatchObject({ x: 600, y: 107.5 });
-    expect(riskCoin).toMatchObject({ x: 750, y: 107.5 });
-    expect(riskCoin?.scaleX).toBeGreaterThan(safeCoin?.scaleX ?? 0);
-    expect(riskCoin?.tint).not.toBe(safeCoin?.tint);
+    expect(gemSprite).toMatchObject({ x: 750, y: 107.5 });
+    expect(safeCoin?.texture).toMatch(/^coin-/);
+    expect(gemSprite?.texture).toBe('gem');
     expect(presentation.getPresentedCollectibleCount()).toBe(2);
   });
 
@@ -52,11 +53,23 @@ describe('GeneratedCollectiblePresentation', () => {
     const texture = objects[0]?.texture;
     presentation.sync(spawns, consumed, { distance: 120 }, 200);
     expect(objects[0]?.texture).toBe(texture);
-    presentation.sync(spawns, consumed, { distance: 150 }, 200);
+    presentation.sync(spawns, consumed, { distance: 270 }, 200);
 
     expect(objects).toHaveLength(1);
-    expect(objects[0]?.x).toBe(550);
+    expect(objects[0]?.x).toBe(430);
     expect(objects[0]?.texture).not.toBe(texture);
+  });
+
+  it('lets nearby coins lean towards a riding courier without moving distant ones', () => {
+    const { objects, scene } = createDisplayScene();
+    const presentation = new GeneratedCollectiblePresentation(scene);
+    const spawns = [createSpawn('near', 160), createSpawn('distant', 700)];
+
+    presentation.sync(spawns, [], { distance: 100 }, 200, 0, 250);
+
+    expect(objects[0]?.x).toBeLessThan(260);
+    expect(objects[0]?.y).toBeGreaterThan(195);
+    expect(objects[1]).toMatchObject({ x: 800, y: 195 });
   });
 
   it('removes a consumed coin and reuses its sprite for the next one', () => {

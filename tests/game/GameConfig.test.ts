@@ -71,9 +71,9 @@ describe('StartGame browser configuration', () => {
         scale: {
           parent: 'game-container',
           mode: 'NONE',
-          width: 780,
-          height: 1688,
-          zoom: 0.5,
+          width: 975,
+          height: 2110,
+          zoom: 0.4,
         },
       }),
     );

@@ -16,11 +16,9 @@ import {
   EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
   evaluatePrototypeCollectibleStep,
 } from '../../src/systems/PrototypeCollectibles';
-import {
-  createPrototypeRunState,
-  stepPrototypeRun,
-} from '../../src/systems/PrototypeRunSimulation';
+import { stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
 import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
+import { createAirborneRunState } from '../support/AirborneRunState';
 
 const BOUNDS = Object.freeze({ ceilingY: 28, floorY: 362 });
 const MOTION = Object.freeze({ baseScrollSpeed: 350 });
@@ -59,7 +57,7 @@ const collectibles: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>> = [
     }),
 );
 
-const initial = createPrototypeRunState(BOUNDS);
+const initial = createAirborneRunState(BOUNDS);
 const trajectory = createVerticalFlightTrajectory(
   initial.flight,
   DELTA,

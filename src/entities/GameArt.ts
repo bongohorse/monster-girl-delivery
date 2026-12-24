@@ -1,0 +1,108 @@
+import type { GameObjects, Scene } from 'phaser';
+
+/** Shipped artwork below `public/assets/art`, rendered by `scripts/art/build.ts`. */
+export const ART_ATLAS_KEY = 'mgd-art';
+const ART_PATH = 'assets/art';
+/** Atlas pixels per logical unit: sharp on a 1,200 pixel high phone panel. The build uses it too. */
+export const ART_ATLAS_SCALE = 2.5;
+/** Scale that shows an atlas sprite at its designed size in logical units. */
+export const ART_UNIT = 1 / ART_ATLAS_SCALE;
+
+export const ART_LOGO_KEY = 'mgd-logo';
+export const ART_HERO_KEY = 'mgd-hero';
+export const ART_GATE_KEY = 'mgd-gate';
+export const ART_GATE_SCALE = 2.25;
+export const ART_GATE_UNIT = 1 / ART_GATE_SCALE;
+
+export const DISTRICTS = ['oldtown', 'metro', 'depot', 'rooftops'] as const;
+export type District = (typeof DISTRICTS)[number];
+export type DistrictLayer = 'ceiling' | 'far' | 'floor' | 'mid' | 'near';
+export const DISTRICT_LAYERS = ['far', 'mid', 'near', 'floor', 'ceiling'] as const;
+
+/** Texture pixels per logical unit: distant layers are soft anyway and may be smaller. */
+export const DISTRICT_LAYER_SCALES: Readonly<Record<DistrictLayer, number>> = {
+  ceiling: 2.25,
+  far: 1.25,
+  floor: 2.25,
+  mid: 1.5,
+  near: 2,
+};
+
+export const districtLayerKey = (district: District, layer: DistrictLayer): string =>
+  `mgd-${district}-${layer}`;
+
+/** One turn; the face stays visible longest, so a formation always reads as coins. */
+export const COIN_FRAMES = [
+  'coin-0',
+  'coin-0',
+  'coin-0',
+  'coin-1',
+  'coin-2',
+  'coin-3',
+  'coin-4',
+  'coin-5',
+] as const;
+
+export const RESIDENTS = ['slime', 'harpy', 'neko', 'mushroom', 'ghost', 'gorgon'] as const;
+export type ResidentMood = 'happy' | 'walk' | 'wave';
+
+/** Cycles through the residents, so any non-negative index names one. */
+export const residentFrame = (index: number, mood: ResidentMood): string =>
+  `resident-${RESIDENTS[Math.abs(Math.trunc(index)) % RESIDENTS.length] ?? RESIDENTS[0]}-${mood}`;
+
+/** Loaded before the loading screen appears, because it shows them. */
+export const loadTitleArt = (scene: Scene): void => {
+  scene.load.image(ART_HERO_KEY, `${ART_PATH}/hero.webp`);
+  scene.load.image(ART_LOGO_KEY, `${ART_PATH}/logo.webp`);
+};
+
+export const loadGameArt = (scene: Scene): void => {
+  scene.load.atlas(ART_ATLAS_KEY, `${ART_PATH}/sprites.webp`, `${ART_PATH}/sprites.json`);
+  scene.load.image(ART_GATE_KEY, `${ART_PATH}/gate.webp`);
+  for (const district of DISTRICTS) {
+    for (const layer of DISTRICT_LAYERS) {
+      scene.load.image(districtLayerKey(district, layer), `${ART_PATH}/${district}-${layer}.webp`);
+    }
+  }
+};
+
+/** Atlas sprite at its designed size. */
+export const addArt = (scene: Scene, frame: string, depth: number): GameObjects.Image =>
+  scene.add.image(0, 0, ART_ATLAS_KEY, frame).setScale(ART_UNIT).setDepth(depth);
+
+/** Reusable sprites for a changing number of objects: `next()` hands them out, `finish()` hides the rest. */
+export class ArtPool {
+  private readonly images: GameObjects.Image[] = [];
+  private used = 0;
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly depth: number,
+  ) {}
+
+  begin(): void {
+    this.used = 0;
+  }
+
+  next(frame: string): GameObjects.Image {
+    let image = this.images[this.used];
+    if (!image) {
+      image = addArt(this.scene, frame, this.depth);
+      this.images.push(image);
+    }
+    this.used += 1;
+    if (image.frame?.name !== frame) image.setFrame(frame);
+    return image.setVisible(true);
+  }
+
+  finish(): void {
+    for (let index = this.used; index < this.images.length; index += 1) {
+      this.images[index]?.setVisible(false);
+    }
+  }
+
+  destroy(): void {
+    for (const image of this.images) image.destroy();
+    this.images.length = 0;
+  }
+}

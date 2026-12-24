@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ViewportService } from '../../src/core/ViewportService';
-import { customerTextureKey } from '../../src/entities/PixelSprites';
+import { residentFrame } from '../../src/entities/GameArt';
 import { createPrototypeRunResultSnapshot } from '../../src/systems/PrototypeRunResult';
 import { GAME_TEXT } from '../../src/ui/GameText';
 import { RunHud, type RunHudState } from '../../src/ui/RunHud';
 import { ResultPanel } from '../../src/ui/RunPanels';
 import { createDisplayScene } from '../support/DisplayObjectFake';
 
-const viewport = new ViewportService(844, 390).getSnapshot();
+const viewport = new ViewportService(1_040, 480).getSnapshot();
 
 const createState = (overrides: Partial<RunHudState> = {}): RunHudState => ({
   bestDistance: 0,
@@ -28,8 +28,8 @@ describe('RunHud', () => {
     hud.setRunning(true);
 
     hud.update(createState({ bestDistance: 5_000 }));
-    expect(texts()).toEqual(expect.arrayContaining(['0 m', 'Rekord 500 m', '100 m']));
-    expect(shown(customerTextureKey(2))).toHaveLength(0);
+    expect(texts()).toEqual(expect.arrayContaining(['0 m', '500 m', '100 m']));
+    expect(shown(residentFrame(2, 'wave'))).toHaveLength(0);
 
     hud.update(
       createState({
@@ -40,7 +40,7 @@ describe('RunHud', () => {
         runDistance: 5_400,
       }),
     );
-    expect(shown(customerTextureKey(2))).toHaveLength(1);
+    expect(shown(residentFrame(2, 'wave'))).toHaveLength(1);
     expect(texts()).toEqual(expect.arrayContaining(['540 m', GAME_TEXT.newRecord, '42 m']));
 
     hud.update(createState({ bestDistance: 5_000, distanceToStop: null, runDistance: 5_500 }));
@@ -63,7 +63,9 @@ describe('ResultPanel', () => {
     const base = { newRecord: false, previousBest: 20_000, result, retryReady: false };
 
     panel.show({ ...base, revealedDeliveries: 0 });
-    expect(texts()).toEqual(expect.arrayContaining(['1.234 m', 'Rekord 2.000 m', '7', '0', '3']));
+    expect(texts()).toEqual(
+      expect.arrayContaining(['1.234 m', `${GAME_TEXT.bestLabel}: 2.000 m`, '7', '0', '3']),
+    );
     expect(texts()).not.toContain(GAME_TEXT.retry);
 
     panel.show({ ...base, retryReady: true, revealedDeliveries: 2 });

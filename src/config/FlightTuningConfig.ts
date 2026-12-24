@@ -15,12 +15,15 @@ export interface FlightTuningValues {
 
 export type FlightTuningUpdate = Partial<FlightTuningValues>;
 
-/** Prototype starting values only; they must remain adjustable through playtesting. */
+/**
+ * Prototype starting values only; they must remain adjustable through playtesting. A soft fall and
+ * a punchier jetpack (net 1,700 up against 1,300 down) make short taps carry the courier.
+ */
 export const PROTOTYPE_FLIGHT_TUNING_DEFAULTS: Readonly<FlightTuningValues> = Object.freeze({
-  gravity: 1_600,
-  thrust: 2_600,
-  maxFallVelocity: 700,
-  maxRiseVelocity: 550,
+  gravity: 1_300,
+  thrust: 3_000,
+  maxFallVelocity: 740,
+  maxRiseVelocity: 600,
 });
 
 const FLIGHT_TUNING_KEYS = [

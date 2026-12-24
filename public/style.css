@@ -39,6 +39,31 @@ body {
   -webkit-touch-callout: none;
 }
 
+/* The game is played in landscape only; an upright phone sees how to hold it instead. */
+#mgd-rotate-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 25000;
+  display: none;
+  place-content: center;
+  justify-items: center;
+  background: #1f1646;
+  color: #fff;
+  font:
+    800 24px / 1.3 system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  text-align: center;
+  touch-action: none;
+}
+
+@media (orientation: portrait) {
+  #mgd-rotate-hint {
+    display: grid;
+  }
+}
+
 .director-performance-hud {
   position: absolute;
   z-index: 20000;

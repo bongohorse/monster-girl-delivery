@@ -49,13 +49,13 @@ export const PROTOTYPE_PACING_CONFIG: Readonly<PacingConfig> = Object.freeze({
   phases: Object.freeze([
     createPhase({
       intensity: 'low',
-      distanceLength: 2_000,
+      distanceLength: 1_560,
       maximumPatternEntries: 2,
       maximumHazardsPer1000Distance: 4,
     }),
     createPhase({
       intensity: 'medium',
-      distanceLength: 2_320,
+      distanceLength: 2_760,
       maximumPatternEntries: 2,
       maximumHazardsPer1000Distance: 5,
     }),

@@ -24,7 +24,6 @@ import {
   PROTOTYPE_OFFSET_PAIR_PATTERN,
   PROTOTYPE_ZAPPER_PATTERN,
 } from '../../src/generation/PrototypeHazardPatternFixtures';
-import { createPrototypeHazardVerticalDomain } from '../../src/generation/PrototypeHazardVerticalDomain';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 
@@ -230,53 +229,4 @@ describe('M5 collectible movement language', () => {
       expect(countCollectibles(pattern)).toBeGreaterThan(0);
     },
   );
-
-  it('maps every route Y position with the logical vertical domain while preserving authored X', () => {
-    const domain = createPrototypeHazardVerticalDomain({ ceilingY: -172, floorY: 362 }, [
-      M5_TEACHING_FLIGHT_ARC_PATTERN,
-      M5_LASER_ZAPPER_PATTERN,
-    ]);
-    const adaptedTeaching = domain.catalog[0];
-    const adaptedComposed = domain.catalog[1];
-    if (!adaptedTeaching || !adaptedComposed) {
-      throw new Error('Expected adapted route patterns.');
-    }
-
-    for (const [authored, adapted] of [
-      [M5_TEACHING_FLIGHT_ARC_PATTERN, adaptedTeaching],
-      [M5_LASER_ZAPPER_PATTERN, adaptedComposed],
-    ] as const) {
-      expect(adapted.collectiblePaths).toHaveLength(authored.collectiblePaths?.length ?? 0);
-      for (
-        let pathIndex = 0;
-        pathIndex < (authored.collectiblePaths?.length ?? 0);
-        pathIndex += 1
-      ) {
-        const authoredPath = authored.collectiblePaths?.[pathIndex];
-        const adaptedPath = adapted.collectiblePaths?.[pathIndex];
-        if (!authoredPath || !adaptedPath) {
-          throw new Error(`Expected route data for ${authored.id}.`);
-        }
-
-        expect(adaptedPath.points.map((point) => point.runDistance)).toEqual(
-          authoredPath.points.map((point) => point.runDistance),
-        );
-        expect(adaptedPath.points.map((point) => point.y)).toEqual(
-          authoredPath.points.map((point) => domain.mapAuthoredCenterY(point.y)),
-        );
-      }
-
-      expect(
-        validatePattern(adapted, domain.constraints, {
-          ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
-          flightState: {
-            ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
-            positionY: domain.mapAuthoredCenterY(
-              PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState.positionY,
-            ),
-          },
-        }),
-      ).toEqual({ valid: true, issues: [] });
-    }
-  });
 });

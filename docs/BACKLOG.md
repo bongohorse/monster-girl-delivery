@@ -572,6 +572,8 @@ Temporary forms:
 - giant wolf;
 - mechanical creature.
 
+The first mount in the game is the lantern dragon, a **PROTOTYPE** owned by [MASTER_SPEC §10](../MASTER_SPEC.md#10-procedural-generation-seeds-difficulty-and-pacing).
+
 ## EXPERIMENT — Vehicles
 
 - helicopter;

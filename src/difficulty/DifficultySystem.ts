@@ -50,9 +50,11 @@ const createTier = (definition: DifficultyTierDefinition): Readonly<DifficultyTi
   Object.freeze({ ...definition });
 
 /**
- * PROTOTYPE progression. Each tier starts as a handoff approach begins (`DeliveryTuning`), where no
- * new encounter is due. The stream still holds the old speed until the previous wave has cleared, so
- * the run gets faster a few seconds later; anything announcing it must watch the applied speed.
+ * PROTOTYPE progression. The run more than doubles its speed within about 100 seconds. Each tier
+ * starts shortly before a handoff approach (`DeliveryTuning`), early enough that no encounter behind
+ * the approach has been admitted yet. The stream keeps the old speed until the wave has cleared, so
+ * the faster speed arrives with the approach and the next wave is built for it; anything announcing
+ * it must watch the applied speed.
  */
 export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.freeze({
   tiers: Object.freeze([
@@ -68,8 +70,8 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
     }),
     createTier({
       id: 'tier-1',
-      startDistance: 4_330,
-      scrollSpeedMultiplier: 1.12,
+      startDistance: 3_870,
+      scrollSpeedMultiplier: 1.14,
       minimumReactionTimeSeconds: 1.95,
       minimumReactionSpacing: 96,
       minimumVerticalCorridor: 96,
@@ -78,8 +80,8 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
     }),
     createTier({
       id: 'tier-2',
-      startDistance: 9_730,
-      scrollSpeedMultiplier: 1.25,
+      startDistance: 9_270,
+      scrollSpeedMultiplier: 1.28,
       minimumReactionTimeSeconds: 1.9,
       minimumReactionSpacing: 94,
       minimumVerticalCorridor: 94,
@@ -88,8 +90,8 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
     }),
     createTier({
       id: 'tier-3',
-      startDistance: 15_130,
-      scrollSpeedMultiplier: 1.38,
+      startDistance: 14_670,
+      scrollSpeedMultiplier: 1.44,
       minimumReactionTimeSeconds: 1.85,
       minimumReactionSpacing: 92,
       minimumVerticalCorridor: 92,
@@ -98,8 +100,8 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
     }),
     createTier({
       id: 'tier-4',
-      startDistance: 20_530,
-      scrollSpeedMultiplier: 1.5,
+      startDistance: 20_070,
+      scrollSpeedMultiplier: 1.6,
       minimumReactionTimeSeconds: 1.8,
       minimumReactionSpacing: 90,
       minimumVerticalCorridor: 90,
@@ -108,9 +110,49 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
     }),
     createTier({
       id: 'tier-5',
-      startDistance: 25_930,
-      scrollSpeedMultiplier: 1.6,
-      minimumReactionTimeSeconds: 1.75,
+      startDistance: 25_470,
+      scrollSpeedMultiplier: 1.75,
+      minimumReactionTimeSeconds: 1.72,
+      minimumReactionSpacing: 88,
+      minimumVerticalCorridor: 88,
+      maximumPatternEntries: 5,
+      maximumHazardsPer1000Distance: 6,
+    }),
+    createTier({
+      id: 'tier-6',
+      startDistance: 30_870,
+      scrollSpeedMultiplier: 1.9,
+      minimumReactionTimeSeconds: 1.65,
+      minimumReactionSpacing: 88,
+      minimumVerticalCorridor: 88,
+      maximumPatternEntries: 5,
+      maximumHazardsPer1000Distance: 6,
+    }),
+    createTier({
+      id: 'tier-7',
+      startDistance: 36_270,
+      scrollSpeedMultiplier: 2.05,
+      minimumReactionTimeSeconds: 1.58,
+      minimumReactionSpacing: 88,
+      minimumVerticalCorridor: 88,
+      maximumPatternEntries: 5,
+      maximumHazardsPer1000Distance: 6,
+    }),
+    createTier({
+      id: 'tier-8',
+      startDistance: 41_670,
+      scrollSpeedMultiplier: 2.19,
+      minimumReactionTimeSeconds: 1.52,
+      minimumReactionSpacing: 88,
+      minimumVerticalCorridor: 88,
+      maximumPatternEntries: 5,
+      maximumHazardsPer1000Distance: 6,
+    }),
+    createTier({
+      id: 'tier-9',
+      startDistance: 47_070,
+      scrollSpeedMultiplier: 2.31,
+      minimumReactionTimeSeconds: 1.45,
       minimumReactionSpacing: 88,
       minimumVerticalCorridor: 88,
       maximumPatternEntries: 5,
@@ -249,8 +291,8 @@ export const scaleRunMotionForDifficulty = (
   return Object.freeze({ baseScrollSpeed });
 };
 
-const FLIGHT_ACCELERATION_RESPONSE_GAIN = 0.4;
-const FLIGHT_VELOCITY_RESPONSE_GAIN = 0.5;
+const FLIGHT_ACCELERATION_RESPONSE_GAIN = 0.15;
+const FLIGHT_VELOCITY_RESPONSE_GAIN = 0.2;
 
 /**
  * Keeps some extra vertical authority as horizontal reaction time shrinks without making late-run

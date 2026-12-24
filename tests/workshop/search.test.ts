@@ -10,12 +10,12 @@ describe('Workshop catalog search', () => {
       'delivery-arrow',
     ]);
     expect(ids({ kind: 'asset', usage: 'conditional', review: 'selected' })).toEqual([
+      'courier-pose-a',
       'courier-pose-b',
       'courier-pose-c',
     ]);
     expect(ids({ kind: 'asset', usage: 'default-game', review: 'selected' })).toEqual([
-      'courier-pose-a',
-      'molten-spike-trial',
+      'red-monster-missile',
     ]);
     expect(ids({ kind: 'element', review: 'selected' })).toEqual([]);
   });
