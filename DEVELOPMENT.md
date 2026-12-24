@@ -251,10 +251,10 @@ bun run assets:preview --id molten-spike-trial
 
 Candidate commands leave live game exports unchanged. `bun run assets:build` builds the complete active set and generated registry; `bun run assets:validate --runtime` checks published output without repair. The repository dev/typecheck/test/build commands prepare automatically, as do direct Vite and Vitest entrypoints. Bare `tsc` has no preparation hook; use `bun run typecheck`. Stop a running dev server before replacing changed runtime assets, then restart it. The Missile uses this path.
 
-The drawn game art and the sound are rendered from code. Run these only after changing a drawing or a sound, then commit the results in `public/assets`:
+The game art and the sound are rendered by scripts. Run these only after changing a drawing, a painting in `assets/source/painted` or a sound, then commit the results in `public/assets`:
 
 ```bash
-bun run art:build            # or: art:build atlas | districts | title
+bun run art:build            # or: art:build atlas | scenery | districts | title
 bun run audio:build          # needs ffmpeg on the PATH or in FFMPEG
 ```
 

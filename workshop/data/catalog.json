@@ -3616,20 +3616,20 @@
         "sourceUrl": "https://github.com/bongohorse/monster-girl-delivery/pull/489"
       },
       "usage": {
-        "state": "conditional",
-        "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
-        "reason": "Quellzeichnung der animierten Gliederfigur: scripts/art/courier.ts schneidet Körperteile daraus. Die Pose selbst wird nicht mehr als Bild geladen.",
+        "state": "present",
+        "revision": "33ec19f535f88d5bfd91e935e0ddf244ac9f2820",
+        "reason": "Vorlage der Figur: Die gemalte Kurierin in assets/source/painted/courier hat diese Pose im Spiel abgelöst.",
         "evidence": [
           {
             "id": "rig-build",
             "path": "scripts/art/courier.ts",
-            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "revision": "33ec19f535f88d5bfd91e935e0ddf244ac9f2820",
             "kind": "code"
           },
           {
             "id": "rig",
             "path": "src/entities/CourierRig.ts",
-            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "revision": "33ec19f535f88d5bfd91e935e0ddf244ac9f2820",
             "kind": "code"
           }
         ]
@@ -3663,20 +3663,20 @@
         "sourceUrl": "https://github.com/bongohorse/monster-girl-delivery/pull/489"
       },
       "usage": {
-        "state": "conditional",
-        "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
-        "reason": "Quellzeichnung der animierten Gliederfigur: scripts/art/courier.ts schneidet Körperteile daraus. Die Pose selbst wird nicht mehr als Bild geladen.",
+        "state": "present",
+        "revision": "33ec19f535f88d5bfd91e935e0ddf244ac9f2820",
+        "reason": "Vorlage der Figur: Die gemalte Kurierin in assets/source/painted/courier hat diese Pose im Spiel abgelöst.",
         "evidence": [
           {
             "id": "rig-build",
             "path": "scripts/art/courier.ts",
-            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "revision": "33ec19f535f88d5bfd91e935e0ddf244ac9f2820",
             "kind": "code"
           },
           {
             "id": "rig",
             "path": "src/entities/CourierRig.ts",
-            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "revision": "33ec19f535f88d5bfd91e935e0ddf244ac9f2820",
             "kind": "code"
           }
         ]
@@ -3710,20 +3710,20 @@
         "sourceUrl": "https://github.com/bongohorse/monster-girl-delivery/pull/489"
       },
       "usage": {
-        "state": "conditional",
-        "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
-        "reason": "Quellzeichnung der animierten Gliederfigur: scripts/art/courier.ts schneidet Körperteile daraus. Die Pose selbst wird nicht mehr als Bild geladen.",
+        "state": "present",
+        "revision": "33ec19f535f88d5bfd91e935e0ddf244ac9f2820",
+        "reason": "Vorlage der Figur: Die gemalte Kurierin in assets/source/painted/courier hat diese Pose im Spiel abgelöst.",
         "evidence": [
           {
             "id": "rig-build",
             "path": "scripts/art/courier.ts",
-            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "revision": "33ec19f535f88d5bfd91e935e0ddf244ac9f2820",
             "kind": "code"
           },
           {
             "id": "rig",
             "path": "src/entities/CourierRig.ts",
-            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "revision": "33ec19f535f88d5bfd91e935e0ddf244ac9f2820",
             "kind": "code"
           }
         ]
@@ -4051,21 +4051,21 @@
       "id": "loading-hero-runtime",
       "assetId": "loading-hero",
       "sourcePath": "public/assets/art/hero.webp",
-      "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
-      "sha256": "bd7cfe830243991c3f6d99cc87fcaeb494f49426ab168225952dd01ccf1081c0",
+      "revision": "33ec19f535f88d5bfd91e935e0ddf244ac9f2820",
+      "sha256": "e6fc7c97e196be0c765d5de1a8f77b5324f1936358760c8bfda7d9b15d793477",
       "role": "runtime",
       "runtimeAssetId": null,
       "recipe": null,
       "derivedFromArtifactId": null,
       "metadata": {
         "format": "webp",
-        "width": 619,
+        "width": 597,
         "height": 720,
         "hasAlpha": true,
         "durationSeconds": null
       },
       "provenance": {
-        "text": "Von scripts/art/build.ts aus assets/source/courier/pose-a.png gerendert.",
+        "text": "Von scripts/art/build.ts aus assets/source/painted/courier/flight.webp gerendert.",
         "prompt": null,
         "referenceUrls": []
       }
