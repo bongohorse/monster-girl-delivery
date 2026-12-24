@@ -337,7 +337,7 @@ Originals and recipes are versioned in `assets/source` and `assets/metadata`. Ca
 
 The managed-runtime path is source + active recipe → ignored immutable generations in `assets/processed/mgd` and an atomically switched `src/generated/assets.ts` static-import registry → Vite's packaged URLs. Repository entrypoints prepare and verify this set under a shared consumer guard; live dev sessions require an explicit stop before changed runtime output is replaced. The Missile uses this path. Atlas/audio profiles, production budgets and device/art acceptance are not inferred from the static-image pilot.
 
-Art and sound that this project draws or composes itself are code: `scripts/art` renders vector drawings into the texture atlas and district layers in `public/assets/art`, `scripts/audio` renders music and effects into `public/assets/audio`. The results are committed, so a normal build never renders them. `src/entities/GameArt.ts` is the only place that names art files and texture keys; `src/audio/soundSprite.json` is written by the audio build and names every effect.
+Art and sound that this project draws or composes itself are code: `scripts/art` renders vector drawings and the paintings in `assets/source/painted` into the texture atlases and district layers in `public/assets/art`, `scripts/audio` renders music and effects into `public/assets/audio`. The results are committed, so a normal build never renders them. `src/entities/GameArt.ts` is the only place that names art files and texture keys; `src/audio/soundSprite.json` is written by the audio build and names every effect.
 
 ## 14. Platform abstraction
 

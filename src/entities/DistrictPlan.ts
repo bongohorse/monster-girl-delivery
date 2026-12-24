@@ -6,18 +6,18 @@ const LAST_DISTRICT_LENGTH = 18_000;
 
 export interface DistrictStretch {
   readonly district: District;
-  /** Run distance of the gate that leads into the next district. */
+  /** Run distance where the next district begins; a gate marks it if that is another one. */
   readonly end: number;
   readonly next: District;
 }
-
-const districtAt = (index: number): District => DISTRICTS[index % DISTRICTS.length] ?? DISTRICTS[0];
 
 /** Which backdrop a run distance shows. `firstDistrict` rotates, so runs start in new places. */
 export const resolveDistrictStretch = (
   runDistance: number,
   firstDistrict = 0,
+  districts: ReadonlyArray<District> = DISTRICTS,
 ): Readonly<DistrictStretch> => {
+  const districtAt = (at: number): District => districts[at % districts.length] ?? 'oldtown';
   let index = 0;
   let end: number = DISTRICT_LENGTHS[0];
   while (runDistance >= end) {

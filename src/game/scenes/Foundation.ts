@@ -1986,6 +1986,7 @@ export class Foundation extends Scene {
     const { positionY, velocityY } = this.runState.flight;
     this.playerPresentation?.animate({
       bounds: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
+      deliveries: this.runState.delivery?.completedCount ?? 0,
       elapsedSeconds,
       positionY,
       riding: this.runState.mount?.riding ?? false,

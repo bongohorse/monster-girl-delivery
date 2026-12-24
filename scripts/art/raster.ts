@@ -32,8 +32,9 @@ const toSharp = ({ data, height, width }: Raster) =>
 export const encodeWebp = (raster: Raster, quality: number, path: string) =>
   toSharp(raster).webp({ alphaQuality: 95, effort: 4, quality, smartSubsample: true }).toFile(path);
 
-export const resizeRaster = async (raster: Raster, scale: number): Promise<Raster> => {
-  const width = Math.max(1, Math.round(raster.width * scale));
+/** `squeeze` narrows the image further, for example while a coin turns away. */
+export const resizeRaster = async (raster: Raster, scale: number, squeeze = 1): Promise<Raster> => {
+  const width = Math.max(1, Math.round(raster.width * scale * squeeze));
   const height = Math.max(1, Math.round(raster.height * scale));
   const data = await toSharp(raster)
     .resize(width, height, { fit: 'fill', kernel: 'lanczos3' })
@@ -213,4 +214,16 @@ export const placeRasters = (
     }
   }
   return { data, height, width };
+};
+
+/** Quarter turn to the left: what pointed left now points down. */
+export const turnRasterLeft = ({ data, height, width }: Raster): Raster => {
+  const next = Buffer.alloc(data.length);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const from = (y * width + x) * 4;
+      data.copy(next, ((width - 1 - x) * height + y) * 4, from, from + 4);
+    }
+  }
+  return { data: next, height: width, width: height };
 };

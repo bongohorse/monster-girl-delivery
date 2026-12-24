@@ -3,7 +3,7 @@ import { createGameText, UI_COLORS } from '../ui/GameTextStyle';
 import { ART_ATLAS_KEY, ART_UNIT, addArt } from './GameArt';
 
 const EFFECT_DEPTH = 40;
-const POPUP_COUNT = 6;
+const POPUP_COUNT = 2;
 const FIRE_TINTS = [0xffffff, 0xffe27a, 0xffa52e, 0xff5a2a];
 const CONFETTI_TINTS = [0xffd24a, 0xff8fa8, 0x8fe3c4, 0x9fd0ff, 0xffffff];
 const DUST_TINTS = [0xd9cdf2, 0xb7a6dc];
@@ -32,6 +32,7 @@ export class RunEffects {
   private readonly dustBursts: Emitter;
   private readonly exhaust: Emitter;
   private readonly exhaustFloor: GameObjects.Particles.ParticleBounds;
+  private readonly grazeMark: GameObjects.Image;
   private readonly hearts: Emitter;
   private readonly popups: GameObjects.Text[];
   private readonly rings: GameObjects.Image[];
@@ -150,6 +151,7 @@ export class RunEffects {
       speedX: { min: -2_300, max: -1_500 },
     });
     this.rings = [0, 1].map(() => addArt(scene, 'ring', EFFECT_DEPTH).setVisible(false));
+    this.grazeMark = addArt(scene, 'icon-graze', EFFECT_DEPTH + 1).setVisible(false);
     this.popups = Array.from({ length: POPUP_COUNT }, () =>
       createGameText(scene, 24, UI_COLORS.white)
         .setOrigin(0.5)
@@ -191,40 +193,33 @@ export class RunEffects {
     this.twinkles.explode(4, x + 16, y - 4);
   }
 
-  graze(x: number, y: number, text: string): void {
+  graze(x: number, y: number): void {
     this.bursts.explode(12, x + 10, y);
     this.ring(x, y, 0x8ff0ff, 0.9);
-    this.popup(text, x + 44, y - 58, UI_COLORS.cool, 24);
+    this.floatGrazeMark(x + 40, y - 52);
   }
 
-  pickup(x: number, y: number, text: string): void {
+  pickup(x: number, y: number): void {
     this.twinkles.explode(14, x, y);
     this.ring(x, y, 0xffd84a, 1.2);
-    this.popup(text, x + 50, y - 66, UI_COLORS.gold, 28);
   }
 
-  delivered(x: number, y: number, text: string): void {
+  delivered(x: number, y: number, reward: string): void {
     this.confetti.explode(46, x + 30, y);
     this.hearts.explode(9, x + 30, y - 10);
     this.ring(x + 20, y, 0xff8fa8, 1.7);
-    this.popup(text, x + 110, y - 74, UI_COLORS.gold, 36);
+    this.popup(reward, x + 60, y - 74, UI_COLORS.gold, 44);
   }
 
-  missed(x: number, y: number, text: string): void {
-    this.popup(text, x + 50, y - 62, UI_COLORS.bad, 26);
-  }
-
-  mounted(x: number, y: number, text: string): void {
+  mounted(x: number, y: number): void {
     this.bursts.explode(34, x, y);
     this.twinkles.explode(20, x, y);
     this.ring(x, y, 0x7dffc8, 2.6);
-    this.popup(text, x + 120, y - 78, UI_COLORS.gold, 34);
   }
 
-  mountLost(x: number, y: number, text: string): void {
+  mountLost(x: number, y: number): void {
     this.bursts.explode(38, x, y);
     this.ring(x, y, 0xffffff, 2.2);
-    this.popup(text, x + 60, y - 70, UI_COLORS.bad, 28);
     this.scene.cameras.main.shake(180, 0.004);
   }
 
@@ -237,8 +232,7 @@ export class RunEffects {
     this.scene.cameras.main.flash(110, 255, 235, 220, false);
   }
 
-  speedUp(width: number, height: number, text: string): void {
-    this.popup(text, width * 0.6, height * 0.4, UI_COLORS.gold, 48);
+  speedUp(width: number, height: number): void {
     for (let index = 0; index < 18; index += 1) {
       this.streaks.emitParticleAt(width + (index % 6) * 90, ((index * 67) % 100) * 0.01 * height);
     }
@@ -260,8 +254,9 @@ export class RunEffects {
       emitter.destroy();
     }
     this.shadow.destroy();
-    this.scene.tweens.killTweensOf([...this.popups, ...this.rings]);
-    for (const object of [...this.popups, ...this.rings]) object.destroy();
+    const marks = [this.grazeMark, ...this.popups, ...this.rings];
+    this.scene.tweens.killTweensOf(marks);
+    for (const mark of marks) mark.destroy();
   }
 
   private toggle(emitter: Emitter, active: boolean): void {
@@ -288,6 +283,24 @@ export class RunEffects {
       duration: 300,
       ease: 'Quad.easeOut',
       onComplete: () => ring.setVisible(false),
+    });
+  }
+
+  private floatGrazeMark(x: number, y: number): void {
+    const mark = this.grazeMark;
+    this.scene.tweens.killTweensOf(mark);
+    mark
+      .setPosition(x, Math.max(34, y))
+      .setAlpha(1)
+      .setScale(ART_UNIT * 1.5)
+      .setVisible(true);
+    this.scene.tweens.add({
+      targets: mark,
+      y: Math.max(20, y - 26),
+      alpha: 0,
+      delay: 260,
+      duration: 300,
+      onComplete: () => mark.setVisible(false),
     });
   }
 

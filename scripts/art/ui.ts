@@ -8,7 +8,6 @@ import {
   inked,
   inkedRect,
   line,
-  type Paint,
   path,
   rect,
   type Sprite,
@@ -88,48 +87,24 @@ const logo = sprite('logo', 470, 236, (paint) => {
   );
 });
 
-const button = (
-  name: string,
-  icon: (paint: Paint) => string,
-  colors: typeof LILAC | typeof ORANGE = LILAC,
-) =>
-  sprite(name, 52, 54, (paint) =>
-    [
-      rect(-23, -20, 46, 45, INK, 13),
-      inkedRect(-22, -23, 44, 42, paint.linear(colors), 12, 2.8),
-      rect(-18, -20, 36, 13, '#ffffff', 7, { opacity: 0.28 }),
-      icon(paint),
-    ].join(''),
-  );
-
 const white = '#ffffff';
-const glyph = (body: string) => group('translate(0 -2)', body);
-const speaker = inked('M-14 -5L-8 -5L0 -12L0 12L-8 5L-14 5Z', white, 2.4);
+/** System buttons are bare white symbols, so they stay behind the game and never look like loot. */
+const symbol = (name: string, body: string) =>
+  sprite(name, 52, 54, () => group('translate(0 2.5)', body.split(white).join(INK)) + body);
+const bar = (x: number) => inkedRect(x, -14, 9.5, 28, white, 3.5, 3.4);
+const wave = (d: string, color = white, width = 3.6) =>
+  line(d, INK, width + 4.6) + line(d, color, width);
+const speaker = inked('M-19 -6L-11 -6L-1 -14.5L-1 14.5L-11 6L-19 6Z', white, 3.4);
 
-const pauseButton = button('button-pause', () =>
-  glyph(inkedRect(-10, -11, 8, 22, white, 2.5, 2.4) + inkedRect(2, -11, 8, 22, white, 2.5, 2.4)),
+const pauseButton = symbol('button-pause', bar(-12) + bar(2.5));
+const playButton = symbol('button-play', inked('M-10 -15L-10 15L16 0Z', white, 3.6));
+const soundButton = symbol(
+  'button-sound',
+  speaker + wave('M6 -7Q11 0 6 7') + wave('M12.5 -12.5Q21 0 12.5 12.5'),
 );
-const playButton = button(
-  'button-play',
-  () => glyph(inked('M-8 -12L-8 12L13 0Z', white, 2.8)),
-  ORANGE,
-);
-const soundButton = button('button-sound', () =>
-  glyph(
-    speaker +
-      line('M5 -6Q9 0 5 6', INK, 6) +
-      line('M10 -10Q17 0 10 10', INK, 6) +
-      line('M5 -6Q9 0 5 6', white, 2.8) +
-      line('M10 -10Q17 0 10 10', white, 2.8),
-  ),
-);
-const mutedButton = button('button-muted', () =>
-  glyph(
-    speaker + line('M6 -6L16 6M16 -6L6 6', INK, 7) + line('M6 -6L16 6M16 -6L6 6', '#ff7a96', 3.4),
-  ),
-);
+const mutedButton = symbol('button-muted', speaker + wave('M7 -7L19 7M19 -7L7 7'));
 
-/** Nine-slice sources: corners of 28 (panel), 22 (action) and 15 (pill) units stay unstretched. */
+/** Nine-slice sources: corners of 28 (panel) and 22 (action) units stay unstretched. */
 const panel = sprite('panel', 100, 100, (paint) =>
   [
     rect(-48, -44, 96, 93, INK, 26),
@@ -155,7 +130,6 @@ const action = sprite('action', 80, 58, (paint) =>
     rect(-31, -23.5, 62, 14, white, 8, { opacity: 0.34 }),
   ].join(''),
 );
-const pill = sprite('pill', 60, 36, () => rect(-29, -17, 58, 34, INK, 15, { opacity: 0.62 }));
 
 const ribbon = (name: string, face: ReadonlyArray<readonly [number, string]>, fold: string) =>
   sprite(name, 330, 74, (paint) =>
@@ -168,15 +142,6 @@ const ribbon = (name: string, face: ReadonlyArray<readonly [number, string]>, fo
       path('M-124 -25.5Q0 -33 124 -25.5L124 -17Q0 -24 -124 -17Z', white, { opacity: 0.32 }),
     ].join(''),
   );
-const ribbonRed = ribbon(
-  'ribbon',
-  [
-    [0, '#ff6f8f'],
-    [0.6, '#e8305c'],
-    [1, '#b4164a'],
-  ],
-  '#8f1240',
-);
 const ribbonGold = ribbon(
   'ribbon-gold',
   [
@@ -372,8 +337,6 @@ export const UI_SPRITES: ReadonlyArray<Sprite> = [
   mutedButton,
   panel,
   action,
-  pill,
-  ribbonRed,
   ribbonGold,
   flag,
   near,

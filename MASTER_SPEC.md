@@ -3,7 +3,7 @@
 **Document status:** Living product/game specification  
 **Project status:** Pre-Production  
 **Current phase:** M5 complete; Product Gate A decided; Art Gate evidence pending before M6 production work  
-**Current version:** `0.5` (`package.json`: `0.5.1`)
+**Current version:** `0.5` (`package.json`: `0.5.2`)
 
 **Human role:** Game Director / Product Owner  
 **Coding-agent role:** Implementation / Engineering
@@ -576,6 +576,11 @@ Future considerations may include:
 
 ## 18. Localization
 
+### DECIDED
+
+- The game speaks English by default (Director, 2026-12-24).
+- It uses as little text as possible: pictures, numbers and animation come first, a word only where they do not suffice.
+
 ### FUTURE / TBD
 
 Do not introduce a full localization framework before text/content needs justify it.
@@ -642,7 +647,7 @@ Current phase:
 - **M5 — Complete Arcade Loop & Skill Layer: complete; parent #197 closed**
 - **Product Gate A: release-core decision recorded above; Issue #486**
 - **Art Gate: representative device, rendering, and pipeline evidence pending; Issue #487**
-- **Current version: `0.5` (`package.json`: `0.5.1`); M6 production work awaits Art Gate evidence**
+- **Current version: `0.5` (`package.json`: `0.5.2`); M6 production work awaits Art Gate evidence**
 - Latest completed milestone report: [`docs/milestones/M5-complete-arcade-loop-skill-layer.md`](docs/milestones/M5-complete-arcade-loop-skill-layer.md)
 
 Completed milestone history and evidence live under [`docs/milestones/`](docs/milestones/).
@@ -711,3 +716,6 @@ Backlog / reference idea
 - Director confirmed a modern phone in landscape as the view MGD is made for. Portrait play is rejected, and 16:9 desktop windows follow the phone composition.
 - Director opened every visual element for replacement except the Missile, whose artwork was considered finished.
 - The lantern dragon and gems entered the game as **PROTOTYPE** under this mandate. They await the Director's playtest.
+- Director found 0.5.1 better in feel, sound, pacing and fun, but still too generic to look at, and chose image AI for the figures. Selected from the first rounds: courier D, slime E, gorgon D, mines A and B, with coin, gem, parcels, zapper head and house style. [`docs/ART_DIRECTION.md`](docs/ART_DIRECTION.md) records the scope.
+- Director set English as the default language and asked for as little text as possible.
+- Director approved the painted old town for release (0.5.2). Street, sky, dragon, laser and warning sign follow in the same style.

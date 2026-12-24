@@ -1,23 +1,23 @@
 import type { Scene } from 'phaser';
 import type { ViewportSnapshot } from '../core/ViewportService';
 import { getStreetTop } from '../game/Stage';
-import { ART_UNIT, ArtPool, residentFrame } from './GameArt';
+import { decorHash as hash } from './DecorHash';
+import { ART_UNIT, ArtPool, RESIDENTS, residentFrame } from './GameArt';
 
 const DEPTH = -60;
 /** One resident lives somewhere inside each block of this length. */
 const BLOCK_LENGTH = 430;
-const SCALE = 0.6;
-const FEET = 49;
+const SCALE = 0.86;
 /** Behind the play plane: darker and cooler than waiting customers. */
-const TINT = 0xb9aed6;
+const TINT = 0xd9d0ee;
 const CHEER_DISTANCE = 120;
 const MARGIN = 60;
 
-/** Small deterministic hash for decoration; gameplay seeds stay untouched. */
-const hash = (value: number): number => {
-  let mixed = Math.imul(value ^ 0x9e3779b9, 0x85ebca6b) >>> 0;
-  mixed = Math.imul(mixed ^ (mixed >>> 13), 0xc2b2ae35) >>> 0;
-  return ((mixed ^ (mixed >>> 16)) >>> 0) / 4_294_967_296;
+/** Everyone passes once per round, so nobody meets a twin on the next corner. */
+const residentOf = (block: number): number => {
+  const count = RESIDENTS.length;
+  const round = Math.floor(block / count);
+  return ((block % count) + count + Math.floor(hash(round) * count)) % count;
 };
 
 /** Residents on the pavement. They stroll, wave and cheer, and nothing can touch them. */
@@ -66,13 +66,8 @@ export class StreetLifePresentation {
         .setScale(ART_UNIT * 0.62, ART_UNIT * 0.5)
         .setAlpha(0.7);
       this.people
-        .next(
-          residentFrame(
-            Math.floor(hash(block * 3 + 6) * 6),
-            near ? 'happy' : strolls ? 'walk' : 'wave',
-          ),
-        )
-        .setPosition(x, feetY - FEET * SCALE - hop - (strolls ? Math.abs(Math.sin(step)) * 2.4 : 0))
+        .next(residentFrame(residentOf(block), near ? 'happy' : strolls ? 'walk' : 'wave'))
+        .setPosition(x, feetY - hop - (strolls ? Math.abs(Math.sin(step)) * 2.4 : 0))
         .setScale(ART_UNIT * SCALE)
         .setFlipX((strolls ? forward : direction) < 0)
         .setRotation(Math.sin(step) * (strolls ? 0.07 : 0.03))

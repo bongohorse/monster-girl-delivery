@@ -13,14 +13,12 @@ import {
 import { ART_UNIT, addArt, residentFrame } from './GameArt';
 
 const DELIVERY_DEPTH = 20;
-const CUSTOMER_SIZE = 0.72;
 /** Top of the doorstep below the contact anchor. */
 const DOORSTEP_OFFSET_Y = 42;
-/** Feet of the drawn residents below the center of their sprite, in logical units. */
-const RESIDENT_FEET = 49;
 const BUBBLE_OFFSET = { x: 46, y: -50 } as const;
 const OFFSCREEN_MARGIN = 90;
 const EDGE_CUE_INSET = 44;
+const EDGE_CUE_SCALE = 0.48;
 const CARGO_OFFSET = { x: -8, y: 42 } as const;
 
 type StopMood = 'waiting' | 'happy' | 'sad';
@@ -71,9 +69,9 @@ class CustomerStop {
       .setVisible(true);
     this.step.setPosition(x, stepY + 14).setVisible(true);
     this.customer
-      .setFrame(residentFrame(variant, mood === 'happy' ? 'happy' : waiting ? 'wave' : 'walk'))
-      .setScale(ART_UNIT * CUSTOMER_SIZE)
-      .setPosition(x, stepY + 3 - (RESIDENT_FEET * CUSTOMER_SIZE + hop) * scaleY)
+      .setFrame(residentFrame(variant, mood === 'waiting' ? 'wave' : mood))
+      .setScale(ART_UNIT)
+      .setPosition(x, stepY + 3 - hop * scaleY)
       .setRotation(waiting ? Math.sin(beat * 1.6) * 0.05 : 0)
       .setAlpha(mood === 'sad' ? 0.65 : 1)
       .setVisible(true);
@@ -125,7 +123,9 @@ export class FirstDeliveryPresentation {
     // The parcel aboard hangs below the courier; behind her, so she stays the clearest shape.
     this.cargo = add('parcel', -1).setScale(ART_UNIT * 0.72);
     this.edgeBubble = add('bubble', DELIVERY_DEPTH).setRotation(-Math.PI / 2);
-    this.edgeCue = add(residentFrame(0, 'wave'), DELIVERY_DEPTH + 1).setScale(ART_UNIT * 0.34);
+    this.edgeCue = add(residentFrame(0, 'wave'), DELIVERY_DEPTH + 1).setScale(
+      ART_UNIT * EDGE_CUE_SCALE,
+    );
     this.arrow = add('arrow-down', DELIVERY_DEPTH + 1);
   }
 
@@ -208,6 +208,8 @@ export class FirstDeliveryPresentation {
     this.edgeCue
       .setVisible(announcing)
       .setFrame(residentFrame(route.customerIndex, 'wave'))
+      // Residents are placed by their feet everywhere else.
+      .setOrigin(0.5)
       .setPosition(cueX - 4, recipientY);
   }
 

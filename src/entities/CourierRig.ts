@@ -10,8 +10,8 @@ export type CourierPartName =
   | 'nearThigh'
   | 'tail';
 
-/** Drawing pixels per logical unit: the 1,046-pixel courier stands 76 units tall. */
-export const COURIER_DRAWING_SCALE = 1_046 / 76;
+/** Painting pixels per logical unit: the 1,240-pixel courier stands 82 units tall. */
+export const COURIER_DRAWING_SCALE = 1_240 / 82;
 /** Size of the shipped part images relative to the drawing. */
 export const COURIER_TEXTURE_SCALE = 0.2;
 
@@ -28,18 +28,24 @@ export const COURIER_PART_ORDER = [
   'nearArm',
 ] as const satisfies ReadonlyArray<CourierPartName>;
 
-/** Joints relative to the hip center, in drawing pixels. */
-const HIP = { x: 690, y: 740 } as const;
+/** Joints relative to the hip center, in painting pixels. */
+const HIP = { x: 700, y: 790 } as const;
 const JOINTS = {
-  farArm: { x: 858 - HIP.x, y: 726 - HIP.y },
-  farHip: { x: 772 - HIP.x, y: 812 - HIP.y },
-  head: { x: 745 - HIP.x, y: 596 - HIP.y },
-  nearArm: { x: 644 - HIP.x, y: 622 - HIP.y },
-  nearHip: { x: 668 - HIP.x, y: 806 - HIP.y },
-  tail: { x: 392 - HIP.x, y: 728 - HIP.y },
+  farArm: { x: 884 - HIP.x, y: 716 - HIP.y },
+  farHip: { x: 794 - HIP.x, y: 796 - HIP.y },
+  head: { x: 742 - HIP.x, y: 560 - HIP.y },
+  nearArm: { x: 655 - HIP.x, y: 584 - HIP.y },
+  nearHip: { x: 650 - HIP.x, y: 788 - HIP.y },
+  tail: { x: 352 - HIP.x, y: 706 - HIP.y },
 } as const;
-/** Hip to knee, straight down in the drawing. */
-const THIGH_LENGTH = 108;
+/** Hip to knee, straight down in the painting. */
+const THIGH_LENGTH = 187;
+/** Knee to sole. */
+const SHIN_LENGTH = 285;
+const TOE_LENGTH = 84;
+const HEEL_LENGTH = 36;
+/** Hip center above the soles on straight legs, in painting pixels. */
+export const COURIER_LEG_LENGTH = THIGH_LENGTH + SHIN_LENGTH;
 
 /** Angles in radians; positive turns clockwise on screen. */
 export interface CourierPose {
@@ -75,24 +81,40 @@ export const mixCourierPose = (
   torso: mix(from.torso, to.torso, share),
 });
 
-/** Swings forward (negative) and back; the knee folds while the leg travels forward. */
-const strideThigh = (phase: number): number => -Math.sin(phase) * 46 * DEGREE - 6 * DEGREE;
-/** 0 keeps the drawn, slightly folded knee; negative stretches the leg. */
+/** Swings forward (negative) and back. */
+const strideThigh = (phase: number): number => (-Math.sin(phase) * 40 - 8) * DEGREE;
+/** The knee only folds backwards: deep while the leg travels forward, barely while it carries. */
 const strideKnee = (phase: number): number =>
-  (Math.max(0, Math.cos(phase)) * 72 - 46 + Math.max(0, -Math.sin(phase)) * 14) * DEGREE;
+  (12 + Math.max(0, Math.cos(phase)) * 84 + Math.max(0, -Math.sin(phase)) * 16) * DEGREE;
+
+/** How far heel or toe, whichever is lower, reaches below the hip. */
+const legReach = (thigh: number, knee: number): number => {
+  const shin = thigh + knee;
+  const tip = Math.max(Math.sin(shin) * TOE_LENGTH, -Math.sin(shin) * HEEL_LENGTH);
+  return Math.cos(thigh) * THIGH_LENGTH + Math.cos(shin) * SHIN_LENGTH + tip;
+};
 
 /** `stride` counts full cycles, two steps each. */
 export const resolveRunPose = (stride: number): CourierPose => {
   const phase = stride * Math.PI * 2;
-  return {
-    bobY: -Math.abs(Math.sin(phase + 0.5)) * 34,
-    farArm: Math.sin(phase) * 34 * DEGREE - 4 * DEGREE,
+  const legs = {
     farKnee: strideKnee(phase + Math.PI),
     farThigh: strideThigh(phase + Math.PI),
-    head: Math.sin(phase * 2 + 0.8) * 2.4 * DEGREE - 2 * DEGREE,
-    nearArm: -Math.sin(phase) * 38 * DEGREE - 14 * DEGREE,
     nearKnee: strideKnee(phase),
     nearThigh: strideThigh(phase),
+  };
+  const reach = Math.max(
+    legReach(legs.nearThigh, legs.nearKnee),
+    legReach(legs.farThigh, legs.farKnee),
+  );
+  // The body sinks until the lower foot meets the street, then a small hop carries each step.
+  const hop = Math.max(0, Math.sin(phase * 2 + 2.2)) * 20;
+  return {
+    ...legs,
+    bobY: COURIER_LEG_LENGTH - reach - hop,
+    farArm: Math.sin(phase) * 34 * DEGREE - 4 * DEGREE,
+    head: Math.sin(phase * 2 + 0.8) * 2.4 * DEGREE - 2 * DEGREE,
+    nearArm: -Math.sin(phase) * 40 * DEGREE - 12 * DEGREE,
     tail: Math.sin(phase * 2) * 9 * DEGREE,
     torso: 9 * DEGREE,
   };
@@ -106,12 +128,12 @@ export const resolveFlightPose = (climb: number, seconds: number): CourierPose =
   return {
     bobY: 0,
     farArm: (climb > 0 ? -climb * 40 : climb * 22) * DEGREE + drift * 4 * DEGREE,
-    farKnee: (mix(46, -14, rise) + drift * 7) * DEGREE,
-    farThigh: (mix(-66, 4, rise) - sway * 5) * DEGREE,
+    farKnee: (mix(84, 46, rise) + drift * 7) * DEGREE,
+    farThigh: (mix(-72, -4, rise) - sway * 5) * DEGREE,
     head: (-climb * 7 + drift * 1.4) * DEGREE,
     nearArm: (climb > 0 ? climb * 12 : -climb * 44) * DEGREE + sway * 4 * DEGREE,
-    nearKnee: (mix(40, 0, rise) + sway * 7) * DEGREE,
-    nearThigh: (mix(-44, 24, rise) + sway * 5) * DEGREE,
+    nearKnee: (mix(92, 62, rise) + sway * 7) * DEGREE,
+    nearThigh: (mix(-50, 14, rise) + sway * 5) * DEGREE,
     tail: (climb * 16 + sway * 8) * DEGREE,
     torso: (climb > 0 ? climb * 6 : climb * 4) * DEGREE,
   };
@@ -123,11 +145,11 @@ export const resolveRidePose = (climb: number, seconds: number): CourierPose => 
   return {
     bobY: -4 + sway * 5,
     farArm: (-46 - climb * 10 + sway * 3) * DEGREE,
-    farKnee: (74 + sway * 4) * DEGREE,
+    farKnee: (98 + sway * 4) * DEGREE,
     farThigh: -74 * DEGREE,
     head: (-climb * 6 + sway * 1.5) * DEGREE,
     nearArm: (-38 - climb * 12 - sway * 3) * DEGREE,
-    nearKnee: (66 - sway * 4) * DEGREE,
+    nearKnee: (92 - sway * 4) * DEGREE,
     nearThigh: -62 * DEGREE,
     tail: (climb * 18 + sway * 8) * DEGREE,
     torso: (6 + climb * 5) * DEGREE,
@@ -140,11 +162,11 @@ export const resolveHitPose = (seconds: number): CourierPose => {
   return {
     bobY: 0,
     farArm: -62 * DEGREE + shake * 0.2,
-    farKnee: -20 * DEGREE,
+    farKnee: 40 * DEGREE,
     farThigh: -72 * DEGREE - shake * 0.2,
     head: 12 * DEGREE + shake * 0.12,
     nearArm: 74 * DEGREE - shake * 0.2,
-    nearKnee: 20 * DEGREE,
+    nearKnee: 74 * DEGREE,
     nearThigh: -40 * DEGREE + shake * 0.2,
     tail: -24 * DEGREE,
     torso: 0,

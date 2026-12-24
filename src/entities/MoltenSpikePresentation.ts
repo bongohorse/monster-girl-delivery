@@ -5,7 +5,8 @@ import {
 } from '../game/PrototypeFlightLayout';
 import type { LogicalHazardSpawnInstance } from '../generation/PatternSpawnScheduler';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
-import { ART_UNIT, addArt } from './GameArt';
+import { decorHash } from './DecorHash';
+import { ART_UNIT, addArt, MINES } from './GameArt';
 
 /** Diameter of the drawn mine body; the spikes around it only warn and forgive. */
 const DRAWN_BODY_SIZE = 52;
@@ -20,7 +21,8 @@ export class MoltenSpikePresentation {
     private readonly hazard: Readonly<LogicalHazardSpawnInstance>,
   ) {
     this.glow = addArt(scene, 'zapper-halo', -51);
-    this.image = addArt(scene, 'spike-mine', -50);
+    const face = Math.floor(decorHash(Math.round(hazard.hitbox.left)) * MINES.length);
+    this.image = addArt(scene, MINES[face] ?? MINES[0], -50);
   }
 
   render(
