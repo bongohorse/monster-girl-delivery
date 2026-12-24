@@ -2,7 +2,7 @@ import type { GameObjects, Input, Scene, Types } from 'phaser';
 import type { ViewportSnapshot } from '../core/ViewportService';
 import { ART_UNIT, addArt, residentFrame } from '../entities/GameArt';
 import { formatCount, formatMeters, GAME_TEXT } from './GameText';
-import { createFrame, createGameText, UI_COLORS } from './GameTextStyle';
+import { createGameText, UI_COLORS } from './GameTextStyle';
 
 export interface RunHudState {
   readonly bestDistance: number;
@@ -27,7 +27,8 @@ const BUTTON_PITCH = 60;
 const EDGE = 14;
 /** Text textures are re-uploaded on every change, so the odometer ticks instead of streaming. */
 const DISTANCE_REFRESH_UNITS = 30;
-const STOP_PILL = { height: 42, width: 148 } as const;
+const CUSTOMER_ICON_SIZE = 0.46;
+const PARCEL_ICON_SIZE = 0.8;
 const PULSE_MILLISECONDS = 110;
 
 /** Always-visible run information plus the two system buttons. */
@@ -44,11 +45,11 @@ export class RunHud {
   private readonly pauseButton: GameObjects.Image;
   private readonly pauseZone: GameObjects.Zone;
   private readonly stopIcon: GameObjects.Image;
-  private readonly stopPill: GameObjects.NineSlice;
   private readonly stopText: GameObjects.Text;
   private shownDistance = Number.NEGATIVE_INFINITY;
   private shownBeaten = false;
   private shownStopDistance = Number.NEGATIVE_INFINITY;
+  private running = false;
   private shown: Partial<RunHudState> = {};
 
   constructor(
@@ -66,11 +67,8 @@ export class RunHud {
     this.coins = text(26, UI_COLORS.gold).setOrigin(0, 0.5);
     this.deliveryIcon = icon('parcel', 0.62);
     this.deliveries = text(26, UI_COLORS.white).setOrigin(0, 0.5);
-    this.stopPill = createFrame(scene, 'pill', STOP_PILL.width, STOP_PILL.height, 15).setDepth(
-      HUD_DEPTH - 1,
-    );
-    this.stopIcon = icon('parcel', 0.7);
-    this.stopText = text(24, UI_COLORS.white).setOrigin(0, 0.5);
+    this.stopIcon = icon('parcel', PARCEL_ICON_SIZE);
+    this.stopText = text(26, UI_COLORS.white).setOrigin(0, 0.5);
 
     this.pauseButton = addArt(scene, 'button-pause', BUTTON_DEPTH);
     this.muteButton = addArt(scene, 'button-sound', BUTTON_DEPTH);
@@ -84,13 +82,19 @@ export class RunHud {
 
   setPaused(paused: boolean): void {
     this.pauseButton.setFrame(paused ? 'button-play' : 'button-pause');
+    this.offerSound(paused || !this.running);
   }
 
-  /** The title and results own the screen; only the sound button stays reachable there. */
+  /**
+   * The title and results own the screen; only the sound button stays reachable there. A run shows
+   * it again while it is paused, so nothing but the pause symbol sits above the flight.
+   */
   setRunning(running: boolean): void {
+    this.running = running;
     for (const object of this.runObjects()) object.setVisible(running);
     if (running) this.pauseZone.setInteractive();
     else this.pauseZone.disableInteractive();
+    this.offerSound(!running);
     this.shown = {};
     this.shownDistance = Number.NEGATIVE_INFINITY;
     this.shownStopDistance = Number.NEGATIVE_INFINITY;
@@ -109,9 +113,9 @@ export class RunHud {
       }
     }
     if (state.bestDistance !== this.shown.bestDistance) {
-      this.best.setText(
-        state.bestDistance > 0 ? formatMeters(state.bestDistance) : GAME_TEXT.firstShift,
-      );
+      const known = state.bestDistance > 0;
+      this.best.setText(known ? formatMeters(state.bestDistance) : '').setVisible(known);
+      this.bestIcon.setVisible(known);
     }
     if (state.coins !== this.shown.coins) {
       this.coins.setText(formatCount(state.coins));
@@ -130,7 +134,8 @@ export class RunHud {
     ) {
       this.stopIcon
         .setFrame(state.carrying ? residentFrame(state.customerIndex, 'wave') : 'parcel')
-        .setScale(ART_UNIT * (state.carrying ? 0.42 : 0.7));
+        .setOrigin(0.5)
+        .setScale(ART_UNIT * (state.carrying ? CUSTOMER_ICON_SIZE : PARCEL_ICON_SIZE));
       this.shownStopDistance = Number.NEGATIVE_INFINITY;
     }
     this.updateStop(state.distanceToStop);
@@ -148,18 +153,17 @@ export class RunHud {
     const top = viewport.safeArea.top + EDGE;
     const right = viewport.width - viewport.safeArea.right - EDGE;
     this.distance.setPosition(left - 4, top - 10);
-    this.bestIcon.setPosition(left + 10, top + 48);
-    this.best.setPosition(left + 24, top + 48);
-    const countersY = top + 78;
+    this.bestIcon.setPosition(left + 12, top + 83);
+    this.best.setPosition(left + 28, top + 83);
+    const countersY = top + 53;
     this.coinIcon.setPosition(left + 13, countersY);
     this.coins.setPosition(left + 32, countersY);
     this.deliveryIcon.setY(countersY);
     this.deliveries.setY(countersY);
     this.placeDeliveries();
     const center = (viewport.safeArea.left + viewport.width - viewport.safeArea.right) / 2;
-    this.stopPill.setPosition(center, top + 16);
-    this.stopIcon.setPosition(center - 46, top + 16);
-    this.stopText.setPosition(center - 20, top + 16);
+    this.stopIcon.setPosition(center - 30, top + 14);
+    this.stopText.setPosition(center - 4, top + 14);
     const buttonY = top + 18;
     const pauseX = right - 24;
     for (const [button, zone, x] of [
@@ -189,7 +193,6 @@ export class RunHud {
       this.distance,
       this.pauseButton,
       this.stopIcon,
-      this.stopPill,
       this.stopText,
     ] as const;
   }
@@ -197,6 +200,12 @@ export class RunHud {
   private placeDeliveries(): void {
     this.deliveryIcon.x = this.coins.x + this.coins.displayWidth + 28;
     this.deliveries.x = this.deliveryIcon.x + 20;
+  }
+
+  private offerSound(offered: boolean): void {
+    this.muteButton.setVisible(offered);
+    if (offered) this.muteZone.setInteractive();
+    else this.muteZone.disableInteractive();
   }
 
   private pulse(icon: GameObjects.Image, size: number): void {
@@ -208,7 +217,6 @@ export class RunHud {
   private updateStop(distanceToStop: number | null): void {
     const visible = distanceToStop !== null && distanceToStop > 0;
     this.stopIcon.setVisible(visible);
-    this.stopPill.setVisible(visible);
     this.stopText.setVisible(visible);
     if (!visible) return;
     if (Math.abs(distanceToStop - this.shownStopDistance) < DISTANCE_REFRESH_UNITS) return;

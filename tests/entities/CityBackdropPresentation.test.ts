@@ -2,18 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { ViewportService } from '../../src/core/ViewportService';
 import { CityBackdropPresentation } from '../../src/entities/CityBackdropPresentation';
 import { resolveDistrictStretch } from '../../src/entities/DistrictPlan';
-import { ART_GATE_KEY, DISTRICT_LAYERS, districtLayerKey } from '../../src/entities/GameArt';
+import {
+  ART_GATE_KEY,
+  DISTRICT_LAYERS,
+  districtLayerKey,
+  SCENERY_ATLAS_KEY,
+} from '../../src/entities/GameArt';
 import { getStreetTop } from '../../src/game/Stage';
 import { createDisplayScene } from '../support/DisplayObjectFake';
 
 const PHONE = new ViewportService(1_040, 480).getSnapshot();
 const TALL = new ViewportService(1_000, 750).getSnapshot();
 const PLAYER_X = 260;
-const GATE = resolveDistrictStretch(0).end;
+const CITY = ['oldtown', 'metro'] as const;
+const GATE = resolveDistrictStretch(0, 0, CITY).end;
 
 const createBackdrop = () => {
   const display = createDisplayScene();
-  return { ...display, backdrop: new CityBackdropPresentation(display.scene) };
+  return { ...display, backdrop: new CityBackdropPresentation(display.scene, CITY) };
 };
 
 describe('CityBackdropPresentation', () => {
@@ -71,6 +77,33 @@ describe('CityBackdropPresentation', () => {
     backdrop.render(GATE + 1_000, 0, PLAYER_X, PHONE);
     expect(shown(street)).toHaveLength(0);
     expect(shown(platform)[0]?.x).toBeLessThanOrEqual(0);
+  });
+
+  it('shows no gate while the whole city is one district', () => {
+    const { scene, shown } = createDisplayScene();
+    const backdrop = new CityBackdropPresentation(scene, ['oldtown']);
+    backdrop.render(GATE - 400, 0, PLAYER_X, PHONE);
+    expect(shown(ART_GATE_KEY)).toHaveLength(0);
+    const street = shown(districtLayerKey('oldtown', 'floor'))[0];
+    expect((street?.x ?? 0) + (street?.width ?? 0)).toBeGreaterThanOrEqual(PHONE.width);
+  });
+
+  it('stands painted houses on the street that slide more slowly than the run', () => {
+    const { backdrop, objects } = createBackdrop();
+    const readHouses = (distance: number) => {
+      backdrop.render(distance, 0, PLAYER_X, PHONE);
+      return objects
+        .filter(({ key, visible }) => key === SCENERY_ATLAS_KEY && visible)
+        .map(({ texture, x, y }) => ({ texture, x, y }));
+    };
+    const before = readHouses(1_000);
+    expect(before.length).toBeGreaterThan(2);
+    expect(before.every(({ y }) => y >= getStreetTop(PHONE.height))).toBe(true);
+    const after = readHouses(1_010);
+    const shift = (before[1]?.x ?? 0) - (after[1]?.x ?? 0);
+    expect(after[1]?.texture).toBe(before[1]?.texture);
+    expect(shift).toBeGreaterThan(0);
+    expect(shift).toBeLessThan(10);
   });
 
   it('starts the next run in another district', () => {

@@ -5,8 +5,6 @@ export const GAME_FONT_KEY = 'MGD Display';
 export const GAME_FONT_URL = 'assets/fonts/lilita-one.ttf';
 
 export const UI_COLORS = Object.freeze({
-  bad: '#ff9db0',
-  cool: '#8ff0ff',
   gold: '#ffd84a',
   ink: '#1a0c22',
   soft: '#d7c9ff',
@@ -35,7 +33,7 @@ export const createGameText = (
 /** Stretchable frame from the atlas; `corner` is the unstretched border in logical units. */
 export const createFrame = (
   scene: Scene,
-  frame: 'action' | 'panel' | 'pill',
+  frame: 'action' | 'panel',
   width: number,
   height: number,
   corner: number,

@@ -4,7 +4,7 @@ import { residentFrame } from '../../src/entities/GameArt';
 import { createPrototypeRunResultSnapshot } from '../../src/systems/PrototypeRunResult';
 import { GAME_TEXT } from '../../src/ui/GameText';
 import { RunHud, type RunHudState } from '../../src/ui/RunHud';
-import { ResultPanel } from '../../src/ui/RunPanels';
+import { ResultPanel, TitlePanel } from '../../src/ui/RunPanels';
 import { createDisplayScene } from '../support/DisplayObjectFake';
 
 const viewport = new ViewportService(1_040, 480).getSnapshot();
@@ -46,6 +46,20 @@ describe('RunHud', () => {
     hud.update(createState({ bestDistance: 5_000, distanceToStop: null, runDistance: 5_500 }));
     expect(texts()).not.toContain('42 m');
   });
+
+  it('offers the sound button everywhere but above a running flight', () => {
+    const { scene, shown } = createDisplayScene();
+    const hud = new RunHud(scene, { onMuteToggle: vi.fn(), onPauseToggle: vi.fn() });
+    const offered = () => shown('button-sound').length === 1;
+    hud.setRunning(false);
+    expect(offered()).toBe(true);
+    hud.setRunning(true);
+    expect(offered()).toBe(false);
+    hud.setPaused(true);
+    expect(offered()).toBe(true);
+    hud.setPaused(false);
+    expect(offered()).toBe(false);
+  });
 });
 
 describe('ResultPanel', () => {
@@ -63,13 +77,23 @@ describe('ResultPanel', () => {
     const base = { newRecord: false, previousBest: 20_000, result, retryReady: false };
 
     panel.show({ ...base, revealedDeliveries: 0 });
-    expect(texts()).toEqual(
-      expect.arrayContaining(['1.234 m', `${GAME_TEXT.bestLabel}: 2.000 m`, '7', '0', '3']),
-    );
+    expect(texts()).toEqual(expect.arrayContaining(['1,234 m', '2,000 m', '7', '0', '3']));
     expect(texts()).not.toContain(GAME_TEXT.retry);
+    expect(texts()).not.toContain(GAME_TEXT.newRecord);
 
     panel.show({ ...base, retryReady: true, revealedDeliveries: 2 });
     expect(texts()).toContain(String(result.earnedReward));
     expect(texts()).toContain(GAME_TEXT.retry);
+  });
+});
+
+describe('TitlePanel', () => {
+  it('teaches the control on the button until the first run is over', () => {
+    const { scene, texts } = createDisplayScene();
+    const panel = new TitlePanel(scene);
+    panel.show(0);
+    expect(texts()).toEqual([GAME_TEXT.firstStart]);
+    panel.show(12_340);
+    expect(texts()).toEqual(expect.arrayContaining([GAME_TEXT.start, '1,234 m']));
   });
 });

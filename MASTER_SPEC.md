@@ -576,6 +576,11 @@ Future considerations may include:
 
 ## 18. Localization
 
+### DECIDED
+
+- The game speaks English by default (Director, 2026-12-24).
+- It uses as little text as possible: pictures, numbers and animation come first, a word only where they do not suffice.
+
 ### FUTURE / TBD
 
 Do not introduce a full localization framework before text/content needs justify it.
@@ -711,3 +716,5 @@ Backlog / reference idea
 - Director confirmed a modern phone in landscape as the view MGD is made for. Portrait play is rejected, and 16:9 desktop windows follow the phone composition.
 - Director opened every visual element for replacement except the Missile, whose artwork was considered finished.
 - The lantern dragon and gems entered the game as **PROTOTYPE** under this mandate. They await the Director's playtest.
+- Director found 0.5.1 better in feel, sound, pacing and fun, but still too generic to look at, and chose image AI for the figures. Selected from the first rounds: courier D, slime E, gorgon D, mines A and B, with coin, gem, parcels, zapper head and house style. [`docs/ART_DIRECTION.md`](docs/ART_DIRECTION.md) records the scope.
+- Director set English as the default language and asked for as little text as possible.

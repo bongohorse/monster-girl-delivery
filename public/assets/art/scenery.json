@@ -1,0 +1,84 @@
+{
+  "frames": {
+    "house-a": {
+      "frame": {
+        "x": 651,
+        "y": 3,
+        "w": 376,
+        "h": 761
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 376,
+        "h": 761
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 376,
+        "h": 761
+      },
+      "trimmed": false
+    },
+    "house-b": {
+      "frame": {
+        "x": 3,
+        "y": 3,
+        "w": 645,
+        "h": 792
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 645,
+        "h": 792
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 645,
+        "h": 792
+      },
+      "trimmed": false
+    },
+    "house-c": {
+      "frame": {
+        "x": 1030,
+        "y": 3,
+        "w": 720,
+        "h": 689
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 720,
+        "h": 689
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 720,
+        "h": 689
+      },
+      "trimmed": false
+    }
+  },
+  "meta": {
+    "image": "scenery.webp",
+    "scale": "2.25",
+    "size": {
+      "w": 2048,
+      "h": 798
+    }
+  }
+}

@@ -7,7 +7,7 @@ import { formatCount, formatMeters, GAME_TEXT } from './GameText';
 import { createFrame, createGameText, UI_COLORS } from './GameTextStyle';
 
 const PANEL_DEPTH = 300;
-const CARD = { height: 268, width: 460 } as const;
+const CARD = { height: 222, width: 430 } as const;
 const PULSE_MILLISECONDS = 560;
 
 const getSafeCenter = (viewport: Readonly<ViewportSnapshot>) => ({
@@ -27,15 +27,18 @@ class ActionPrompt {
   constructor(
     private readonly scene: Scene,
     width: number,
-    content: string,
+    symbol?: string,
   ) {
-    this.text = createGameText(scene, 30, UI_COLORS.white)
-      .setOrigin(0.5)
-      .setPosition(0, -4)
-      .setText(content);
+    this.text = createGameText(scene, 32, UI_COLORS.white).setOrigin(0.5).setPosition(0, -4);
+    const label = symbol ? [addArt(scene, symbol, 0).setPosition(0, -4)] : [];
     this.container = scene.add
-      .container(0, 0, [createFrame(scene, 'action', width, 62, 22), this.text])
+      .container(0, 0, [createFrame(scene, 'action', width, 62, 22), this.text, ...label])
       .setVisible(false);
+  }
+
+  setText(content: string): this {
+    this.text.setText(content);
+    return this;
   }
 
   show(): void {
@@ -66,42 +69,57 @@ class ActionPrompt {
   }
 }
 
+/** Trophy and best distance, centered as one line. It stays empty until there is a record. */
+class RecordLine {
+  private readonly icon: GameObjects.Image;
+  private readonly text: GameObjects.Text;
+
+  constructor(scene: Scene, size: number, y: number) {
+    this.icon = addArt(scene, 'icon-record', 0)
+      .setScale((ART_UNIT * size) / 27)
+      .setY(y);
+    this.text = createGameText(scene, size, UI_COLORS.gold).setOrigin(0, 0.5).setY(y);
+  }
+
+  get objects(): ReadonlyArray<GameObjects.Image | GameObjects.Text> {
+    return [this.icon, this.text];
+  }
+
+  show(bestDistance: number): void {
+    const known = bestDistance > 0;
+    this.text.setText(known ? formatMeters(bestDistance) : '').setVisible(known);
+    this.icon.setVisible(known);
+    const half = (this.text.displayWidth + this.icon.displayWidth) / 2;
+    this.icon.x = this.icon.displayWidth / 2 - half;
+    this.text.x = this.icon.displayWidth - half + 2;
+  }
+
+  setResolution(resolution: number): void {
+    this.text.setResolution(resolution);
+  }
+}
+
 /** Title over the living city: the first tap starts the run without another screen. */
 export class TitlePanel {
   private readonly container: GameObjects.Container;
   private readonly logo: GameObjects.Image;
   private readonly prompt: ActionPrompt;
-  private readonly record: GameObjects.Text;
-  private readonly texts: ReadonlyArray<GameObjects.Text>;
+  private readonly record: RecordLine;
 
   constructor(private readonly scene: Scene) {
     this.logo = scene.add.image(0, -66, ART_LOGO_KEY).setScale(ART_UNIT);
-    this.record = createGameText(scene, 20, UI_COLORS.gold).setOrigin(0.5).setY(66);
-    this.prompt = new ActionPrompt(scene, 250, GAME_TEXT.start);
-    this.prompt.container.setY(116);
-    const hint = createGameText(scene, 17, UI_COLORS.white)
-      .setOrigin(0.5)
-      .setText(GAME_TEXT.startHint)
-      .setY(164);
-    this.texts = [this.record, hint];
+    this.record = new RecordLine(scene, 24, 54);
+    this.prompt = new ActionPrompt(scene, 230);
+    this.prompt.container.setY(106);
     this.container = scene.add
-      .container(0, 0, [
-        this.logo,
-        createFrame(scene, 'pill', 330, 34, 15).setPosition(0, 164),
-        ...this.texts,
-        this.prompt.container,
-      ])
+      .container(0, 0, [this.logo, ...this.record.objects, this.prompt.container])
       .setDepth(PANEL_DEPTH)
       .setVisible(false);
   }
 
   show(bestDistance: number): void {
-    this.record.setText(
-      bestDistance > 0
-        ? `${GAME_TEXT.bestLabel}: ${formatMeters(bestDistance)}`
-        : GAME_TEXT.firstShift,
-    );
-    this.prompt.show();
+    this.record.show(bestDistance);
+    this.prompt.setText(bestDistance > 0 ? GAME_TEXT.start : GAME_TEXT.firstStart).show();
     this.container.setAlpha(1).setVisible(true);
     this.scene.tweens.add({
       targets: this.logo,
@@ -129,7 +147,7 @@ export class TitlePanel {
 
   setResolution(resolution: number): void {
     this.prompt.setResolution(resolution);
-    for (const text of this.texts) text.setResolution(resolution);
+    this.record.setResolution(resolution);
   }
 
   layout(viewport: Readonly<ViewportSnapshot>): void {
@@ -154,19 +172,18 @@ export interface ResultPanelState {
 }
 
 const RESULT_COLUMNS = [
-  { frame: 'coin-0', label: GAME_TEXT.resultCoins, size: 1.05 },
-  { frame: 'parcel', label: GAME_TEXT.resultDeliveries, size: 0.72 },
-  { frame: 'icon-graze', label: GAME_TEXT.resultGrazes, size: 1.05 },
+  { frame: 'coin-0', size: 1.2 },
+  { frame: 'parcel', size: 0.82 },
+  { frame: 'icon-graze', size: 1.15 },
 ] as const;
-const COLUMN_PITCH = 138;
+const COLUMN_PITCH = 128;
 
 /** Presents the immutable result snapshot; every number comes from it. */
 export class ResultPanel {
-  private readonly bonus: GameObjects.Text;
   private readonly container: GameObjects.Container;
   private readonly distance: GameObjects.Text;
   private readonly prompt: ActionPrompt;
-  private readonly record: GameObjects.Text;
+  private readonly record: RecordLine;
   private readonly ribbon: GameObjects.Image;
   private readonly texts: ReadonlyArray<GameObjects.Text>;
   private readonly title: GameObjects.Text;
@@ -175,44 +192,36 @@ export class ResultPanel {
 
   constructor(private readonly scene: Scene) {
     const top = -CARD.height / 2;
-    this.ribbon = scene.add.image(0, top + 2, 'mgd-art', 'ribbon').setScale(ART_UNIT);
+    // Only a record gets a headline; otherwise the distance speaks for itself.
+    this.ribbon = addArt(scene, 'ribbon-gold', 0).setY(top + 2);
     this.title = createGameText(scene, 28, UI_COLORS.white)
       .setOrigin(0.5)
-      .setPosition(0, top - 4);
-    this.distance = createGameText(scene, 60, UI_COLORS.white)
+      .setPosition(0, top - 4)
+      .setText(GAME_TEXT.newRecord);
+    this.distance = createGameText(scene, 64, UI_COLORS.white)
       .setOrigin(0.5)
-      .setPosition(0, top + 74);
-    this.record = createGameText(scene, 18, UI_COLORS.soft)
-      .setOrigin(0.5)
-      .setPosition(0, top + 116);
+      .setPosition(0, top + 72);
+    this.record = new RecordLine(scene, 20, top + 116);
     const columnX = (index: number) => (index - 1) * COLUMN_PITCH;
     const icons = RESULT_COLUMNS.map(({ frame, size }, index) =>
       addArt(scene, frame, 0)
         .setScale(ART_UNIT * size)
-        .setPosition(columnX(index) - 30, top + 162),
+        .setPosition(columnX(index) - 28, top + 158),
     );
     this.values = RESULT_COLUMNS.map((_, index) =>
-      createGameText(scene, 28, UI_COLORS.white)
+      createGameText(scene, 30, UI_COLORS.white)
         .setOrigin(0, 0.5)
-        .setPosition(columnX(index) - 8, top + 162),
+        .setPosition(columnX(index) - 4, top + 158),
     );
-    const labels = RESULT_COLUMNS.map(({ label }, index) =>
-      createGameText(scene, 15, UI_COLORS.soft)
-        .setOrigin(0.5)
-        .setPosition(columnX(index), top + 192)
-        .setText(label),
-    );
-    this.bonus = createGameText(scene, 15, UI_COLORS.gold)
-      .setOrigin(0.5)
-      .setPosition(0, top + 212);
-    this.prompt = new ActionPrompt(scene, 220, GAME_TEXT.retry);
-    this.prompt.container.setPosition(0, -top + 2);
-    this.texts = [this.title, this.distance, this.record, ...this.values, ...labels, this.bonus];
+    this.prompt = new ActionPrompt(scene, 200).setText(GAME_TEXT.retry);
+    this.prompt.container.setPosition(0, -top + 4);
+    this.texts = [this.title, this.distance, ...this.values];
     this.container = scene.add
       .container(0, 0, [
         createFrame(scene, 'panel', CARD.width, CARD.height, 28),
         this.ribbon,
         ...icons,
+        ...this.record.objects,
         ...this.texts,
         this.prompt.container,
       ])
@@ -233,14 +242,12 @@ export class ResultPanel {
         ease: 'Back.easeOut',
       });
     }
-    this.ribbon.setFrame(newRecord ? 'ribbon-gold' : 'ribbon');
-    this.title.setText(newRecord ? GAME_TEXT.newRecord : GAME_TEXT.resultTitle);
+    this.ribbon.setVisible(newRecord);
+    this.title.setVisible(newRecord);
     this.distance
       .setText(formatMeters(result.finalDistance))
       .setColor(newRecord ? UI_COLORS.gold : UI_COLORS.white);
-    this.record
-      .setText(`${GAME_TEXT.bestLabel}: ${formatMeters(previousBest)}`)
-      .setVisible(previousBest > 0);
+    this.record.show(previousBest);
     const bonus = calculateDeliveryReward(revealedDeliveries);
     const counts = [
       result.earnedReward - result.deliveryReward + bonus,
@@ -250,7 +257,6 @@ export class ResultPanel {
     this.values.forEach((value, index) => {
       value.setText(formatCount(counts[index] ?? 0));
     });
-    this.bonus.setText(bonus > 0 ? `+${formatCount(bonus)} ${GAME_TEXT.resultBonus}` : '');
     if (retryReady && !this.promptShown) {
       this.promptShown = true;
       this.prompt.show();
@@ -265,6 +271,7 @@ export class ResultPanel {
 
   setResolution(resolution: number): void {
     this.prompt.setResolution(resolution);
+    this.record.setResolution(resolution);
     for (const text of this.texts) text.setResolution(resolution);
   }
 
@@ -281,7 +288,7 @@ export class ResultPanel {
   }
 }
 
-/** Dims the frozen run and explains how to continue. */
+/** Dims the frozen run and offers to continue. */
 export class PausePanel {
   private readonly prompt: ActionPrompt;
   private readonly shade: GameObjects.Rectangle;
@@ -298,7 +305,7 @@ export class PausePanel {
       .setDepth(PANEL_DEPTH)
       .setText(GAME_TEXT.pause)
       .setVisible(false);
-    this.prompt = new ActionPrompt(scene, 280, GAME_TEXT.resume);
+    this.prompt = new ActionPrompt(scene, 130, 'button-play');
     this.prompt.container.setDepth(PANEL_DEPTH);
   }
 

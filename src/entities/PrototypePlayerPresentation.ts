@@ -17,9 +17,9 @@ import { ART_UNIT, addArt } from './GameArt';
 /** Position anchor to boot soles: exactly the bottom edge of the authoritative flight bounds. */
 const SOLE_OFFSET = 28;
 /** Hip height above the soles while standing, in logical units. */
-const HIP_HEIGHT = 30.4;
+const HIP_HEIGHT = 31.2;
 /** Pack nozzle relative to the hip, in logical units. */
-const NOZZLE = { x: -19.5, y: 3.4 } as const;
+const NOZZLE = { x: -20.4, y: -3.2 } as const;
 const PART_SCALE = 1 / (COURIER_TEXTURE_SCALE * COURIER_DRAWING_SCALE);
 
 const FULL_CLIMB_SPEED = 460;
@@ -28,6 +28,7 @@ const LANDING_SPEED = 130;
 const LANDING_SECONDS = 0.18;
 const MAXIMUM_FLIGHT_TILT = 0.17;
 const FLAME_FRAME_SECONDS = 0.045;
+const WINK_SECONDS = 1.1;
 
 /** Rates per second for exponential smoothing. */
 const CLIMB_RESPONSE = 11;
@@ -39,6 +40,8 @@ const FLAME_FADE_RESPONSE = 13;
 
 export interface CourierMotion {
   readonly bounds: Readonly<VerticalFlightBounds>;
+  /** Parcels handed over in this run; each new one earns a wink. */
+  readonly deliveries?: number;
   readonly elapsedSeconds: number;
   readonly positionY: number;
   /** Sitting on a mount instead of running or hanging from the pack. */
@@ -68,6 +71,7 @@ export class PrototypePlayerPresentation {
   private readonly parts: ReadonlyArray<GameObjects.Image>;
   private airShare = 0;
   private climb = 0;
+  private deliveries = 0;
   private flamePower = 0;
   private hitSeconds = -1;
   private landing = 0;
@@ -76,6 +80,7 @@ export class PrototypePlayerPresentation {
   private seconds = 0;
   private steps = 0;
   private stride = 0;
+  private winkSeconds = 0;
 
   constructor(scene: Scene, x = 0, y = 0) {
     this.flameGlow = addArt(scene, 'glow', 0).setTint(0xff9a3c).setAlpha(0);
@@ -111,6 +116,10 @@ export class PrototypePlayerPresentation {
     const riding = motion.riding ?? false;
     if (!Number.isFinite(elapsedSeconds) || elapsedSeconds <= 0) return;
     this.seconds += elapsedSeconds;
+    const deliveries = motion.deliveries ?? 0;
+    this.winkSeconds =
+      deliveries > this.deliveries ? WINK_SECONDS : Math.max(0, this.winkSeconds - elapsedSeconds);
+    this.deliveries = deliveries;
     const grounded = !riding && !thrusting && positionY >= bounds.floorY - GROUND_TOLERANCE;
     if (grounded && this.lastVelocityY > LANDING_SPEED) this.landing = 1;
     this.lastVelocityY = velocityY;
@@ -151,11 +160,13 @@ export class PrototypePlayerPresentation {
   reset(): void {
     this.airShare = 0;
     this.climb = 0;
+    this.deliveries = 0;
     this.flamePower = 0;
     this.hitSeconds = -1;
     this.landing = 0;
     this.lastVelocityY = 0;
     this.saddle = 0;
+    this.winkSeconds = 0;
     this.setGuarded(false);
     this.pose();
   }
@@ -199,7 +210,14 @@ export class PrototypePlayerPresentation {
         .setScale(PART_SCALE * width, PART_SCALE * height)
         .setRotation(rotation);
     });
+    this.showFace(this.hitSeconds >= 0 ? 'headHit' : this.winkSeconds > 0 ? 'headWink' : 'head');
     this.poseFlame(pose.torso, hipY);
+  }
+
+  private showFace(name: 'head' | 'headHit' | 'headWink'): void {
+    const head = this.parts[COURIER_PART_ORDER.indexOf('head')];
+    const frame = `courier-${name}`;
+    if (head && head.frame?.name !== frame) head.setFrame(frame);
   }
 
   private poseFlame(torso: number, hipY: number): void {

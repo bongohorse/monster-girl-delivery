@@ -8,14 +8,20 @@ export const ART_ATLAS_SCALE = 2.5;
 /** Scale that shows an atlas sprite at its designed size in logical units. */
 export const ART_UNIT = 1 / ART_ATLAS_SCALE;
 
+/** Buildings and street furniture, apart from the sprites that every scene needs. */
+export const SCENERY_ATLAS_KEY = 'mgd-scenery';
+export const SCENERY_ATLAS_SCALE = 2.25;
+export const SCENERY_UNIT = 1 / SCENERY_ATLAS_SCALE;
+
 export const ART_LOGO_KEY = 'mgd-logo';
 export const ART_HERO_KEY = 'mgd-hero';
 export const ART_GATE_KEY = 'mgd-gate';
 export const ART_GATE_SCALE = 2.25;
 export const ART_GATE_UNIT = 1 / ART_GATE_SCALE;
 
-export const DISTRICTS = ['oldtown', 'metro', 'depot', 'rooftops'] as const;
-export type District = (typeof DISTRICTS)[number];
+export type District = 'oldtown' | 'metro' | 'depot' | 'rooftops';
+/** Districts of a run in their order. The others return once they are painted like the old town. */
+export const DISTRICTS: ReadonlyArray<District> = ['oldtown'];
 export type DistrictLayer = 'ceiling' | 'far' | 'floor' | 'mid' | 'near';
 export const DISTRICT_LAYERS = ['far', 'mid', 'near', 'floor', 'ceiling'] as const;
 
@@ -43,12 +49,15 @@ export const COIN_FRAMES = [
   'coin-5',
 ] as const;
 
-export const RESIDENTS = ['slime', 'harpy', 'neko', 'mushroom', 'ghost', 'gorgon'] as const;
-export type ResidentMood = 'happy' | 'walk' | 'wave';
+export const RESIDENTS = ['slime', 'gorgon'] as const;
+export type ResidentMood = 'happy' | 'sad' | 'walk' | 'wave';
 
 /** Cycles through the residents, so any non-negative index names one. */
-export const residentFrame = (index: number, mood: ResidentMood): string =>
-  `resident-${RESIDENTS[Math.abs(Math.trunc(index)) % RESIDENTS.length] ?? RESIDENTS[0]}-${mood}`;
+export const residentFrame = (index: number, _mood: ResidentMood): string =>
+  `resident-${RESIDENTS[Math.abs(Math.trunc(index)) % RESIDENTS.length] ?? RESIDENTS[0]}-wave`;
+
+/** Two mines share one hitbox and one danger; the face only varies the picture. */
+export const MINES = ['spike-mine', 'spike-mine-jaw'] as const;
 
 /** Loaded before the loading screen appears, because it shows them. */
 export const loadTitleArt = (scene: Scene): void => {
@@ -58,6 +67,7 @@ export const loadTitleArt = (scene: Scene): void => {
 
 export const loadGameArt = (scene: Scene): void => {
   scene.load.atlas(ART_ATLAS_KEY, `${ART_PATH}/sprites.webp`, `${ART_PATH}/sprites.json`);
+  scene.load.atlas(SCENERY_ATLAS_KEY, `${ART_PATH}/scenery.webp`, `${ART_PATH}/scenery.json`);
   scene.load.image(ART_GATE_KEY, `${ART_PATH}/gate.webp`);
   for (const district of DISTRICTS) {
     for (const layer of DISTRICT_LAYERS) {
@@ -78,6 +88,7 @@ export class ArtPool {
   constructor(
     private readonly scene: Scene,
     private readonly depth: number,
+    private readonly atlas: string = ART_ATLAS_KEY,
   ) {}
 
   begin(): void {
@@ -87,7 +98,7 @@ export class ArtPool {
   next(frame: string): GameObjects.Image {
     let image = this.images[this.used];
     if (!image) {
-      image = addArt(this.scene, frame, this.depth);
+      image = this.scene.add.image(0, 0, this.atlas, frame).setDepth(this.depth);
       this.images.push(image);
     }
     this.used += 1;

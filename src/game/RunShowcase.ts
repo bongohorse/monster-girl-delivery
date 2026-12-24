@@ -3,6 +3,7 @@ import type { AudioService, SoundCue } from '../audio/AudioService';
 import { type HazardSoundscape, SILENT_SOUNDSCAPE } from '../audio/HazardSoundscape';
 import type { ViewportSnapshot } from '../core/ViewportService';
 import { resolveDistrictStretch } from '../entities/DistrictPlan';
+import type { District } from '../entities/GameArt';
 import { RunEffects } from '../entities/RunEffects';
 import type { SaveManager } from '../persistence/SaveManager';
 import type { ParcelDeliveryRoute } from '../systems/ParcelDelivery';
@@ -12,7 +13,7 @@ import {
 } from '../systems/PrototypeRunResult';
 import type { PrototypeRunState } from '../systems/PrototypeRunSimulation';
 import { type RunEvent, readRunEvents } from '../systems/RunEvents';
-import { GAME_TEXT } from '../ui/GameText';
+import { formatCount } from '../ui/GameText';
 import { RunHud } from '../ui/RunHud';
 import { PausePanel, ResultPanel, TitlePanel } from '../ui/RunPanels';
 
@@ -69,6 +70,7 @@ export class RunShowcase {
   private grounded = true;
   private soundscape: Readonly<HazardSoundscape> = SILENT_SOUNDSCAPE;
   private stepCount = 0;
+  private district: District = 'oldtown';
   private gateDistance = 0;
   private countedDeliveries = 0;
 
@@ -115,7 +117,9 @@ export class RunShowcase {
     this.scrollSpeed = Number.POSITIVE_INFINITY;
     this.soundscape = SILENT_SOUNDSCAPE;
     this.grounded = true;
-    this.gateDistance = resolveDistrictStretch(0).end;
+    const { district, end } = resolveDistrictStretch(0);
+    this.district = district;
+    this.gateDistance = end;
     this.countedDeliveries = 0;
     this.hud.setRunning(true);
     this.services.audio.setMood('run', 0);
@@ -150,13 +154,15 @@ export class RunShowcase {
       this.services.audio.setMood('run', frame.tierIndex);
       this.services.audio.play('speed-up');
       if (this.viewport) {
-        this.effects.speedUp(this.viewport.width, this.viewport.height, GAME_TEXT.speedUp);
+        this.effects.speedUp(this.viewport.width, this.viewport.height);
       }
     }
     this.scrollSpeed = frame.scrollSpeed;
     if (runState.motion.distance >= this.gateDistance) {
-      this.gateDistance = resolveDistrictStretch(runState.motion.distance).end;
-      this.services.audio.play('gate');
+      const { district, end } = resolveDistrictStretch(runState.motion.distance);
+      this.gateDistance = end;
+      if (district !== this.district) this.services.audio.play('gate');
+      this.district = district;
     }
 
     const { delivery, motion } = runState;
@@ -267,31 +273,30 @@ export class RunShowcase {
         break;
       case 'graze':
         audio.play('graze');
-        this.effects.graze(x, y, GAME_TEXT.graze);
+        this.effects.graze(x, y);
         break;
       case 'pickup':
         audio.play('pickup');
-        this.effects.pickup(x, y, GAME_TEXT.parcelPickup);
+        this.effects.pickup(x, y);
         break;
       case 'delivered': {
         const bonus =
           calculateDeliveryReward(event.completedCount) -
           calculateDeliveryReward(Math.max(0, event.completedCount - 1));
         audio.play('delivered');
-        this.effects.delivered(x, y, `${GAME_TEXT.handoff} +${bonus}`);
+        this.effects.delivered(x, y, `+${formatCount(bonus)}`);
         break;
       }
       case 'mounted':
         audio.play('mount');
-        this.effects.mounted(x, y, GAME_TEXT.mounted);
+        this.effects.mounted(x, y);
         break;
       case 'mount-lost':
         audio.play('shield');
-        this.effects.mountLost(x, y, GAME_TEXT.mountLost);
+        this.effects.mountLost(x, y);
         break;
       case 'missed':
         audio.play('missed');
-        this.effects.missed(x, y, GAME_TEXT.missedHandoff);
         break;
     }
   }

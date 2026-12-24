@@ -1,16 +1,19 @@
 import type { GameObjects, Scene } from 'phaser';
 import type { ViewportSnapshot } from '../core/ViewportService';
 import { getCorridorTop, getStreetTop, STAGE_HEADROOM } from '../game/Stage';
+import { BuildingRowPresentation } from './BuildingRowPresentation';
 import { resolveDistrictStretch } from './DistrictPlan';
 import {
   ART_GATE_KEY,
   ART_GATE_UNIT,
   DISTRICT_LAYER_SCALES,
   DISTRICT_LAYERS,
+  DISTRICTS,
   type District,
   type DistrictLayer,
   districtLayerKey,
 } from './GameArt';
+import { OLD_TOWN_BUILDINGS, planBuildingRow } from './StreetPlan';
 
 interface LayerSpec {
   readonly depth: number;
@@ -23,8 +26,11 @@ const LAYER_SPECS: Readonly<Record<DistrictLayer, LayerSpec>> = {
   far: { depth: -100, parallax: 0.07 },
   floor: { depth: -70, parallax: 1 },
   mid: { depth: -99, parallax: 0.22 },
-  near: { depth: -98, parallax: 0.5 },
+  near: { depth: -98, parallax: 0.36 },
 };
+const HOUSES = { depth: -97, parallax: 0.62, seed: 5 } as const;
+/** The houses stand slightly behind the edge of the pavement. */
+const HOUSE_SINK = 2;
 /** Distant scenery starts higher than the corridor, so it also shows between ceiling parts. */
 const FAR_RISE = 40;
 /** Scenery beyond every screen edge, so a camera shake never uncovers the empty canvas. */
@@ -130,13 +136,22 @@ class DistrictScenery {
 export class CityBackdropPresentation {
   private readonly current: DistrictScenery;
   private readonly gate: GameObjects.Image;
+  private readonly houses: BuildingRowPresentation;
   private readonly upcoming: DistrictScenery;
   private firstDistrict = 0;
 
-  constructor(scene: Scene) {
-    const { district, next } = resolveDistrictStretch(0);
+  constructor(
+    scene: Scene,
+    private readonly districts: ReadonlyArray<District> = DISTRICTS,
+  ) {
+    const { district, next } = resolveDistrictStretch(0, 0, districts);
     this.current = new DistrictScenery(scene, district);
     this.upcoming = new DistrictScenery(scene, next);
+    this.houses = new BuildingRowPresentation(
+      scene,
+      planBuildingRow(OLD_TOWN_BUILDINGS, HOUSES.seed),
+      HOUSES.depth,
+    );
     this.gate = scene.add
       .image(0, 0, ART_GATE_KEY)
       .setScale(ART_GATE_UNIT)
@@ -164,20 +179,29 @@ export class CityBackdropPresentation {
     const { district, end, next } = resolveDistrictStretch(
       Math.max(0, runDistance - playerScreenX - GATE_HALF_WIDTH),
       this.firstDistrict,
+      this.districts,
     );
     const distance = runDistance + idleDistance;
     const gateX = playerScreenX + end - runDistance;
-    const seam = gateX < width ? Math.max(-OVERSCAN, gateX) : width + OVERSCAN;
+    const changes = next !== district && gateX < width + GATE_HALF_WIDTH;
+    const seam = changes && gateX < width ? Math.max(-OVERSCAN, gateX) : width + OVERSCAN;
     this.current.show(district, -OVERSCAN, seam, distance, height);
     this.upcoming.show(next, seam, seam < width ? width + OVERSCAN : seam, distance, height);
+    this.houses.render(
+      distance * HOUSES.parallax,
+      -OVERSCAN,
+      width + OVERSCAN,
+      getStreetTop(height) + HOUSE_SINK,
+    );
     this.gate
       .setPosition(gateX, getCorridorTop(height) - STAGE_HEADROOM + this.gate.displayHeight / 2)
-      .setVisible(gateX < width + GATE_HALF_WIDTH);
+      .setVisible(changes);
   }
 
   destroy(): void {
     this.current.destroy();
     this.upcoming.destroy();
+    this.houses.destroy();
     this.gate.destroy();
   }
 }

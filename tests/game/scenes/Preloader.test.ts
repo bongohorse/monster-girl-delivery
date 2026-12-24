@@ -8,6 +8,7 @@ import {
   DISTRICT_LAYERS,
   DISTRICTS,
   districtLayerKey,
+  SCENERY_ATLAS_KEY,
 } from '../../../src/entities/GameArt';
 import { Boot } from '../../../src/game/scenes/Boot';
 import { Preloader } from '../../../src/game/scenes/Preloader';
@@ -81,6 +82,7 @@ describe('loading scenes', () => {
       GAME_FONT_KEY,
       ART_ATLAS_KEY,
       ART_GATE_KEY,
+      SCENERY_ATLAS_KEY,
       ...DISTRICTS.flatMap((district) =>
         DISTRICT_LAYERS.map((layer) => districtLayerKey(district, layer)),
       ),
