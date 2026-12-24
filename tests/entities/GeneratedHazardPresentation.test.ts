@@ -6,6 +6,7 @@ import {
   createTelegraphedHazardSimulationState,
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
+import { createDisplayScene } from '../support/DisplayObjectFake';
 
 const PLAYER_TARGET = Object.freeze({ positionY: 195, runDistance: 0 });
 const EMPTY_TIMED_HAZARDS = createTelegraphedHazardSimulationState();
@@ -125,46 +126,28 @@ const createSceneFake = () => {
     graphicsObjects.push(graphics);
     return graphics;
   });
-  const spikeImage = {
-    destroy: vi.fn(),
-    setDepth: vi.fn(),
-    setDisplaySize: vi.fn(),
-    setFlipX: vi.fn(),
-    setPosition: vi.fn(),
-  };
-  spikeImage.setDepth.mockReturnValue(spikeImage);
-  spikeImage.setDisplaySize.mockReturnValue(spikeImage);
-  spikeImage.setFlipX.mockReturnValue(spikeImage);
-  spikeImage.setPosition.mockReturnValue(spikeImage);
-  const addImage = vi.fn(() => spikeImage);
-  const scene = { add: { graphics: addGraphics, image: addImage } } as unknown as Scene;
+  const scene = { add: { graphics: addGraphics } } as unknown as Scene;
 
-  return { addGraphics, addImage, graphicsObjects, scene, spikeImage };
+  return { addGraphics, graphicsObjects, scene };
 };
 
 describe('GeneratedHazardPresentation', () => {
-  it('renders the live spike trial from its logical spawn with a visible margin', () => {
-    const { addGraphics, addImage, scene, spikeImage } = createSceneFake();
+  it('draws a spike mine over its logical spawn and releases it with the spawn', () => {
+    const { objects, scene, shown } = createDisplayScene();
     const presentation = new GeneratedHazardPresentation(scene);
-    const spike = createMoltenSpikeSpawn();
 
-    presentation.sync([spike], { distance: 800 }, 160, EMPTY_TIMED_HAZARDS, {
+    presentation.sync([createMoltenSpikeSpawn()], { distance: 800 }, 160, EMPTY_TIMED_HAZARDS, {
       offsetY: 10,
       scaleY: 0.8,
     });
-    expect(addImage).toHaveBeenCalledExactlyOnceWith(0, 0, 'molten-spike-trial');
-    expect(spikeImage.setFlipX).toHaveBeenCalledExactlyOnceWith(true);
-    expect(addGraphics).not.toHaveBeenCalled();
-    expect(spikeImage.setPosition).toHaveBeenLastCalledWith(384, 98);
-    const [width, height] = spikeImage.setDisplaySize.mock.lastCall ?? [];
-    expect(width).toBe(72);
-    expect(height).toBeCloseTo(57.6);
+    expect(shown('spike-mine')[0]).toMatchObject({ x: 384, y: 98 });
     expect(presentation.getPresentedHazardCount()).toBe(1);
 
     presentation.sync([], { distance: 900 }, 160, EMPTY_TIMED_HAZARDS);
-    expect(spikeImage.destroy).toHaveBeenCalledOnce();
+    expect(objects.every(({ destroyed }) => destroyed)).toBe(true);
     expect(presentation.getPresentedHazardCount()).toBe(0);
   });
+
   it('creates and positions one primitive presentation per logical spawn', () => {
     const { addGraphics, graphicsObjects, scene } = createSceneFake();
     const presentation = new GeneratedHazardPresentation(scene);

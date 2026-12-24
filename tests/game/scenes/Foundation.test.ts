@@ -48,6 +48,7 @@ import {
   stepVerticalFlight,
   type VerticalFlightState,
 } from '../../../src/systems/VerticalFlightSimulation';
+import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
 import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
 
 vi.mock('phaser', () => ({
@@ -108,15 +109,8 @@ const createFoundationHarness = () => {
   const directorTuningControls = { destroy: vi.fn(), layout: vi.fn() };
   const generatedHazardPresentation = { destroy: vi.fn(), sync: vi.fn() };
   const showcase = createRunShowcaseFake();
-  const playerPresentation = {
-    setFlightVelocity: vi.fn(),
-    resetFlightPose: vi.fn(),
-    destroy: vi.fn(),
-    setPosition: vi.fn(),
-    setRotation: vi.fn(),
-    setScale: vi.fn(),
-  };
-  const cityBackdropPresentation = { destroy: vi.fn(), render: vi.fn(), setTier: vi.fn() };
+  const playerPresentation = createCourierPresentationFake();
+  const cityBackdropPresentation = { destroy: vi.fn(), render: vi.fn(), startNextRun: vi.fn() };
   const scaleOff = vi.fn();
   const cameraResize = vi.fn();
   const cameraSetZoom = vi.fn();
@@ -435,13 +429,11 @@ describe('Foundation scene gameplay orchestration', () => {
         getPrototypeVerticalProjection(viewportService.getSnapshot()),
       ),
     );
-    expect(playerPresentation.setScale).toHaveBeenLastCalledWith(
-      1,
-      getPrototypeVerticalProjection(viewportService.getSnapshot()).scaleY,
-    );
     expect(getRunMotionState(foundation)).toEqual(expectedRunMotion);
     expect(cityBackdropPresentation.render).toHaveBeenLastCalledWith(
       expectedRunMotion.distance,
+      0,
+      100,
       viewportService.getSnapshot(),
     );
     expect(generatedHazardPresentation.sync).toHaveBeenLastCalledWith(
@@ -534,6 +526,8 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(getTelegraphedHazardState(foundation)).toBe(telegraphedHazardsBeforePause);
     expect(cityBackdropPresentation.render).toHaveBeenLastCalledWith(
       runBeforePause.distance,
+      0,
+      expect.any(Number),
       expect.any(Object),
     );
     expect(services.input.isThrustHeld()).toBe(false);
@@ -716,6 +710,8 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(getHazardStream(foundation)).toBe(hazardStreamBeforeResize);
     expect(cityBackdropPresentation.render).toHaveBeenLastCalledWith(
       123,
+      0,
+      250,
       viewportService.getSnapshot(),
     );
 
@@ -726,7 +722,6 @@ describe('Foundation scene gameplay orchestration', () => {
       viewportService.getSnapshot().width / 4,
       projectLogicalYToScreen(250, getPrototypeVerticalProjection(viewportService.getSnapshot())),
     );
-    expect(playerPresentation.setScale).toHaveBeenLastCalledWith(1, 1);
     expect(services.time.getDeltaSeconds()).toBeCloseTo(0.016);
 
     foundation.update(0, 0);

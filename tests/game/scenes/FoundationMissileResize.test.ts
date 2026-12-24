@@ -21,6 +21,7 @@ import {
   type TelegraphedHazardSimulationState,
 } from '../../../src/hazards/TelegraphedHazardSimulation';
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
+import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
 import { LIVE_HAZARD_CONTENT } from '../../support/LiveHazardContent';
 
 vi.mock('phaser', () => ({
@@ -82,13 +83,7 @@ describe('Foundation M5 Missile resize integration', () => {
     );
     expect(getTelegraphedHazardLifecycle(telegraphedState, missile)?.phase).toBe('lock');
 
-    const playerPresentation = {
-      setFlightVelocity: vi.fn(),
-      resetFlightPose: vi.fn(),
-      setPosition: vi.fn(),
-      setRotation: vi.fn(),
-      setScale: vi.fn(),
-    };
+    const playerPresentation = createCourierPresentationFake();
     const cameraMain = { setOrigin: vi.fn(), setZoom: vi.fn() };
     cameraMain.setOrigin.mockReturnValue(cameraMain);
     cameraMain.setZoom.mockReturnValue(cameraMain);

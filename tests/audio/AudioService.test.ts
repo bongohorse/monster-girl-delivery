@@ -1,165 +1,165 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AudioService } from '../../src/audio/AudioService';
-import { midiToFrequency, readScoreStep, SCORE_STEPS } from '../../src/audio/MusicScore';
+import soundSprite from '../../src/audio/soundSprite.json';
 
 const createParam = () => ({
   value: 0,
-  exponentialRampToValueAtTime: vi.fn(),
-  linearRampToValueAtTime: vi.fn(),
   setTargetAtTime: vi.fn(),
   setValueAtTime: vi.fn(),
 });
 
-const createContextFake = () => {
-  const node = () => ({
-    connect: vi.fn((target: unknown) => target),
-    frequency: createParam(),
-    gain: createParam(),
-    Q: createParam(),
-    start: vi.fn(),
-    stop: vi.fn(),
-    type: '',
-  });
-  const oscillators: Array<ReturnType<typeof node>> = [];
+const createNode = () => ({
+  attack: createParam(),
+  buffer: null as unknown,
+  connect: vi.fn((target: unknown) => target),
+  frequency: createParam(),
+  gain: createParam(),
+  loop: false,
+  playbackRate: createParam(),
+  ratio: createParam(),
+  release: createParam(),
+  start: vi.fn(),
+  threshold: createParam(),
+  type: '',
+});
+
+const createDevice = () => {
+  const sources: Array<ReturnType<typeof createNode>> = [];
   const context = {
     close: vi.fn(() => Promise.resolve()),
-    createBiquadFilter: node,
-    createBuffer: (_channels: number, length: number) => ({
-      getChannelData: () => new Float32Array(length),
-    }),
-    createBufferSource: node,
-    createDynamicsCompressor: node,
-    createGain: node,
-    createOscillator: () => {
-      const oscillator = node();
-      oscillators.push(oscillator);
-      return oscillator;
+    createBiquadFilter: createNode,
+    createBufferSource: () => {
+      const source = createNode();
+      sources.push(source);
+      return source;
     },
+    createDynamicsCompressor: createNode,
+    createGain: createNode,
     currentTime: 1,
+    decodeAudioData: vi.fn(() => Promise.resolve({})),
     destination: {},
     resume: vi.fn(() => Promise.resolve()),
-    sampleRate: 64,
-    state: 'running',
     suspend: vi.fn(() => Promise.resolve()),
   };
-  return { context, oscillators };
+  const createContext = vi.fn(() => context as unknown as AudioContext);
+  const fetchFile = vi.fn((_url: string) => Promise.resolve(new ArrayBuffer(8)));
+  return {
+    audio: new AudioService({ createContext, fetchFile }),
+    context,
+    createContext,
+    fetchFile,
+    loops: () => sources.filter(({ loop }) => loop),
+    /** Cues started since the last look. */
+    takeCues: () => sources.splice(0).filter(({ loop }) => !loop),
+  };
 };
 
-const createService = () => {
-  const { context, oscillators } = createContextFake();
-  const create = vi.fn(() => context as unknown as AudioContext);
-  return { audio: new AudioService(create), context, create, oscillators };
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const createUnlockedDevice = async () => {
+  const device = createDevice();
+  device.audio.unlock();
+  await settle();
+  return device;
 };
 
 describe('AudioService', () => {
-  it('stays silent and harmless before a gesture and without browser audio', () => {
-    for (const audio of [
-      createService().audio,
-      new AudioService(() => null),
-      new AudioService(() => {
+  it('stays silent and harmless before a gesture and without a device or files', async () => {
+    const fetchFile = () => Promise.reject(new Error('offline'));
+    const { context } = createDevice();
+    for (const createContext of [
+      () => null,
+      () => {
         throw new Error('no device');
-      }),
+      },
+      () => context as unknown as AudioContext,
     ]) {
-      expect(() => {
-        audio.play('coin');
-        audio.update();
-        audio.unlock();
-        audio.setMood('run', 2);
-        audio.setThrust(true);
-        audio.setPaused(true);
-        audio.setPaused(false);
-        audio.destroy();
-      }).not.toThrow();
+      const audio = new AudioService({ createContext, fetchFile });
+      audio.play('coin');
+      audio.preload();
+      audio.unlock();
+      await settle();
+      audio.setMood('run', 2);
+      audio.setThrust(true);
+      audio.setHum(0.5);
+      audio.setPaused(true);
+      audio.setPaused(false);
+      audio.play('coin');
+      audio.destroy();
     }
   });
 
-  it('builds one context for repeated gestures and plays cues only while audible', () => {
-    const { audio, create, oscillators } = createService();
-    audio.play('coin');
-    expect(oscillators).toHaveLength(0);
-
+  it('loads every file once and builds one graph for repeated gestures', async () => {
+    const { audio, createContext, fetchFile, loops } = createDevice();
+    audio.preload();
     audio.unlock();
     audio.unlock();
-    expect(create).toHaveBeenCalledOnce();
+    await settle();
+    expect(createContext).toHaveBeenCalledOnce();
+    expect(fetchFile.mock.calls.map(([url]) => url)).toEqual([
+      'assets/audio/effects.mp3',
+      'assets/audio/music-groove.mp3',
+      'assets/audio/music-melody.mp3',
+    ]);
+    // Jet, hum and beam plus both music stems.
+    expect(loops()).toHaveLength(5);
+    const stems = loops().slice(-2);
+    expect(stems[0]?.start.mock.calls).toEqual(stems[1]?.start.mock.calls);
+  });
 
-    audio.play('coin');
-    const audible = oscillators.length;
-    expect(audible).toBeGreaterThan(0);
+  it('plays each cue from its place in the sprite and only while audible', async () => {
+    const { audio, takeCues } = await createUnlockedDevice();
+    takeCues();
+    audio.play('delivered');
+    const { duration, start } = soundSprite.effects.delivered;
+    expect(takeCues()[0]?.start).toHaveBeenCalledWith(1, start, duration);
 
     audio.setMuted(true);
     audio.play('delivered');
     audio.setMuted(false);
     audio.setPaused(true);
     audio.play('delivered');
-    expect(oscillators).toHaveLength(audible);
+    expect(takeCues()).toHaveLength(0);
+    audio.setPaused(false);
+    audio.play('delivered');
+    expect(takeCues()).toHaveLength(1);
   });
 
-  it('schedules music only slightly ahead and never twice for the same time', () => {
-    const { audio, context, oscillators } = createService();
-    audio.unlock();
-    audio.update();
-    const firstSlice = oscillators.length;
-    expect(firstSlice).toBeGreaterThan(0);
-    expect(firstSlice).toBeLessThan(20);
-    audio.update();
-    expect(oscillators).toHaveLength(firstSlice);
-
-    context.currentTime += 0.15;
-    audio.update();
-    expect(oscillators.length).toBeGreaterThan(firstSlice);
-    expect(oscillators.length).toBeLessThan(firstSlice * 3);
-  });
-
-  it('synthesizes no music while muted and picks it up again when unmuted', () => {
-    const { audio, oscillators } = createService();
-    audio.unlock();
-    audio.setMuted(true);
-    audio.update();
-    expect(oscillators).toHaveLength(0);
-    audio.setMuted(false);
-    audio.update();
-    expect(oscillators.length).toBeGreaterThan(0);
-  });
-
-  it('raises the pitch of a quick coin chain and resets it after a gap', () => {
-    const { audio, context, oscillators } = createService();
-    audio.unlock();
-    const playCoin = () => {
-      const index = oscillators.length;
+  it('raises the pitch along a coin chain and starts over after a pause', async () => {
+    const { audio, context, takeCues } = await createUnlockedDevice();
+    takeCues();
+    const collect = (): number => {
+      context.currentTime += 0.1;
       audio.play('coin');
-      return oscillators[index]?.frequency.setValueAtTime.mock.calls[0]?.[0] as number;
+      return takeCues()[0]?.playbackRate.value ?? 0;
     };
-    const first = playCoin();
-    context.currentTime += 0.1;
-    expect(playCoin()).toBeGreaterThan(first);
-    context.currentTime += 5;
-    expect(playCoin()).toBe(first);
+    const rates = Array.from({ length: 30 }, collect);
+    expect(rates[0]).toBe(1);
+    expect(rates.slice(1, 11).every((rate, index) => rate > (rates[index] ?? 0))).toBe(true);
+    expect(Math.max(...rates)).toBe(4);
+    context.currentTime += 2;
+    expect(collect()).toBe(1);
   });
 
-  it('suspends with the lifecycle and does not wake up on a tap while paused', () => {
-    const { audio, context } = createService();
-    audio.unlock();
-    context.resume.mockClear();
+  it('fires the ignition once per burst of thrust', async () => {
+    const { audio, takeCues } = await createUnlockedDevice();
+    takeCues();
+    audio.setThrust(true);
+    audio.setThrust(true);
+    expect(takeCues()).toHaveLength(1);
+    audio.setThrust(false);
+    audio.setThrust(true);
+    expect(takeCues()).toHaveLength(1);
+  });
+
+  it('suspends with the game and never resumes a paused one through a tap', async () => {
+    const { audio, context } = await createUnlockedDevice();
     audio.setPaused(true);
-    audio.unlock();
     expect(context.suspend).toHaveBeenCalledOnce();
+    context.resume.mockClear();
+    audio.unlock();
     expect(context.resume).not.toHaveBeenCalled();
     audio.setPaused(false);
     expect(context.resume).toHaveBeenCalledOnce();
-  });
-});
-
-describe('run theme score', () => {
-  it('loops cleanly and keeps every note in an audible register', () => {
-    for (let step = 0; step < SCORE_STEPS; step += 1) {
-      const note = readScoreStep(step);
-      expect(readScoreStep(step + SCORE_STEPS)).toEqual(note);
-      for (const pitch of [note.arpeggio, note.bass, note.lead]) {
-        if (pitch === null) continue;
-        expect(midiToFrequency(pitch)).toBeGreaterThan(60);
-        expect(midiToFrequency(pitch)).toBeLessThan(2_000);
-      }
-    }
-    expect(midiToFrequency(69)).toBe(440);
   });
 });

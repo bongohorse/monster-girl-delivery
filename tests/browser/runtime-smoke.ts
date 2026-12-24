@@ -1,17 +1,18 @@
 import type { GameObjects } from 'phaser';
 import type { AppServices } from '../../src/core/AppServices';
 import type { ViewportService } from '../../src/core/ViewportService';
-import { COURIER_VISIBLE_HEIGHT } from '../../src/entities/PrototypePlayerPresentation';
+import { ART_ATLAS_KEY } from '../../src/entities/GameArt';
 import StartGame from '../../src/game/main';
 import {
   installRenderResolutionController,
   type RenderResolutionController,
 } from '../../src/game/RenderResolution';
+import { GAME_FONT_KEY } from '../../src/ui/GameTextStyle';
 
 interface FoundationRuntimeProbe {
   readonly services: AppServices;
   readonly viewportService?: ViewportService;
-  readonly playerPresentation?: { readonly image?: GameObjects.Image };
+  readonly playerPresentation?: { readonly container?: GameObjects.Container };
   readonly awaitingStart?: boolean;
   readonly runState?: { readonly motion: { readonly distance: number } };
 }
@@ -123,22 +124,19 @@ const readViewport = (probe: FoundationRuntimeProbe) => {
   return viewportService.getSnapshot();
 };
 
-// Inspect the real Phaser image after Foundation has applied its world projection.
+// Inspect the real rig after Foundation has placed it on the stage.
 const assertPlayerWorldSize = (probe: FoundationRuntimeProbe): void => {
-  const image = probe.playerPresentation?.image;
-  assert(image, 'Loaded player artwork was not created.');
-  const viewport = readViewport(probe);
-  const safeHeight = viewport.height - viewport.safeArea.top - viewport.safeArea.bottom;
-  const projectionScale = Math.min(1, safeHeight / 390);
-  assert(Math.abs(image.scaleX - image.scaleY) < 1e-9, 'Player artwork aspect ratio changed.');
-  assert(
-    image.displayHeight <= COURIER_VISIBLE_HEIGHT * 1.25 * projectionScale + 1e-6,
-    'Player artwork grew independently of its logical world projection.',
-  );
-  assert(
-    image.displayHeight >= COURIER_VISIBLE_HEIGHT * projectionScale,
-    'Player artwork became too small to read during a run.',
-  );
+  const courier = probe.playerPresentation?.container;
+  assert(courier, 'Loaded player artwork was not created.');
+  // The pack flame shares the container, but only her body parts define her size.
+  const parts = (courier.list as GameObjects.Image[])
+    .filter(({ frame }) => frame.name.startsWith('courier-'))
+    .map((part) => part.getBounds());
+  const height =
+    Math.max(...parts.map(({ bottom }) => bottom)) - Math.min(...parts.map(({ top }) => top));
+  assert(height > 55 && height < 110, `The courier is ${height} logical units tall.`);
+  const { width, height: stageHeight } = readViewport(probe);
+  assert(width >= 1_000 && stageHeight >= 480, 'The window shows less than the whole stage.');
 };
 
 let controller: RenderResolutionController | undefined;
@@ -176,7 +174,7 @@ const failureDiagnostic = () => {
           processing: scene.load.queue?.size,
         },
       })),
-      backgroundTexture: game?.textures?.exists('background'),
+      artTexture: game?.textures?.exists(ART_ATLAS_KEY),
       resources: performance
         .getEntriesByType('resource')
         .slice(-20)
@@ -202,7 +200,7 @@ const run = async (): Promise<SmokeEvidence> => {
   assert(container.querySelectorAll('canvas').length === 1, 'Expected exactly one Phaser canvas.');
   assert(canvas.width > 0 && canvas.height > 0, 'Phaser canvas backing size must be positive.');
   assert(game.renderer.type > 0, 'Phaser did not initialize a concrete renderer.');
-  assert(game.textures.exists('background'), 'Boot/Preloader browser asset path did not load.');
+  assert(game.textures.exists(ART_ATLAS_KEY), 'Boot/Preloader browser asset path did not load.');
 
   await waitFor(
     () => canvas.dataset.mgdLogicalSize === '640x360',
@@ -217,7 +215,7 @@ const run = async (): Promise<SmokeEvidence> => {
   );
 
   assertPlayerWorldSize(foundation);
-  assert(document.fonts.check('16px "MGD Pixel"'), 'The bundled game font did not load.');
+  assert(document.fonts.check(`16px "${GAME_FONT_KEY}"`), 'The bundled game font did not load.');
   assert(foundation.awaitingStart === true, 'The game did not open on its title.');
   assert(foundation.runState?.motion.distance === 0, 'The run started behind the title.');
 
@@ -317,7 +315,7 @@ const run = async (): Promise<SmokeEvidence> => {
   window.dispatchEvent(new Event('resize'));
   await waitFor(
     () =>
-      controller?.getSnapshot().logicalHeight === 900 && readViewport(foundation).height === 900,
+      controller?.getSnapshot().logicalHeight === 900 && readViewport(foundation).height > 1_000,
     'Live tall resize did not reach Foundation.',
   );
   assertPlayerWorldSize(foundation);

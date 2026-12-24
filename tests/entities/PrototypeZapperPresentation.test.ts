@@ -1,5 +1,4 @@
-import type { Scene } from 'phaser';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   PrototypeZapperPresentation,
   resolvePrototypeZapperPresentationSample,
@@ -12,6 +11,7 @@ import {
   PROTOTYPE_ZAPPER_ROTATION_SPEEDS,
 } from '../../src/hazards/PrototypeZapperHazard';
 import { PROTOTYPE_TIMED_ZAPPER_CONFIG } from '../../src/hazards/TimedZapperLifecycle';
+import { createDisplayScene } from '../support/DisplayObjectFake';
 
 const createSpawn = (
   entryId: string,
@@ -45,136 +45,77 @@ const createSpawn = (
   });
 };
 
-const createGraphicsMock = () => {
-  const graphics = {
-    beginPath: vi.fn(),
-    clear: vi.fn(),
-    destroy: vi.fn(),
-    fillCircle: vi.fn(),
-    fillStyle: vi.fn(),
-    lineStyle: vi.fn(),
-    lineTo: vi.fn(),
-    moveTo: vi.fn(),
-    setDepth: vi.fn(),
-    setPosition: vi.fn(),
-    setScale: vi.fn(),
-    setVisible: vi.fn(),
-    strokeCircle: vi.fn(),
-    strokePath: vi.fn(),
-  };
-  for (const method of [
-    graphics.beginPath,
-    graphics.clear,
-    graphics.fillCircle,
-    graphics.fillStyle,
-    graphics.lineStyle,
-    graphics.lineTo,
-    graphics.moveTo,
-    graphics.setDepth,
-    graphics.setPosition,
-    graphics.setScale,
-    graphics.setVisible,
-    graphics.strokeCircle,
-    graphics.strokePath,
-  ]) {
-    method.mockReturnValue(graphics);
-  }
-  return graphics;
+const createZappers = (width = 1_000, zoom = 1) => {
+  const display = createDisplayScene({ height: 480 * zoom, width: width * zoom, zoom });
+  const presentation = new PrototypeZapperPresentation(display.scene);
+  const beams = () =>
+    display.objects.filter(({ texture, visible }) => visible && texture.startsWith('zapper-beam-'));
+  return { ...display, beams, presentation };
 };
 
-const createSceneFake = (withShader: boolean, viewportWidth = 400, zoom = 1) => {
-  const graphics = createGraphicsMock();
-  const addShader = vi.fn();
-  const add = {
-    graphics: vi.fn(() => graphics),
-    ...(withShader ? { shader: addShader } : {}),
-  };
-  const scene = {
-    add,
-    cameras: { main: { width: viewportWidth * zoom, height: 390 * zoom, zoom } },
-  } as unknown as Scene;
-  return { addShader, graphics, scene };
-};
+const timedState = (
+  spawn: Readonly<LogicalHazardSpawnInstance>,
+  phase: 'charge' | 'on',
+  elapsedPhaseSeconds: number,
+) => ({
+  timedZappers: {
+    stepElapsedSeconds: elapsedPhaseSeconds,
+    instances: [
+      {
+        spawnIdentity: `${spawn.patternId}:${spawn.patternEntryIndex}:${spawn.entryId}:${spawn.runDistance}`,
+        lethalIntervals: [],
+        lifecycle: { complete: false, elapsedPhaseSeconds, phase },
+      },
+    ],
+  },
+});
 
 describe('PrototypeZapperPresentation', () => {
-  it('draws every visible long beam with the same layered glow without a shader or slot limit', () => {
-    const { addShader, graphics, scene } = createSceneFake(true, 2_200);
-    const presentation = new PrototypeZapperPresentation(scene);
-    const spawns = Array.from({ length: 14 }, (_, index) =>
-      createSpawn(`long-${index}`, 0, 150 + index * 140, {
-        length: PROTOTYPE_ZAPPER_LENGTHS.long,
-      }),
+  it.each([0, 45, 90])(
+    'stretches the bolt between both nodes of a beam at %i degrees',
+    (angleDegrees) => {
+      const { beams, presentation, shown } = createZappers();
+      const spawn = createSpawn('zapper', angleDegrees, 400);
+      presentation.render([spawn], { distance: 0, simulationSeconds: 0 }, 100);
+
+      const [a, b] = shown('zapper-node');
+      const [beam] = beams();
+      if (!a || !b || !beam) throw new Error('A live Zapper shows two nodes and one bolt.');
+      expect(beam.x).toBeCloseTo((a.x + b.x) / 2);
+      expect(beam.y).toBeCloseTo((a.y + b.y) / 2);
+      expect(beam.width).toBeCloseTo(Math.hypot(b.x - a.x, b.y - a.y));
+      expect(Math.abs(Math.sin(beam.rotation))).toBeCloseTo(
+        Math.abs(Math.sin((angleDegrees * Math.PI) / 180)),
+      );
+    },
+  );
+
+  it('draws only Zappers that touch the logical viewport', () => {
+    const { beams, presentation } = createZappers(400, 2);
+    const passed = Array.from({ length: 12 }, (_, index) =>
+      createSpawn(`old-${index}`, 90, 100 + index * 10),
     );
-
-    presentation.render(spawns, { distance: 0, simulationSeconds: 0 }, 100);
-
-    expect(addShader).not.toHaveBeenCalled();
-    expect(graphics.strokePath).toHaveBeenCalledTimes(spawns.length * 4);
-    expect(graphics.lineStyle).toHaveBeenCalledWith(46, 0xff9f1c, 0.14);
-    expect(graphics.lineStyle).toHaveBeenCalledWith(32, 0xff9f1c, 0.24);
-  });
-
-  it('draws visible Zappers without redrawing older or future offscreen spawns', () => {
-    const { graphics, scene } = createSceneFake(true, 400, 2);
-    const presentation = new PrototypeZapperPresentation(scene);
-    const offscreen = Array.from({ length: 12 }, (_, i) =>
-      createSpawn(`old-${i}`, 90, 100 + i * 10),
-    );
-    const visible = createSpawn('visible-long-horizontal', 0, 850, {
-      length: PROTOTYPE_ZAPPER_LENGTHS.long,
-    });
-    const outsideLogicalViewport = createSpawn('future-long-horizontal', 0, 1_300, {
-      length: PROTOTYPE_ZAPPER_LENGTHS.long,
-    });
-
     presentation.render(
-      [...offscreen, visible, outsideLogicalViewport],
+      [...passed, createSpawn('visible', 0, 850), createSpawn('future', 0, 1_400)],
       { distance: 700, simulationSeconds: 0 },
       100,
     );
-
-    expect(graphics.strokePath).toHaveBeenCalledTimes(4);
-    expect(graphics.moveTo).toHaveBeenCalledWith(150, 195);
-    expect(graphics.lineTo).toHaveBeenCalledWith(350, 195);
+    expect(beams()).toHaveLength(1);
+    expect(beams()[0]?.x).toBeCloseTo(250);
   });
 
-  it('shares one Graphics layer across horizontal, vertical, diagonal, and rotating Zappers', () => {
-    const { addShader, graphics, scene } = createSceneFake(true, 1_300);
-    const presentation = new PrototypeZapperPresentation(scene);
-    const spawns = [
-      createSpawn('horizontal', 0, 280),
-      createSpawn('vertical', 90, 520),
-      createSpawn('diagonal', 45, 760),
-      createSpawn('rotating', 30, 1_000, { rotating: true }),
-    ];
-
+  it('reuses its sprites from frame to frame', () => {
+    const { objects, presentation } = createZappers();
+    const spawns = [createSpawn('first', 0, 280), createSpawn('second', 90, 520)];
     presentation.render(spawns, { distance: 0, simulationSeconds: 0 }, 100);
+    const created = objects.length;
     presentation.render(spawns, { distance: 20, simulationSeconds: 0.1 }, 100);
+    expect(objects).toHaveLength(created);
 
-    expect(scene.add.graphics).toHaveBeenCalledOnce();
-    expect(addShader).not.toHaveBeenCalled();
-    expect(graphics.strokePath).toHaveBeenCalledTimes(spawns.length * 4 * 2);
-    expect(graphics.setVisible).toHaveBeenLastCalledWith(true);
-
+    presentation.render([], { distance: 40, simulationSeconds: 0.2 }, 100);
+    expect(objects.some(({ visible }) => visible)).toBe(false);
     presentation.destroy();
-    expect(graphics.destroy).toHaveBeenCalledOnce();
-  });
-
-  it('draws the same glow when the Shader factory is unavailable', () => {
-    const { graphics, scene } = createSceneFake(false);
-    const presentation = new PrototypeZapperPresentation(scene);
-
-    presentation.render(
-      [createSpawn('fallback', 0, 280)],
-      { distance: 0, simulationSeconds: 0 },
-      100,
-    );
-
-    expect(scene.add.graphics).toHaveBeenCalledOnce();
-    expect(graphics.strokePath).toHaveBeenCalled();
-    expect(graphics.fillCircle).toHaveBeenCalled();
-    expect(graphics.lineStyle).toHaveBeenCalledWith(46, 0xff9f1c, 0.14);
-    expect(graphics.setVisible).toHaveBeenLastCalledWith(true);
+    expect(objects.every(({ destroyed }) => destroyed)).toBe(true);
   });
 
   it('derives ON, CHARGE, OFF, disabled, and destroyed visuals only from authoritative state', () => {
@@ -219,66 +160,38 @@ describe('PrototypeZapperPresentation', () => {
     ).toEqual({ chargeProgress: 0, state: 'destroyed' });
   });
 
-  it('uses authoritative simulation time for rotation and keeps resize projection explicit', () => {
-    const { graphics, scene } = createSceneFake(true, 900);
-    const presentation = new PrototypeZapperPresentation(scene);
+  it('turns with authoritative simulation time and follows the vertical projection', () => {
+    const { presentation, shown } = createZappers();
     const spawn = createSpawn('rotating', 45, 400, { rotating: true });
-
+    const readNode = () => {
+      const node = shown('zapper-node')[0];
+      return { x: node?.x ?? 0, y: node?.y ?? 0 };
+    };
+    presentation.render([spawn], { distance: 0, simulationSeconds: 0 }, 100);
+    const start = readNode();
+    presentation.render([spawn], { distance: 0, simulationSeconds: 1 }, 100);
+    expect(readNode()).not.toEqual(start);
     presentation.render([spawn], { distance: 0, simulationSeconds: 0 }, 100, {
-      offsetY: 0,
-      scaleY: 1,
-    });
-    const firstEndpoint = graphics.moveTo.mock.lastCall;
-
-    presentation.render([spawn], { distance: 0, simulationSeconds: 1 }, 100, {
       offsetY: 20,
       scaleY: 0.5,
     });
-    expect(graphics.setPosition).toHaveBeenLastCalledWith(0, 20);
-    expect(graphics.setScale).toHaveBeenLastCalledWith(1, 0.5);
-    expect(graphics.moveTo.mock.lastCall).not.toEqual(firstEndpoint);
+    expect(readNode()).toEqual({ x: start.x, y: 20 + start.y * 0.5 });
   });
 
-  it('makes timed CHARGE structurally dashed while OFF has no beam and ON has a continuous beam', () => {
+  it('tells a timed Zapper that is off, charging and live apart', () => {
     const timed = createSpawn('timed', 0, 400, { timed: true });
+    const { beams, presentation, shown } = createZappers();
+    const motion = { distance: 0, simulationSeconds: 0.3 };
 
-    const chargeFake = createSceneFake(false);
-    const chargePresentation = new PrototypeZapperPresentation(chargeFake.scene);
-    chargePresentation.render([timed], { distance: 0, simulationSeconds: 0.3 }, 100, 0, {
-      timedZappers: {
-        stepElapsedSeconds: 0.3,
-        instances: [
-          {
-            spawnIdentity: `${timed.patternId}:${timed.patternEntryIndex}:${timed.entryId}:${timed.runDistance}`,
-            lethalIntervals: [],
-            lifecycle: { complete: false, elapsedPhaseSeconds: 0.3, phase: 'charge' },
-          },
-        ],
-      },
-    });
-    expect(chargeFake.graphics.strokePath.mock.calls.length).toBeGreaterThan(2);
+    presentation.render([timed], motion, 100);
+    expect(beams()).toHaveLength(0);
+    expect(shown('zapper-node')).toHaveLength(2);
 
-    const offFake = createSceneFake(false);
-    const offPresentation = new PrototypeZapperPresentation(offFake.scene);
-    offPresentation.render([timed], { distance: 0, simulationSeconds: 0 }, 100);
-    expect(offFake.graphics.strokeCircle).toHaveBeenCalledTimes(2);
-    expect(offFake.graphics.strokePath).not.toHaveBeenCalled();
-
-    const onFake = createSceneFake(false);
-    const onPresentation = new PrototypeZapperPresentation(onFake.scene);
-    onPresentation.render([timed], { distance: 0, simulationSeconds: 2.2 }, 100, 0, {
-      timedZappers: {
-        stepElapsedSeconds: 0.2,
-        instances: [
-          {
-            spawnIdentity: `${timed.patternId}:${timed.patternEntryIndex}:${timed.entryId}:${timed.runDistance}`,
-            lethalIntervals: [],
-            lifecycle: { complete: false, elapsedPhaseSeconds: 0.2, phase: 'on' },
-          },
-        ],
-      },
-    });
-    expect(onFake.graphics.fillCircle).toHaveBeenCalled();
-    expect(onFake.graphics.strokePath).toHaveBeenCalledTimes(4);
+    presentation.render([timed], motion, 100, 0, timedState(timed, 'charge', 0.3));
+    const charging = { ...beams()[0] };
+    presentation.render([timed], motion, 100, 0, timedState(timed, 'on', 0.2));
+    const live = beams()[0];
+    expect(charging.height).toBeLessThan((live?.height ?? 0) / 2);
+    expect(charging.alpha).toBeLessThan(live?.alpha ?? 0);
   });
 });

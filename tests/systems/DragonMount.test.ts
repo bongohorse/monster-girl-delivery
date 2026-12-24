@@ -1,0 +1,171 @@
+import { describe, expect, it } from 'vitest';
+import { PROTOTYPE_DELIVERY_TUNING } from '../../src/config/DeliveryTuning';
+import { FIRST_DELIVERY_PROTECTED_INTERVALS } from '../../src/generation/FirstDeliveryRoute';
+import type { LogicalCollectibleSpawnInstance } from '../../src/generation/GeneratedCollectibles';
+import {
+  DRAGON_LANTERN_HALF_SIZE,
+  EMPTY_DRAGON_MOUNT_RUN_STATE,
+  getDragonLantern,
+  PROTOTYPE_DRAGON_MOUNT_TUNING,
+} from '../../src/systems/DragonMount';
+import {
+  type LogicalHazard,
+  PROTOTYPE_PLAYER_COLLISION_EXTENTS,
+} from '../../src/systems/HazardCollision';
+import {
+  type PrototypeRunState,
+  type PrototypeRunStepContext,
+  stepPrototypeRun,
+} from '../../src/systems/PrototypeRunSimulation';
+import { createAirborneRunState } from '../support/AirborneRunState';
+import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
+
+const BOUNDS = Object.freeze({ ceilingY: 28, floorY: 362 });
+const SPEED = 300;
+const LANTERN = getDragonLantern(0, BOUNDS);
+const SCHEDULES = Object.values(STANDARD_FRAME_SCHEDULES);
+const COARSEST_STEP = 1 / 30;
+
+const context = (
+  overrides: Partial<PrototypeRunStepContext> = {},
+): Readonly<PrototypeRunStepContext> => ({
+  flightBounds: BOUNDS,
+  flightTuning: { gravity: 0, thrust: 0, maxFallVelocity: 0, maxRiseVelocity: 0 },
+  hazards: [],
+  mountsEnabled: true,
+  runMotionTuning: { baseScrollSpeed: SPEED },
+  thrustHeld: false,
+  ...overrides,
+});
+
+const startAt = (
+  distance: number,
+  overrides: Partial<PrototypeRunState> = {},
+): PrototypeRunState => ({
+  ...createAirborneRunState(BOUNDS),
+  motion: { distance, simulationSeconds: 0 },
+  ...overrides,
+});
+
+const run = (
+  start: Readonly<PrototypeRunState>,
+  seconds: number,
+  schedule: FrameSchedule,
+  step: Readonly<PrototypeRunStepContext>,
+): Readonly<PrototypeRunState> => {
+  let state = start;
+  let elapsed = 0;
+  for (let index = 0; elapsed < seconds && state.phase === 'running'; index += 1) {
+    const delta = Math.min(schedule.getNextDelta(elapsed, index), seconds - elapsed);
+    state = stepPrototypeRun(state, delta, step).state;
+    elapsed += delta;
+  }
+  return state;
+};
+
+const RIDING = Object.freeze({ ...EMPTY_DRAGON_MOUNT_RUN_STATE, riding: true });
+/** A wall the courier cannot leave, starting 60 units after the start of the run. */
+const LONG_WALL: Readonly<LogicalHazard> = Object.freeze({
+  hitbox: { left: 60, right: 5_000, top: 0, bottom: 390 },
+});
+
+describe('dragon lanterns', () => {
+  it('hang inside the protected stretch behind every third customer', () => {
+    const handoff = FIRST_DELIVERY_PROTECTED_INTERVALS[1];
+    expect(LANTERN.runDistance - DRAGON_LANTERN_HALF_SIZE).toBeGreaterThan(handoff?.start ?? 0);
+    expect(LANTERN.runDistance + DRAGON_LANTERN_HALF_SIZE).toBeLessThan(handoff?.end ?? 0);
+
+    const next = getDragonLantern(LANTERN.runDistance + 1, BOUNDS);
+    expect(next.index).toBe(1);
+    expect(next.runDistance - LANTERN.runDistance).toBe(
+      PROTOTYPE_DELIVERY_TUNING.routeRepeatDistance * 3,
+    );
+  });
+
+  it('keeps a passed lantern current for as long as the caller can still see it', () => {
+    expect(getDragonLantern(LANTERN.runDistance + 200, BOUNDS, 260).index).toBe(0);
+    expect(getDragonLantern(LANTERN.runDistance + 300, BOUNDS, 260).index).toBe(1);
+  });
+
+  it.each(SCHEDULES)('calls the dragon on contact at $name', (schedule) => {
+    const state = run(startAt(LANTERN.runDistance - 150), 1, schedule, context());
+    expect(state.mount).toMatchObject({ riding: true, takenLanternIndex: 0 });
+  });
+
+  it('ignores a lantern that is flown past', () => {
+    const low = startAt(LANTERN.runDistance - 150, {
+      flight: { positionY: BOUNDS.floorY, velocityY: 0 },
+    });
+    const state = run(low, 1, SCHEDULES[1] as FrameSchedule, context());
+    expect(state.mount?.riding ?? false).toBe(false);
+  });
+
+  it('stays out of runs without mounts', () => {
+    const state = run(
+      startAt(LANTERN.runDistance - 150),
+      1,
+      SCHEDULES[1] as FrameSchedule,
+      context({ mountsEnabled: false }),
+    );
+    expect(state.mount).toBeUndefined();
+  });
+});
+
+describe('riding the dragon', () => {
+  it.each(SCHEDULES)('survives exactly one hit plus the guard time at $name', (schedule) => {
+    const { guardSeconds } = PROTOTYPE_DRAGON_MOUNT_TUNING;
+    const contactSeconds = (60 - PROTOTYPE_PLAYER_COLLISION_EXTENTS.right) / SPEED;
+    const wall = context({ hazards: [LONG_WALL] });
+
+    const hit = run(startAt(0, { mount: RIDING }), contactSeconds + 0.1, schedule, wall);
+    expect(hit).toMatchObject({ phase: 'running', mount: { riding: false } });
+
+    const guarded = run(
+      startAt(0, { mount: RIDING }),
+      contactSeconds + guardSeconds - 0.01,
+      schedule,
+      wall,
+    );
+    expect(guarded.phase).toBe('running');
+
+    // The guard ends with the step it falls into, so frame rates differ by at most two steps.
+    const over = run(
+      startAt(0, { mount: RIDING }),
+      contactSeconds + guardSeconds + COARSEST_STEP * 2,
+      schedule,
+      wall,
+    );
+    expect(over.phase).toBe('dead');
+  });
+
+  it('keeps the parcel and the collected coins when the dragon takes the hit', () => {
+    const delivery = { phase: 'carrying', completedCount: 2, routeId: 'delivery-3' } as const;
+    const state = run(
+      startAt(0, { delivery, mount: RIDING }),
+      0.3,
+      SCHEDULES[1] as FrameSchedule,
+      context({ hazards: [LONG_WALL] }),
+    );
+    expect(state).toMatchObject({ phase: 'running', delivery, mount: { riding: false } });
+  });
+
+  it('pulls in coins that would otherwise be missed', () => {
+    const coin: Readonly<LogicalCollectibleSpawnInstance> = {
+      intent: 'safe-guide',
+      pathId: 'route',
+      pathPointIndex: 0,
+      patternId: 'test',
+      patternStartDistance: 0,
+      runDistance: 150,
+      value: 1,
+      y: 195 - PROTOTYPE_PLAYER_COLLISION_EXTENTS.top - 40,
+    };
+    const step = context({ collectibles: [coin] });
+    const schedule = SCHEDULES[1] as FrameSchedule;
+    expect(run(startAt(0), 1, schedule, step).collectibles?.collectedCount ?? 0).toBe(0);
+    expect(run(startAt(0, { mount: RIDING }), 1, schedule, step).collectibles).toMatchObject({
+      collectedCount: 1,
+      collectedValue: 1,
+    });
+  });
+});

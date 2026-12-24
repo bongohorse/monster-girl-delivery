@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getLogicalCollectibleSpawnIdentity,
   getNextGeneratedCollectiblePruneDistance,
+  PROTOTYPE_GEM_VALUE,
   reconcileGeneratedCollectibles,
 } from '../../src/generation/GeneratedCollectibles';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
@@ -69,6 +70,7 @@ describe('GeneratedCollectibles', () => {
 
     expect(initial).toHaveLength(5);
     expect(initial.every((spawn) => spawn.intent === 'risk-reward')).toBe(true);
+    expect(initial.filter((spawn) => spawn.value === PROTOTYPE_GEM_VALUE)).toHaveLength(1);
     expect(preserved).toEqual(initial);
     expect(preserved[0]).toBe(initial[0]);
   });

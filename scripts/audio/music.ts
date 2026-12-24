@@ -358,7 +358,9 @@ const addDrums = (track: Track, room: Track): void => {
         [13, 165, 0],
         [14, 125, 0.4],
         [15, 125, 0.4],
-      ].forEach(([step = 0, from = 0, pan = 0]) => tom(stepAt(bar, step), from, pan));
+      ].forEach(([step = 0, from = 0, pan = 0]) => {
+        tom(stepAt(bar, step), from, pan);
+      });
     }
   }
 };

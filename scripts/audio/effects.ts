@@ -286,7 +286,9 @@ export const renderEffects = (): ReadonlyArray<SoundEffect> => [
     0.7,
     0.15,
     (track) => {
-      [84, 88, 91, 96, 100].forEach((midi, index) => ping(track, index * 0.045, midi, 0.5, 0.11));
+      [84, 88, 91, 96, 100].forEach((midi, index) => {
+        ping(track, index * 0.045, midi, 0.5, 0.11);
+      });
     },
     { room: 0.35 },
   ),
@@ -374,7 +376,9 @@ export const renderEffects = (): ReadonlyArray<SoundEffect> => [
         gain: 0.9,
         start: 0,
       });
-      [74, 78, 81, 86].forEach((midi, index) => ping(track, 0.02 + index * 0.06, midi, 0.55, 0.11));
+      [74, 78, 81, 86].forEach((midi, index) => {
+        ping(track, 0.02 + index * 0.06, midi, 0.55, 0.11);
+      });
     },
     { room: 0.25 },
   ),
@@ -386,9 +390,9 @@ export const renderEffects = (): ReadonlyArray<SoundEffect> => [
       brass(track, 0, [62, 66, 69], 0.1, 0.22);
       brass(track, 0.13, [62, 66, 69], 0.1, 0.22);
       brass(track, 0.26, [66, 69, 74, 78], 0.55, 0.24);
-      [86, 90, 93, 98, 102].forEach((midi, index) =>
-        ping(track, 0.3 + index * 0.055, midi, 0.42, 0.14),
-      );
+      [86, 90, 93, 98, 102].forEach((midi, index) => {
+        ping(track, 0.3 + index * 0.055, midi, 0.42, 0.14);
+      });
       // The register rings: two coins on the counter.
       ping(track, 0.7, 95, 0.4, 0.1);
       ping(track, 0.78, 100, 0.5, 0.2);
@@ -400,9 +404,9 @@ export const renderEffects = (): ReadonlyArray<SoundEffect> => [
     0.8,
     0.14,
     (track) => {
-      [67, 66, 65, 60].forEach((midi, index) =>
-        brass(track, index * 0.14, [midi - 12], index === 3 ? 0.3 : 0.1, 0.4),
-      );
+      [67, 66, 65, 60].forEach((midi, index) => {
+        brass(track, index * 0.14, [midi - 12], index === 3 ? 0.3 : 0.1, 0.4);
+      });
     },
     { room: 0.2 },
   ),
@@ -551,9 +555,9 @@ export const renderEffects = (): ReadonlyArray<SoundEffect> => [
     0.2,
     (track) => {
       boom(track, 0, 0.7);
-      [96, 91, 88, 84, 79].forEach((midi, index) =>
-        ping(track, 0.03 + index * 0.05, midi, 0.36, 0.13),
-      );
+      [96, 91, 88, 84, 79].forEach((midi, index) => {
+        ping(track, 0.03 + index * 0.05, midi, 0.36, 0.13);
+      });
     },
     { room: 0.3 },
   ),
@@ -578,9 +582,9 @@ export const renderEffects = (): ReadonlyArray<SoundEffect> => [
       brass(track, 0.16, [62, 65, 69], 0.12, 0.2);
       brass(track, 0.32, [67, 71, 74], 0.12, 0.2);
       brass(track, 0.48, [69, 74, 77, 81], 0.6, 0.22);
-      [93, 98, 101, 105].forEach((midi, index) =>
-        ping(track, 0.52 + index * 0.06, midi, 0.32, 0.14),
-      );
+      [93, 98, 101, 105].forEach((midi, index) => {
+        ping(track, 0.52 + index * 0.06, midi, 0.32, 0.14);
+      });
     },
     { room: 0.35 },
   ),
@@ -642,12 +646,14 @@ export const renderEffects = (): ReadonlyArray<SoundEffect> => [
         [0.12, 69],
         [0.24, 69],
         [0.36, 74],
-      ].forEach(([start = 0, midi = 0]) => brass(track, start, [midi - 5, midi], 0.09, 0.26));
+      ].forEach(([start = 0, midi = 0]) => {
+        brass(track, start, [midi - 5, midi], 0.09, 0.26);
+      });
       brass(track, 0.54, [66, 69, 74, 78], 0.16, 0.22);
       brass(track, 0.76, [69, 74, 78, 81], 0.8, 0.24);
-      [90, 93, 98, 102, 105].forEach((midi, index) =>
-        ping(track, 0.8 + index * 0.07, midi, 0.34, 0.16),
-      );
+      [90, 93, 98, 102, 105].forEach((midi, index) => {
+        ping(track, 0.8 + index * 0.07, midi, 0.34, 0.16);
+      });
     },
     { room: 0.4 },
   ),

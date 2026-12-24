@@ -78,13 +78,29 @@ vi.mock('../../../src/input/PhaserInputAdapter', () => ({
   },
 }));
 
-vi.mock('../../../src/entities/PrototypePlayerPresentation', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../src/entities/PrototypePlayerPresentation')>()),
-  PrototypePlayerPresentation: class {
+vi.mock('../../../src/entities/PrototypePlayerPresentation', async () => {
+  const { createCourierPresentationFake } = await import('../../support/CourierPresentationFake');
+  return {
+    PrototypePlayerPresentation: class {
+      constructor() {
+        Object.assign(this, createCourierPresentationFake());
+      }
+    },
+  };
+});
+
+vi.mock('../../../src/entities/StreetLifePresentation', () => ({
+  StreetLifePresentation: class {
     destroy() {}
-    setPosition() {}
-    setFlightVelocity() {}
-    resetFlightPose() {}
+    render() {}
+  },
+}));
+
+vi.mock('../../../src/entities/DragonMountPresentation', () => ({
+  DragonMountPresentation: class {
+    destroy() {}
+    render() {}
+    reset() {}
   },
 }));
 
@@ -113,7 +129,7 @@ vi.mock('../../../src/entities/CityBackdropPresentation', () => ({
   CityBackdropPresentation: class {
     destroy() {}
     render() {}
-    setTier() {}
+    startNextRun() {}
   },
 }));
 

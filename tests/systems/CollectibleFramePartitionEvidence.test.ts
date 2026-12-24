@@ -5,8 +5,8 @@ import {
   type LogicalCollectibleSpawnInstance,
 } from '../../src/generation/GeneratedCollectibles';
 import type { LogicalHazard } from '../../src/systems/HazardCollision';
-import { createPrototypeRunState } from '../../src/systems/PrototypeRunSimulation';
 import type { VerticalFlightBounds } from '../../src/systems/VerticalFlightSimulation';
+import { createAirborneRunState } from '../support/AirborneRunState';
 import {
   runPartitionedSimulation,
   STANDARD_FRAME_SCHEDULES,
@@ -69,7 +69,7 @@ describe('Gate 5D Collectibles frame-partition contract', () => {
           flightBounds: PINNED_BOUNDS,
           flightTuning: PINNED_FLIGHT_TUNING,
           hazards: [],
-          initialState: createPrototypeRunState(PINNED_BOUNDS),
+          initialState: createAirborneRunState(PINNED_BOUNDS),
           schedule,
           totalDuration: 1,
         }),
@@ -110,7 +110,7 @@ describe('Gate 5D Collectibles frame-partition contract', () => {
         collectibles: [spawn],
         flightBounds: NORMAL_BOUNDS,
         hazards: [],
-        initialState: createPrototypeRunState(NORMAL_BOUNDS),
+        initialState: createAirborneRunState(NORMAL_BOUNDS),
         inputScript,
         schedule,
         totalDuration: 0.7,
@@ -178,7 +178,7 @@ describe('Gate 5D Collectibles frame-partition contract', () => {
           flightBounds: PINNED_BOUNDS,
           flightTuning: PINNED_FLIGHT_TUNING,
           hazards: [lethalHazard],
-          initialState: createPrototypeRunState(PINNED_BOUNDS),
+          initialState: createAirborneRunState(PINNED_BOUNDS),
           schedule,
           totalDuration: 1,
         }),

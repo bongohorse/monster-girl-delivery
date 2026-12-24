@@ -340,6 +340,7 @@ export const runLiveBot = (
       const step = stepPrototypeRun(state, segment.durationSeconds, {
         collectibles,
         deliveryRoute: route,
+        mountsEnabled: true,
         flightBounds: bounds,
         flightTuning: segment.flightTuning,
         hazards: getCollisionHazardsForTimedZapperSimulation(

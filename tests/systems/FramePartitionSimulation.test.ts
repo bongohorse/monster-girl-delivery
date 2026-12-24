@@ -6,11 +6,9 @@ import {
 } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import { PROTOTYPE_PLACEHOLDER_HAZARD } from '../../src/hazards/PrototypeHazard';
-import {
-  createPrototypeRunState,
-  type PrototypeRunState,
-} from '../../src/systems/PrototypeRunSimulation';
+import type { PrototypeRunState } from '../../src/systems/PrototypeRunSimulation';
 import type { VerticalFlightBounds } from '../../src/systems/VerticalFlightSimulation';
+import { createAirborneRunState } from '../support/AirborneRunState';
 import {
   runPartitionedSimulation,
   STANDARD_FRAME_SCHEDULES,
@@ -33,7 +31,7 @@ const FLOATING_POINT_TOLERANCE = 1e-9;
 describe('frame partition simulation harness', () => {
   describe('scenario 1: no-input control run', () => {
     it('produces identical distance, position, velocity, and running phase across all 6 schedules', () => {
-      const initialState = createPrototypeRunState(FLIGHT_BOUNDS);
+      const initialState = createAirborneRunState(FLIGHT_BOUNDS);
       const totalDuration = 0.35;
 
       const results = SCHEDULE_ENTRIES.map(([_name, schedule]) =>
@@ -74,7 +72,7 @@ describe('frame partition simulation harness', () => {
 
   describe('scenario 2: scripted thrust/release run', () => {
     it('applies time-based input transitions at exact simulation times across all schedules', () => {
-      const initialState = createPrototypeRunState(FLIGHT_BOUNDS);
+      const initialState = createAirborneRunState(FLIGHT_BOUNDS);
       const totalDuration = 0.7;
       const inputScript = [
         { time: 0.15, thrustHeld: true },
@@ -248,7 +246,7 @@ describe('frame partition simulation harness', () => {
 
   describe('scenario 4: boundary contact followed by release', () => {
     it('keeps the exact #175/#176 authoritative flight state equivalent across all schedules', () => {
-      const initialState = createPrototypeRunState(FLIGHT_BOUNDS);
+      const initialState = createAirborneRunState(FLIGHT_BOUNDS);
       const totalDuration = 1.3;
       const inputScript = [
         { time: 0, thrustHeld: true },
@@ -297,7 +295,7 @@ describe('frame partition simulation harness', () => {
         throw new Error('Expected PROTOTYPE_LINE_PATTERN to be accepted by scheduler.');
       }
 
-      const initialState = createPrototypeRunState(FLIGHT_BOUNDS);
+      const initialState = createAirborneRunState(FLIGHT_BOUNDS);
       const results = SCHEDULE_ENTRIES.map(([_name, schedule]) =>
         runPartitionedSimulation({
           initialState,
@@ -374,7 +372,7 @@ describe('frame partition simulation harness', () => {
       }
 
       // Starting state: the exact authoritative initial centered run state
-      const initialState = createPrototypeRunState(FLIGHT_BOUNDS);
+      const initialState = createAirborneRunState(FLIGHT_BOUNDS);
       const totalDuration = 0.6;
 
       // Trajectory: player holds thrust for 252ms from normal centered start (y=195, vy=0),

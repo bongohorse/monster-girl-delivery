@@ -193,7 +193,7 @@ describe('prototype run simulation', () => {
     expect(first).toEqual({
       phase: 'running',
       motion: { distance: 0, simulationSeconds: 0 },
-      flight: { positionY: 195, velocityY: 0 },
+      flight: { positionY: FLIGHT_BOUNDS.floorY, velocityY: 0 },
     });
     expect(repeated).toEqual(first);
     expect(projectHazardHitboxToScreen(PROTOTYPE_PLACEHOLDER_HAZARD, first.motion, 200)).toEqual(

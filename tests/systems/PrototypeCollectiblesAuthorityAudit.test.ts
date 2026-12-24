@@ -8,11 +8,9 @@ import {
   EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
   evaluatePrototypeCollectibleStep,
 } from '../../src/systems/PrototypeCollectibles';
-import {
-  createPrototypeRunState,
-  stepPrototypeRun,
-} from '../../src/systems/PrototypeRunSimulation';
+import { stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
 import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
+import { createAirborneRunState } from '../support/AirborneRunState';
 
 const FLIGHT_TUNING = Object.freeze({
   gravity: 0,
@@ -395,7 +393,7 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
     const verticalOutsideAbove = collectible('vertical-outside-above', 0, 195 - 38 - 1e-6);
 
     const run = (spawn: Readonly<LogicalCollectibleSpawnInstance>) =>
-      stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 0.1, {
+      stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 0.1, {
         collectibles: [spawn],
         flightBounds: FLIGHT_BOUNDS,
         flightTuning: FLIGHT_TUNING,
@@ -426,7 +424,7 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
      * The first horizontal positive-overlap boundary is 200 - 32 = 168,
      * so the translated step must still collect before ending at distance 200.
      */
-    const warmed = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 1, {
+    const warmed = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 1, {
       collectibles: [],
       flightBounds: FLIGHT_BOUNDS,
       flightTuning: FLIGHT_TUNING,
@@ -500,7 +498,7 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
     const spawn = collectible('exactly-once', 10);
     const identity = getLogicalCollectibleSpawnIdentity(spawn);
 
-    const first = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 0.1, {
+    const first = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 0.1, {
       collectibles: [spawn],
       flightBounds: FLIGHT_BOUNDS,
       flightTuning: FLIGHT_TUNING,
@@ -548,7 +546,7 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
      * A coin at X=100 first gains positive overlap after 100 - (18 + 14) = 68,
      * i.e. boundary t=0.68 s, so its pickup is earlier than death.
      */
-    const result = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 2, {
+    const result = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 2, {
       collectibles: [collectible('before-death', 100)],
       flightBounds: FLIGHT_BOUNDS,
       flightTuning: FLIGHT_TUNING,
@@ -570,7 +568,7 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
      * The lethal boundary is t=1.32 s as above. A coin at X=180 begins positive
      * overlap after 180 - 32 = 148 distance, i.e. t=1.48 s, so death is earlier.
      */
-    const result = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 2, {
+    const result = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 2, {
       collectibles: [collectible('after-death', 180)],
       flightBounds: FLIGHT_BOUNDS,
       flightTuning: FLIGHT_TUNING,
@@ -593,7 +591,7 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
      * That fallback must implement the same ordering contract as the orchestrated run:
      * hazard onset at distance 132 precedes the coin onset at distance 148.
      */
-    const initial = createPrototypeRunState(FLIGHT_BOUNDS);
+    const initial = createAirborneRunState(FLIGHT_BOUNDS);
     const trajectory = createVerticalFlightTrajectory(
       initial.flight,
       2,
@@ -626,7 +624,7 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
      */
     const tiedCollectible = collectible('tie-onset-boundary', 164);
 
-    const boundaryOnly = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 1.32, {
+    const boundaryOnly = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 1.32, {
       collectibles: [tiedCollectible],
       flightBounds: FLIGHT_BOUNDS,
       flightTuning: FLIGHT_TUNING,
@@ -638,7 +636,7 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
     expect(boundaryOnly.enteredDead).toBe(false);
     expect(boundaryOnly.state.collectibles).toBeUndefined();
 
-    const positiveOverlap = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 1.320001, {
+    const positiveOverlap = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 1.320001, {
       collectibles: [tiedCollectible],
       flightBounds: FLIGHT_BOUNDS,
       flightTuning: FLIGHT_TUNING,
@@ -663,7 +661,7 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
      * Hazard boundary: 150 - 18 = 132 => t=1.32 s.
      * Coin X=164 boundary: 164 - (18 + 14) = 132 => t=1.32 s.
      */
-    const result = stepPrototypeRun(createPrototypeRunState(FLIGHT_BOUNDS), 2, {
+    const result = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 2, {
       collectibles: [collectible('tie-pickup-wins', 164)],
       flightBounds: FLIGHT_BOUNDS,
       flightTuning: FLIGHT_TUNING,

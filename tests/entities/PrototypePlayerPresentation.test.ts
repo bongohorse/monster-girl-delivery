@@ -1,260 +1,134 @@
-import type { Scene } from 'phaser';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
-  ART_GATE_POSE_A_TEXTURE_KEY,
-  COURIER_VISIBLE_HEIGHT,
-  PROTOTYPE_PLAYER_PRESENTATION_SCALE,
+  type CourierMotion,
   PrototypePlayerPresentation,
-  resolveCourierDisplayY,
+  resolveStrideRate,
 } from '../../src/entities/PrototypePlayerPresentation';
-import {
-  getPrototypeVerticalProjection,
-  PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
-  projectLogicalYToScreen,
-} from '../../src/game/PrototypeFlightLayout';
+import { PROTOTYPE_LOGICAL_FLIGHT_BOUNDS } from '../../src/game/PrototypeFlightLayout';
+import { createDisplayScene } from '../support/DisplayObjectFake';
 
-/** First and last opaque preview row of the neutral, ascent and descent poses. */
-const VISIBLE_ROWS = [
-  [110, 1156],
-  [51, 1181],
-  [37, 1203],
-] as const;
+const { ceilingY, floorY } = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
+const FRAME = 1 / 60;
 
-const createSceneFake = () => {
-  const graphics = {
-    destroy: vi.fn(),
-    fillCircle: vi.fn(),
-    fillRoundedRect: vi.fn(),
-    fillStyle: vi.fn(),
-    fillTriangle: vi.fn(),
-    lineStyle: vi.fn(),
-    setPosition: vi.fn(),
-    setRotation: vi.fn(),
-    setScale: vi.fn(),
-    strokeCircle: vi.fn(),
-    strokeRoundedRect: vi.fn(),
+const createCourier = () => {
+  const display = createDisplayScene();
+  const courier = new PrototypePlayerPresentation(display.scene, 120, 240);
+  const container = display.objects.find(({ kind }) => kind === 'container');
+  if (!container) throw new Error('The courier is one container.');
+  const animate = (seconds: number, motion: Partial<CourierMotion> = {}): void => {
+    for (let elapsed = 0; elapsed < seconds; elapsed += FRAME) {
+      courier.animate({
+        bounds: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
+        elapsedSeconds: FRAME,
+        positionY: floorY,
+        scrollSpeed: 320,
+        thrusting: false,
+        velocityY: 0,
+        ...motion,
+      });
+    }
+    courier.setRotation(0);
   };
-
-  for (const method of [
-    graphics.fillCircle,
-    graphics.fillRoundedRect,
-    graphics.fillStyle,
-    graphics.fillTriangle,
-    graphics.lineStyle,
-    graphics.setPosition,
-    graphics.setRotation,
-    graphics.strokeCircle,
-    graphics.strokeRoundedRect,
-  ]) {
-    method.mockReturnValue(graphics);
-  }
-
-  const addGraphics = vi.fn(() => graphics);
-  const scene = { add: { graphics: addGraphics } } as unknown as Scene;
-
-  return { addGraphics, graphics, scene };
+  const flameAlpha = () =>
+    display.objects.find(({ texture }) => texture.startsWith('flame-'))?.alpha ?? Number.NaN;
+  const pose = () =>
+    display.objects
+      .filter(({ texture }) => texture.startsWith('courier-'))
+      .map(({ rotation, x, y }) => [rotation, x, y]);
+  return { ...display, animate, container, courier, flameAlpha, pose };
 };
 
-describe('PrototypePlayerPresentation', () => {
-  it('creates a visible primitive placeholder at the supplied position', () => {
-    const { addGraphics, graphics, scene } = createSceneFake();
-
-    new PrototypePlayerPresentation(scene, 120, 240);
-
-    expect(addGraphics).toHaveBeenCalledOnce();
-    expect(addGraphics).toHaveBeenCalledWith({ x: 120, y: 240 });
-    expect(graphics.fillRoundedRect).toHaveBeenCalled();
-    expect(graphics.fillCircle).toHaveBeenCalled();
-    expect(graphics.fillTriangle).toHaveBeenCalled();
+describe('courier presentation', () => {
+  it('follows the authoritative position and the tumble of a lost run', () => {
+    const { container, courier } = createCourier();
+    courier.setPosition(330, 170);
+    courier.setRotation(1.2);
+    expect(container).toMatchObject({ rotation: 1.2, x: 330, y: 170 });
+    expect(() => courier.setRotation(Number.NaN)).toThrow(RangeError);
   });
 
-  it('accepts position and fail-state rotation updates from scene orchestration', () => {
-    const { graphics, scene } = createSceneFake();
-    const presentation = new PrototypePlayerPresentation(scene);
-
-    presentation.setPosition(320, 180);
-    presentation.setPosition(330, 170);
-    presentation.setRotation(Math.PI / 2);
-
-    expect(graphics.setPosition).toHaveBeenNthCalledWith(1, 320, 180);
-    expect(graphics.setPosition).toHaveBeenNthCalledWith(2, 330, 170);
-    expect(graphics.setRotation).toHaveBeenCalledWith(Math.PI / 2);
+  it('runs on the street and leaves footfalls to listen to', () => {
+    const { animate, courier, pose } = createCourier();
+    animate(0.1);
+    const first = pose();
+    animate(0.1);
+    expect(pose()).not.toEqual(first);
+    animate(0.8);
+    expect(courier.isGrounded()).toBe(true);
+    // Two footfalls per stride.
+    expect(courier.getStepCount()).toBeCloseTo(resolveStrideRate(320) * 2, -1);
   });
 
-  it('uses a smaller visual placeholder without changing caller-owned gameplay projection', () => {
-    const { graphics, scene } = createSceneFake();
-    const presentation = new PrototypePlayerPresentation(scene);
-
-    presentation.setScale(1, 0.5);
-
-    expect(PROTOTYPE_PLAYER_PRESENTATION_SCALE).toBe(6 / 7);
-    expect(PROTOTYPE_PLAYER_PRESENTATION_SCALE * 28).toBe(24);
-    expect(graphics.setScale).toHaveBeenLastCalledWith(6 / 7, 3 / 7);
+  it('strides faster in a faster world, up to a readable limit', () => {
+    expect(resolveStrideRate(600)).toBeGreaterThan(resolveStrideRate(300));
+    expect(resolveStrideRate(5_000)).toBe(resolveStrideRate(9_000));
   });
 
-  it('shows the loaded Art Gate concept at the same world size across browser heights and applies uniform short-viewport projection', () => {
-    const image = {
-      destroy: vi.fn(),
-      setPosition: vi.fn(),
-      setRotation: vi.fn(),
-      setScale: vi.fn(),
-      setDisplayOrigin: vi.fn(),
-    };
-    const addImage = vi.fn(() => image);
-    const scale = { height: 800, zoom: 0.5 };
-    const scene = {
-      add: { graphics: vi.fn(), image: addImage },
-      scale,
-      textures: { exists: vi.fn(() => true) },
-    } as unknown as Scene;
-    const presentation = new PrototypePlayerPresentation(scene, 120, 240);
-
-    presentation.setScale(1, 0.75);
-    expect(addImage).toHaveBeenCalledWith(120, 240, ART_GATE_POSE_A_TEXTURE_KEY);
-    expect(image.setScale).toHaveBeenLastCalledWith((COURIER_VISIBLE_HEIGHT / 1046) * 0.75);
-    expect(image.setDisplayOrigin).toHaveBeenLastCalledWith(609, 633);
-    expect(scene.add.graphics).not.toHaveBeenCalled();
-
-    presentation.setPosition(130, 250);
-    presentation.setRotation(0.25);
-    expect(image.setPosition).toHaveBeenCalledWith(130, 250);
-    expect(image.setRotation).toHaveBeenCalledWith(0.25);
-
-    scale.height = 1600;
-    presentation.setScale(1, 1);
-    expect(image.setScale).toHaveBeenLastCalledWith(COURIER_VISIBLE_HEIGHT / 1046);
-    scale.zoom = 1;
-    presentation.setScale(1, 1);
-    expect(image.setScale).toHaveBeenLastCalledWith(COURIER_VISIBLE_HEIGHT / 1046);
-
-    scale.height = 600;
-    presentation.setScale(1, 0.5);
-    expect(image.setScale).toHaveBeenLastCalledWith((COURIER_VISIBLE_HEIGHT / 1046) * 0.5);
-    presentation.destroy();
-    expect(image.destroy).toHaveBeenCalledOnce();
+  it('lights the pack only while thrust is held', () => {
+    const { animate, courier, flameAlpha } = createCourier();
+    animate(0.3);
+    expect(flameAlpha()).toBeCloseTo(0);
+    animate(0.3, { positionY: 200, thrusting: true, velocityY: -300 });
+    expect(courier.isGrounded()).toBe(false);
+    expect(flameAlpha()).toBeCloseTo(1);
+    animate(0.8, { positionY: 200, velocityY: 200 });
+    expect(flameAlpha()).toBeLessThan(0.05);
   });
 
-  it('waits for sustained motion before changing pose and keeps quick taps visually steady', () => {
-    const image = {
-      destroy: vi.fn(),
-      setTexture: vi.fn(),
-      setScale: vi.fn(),
-      setDisplayOrigin: vi.fn(),
-    };
-    const scene = {
-      add: { image: vi.fn(() => image) },
-      scale: { height: 800, zoom: 0.5 },
-      textures: { exists: vi.fn(() => true) },
-    } as unknown as Scene;
-    const presentation = new PrototypePlayerPresentation(scene);
-
-    presentation.setFlightVelocity(-220, 0.07);
-    presentation.setFlightVelocity(180, 0.06);
-    presentation.setFlightVelocity(-300, 0.06);
-    expect(image.setTexture).not.toHaveBeenCalled();
-
-    presentation.setFlightVelocity(-300, 0.07);
-    expect(image.setTexture).toHaveBeenCalledWith('art-gate-pose-b-ascent');
-    expect(image.setScale).toHaveBeenLastCalledWith(COURIER_VISIBLE_HEIGHT / 1130);
-    expect(image.setDisplayOrigin).toHaveBeenLastCalledWith(614, 616);
-
-    presentation.setFlightVelocity(300, 0.13);
-    expect(image.setTexture).toHaveBeenCalledTimes(1);
-    presentation.setFlightVelocity(300, 0.05);
-    expect(image.setTexture).toHaveBeenLastCalledWith('art-gate-pose-c-descent');
-    expect(image.setScale).toHaveBeenLastCalledWith(COURIER_VISIBLE_HEIGHT / 1166);
-    expect(image.setDisplayOrigin).toHaveBeenLastCalledWith(619.5, 620);
-
-    presentation.setFlightVelocity(0, 0.13);
-    presentation.setFlightVelocity(0, 0.13);
-    expect(image.setTexture).toHaveBeenLastCalledWith(ART_GATE_POSE_A_TEXTURE_KEY);
-
-    presentation.setFlightVelocity(-300, 0.13);
-    presentation.setFlightVelocity(-300, 0.13);
-    presentation.resetFlightPose();
-    expect(image.setTexture).toHaveBeenLastCalledWith(ART_GATE_POSE_A_TEXTURE_KEY);
+  it('leans up while climbing and down while falling', () => {
+    const { animate, container } = createCourier();
+    animate(0.5, { positionY: 200, thrusting: true, velocityY: -450 });
+    expect(container.rotation).toBeLessThan(-0.1);
+    animate(0.5, { positionY: 200, velocityY: 450 });
+    expect(container.rotation).toBeGreaterThan(0.1);
   });
 
-  it.each([480, 700, 1000])(
-    'keeps the visible courier of all three poses on screen at height %s, even at floor and ceiling',
-    (height) => {
-      const image = { setTexture: vi.fn(), setScale: vi.fn(), setDisplayOrigin: vi.fn() };
-      const scene = {
-        add: { image: () => image },
-        textures: { exists: () => true },
-      } as unknown as Scene;
-      const presentation = new PrototypePlayerPresentation(scene);
-      const viewport = { height, safeArea: { top: 12, bottom: 18, left: 0, right: 0 } };
-      const projection = getPrototypeVerticalProjection(viewport);
-      const bounds = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
-      presentation.setScale(1, projection.scaleY);
-      for (const [index, velocity] of [0, -300, 300].entries()) {
-        presentation.setFlightVelocity(velocity, 0.13);
-        presentation.setFlightVelocity(velocity, 0.13);
-        const scale = image.setScale.mock.lastCall?.[0] as number;
-        const originY = image.setDisplayOrigin.mock.lastCall?.[1] as number;
-        const highest = projectLogicalYToScreen(
-          resolveCourierDisplayY(bounds.ceilingY, bounds),
-          projection,
-        );
-        const lowest = projectLogicalYToScreen(
-          resolveCourierDisplayY(bounds.floorY, bounds),
-          projection,
-        );
-        const [visibleTop, visibleBottom] = VISIBLE_ROWS[index] ?? [0, 1254];
-        expect(highest - (originY - visibleTop) * scale).toBeGreaterThanOrEqual(12 - 1);
-        expect(lowest + (visibleBottom - originY) * scale).toBeLessThanOrEqual(height - 18 + 1);
-      }
-    },
-  );
-
-  it('only limits where the courier is drawn near floor and ceiling', () => {
-    const bounds = { ceilingY: 28, floorY: 362 };
-    expect(resolveCourierDisplayY(195, bounds)).toBe(195);
-    expect(resolveCourierDisplayY(28, bounds)).toBeGreaterThan(28);
-    expect(resolveCourierDisplayY(362, bounds)).toBeLessThan(362);
-    expect(resolveCourierDisplayY(40, { ceilingY: 30, floorY: 50 })).toBe(40);
+  it('does not run along the ceiling', () => {
+    const { animate, courier } = createCourier();
+    animate(0.5, { positionY: ceilingY, thrusting: true });
+    expect(courier.isGrounded()).toBe(false);
   });
 
-  it('leans into sustained climbs and dives and levels out on reset', () => {
-    const image = { setDisplayOrigin: vi.fn(), setRotation: vi.fn(), setScale: vi.fn() };
-    const scene = {
-      add: { image: () => image },
-      textures: { exists: (key: string) => key === ART_GATE_POSE_A_TEXTURE_KEY },
-    } as unknown as Scene;
-    const presentation = new PrototypePlayerPresentation(scene);
-    const rotationAfter = (velocity: number): number => {
-      presentation.setFlightVelocity(velocity, 0.05);
-      presentation.setRotation(0);
-      return image.setRotation.mock.lastCall?.[0] as number;
-    };
-
-    expect(rotationAfter(-600)).toBeLessThan(0);
-    expect(rotationAfter(-600)).toBeGreaterThan(-0.2);
-    presentation.resetFlightPose();
-    presentation.setRotation(0);
-    expect(image.setRotation).toHaveBeenLastCalledWith(0);
-    expect(rotationAfter(600)).toBeGreaterThan(0);
+  it('sits in the saddle, even close to the street', () => {
+    const { animate, courier, pose } = createCourier();
+    animate(0.5);
+    const running = pose();
+    animate(0.6, { riding: true });
+    expect(courier.isGrounded()).toBe(false);
+    expect(pose()).not.toEqual(running);
   });
 
-  it('rejects non-finite presentation rotation', () => {
-    const { scene } = createSceneFake();
-    const presentation = new PrototypePlayerPresentation(scene);
-
-    expect(() => presentation.setRotation(Number.NaN)).toThrow(RangeError);
+  it('freezes with the run and starts a retry from a clean pose', () => {
+    const { animate, courier, pose } = createCourier();
+    const start = pose();
+    animate(0.4, { positionY: 200, thrusting: true, velocityY: -300 });
+    const flying = pose();
+    courier.animate({
+      bounds: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
+      elapsedSeconds: 0,
+      positionY: floorY,
+      scrollSpeed: 320,
+      thrusting: false,
+      velocityY: 0,
+    });
+    expect(pose()).toEqual(flying);
+    courier.animateHit(0.3);
+    expect(courier.isGrounded()).toBe(false);
+    courier.reset();
+    expect(courier.isGrounded()).toBe(true);
+    expect(pose()).toHaveLength(start.length);
   });
 
-  it('destroys its Phaser object once and ignores later presentation updates', () => {
-    const { graphics, scene } = createSceneFake();
-    const presentation = new PrototypePlayerPresentation(scene);
-
-    presentation.destroy();
-    presentation.destroy();
-    presentation.setPosition(320, 180);
-    presentation.setRotation(0.5);
-
-    expect(graphics.destroy).toHaveBeenCalledOnce();
-    expect(graphics.setPosition).not.toHaveBeenCalled();
-    expect(graphics.setRotation).not.toHaveBeenCalled();
+  it('flickers while hits are ignored and becomes solid again', () => {
+    const { animate, container, courier } = createCourier();
+    const seen = new Set<number>();
+    for (let frame = 0; frame < 30; frame += 1) {
+      animate(FRAME);
+      courier.setGuarded(true);
+      seen.add(container.alpha);
+    }
+    expect(seen.size).toBe(2);
+    courier.setGuarded(false);
+    expect(container.alpha).toBe(1);
   });
 });

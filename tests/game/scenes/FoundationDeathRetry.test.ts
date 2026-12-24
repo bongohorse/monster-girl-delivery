@@ -18,10 +18,12 @@ import {
 } from '../../../src/hazards/TelegraphedHazardSimulation';
 import {
   enterPrototypeFailState,
+  PROTOTYPE_FAIL_STATE_DURATION_SECONDS,
   type PrototypeDeathRetryState,
 } from '../../../src/systems/PrototypeDeathRetryFlow';
 import { createPrototypeRunResultSnapshot } from '../../../src/systems/PrototypeRunResult';
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
+import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
 import { LIVE_HAZARD_CONTENT } from '../../support/LiveHazardContent';
 import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
 
@@ -69,16 +71,9 @@ const createHarness = () => {
     { positionY: -10, runDistance: 0 },
   );
   const showcase = createRunShowcaseFake();
-  const playerPresentation = {
-    setFlightVelocity: vi.fn(),
-    resetFlightPose: vi.fn(),
-    destroy: vi.fn(),
-    setPosition: vi.fn(),
-    setRotation: vi.fn(),
-    setScale: vi.fn(),
-  };
+  const playerPresentation = createCourierPresentationFake();
   const generatedHazardPresentation = { destroy: vi.fn(), sync: vi.fn() };
-  const cityBackdropPresentation = { destroy: vi.fn(), render: vi.fn(), setTier: vi.fn() };
+  const cityBackdropPresentation = { destroy: vi.fn(), render: vi.fn(), startNextRun: vi.fn() };
   const cameraMain = { setOrigin: vi.fn(), setZoom: vi.fn() };
   cameraMain.setOrigin.mockReturnValue(cameraMain);
   cameraMain.setZoom.mockReturnValue(cameraMain);
@@ -152,6 +147,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Frames of 50 milliseconds from the hit to the moment a tap may retry. */
+const FRAMES_UNTIL_RETRY = Math.ceil(PROTOTYPE_FAIL_STATE_DURATION_SECONDS / 0.05);
+
 describe('Foundation M5 death-to-retry flow', () => {
   it('reveals the same earned delivery coins automatically or immediately on tap, then retries on a fresh tap', () => {
     const { foundation, services, showcase } = createHarness();
@@ -170,7 +168,7 @@ describe('Foundation M5 death-to-retry flow', () => {
     } satisfies PrototypeRunState);
     Reflect.set(foundation, 'deathRetryState', enterPrototypeFailState(result));
 
-    for (let frame = 0; frame < 11; frame++) foundation.update(0, 50);
+    for (let frame = 1; frame < FRAMES_UNTIL_RETRY; frame += 1) foundation.update(0, 50);
     expect(getDeathRetryState(foundation).phase).toBe('fail-state');
     expect(showcase.showResult).toHaveBeenLastCalledWith(result, 1, false);
     expect(getRunState(foundation).finalResult).toBe(result);
@@ -214,7 +212,7 @@ describe('Foundation M5 death-to-retry flow', () => {
     expect(access.getGestureSnapshot(1_080)).toMatchObject({ phase: 'holding', claimed: true });
     expect(render).toHaveBeenCalled();
     now.mockReturnValue(1_500);
-    for (let frame = 0; frame < 15; frame += 1) foundation.update(0, 50);
+    for (let frame = 0; frame < FRAMES_UNTIL_RETRY; frame += 1) foundation.update(0, 50);
     expect(getDeathRetryState(foundation).phase).toBe('retry-ready');
     expect(getRunState(foundation).phase).toBe('dead');
     expect(access.getGestureSnapshot(1_500).phase).toBe('holding');
@@ -276,7 +274,7 @@ describe('Foundation M5 death-to-retry flow', () => {
   it('claims a failed multi-touch diagnostics attempt without retrying, then allows a normal single-touch retry', () => {
     const { foundation, services } = createHarness();
     forceLethalCollision(foundation);
-    for (let frame = 0; frame < 15; frame += 1) foundation.update(0, 50);
+    for (let frame = 0; frame < FRAMES_UNTIL_RETRY; frame += 1) foundation.update(0, 50);
     expect(getDeathRetryState(foundation).phase).toBe('retry-ready');
 
     const access = new DiagnosticsAccess(null);
@@ -372,7 +370,7 @@ describe('Foundation M5 death-to-retry flow', () => {
     services.input.pressPointer(4, 'touch');
     foundation.update(0, 50);
     services.input.releasePointer(4);
-    for (let frame = 0; frame < 11; frame += 1) {
+    for (let frame = 2; frame < FRAMES_UNTIL_RETRY; frame += 1) {
       foundation.update(0, 50);
     }
 

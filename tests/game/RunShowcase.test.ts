@@ -1,11 +1,15 @@
 import type { Scene } from 'phaser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AudioService } from '../../src/audio/AudioService';
+import { SILENT_SOUNDSCAPE } from '../../src/audio/HazardSoundscape';
 import { ViewportService } from '../../src/core/ViewportService';
 import { RunEffects } from '../../src/entities/RunEffects';
 import { RunShowcase, type RunShowcaseFrame } from '../../src/game/RunShowcase';
 import { createFirstDeliveryRoute } from '../../src/generation/FirstDeliveryRoute';
+import { PROTOTYPE_GEM_VALUE } from '../../src/generation/GeneratedCollectibles';
 import { SaveManager } from '../../src/persistence/SaveManager';
+import { EMPTY_DRAGON_MOUNT_RUN_STATE } from '../../src/systems/DragonMount';
+import { EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE } from '../../src/systems/PrototypeCollectibles';
 import { createPrototypeRunResultSnapshot } from '../../src/systems/PrototypeRunResult';
 import type { PrototypeRunState } from '../../src/systems/PrototypeRunSimulation';
 import { RunHud } from '../../src/ui/RunHud';
@@ -18,29 +22,34 @@ vi.mock('../../src/ui/RunPanels');
 const BOUNDS = { ceilingY: 28, floorY: 362 };
 
 const createFrame = (overrides: Partial<RunShowcaseFrame> = {}): RunShowcaseFrame => ({
-  courierScale: 1,
+  courierGrounded: false,
   courierX: 200,
   courierY: 195,
   deliveryRoute: createFirstDeliveryRoute(BOUNDS),
+  frozen: false,
   runState: {
     phase: 'running',
     motion: { distance: 500 },
     flight: { positionY: 195, velocityY: 0 },
   } satisfies PrototypeRunState,
   scrollSpeed: 350,
+  soundscape: SILENT_SOUNDSCAPE,
+  stepCount: 0,
+  streetY: 416,
   thrustHeld: false,
   tierIndex: 0,
-  warningCount: 0,
   ...overrides,
 });
 
 const createShowcase = () => {
   const audio = {
     play: vi.fn(),
+    preload: vi.fn(),
+    setBeam: vi.fn(),
+    setHum: vi.fn(),
     setMood: vi.fn(),
     setMuted: vi.fn(),
     setThrust: vi.fn(),
-    update: vi.fn(),
   };
   const save = new SaveManager(null);
   const showcase = new RunShowcase(
@@ -48,7 +57,7 @@ const createShowcase = () => {
     { audio: audio as unknown as AudioService, save },
     vi.fn(),
   );
-  showcase.layout(new ViewportService(844, 390).getSnapshot(), 1);
+  showcase.layout(new ViewportService(1_040, 480).getSnapshot(), 1);
   return { audio, save, showcase };
 };
 
@@ -81,6 +90,61 @@ describe('RunShowcase', () => {
     expect(effects.speedUp).toHaveBeenCalledOnce();
     showcase.update(createFrame({ scrollSpeed: 392, tierIndex: 1 }));
     expect(effects.speedUp).toHaveBeenCalledTimes(2);
+  });
+
+  it('plays every hazard moment once and falls silent after a hit', () => {
+    const { audio, showcase } = createShowcase();
+    showcase.beginRun(false);
+    showcase.update(createFrame());
+    audio.play.mockClear();
+    const warned = createFrame({
+      soundscape: { ...SILENT_SOUNDSCAPE, humLevel: 0.4, warnings: 1 },
+    });
+    showcase.update(warned);
+    showcase.update(warned);
+    expect(audio.play.mock.calls).toEqual([['warning']]);
+    expect(audio.setHum).toHaveBeenLastCalledWith(0.4);
+
+    const beam = { ...SILENT_SOUNDSCAPE, beams: 1 };
+    showcase.update(createFrame({ soundscape: beam }));
+    expect(audio.setBeam).toHaveBeenLastCalledWith(true);
+    const { runState } = createFrame();
+    showcase.update(createFrame({ runState: { ...runState, phase: 'dead' }, soundscape: beam }));
+    expect(audio.setBeam).toHaveBeenLastCalledWith(false);
+    expect(audio.setThrust).toHaveBeenLastCalledWith(false);
+  });
+
+  it('lets her footsteps follow the drawn run and hides them in the air', () => {
+    const { audio, showcase } = createShowcase();
+    showcase.beginRun(false);
+    showcase.update(createFrame({ courierGrounded: true, stepCount: 1 }));
+    showcase.update(createFrame({ courierGrounded: true, stepCount: 2 }));
+    showcase.update(createFrame({ stepCount: 3 }));
+    showcase.update(createFrame({ courierGrounded: true, stepCount: 3 }));
+    const cues = audio.play.mock.calls.map(([cue]) => cue);
+    expect(cues.filter((cue) => cue === 'step')).toHaveLength(2);
+    expect(cues.filter((cue) => cue === 'land')).toHaveLength(1);
+  });
+
+  it('celebrates a gem louder than coins and announces the dragon', () => {
+    const { audio, showcase } = createShowcase();
+    const effects = latest(RunEffects);
+    showcase.beginRun(false);
+    showcase.update(createFrame());
+    const { runState } = createFrame();
+    const collectibles = {
+      ...EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
+      collectedCount: 1,
+      collectedValue: 1,
+    };
+    showcase.update(createFrame({ runState: { ...runState, collectibles } }));
+    expect(audio.play).toHaveBeenLastCalledWith('coin');
+    const gem = { ...collectibles, collectedCount: 2, collectedValue: 1 + PROTOTYPE_GEM_VALUE };
+    showcase.update(createFrame({ runState: { ...runState, collectibles: gem } }));
+    expect(audio.play).toHaveBeenLastCalledWith('gem');
+    const mount = { ...EMPTY_DRAGON_MOUNT_RUN_STATE, riding: true };
+    showcase.update(createFrame({ runState: { ...runState, collectibles: gem, mount } }));
+    expect(effects.mounted).toHaveBeenCalledOnce();
   });
 
   it('points the HUD at the customer who is really waiting after a missed handoff', () => {
