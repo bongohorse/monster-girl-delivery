@@ -154,23 +154,50 @@ describe('CityBackdropPresentation', () => {
   });
 
   it('replaces the pavement with water on the lake', () => {
-    const { backdrop, objects, render } = createBackdrop(['lake', 'bridge']);
+    const { backdrop, objects, render, shown } = createBackdrop(['lake', 'bridge']);
     render(1_000);
     const isShown = (kind: string): boolean =>
       objects.some((entry) => entry.kind === kind && entry.visible && !entry.destroyed);
     expect(isShown('shader')).toBe(true);
-    expect(isShown('world3D')).toBe(false);
+    expect(shown(districtPavementKey('bridge'))).toHaveLength(0);
     expect(backdrop.isWaterAt(PLAYER_X)).toBe(true);
 
     render(BORDER - 100);
     expect(isShown('shader')).toBe(true);
-    expect(isShown('world3D')).toBe(true);
+    expect(shown(districtPavementKey('bridge')).length).toBeGreaterThan(0);
     expect(backdrop.isWaterAt(PLAYER_X)).toBe(true);
     expect(backdrop.isWaterAt(PLAYER_X + 200)).toBe(false);
 
     render(BORDER + 1_000);
     expect(isShown('shader')).toBe(false);
     expect(backdrop.isWaterAt(PLAYER_X)).toBe(false);
+  });
+
+  it('lets her fly through a gate at the border, and never hides a danger ahead behind it', () => {
+    const { objects, render } = createBackdrop();
+    /** Pictures of both halves of the gate, from the back to the front. */
+    const readGate = (distance: number) => {
+      render(distance);
+      return objects
+        .filter(({ kind, visible, width }) => kind === 'world3D' && visible && width < PHONE.width)
+        .sort((first, second) => first.depth - second.depth);
+    };
+    expect(readGate(BORDER - 3_000)).toHaveLength(0);
+
+    for (const ahead of [500, 300, 200]) {
+      const [back, front] = readGate(BORDER - ahead);
+      expect(back?.depth).toBeLessThan(front?.depth ?? 0);
+      // Hazards, their lights and coins are drawn from -50 up.
+      expect(front?.depth).toBeLessThan(-50);
+    }
+    const [back, front] = readGate(BORDER);
+    expect(back?.depth).toBeLessThan(-50);
+    expect(front?.depth).toBeGreaterThan(0);
+    for (const half of [back, front]) {
+      expect(half?.x).toBeLessThan(PLAYER_X);
+      expect((half?.x ?? 0) + (half?.width ?? 0)).toBeGreaterThan(PLAYER_X - 40);
+    }
+    expect(readGate(BORDER + 1_500)).toHaveLength(0);
   });
 
   it('starts a run in the chosen district', () => {

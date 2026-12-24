@@ -18,6 +18,7 @@ const DEPTH = -70;
 const WALL_HEIGHT = 72;
 /** Always the same number, because every other one needs a shader program of its own. */
 const LIGHT_COUNT = 4;
+const SHAKE_MARGIN = 16;
 /** Two districts meet on the screen at most. */
 const PART_COUNT = 2;
 
@@ -94,7 +95,9 @@ export class StreetFloorPresentation {
     viewport: Readonly<StageView>,
   ): void {
     const { height, width } = viewport;
-    const reach = (width / getStreetScale(PAVEMENT_BACK) / 2) * 1.02;
+    // A shaken camera shows a little of what lies beside the screen.
+    const picture = width + SHAKE_MARGIN * 2;
+    const reach = (picture / getStreetScale(PAVEMENT_BACK) / 2) * 1.02;
     let shown = false;
     this.pieces.forEach((piece, index) => {
       const part = parts[index];
@@ -126,14 +129,14 @@ export class StreetFloorPresentation {
     }
     const stageHeight = PAVEMENT_BACK - STREET_BOTTOM;
     const pixels = this.scene.cameras.main.zoom;
-    const textureWidth = Math.ceil(width * pixels);
+    const textureWidth = Math.ceil(picture * pixels);
     const textureHeight = Math.ceil(stageHeight * pixels);
     if (this.world.width !== textureWidth || this.world.height !== textureHeight) {
       this.world.resize(textureWidth, textureHeight);
     }
     this.world
-      .setPosition(0, getStreetTop(height) - PAVEMENT_BACK)
-      .setDisplaySize(width, stageHeight);
+      .setPosition(-SHAKE_MARGIN, getStreetTop(height) - PAVEMENT_BACK)
+      .setDisplaySize(picture, stageHeight);
   }
 
   /** The last call of a frame, when everything that shines has its place. */

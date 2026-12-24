@@ -41,6 +41,14 @@ describe('CoinBurst', () => {
     }
   });
 
+  it('hops again and again, every coin in its own rhythm', () => {
+    for (const { coins } of bursts) {
+      expect(Math.min(...coins.map(({ hops }) => hops.length - 1))).toBeGreaterThanOrEqual(4);
+      const landings = coins.map(({ hops }) => (hops[2]?.startSeconds ?? 0).toFixed(3));
+      expect(new Set(landings).size).toBeGreaterThan(coins.length * 0.8);
+    }
+  });
+
   it('flies ahead of her instead of raining down on her, at every speed', () => {
     for (const { coins, scrollSpeed } of bursts) {
       const leads = coins
@@ -62,9 +70,11 @@ describe('CoinBurst', () => {
     for (const { coins, scrollSpeed } of bursts) {
       const end = getCoinBurstLength(scrollSpeed, FLOOR - SOURCE.y);
       for (const coin of coins) {
-        const place = getLooseCoinPlace(coin, end / scrollSpeed);
-        expect(place.moving).toBe(false);
-        expect(place.runDistance).toBeLessThanOrEqual(SOURCE.runDistance + end);
+        // It may still hop on the spot, but it never gets any further.
+        for (const seconds of [end / scrollSpeed, 60]) {
+          const { runDistance } = getLooseCoinPlace(coin, seconds);
+          expect(runDistance).toBeLessThanOrEqual(SOURCE.runDistance + end);
+        }
       }
     }
   });

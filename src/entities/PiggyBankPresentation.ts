@@ -20,7 +20,20 @@ const BANK_DEPTH = 17;
 const LOOSE_COIN_DEPTH = 2;
 const LOOSE_COIN_SCALE = ART_UNIT * 0.92;
 const LOOSE_COIN_FRAMES_PER_SECOND = 17;
+/** Before a coin comes to rest it straightens up within this time and shows its face. */
+const SETTLING_SECONDS = 0.2;
+/** Coins roll out over the whole pavement, a little behind and in front of the feet line. */
+const STREET_SPREAD = 20;
+/** The first coins shoot out towards the viewer and off the screen, above everything else. */
+const FLYING_COIN = { count: 14, depth: 45, largest: 5, seconds: 0.62, spread: 150 } as const;
 const OFFSCREEN_MARGIN = 40;
+
+/** Always the same look for the same coin; it is decoration and touches no rule. */
+const scatter = (index: number, salt: number): number => {
+  const value = Math.sin(index * 127.1 + salt * 311.7) * 43_758.545;
+  return value - Math.floor(value);
+};
+const clamp = (value: number): number => Math.max(0, Math.min(1, value));
 
 /** The thread appears behind the flying bank; everything else is always there. */
 export const isBankCoinDrawn = (
@@ -46,6 +59,7 @@ export interface PiggyBankFrame {
 /** The winged bank and the coins it breaks into. Contact and value belong to `PiggyBank`. */
 export class PiggyBankPresentation {
   private readonly bank: GameObjects.Image;
+  private readonly flyingCoins: ReadonlyArray<GameObjects.Image>;
   private readonly glow: GameObjects.Image;
   private readonly looseCoins: GameObjects.Image[] = [];
   private readonly wings: ReadonlyArray<GameObjects.Image>;
@@ -56,6 +70,9 @@ export class PiggyBankPresentation {
     this.bank = addArt(scene, 'piggy-bank', BANK_DEPTH);
     const nearWing = addArt(scene, 'piggy-wing', BANK_DEPTH + 0.5).setOrigin(0.85, 0.85);
     this.wings = [farWing, nearWing];
+    this.flyingCoins = Array.from({ length: FLYING_COIN.count }, () =>
+      addArt(scene, COIN_FRAMES[0], FLYING_COIN.depth),
+    );
     this.hide();
   }
 
@@ -72,12 +89,24 @@ export class PiggyBankPresentation {
 
   hide(): void {
     this.hideBank();
-    for (const image of this.looseCoins) image.setVisible(false);
+    this.hideCoins();
   }
 
   destroy(): void {
-    for (const image of [this.glow, this.bank, ...this.wings, ...this.looseCoins]) image.destroy();
+    for (const image of [
+      this.glow,
+      this.bank,
+      ...this.wings,
+      ...this.flyingCoins,
+      ...this.looseCoins,
+    ]) {
+      image.destroy();
+    }
     this.looseCoins.length = 0;
+  }
+
+  private hideCoins(): void {
+    for (const image of [...this.flyingCoins, ...this.looseCoins]) image.setVisible(false);
   }
 
   private hideBank(): void {
@@ -120,10 +149,18 @@ export class PiggyBankPresentation {
   }: Readonly<PiggyBankFrame>): void {
     const burst = state?.burst;
     if (!burst) {
-      for (const image of this.looseCoins) image.setVisible(false);
+      this.hideCoins();
       return;
     }
     const burstSeconds = simulationSeconds - burst.startSeconds;
+    const source = burst.coins[0]?.hops[0];
+    if (source) {
+      this.renderFlyingCoins(
+        courierX + source.runDistance - runDistance,
+        projectLogicalYToScreen(source.y, projection),
+        burstSeconds,
+      );
+    }
     burst.coins.forEach((coin, index) => {
       const precious = coin.value > PROTOTYPE_COLLECTIBLE_VALUE;
       const image = this.looseCoins[index] ?? this.createLooseCoin();
@@ -133,12 +170,45 @@ export class PiggyBankPresentation {
         !burst.collected[index] && x > -OFFSCREEN_MARGIN && x < viewportWidth + OFFSCREEN_MARGIN;
       image.setVisible(visible);
       if (!visible) return;
-      // A coin that lies still shows the side it fell on.
-      const turned = Math.min(burstSeconds, coin.hops[coin.hops.length - 1]?.startSeconds ?? 0);
-      const turn = Math.floor(turned * LOOSE_COIN_FRAMES_PER_SECOND) + index * 5;
+      const end = coin.hops[coin.hops.length - 1]?.startSeconds ?? 0;
+      const landing = coin.hops[1]?.startSeconds ?? end;
+      const y = projectLogicalYToScreen(place.y, projection);
+      if (precious) {
+        image.setFrame('gem').setPosition(x, y);
+        return;
+      }
+      // Until it rests it tumbles in its own way, then it stands upright with its face to us.
+      const settled = clamp((burstSeconds - end + SETTLING_SECONDS) / SETTLING_SECONDS);
+      const turned = Math.min(burstSeconds, end);
+      const pace = LOOSE_COIN_FRAMES_PER_SECOND * (0.7 + scatter(index, 1) * 0.9);
+      const turn = settled === 1 ? 0 : Math.floor(turned * pace) + index * 5;
+      const spread = (scatter(index, 2) - 0.45) * STREET_SPREAD * clamp(burstSeconds / landing);
+      const scale = LOOSE_COIN_SCALE * (0.86 + scatter(index, 2) * 0.34);
       image
-        .setFrame(precious ? 'gem' : (COIN_FRAMES[turn % COIN_FRAMES.length] ?? COIN_FRAMES[0]))
-        .setPosition(x, projectLogicalYToScreen(place.y, projection));
+        .setFrame(COIN_FRAMES[turn % COIN_FRAMES.length] ?? COIN_FRAMES[0])
+        .setPosition(x, y + spread)
+        .setRotation(turned * (scatter(index, 3) * 16 - 8) * (1 - settled))
+        .setScale(scale);
+    });
+  }
+
+  private renderFlyingCoins(x: number, y: number, burstSeconds: number): void {
+    const { count, largest, seconds, spread } = FLYING_COIN;
+    this.flyingCoins.forEach((image, index) => {
+      const share = burstSeconds / (seconds * (0.75 + scatter(index, 4) * 0.5));
+      const visible = share > 0 && share < 1;
+      image.setVisible(visible);
+      if (!visible) return;
+      // The size of something that comes closer at an even speed.
+      const size = 1 / (1 - share * (1 - 1 / largest));
+      const angle = ((index + scatter(index, 5)) / count) * Math.PI * 2;
+      const reach = spread * (size - 1 + share) * (0.8 + scatter(index, 6) * 0.6);
+      const turn = Math.floor(burstSeconds * 22 + index * 3);
+      image
+        .setFrame(COIN_FRAMES[turn % COIN_FRAMES.length] ?? COIN_FRAMES[0])
+        .setPosition(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach)
+        .setRotation(burstSeconds * (scatter(index, 7) * 14 - 7))
+        .setScale(ART_UNIT * size);
     });
   }
 
