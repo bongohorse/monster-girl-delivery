@@ -13,7 +13,6 @@ import {
 import { ART_UNIT, addArt } from './GameArt';
 
 const BANK_DEPTH = 17;
-const BANK_SCALE = ART_UNIT;
 /** Run distance a jackpot coin needs from the broken bank to its place. */
 const SHOWER_DISTANCE = 210;
 /** Later coins leave a little later, so the shower pours instead of jumping. */
@@ -97,11 +96,11 @@ export class PiggyBankPresentation {
       .setScale(ART_UNIT * (2.1 + Math.sin(seconds * 5) * 0.14))
       .setAlpha(0.6)
       .setVisible(true);
-    this.bank.setPosition(x, y).setScale(BANK_SCALE).setRotation(tilt).setVisible(true);
+    this.bank.setPosition(x, y).setScale(ART_UNIT).setRotation(tilt).setVisible(true);
     this.wings.forEach((wing, index) => {
       wing
         .setPosition(x - 2 - index * 5, y - 15 + index * 3)
-        .setScale(BANK_SCALE)
+        .setScale(ART_UNIT)
         .setRotation(tilt + Math.sin(seconds * 17 - index * 0.5) * 0.6)
         .setVisible(true);
     });
