@@ -9,7 +9,7 @@ describe('Workshop catalog search', () => {
     expect(ids({ query: '  GPS  ', categoryId: 'deliveries', kind: 'element' })).toEqual([
       'delivery-arrow',
     ]);
-    expect(ids({ kind: 'asset', usage: 'conditional', review: 'selected' })).toEqual([
+    expect(ids({ kind: 'asset', usage: 'present', review: 'selected' })).toEqual([
       'courier-pose-a',
       'courier-pose-b',
       'courier-pose-c',
