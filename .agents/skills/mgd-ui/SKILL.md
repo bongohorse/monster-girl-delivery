@@ -1,13 +1,13 @@
 ---
 name: mgd-ui
-description: "Create or change MGD game HUD, menus, buttons, results or Director controls and diagnostics attached to the game. Use existing UI, input and layout ownership. Workshop web shell, catalog, search, storage and import/export use the Workshop workflow; art and game rules use their owners."
+description: "Create or change MGD game HUD, menus, buttons, results or Director controls and diagnostics attached to the game. Use existing UI, input and layout ownership. Art and game rules use their owners."
 ---
 
 # MGD UI
 
 Implement the requested flow using existing components and styling. [AGENTS.md](../../../AGENTS.md) and the assigned task control scope and authorization. Choose routine layout, test and input details autonomously.
 
-Workshop web shell, catalog, search, storage, import/export and technical study registration use [mgd-workshop](../mgd-workshop/SKILL.md) and [WORKSHOP_GUIDE](../../../docs/WORKSHOP_GUIDE.md). The game's Director controls and DOM diagnostics remain within this skill. An open design question uses [mgd-prototype](../mgd-prototype/SKILL.md); a specified UI task needs no extra design experiment.
+The game's Director controls and DOM diagnostics remain within this skill. An open design question uses [mgd-prototype](../mgd-prototype/SKILL.md); a specified UI task needs no extra design experiment.
 
 ## Find the existing path
 

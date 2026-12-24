@@ -17,8 +17,6 @@ function fixture() {
     scripts: Record<string, string>;
     dependencies: Record<string, string>;
   } = JSON.parse(readFileSync('package.json', 'utf8'));
-  delete manifest.scripts['workshop:check'];
-  delete manifest.scripts['pages:assemble'];
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   git('init', '-q');
@@ -37,16 +35,6 @@ function fixture() {
   };
   return { root, manifest, before, commit, git, write };
 }
-it('does not build or release when package changes only add Workshop and Pages commands', () => {
-  const { root, manifest, before, commit } = fixture();
-  manifest.scripts['workshop:check'] = 'bun scripts/workshop/check.ts';
-  manifest.scripts['pages:assemble'] = 'bun scripts/workshop/assemble-pages.ts';
-  writeFileSync(join(root, 'package.json'), JSON.stringify(manifest));
-  const after = commit();
-  expect(androidBuildRequired(root, before, after)).toBe(false);
-  expect(releaseVersionChanged(root, before, after)).toBe(false);
-});
-
 it.each([
   'android/app/build.gradle',
   'capacitor.config.ts',
@@ -61,26 +49,25 @@ it.each([
   '.github/workflows/android-ci.yml',
   '.github/workflows/android-release.yml',
   'scripts/android-change-scope.ts',
-])('retains Android checks for %s even alongside Workshop changes', (path) => {
+])('retains Android checks for %s even alongside a documentation change', (path) => {
   const { root, before, commit, write } = fixture();
-  write('workshop/src/main.ts', 'Workshop fixture');
+  write('docs/example.md', 'Documentation fixture');
   write(path, 'Changed Android input fixture');
   expect(androidBuildRequired(root, before, commit())).toBe(true);
 });
 it('skips browser-only inputs but detects a renamed game file leaving its original path', () => {
   const { root, before, commit, write, git } = fixture();
   for (const path of [
-    'workshop/src/main.ts',
-    'vite/config.workshop.mjs',
+    'docs/example.md',
     'scripts/assets/package-smoke.ts',
     'scripts/browser/ChromeDom.ts',
   ])
-    write(path, 'Workshop/browser test fixture');
+    write(path, 'Browser test fixture');
   const browser = commit();
   expect(androidBuildRequired(root, before, browser)).toBe(false);
   write('src/example.ts', 'Game fixture');
   const game = commit();
-  git('mv', 'src/example.ts', 'workshop/example.ts');
+  git('mv', 'src/example.ts', 'docs/example.ts');
   expect(androidBuildRequired(root, game, commit())).toBe(true);
 });
 it.each(['dependency', 'build command', 'version'] as const)(
@@ -90,7 +77,6 @@ it.each(['dependency', 'build command', 'version'] as const)(
     if (kind === 'dependency') manifest.dependencies.phaser = '5.0.0';
     if (kind === 'build command') manifest.scripts.build += ' --mode production';
     if (kind === 'version') manifest.version = '99.0.0';
-    manifest.scripts['workshop:check'] = 'bun scripts/workshop/check.ts';
     write('package.json', JSON.stringify(manifest));
     const after = commit();
     expect(androidBuildRequired(root, before, after)).toBe(true);
@@ -119,18 +105,18 @@ function scope(
     },
   }).trim();
 }
-it('checks the full push range rather than only the last Workshop commit', () => {
+it('checks the full push range rather than only the last commit', () => {
   const { root, before, commit, write } = fixture();
   write('src/example.ts', 'First commit changes the game');
   commit();
-  write('workshop/example.ts', 'Last commit changes only Workshop');
+  write('docs/example.md', 'Last commit changes only documentation');
   const after = commit();
   expect(scope(root, 'ci', 'push', { before }, after)).toBe('build_android=true');
   expect(scope(root, 'release', 'push', { before }, after)).toBe('version_changed=false');
 });
 it('uses the PR merge base and head diff, not unrelated new base changes', () => {
   const { root, before, commit, write, git } = fixture();
-  write('workshop/example.ts', 'Workshop PR');
+  write('docs/example.md', 'Documentation PR');
   const head = commit();
   git('checkout', '-q', before);
   write('src/example.ts', 'New base commit');
