@@ -40,7 +40,6 @@
     "@types/node": "26.6.12",
     "@vitest/coverage-istanbul": "5.1.2",
     "sharp": "0.35.6",
-    "terser": "^5.51.2",
     "typescript": "7.1.2",
     "vite": "^8.4.5",
     "vitest": "5.1.2"
