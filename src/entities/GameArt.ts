@@ -52,7 +52,10 @@ export const COIN_FRAMES = [
 export const RESIDENTS = ['slime', 'gorgon'] as const;
 export type ResidentMood = 'happy' | 'sad' | 'walk' | 'wave';
 
-/** Cycles through the residents, so any non-negative index names one. */
+/**
+ * Cycles through the residents, so any non-negative index names one. Only the waving pose is painted
+ * so far and stands in for every mood.
+ */
 export const residentFrame = (index: number, _mood: ResidentMood): string =>
   `resident-${RESIDENTS[Math.abs(Math.trunc(index)) % RESIDENTS.length] ?? RESIDENTS[0]}-wave`;
 
