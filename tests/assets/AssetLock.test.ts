@@ -6,6 +6,8 @@ import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { withAssetLock } from '../../scripts/assets/AssetLock';
 
+// A pending promise alone does not keep Bun running, so a waiting writer needs a live timer.
+const KEEP_ALIVE = 'const alive = setInterval(() => {}, 1_000);';
 const roots: string[] = [];
 const children: ReturnType<typeof spawn>[] = [];
 async function checkout() {
@@ -65,7 +67,7 @@ describe('asset checkout write lock', () => {
   });
   it('recovers a SIGKILL owner and serializes competing recovery processes', async () => {
     const root = await checkout();
-    const owner = writer(root, "console.log('ready'); await new Promise(() => {});");
+    const owner = writer(root, `console.log('ready'); ${KEEP_ALIVE} await new Promise(() => {});`);
     await ready(owner);
     const killed = once(owner, 'close');
     owner.kill('SIGKILL');
@@ -80,7 +82,7 @@ describe('asset checkout write lock', () => {
 
   it('times out without taking an active owner and announces the wait once', async () => {
     const root = await checkout();
-    const owner = writer(root, "console.log('ready'); await new Promise(() => {});");
+    const owner = writer(root, `console.log('ready'); ${KEEP_ALIVE} await new Promise(() => {});`);
     await ready(owner);
     let waitCount = 0;
     let ran = false;
@@ -171,7 +173,7 @@ describe('asset checkout write lock', () => {
     const root = await checkout();
     const child = writer(
       root,
-      "console.log('ready'); await new Promise(resolve => controller.signal.addEventListener('abort', resolve, { once: true }));",
+      `console.log('ready'); ${KEEP_ALIVE} await new Promise(resolve => controller.signal.addEventListener('abort', resolve, { once: true })); clearInterval(alive);`,
       "const controller = new AbortController(); process.once('SIGTERM', () => controller.abort(new Error('terminated')));",
       ', { signal: controller.signal }',
     );

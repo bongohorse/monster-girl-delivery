@@ -8,8 +8,7 @@ export interface CollectiblePathValidationBounds {
 }
 
 export type CollectiblePathValidationIssueCode =
-  | 'collectible-path-intersects-hazard'
-  | 'collectible-path-outside-playable-band';
+  'collectible-path-intersects-hazard' | 'collectible-path-outside-playable-band';
 
 export interface CollectiblePathValidationIssue {
   readonly code: CollectiblePathValidationIssueCode;

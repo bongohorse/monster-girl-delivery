@@ -9,11 +9,7 @@ interface DiagnosticsStorage {
 }
 
 export type DiagnosticsGesturePhase =
-  | 'idle'
-  | 'joining'
-  | 'holding'
-  | 'failed-await-release'
-  | 'completed-await-release';
+  'idle' | 'joining' | 'holding' | 'failed-await-release' | 'completed-await-release';
 
 export interface DiagnosticsGestureSnapshot {
   readonly phase: DiagnosticsGesturePhase;

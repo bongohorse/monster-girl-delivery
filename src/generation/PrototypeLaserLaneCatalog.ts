@@ -29,12 +29,7 @@ export const PROTOTYPE_LASER_LANES: ReadonlyArray<Readonly<PrototypeLaserLaneDef
   ]);
 
 export type PrototypeLaserGroupId =
-  | 'bottom-stack'
-  | 'top-stack'
-  | 'center-corridor'
-  | 'sweep-down'
-  | 'sweep-up'
-  | 'alternating-pair';
+  'bottom-stack' | 'top-stack' | 'center-corridor' | 'sweep-down' | 'sweep-up' | 'alternating-pair';
 
 export interface PrototypeLaserGroupMember {
   readonly chargeSeconds?: number;

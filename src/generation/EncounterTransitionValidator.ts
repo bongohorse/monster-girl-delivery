@@ -50,8 +50,7 @@ export interface EncounterTransitionStateEvaluation {
 }
 
 export type EncounterTransitionFailureReason =
-  | 'non-positive-transition-window'
-  | 'next-entry-unreachable-from-exit-envelope';
+  'non-positive-transition-window' | 'next-entry-unreachable-from-exit-envelope';
 
 export interface EncounterTransitionValidationResult {
   readonly availableTransitionTimeSeconds: number | null;
