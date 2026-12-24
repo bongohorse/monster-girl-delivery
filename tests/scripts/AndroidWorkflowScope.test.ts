@@ -89,7 +89,7 @@ it.each(['dependency', 'build command', 'version'] as const)(
     const { root, before, commit, manifest, write } = fixture();
     if (kind === 'dependency') manifest.dependencies.phaser = '5.0.0';
     if (kind === 'build command') manifest.scripts.build += ' --mode production';
-    if (kind === 'version') manifest.version = '0.5.1';
+    if (kind === 'version') manifest.version = '99.0.0';
     manifest.scripts['workshop:check'] = 'bun scripts/workshop/check.ts';
     write('package.json', JSON.stringify(manifest));
     const after = commit();
