@@ -70,7 +70,7 @@ Current major runtime directories are:
 
 ```text
 src/
-├── audio/        application-level sound boundary and run theme
+├── audio/        application-level sound boundary: music layers, effects, hazard warnings
 ├── config/       runtime/prototype configuration
 ├── core/         cross-cutting application/game services and state
 ├── devtools/     Director/debug tooling
@@ -170,6 +170,8 @@ The combined lifecycle state must:
 
 A pause chosen by the player is one more pause reason (`user`), set and cleared through the same `LifecycleService`. Losing focus or leaving the application during a player run adds that reason, so returning shows the pause screen instead of a moving hazard. Director sessions resume directly.
 
+A portrait screen is another pause reason (`portrait`), read from the orientation media query in `PhaserLifecycleAdapter`. A CSS notice asks the player to turn the phone.
+
 ## 8. Viewport and scaling
 
 Viewport handling is an application-level concern.
@@ -184,15 +186,9 @@ Requirements:
 
 Gameplay geometry and UI safe areas are related but distinct concerns.
 
-`PrototypeFlightLayout` owns the current dynamic vertical prototype. The authored baseline is 390
-logical units with a fixed floor anchor at 362. For safe viewport heights above 390, it extends the
-ceiling from 28 upward by the extra height and translates presentation by that same amount. Negative
-logical Y is valid. This keeps player/hazard sizes, floor collisions and ground alignment intact
-while using the full safe height. Short viewports retain the existing baseline fit-down. Foundation
-uses these bounds for stepping and resize clamping without resetting run distance, PRNG or lifecycle
-state; a restart initializes the player at the current corridor's center.
+`src/game/Stage.ts` owns the visible slice of the world: 480 logical units high and at least 1,000 wide, on every device. `PrototypeFlightLayout` places the authored flight corridor inside it, from ceiling 28 to floor 362, for every window size. A narrow window keeps the width and shows more scenery above and below; it never changes flight bounds, hazard geometry or generation. Resizing therefore moves presentation only and leaves run distance, PRNG and lifecycle untouched.
 
-The live hazard domain now follows the effective logical flight bounds through `PrototypeHazardVerticalDomain` ([#191 / PR #192](https://github.com/bongohorse/monster-girl-delivery/pull/192)). Generation and reachability share the adapted catalog and validation bounds. Baseline geometry is preserved; added vertical room redistributes future hazard centers and expands reactive target limits while preserving hazard sizes and horizontal timing. Create/resize derives the domain; restart reuses it. Accepted spawns and locked targets are not rerolled or retargeted. Director acceptance of pressure, recovery, and readability remains tracked by [#191](https://github.com/bongohorse/monster-girl-delivery/issues/191).
+`PrototypeHazardVerticalDomain` still derives the hazard domain from the flight bounds ([#191 / PR #192](https://github.com/bongohorse/monster-girl-delivery/pull/192)), which are now the same everywhere.
 
 Resize also reconciles retained encounter exit samples to the new playable center bounds through the existing flight constraint rule ([#205 / PR #206](https://github.com/bongohorse/monster-girl-delivery/pull/206)). It preserves sample order/count and envelope distance, constrains outward velocity at contact, and advances no simulation time, generation/PRNG, scheduling, or hazard lifecycle. Legal samples are retained; strict transition validation still applies.
 
@@ -248,6 +244,10 @@ save migrations
 Phaser scenes/presentation may orchestrate and display these systems, but should not become the only place their rules can be evaluated.
 
 `RunShowcase` owns everything around a run that the player sees or hears: title, HUD, result, pause, effects and sound. Foundation hands it read-only snapshots. Feedback is derived by comparing two snapshots in `readRunEvents`, so effects and sound never count, award or time anything. The courier is drawn larger than her collision body and is kept inside the visible area by `resolveCourierDisplayY`; collision, pickups and Graze always use the raw flight position.
+
+`src/systems/DragonMount.ts` owns the lantern dragon as pure state inside the run simulation: where lanterns hang, whether the courier rides and how long the protection after a lost dragon lasts. A shielded step ignores the lethal hit and changes nothing else. Generation and fairness checks never see the dragon, so accepted content stays playable without it.
+
+`src/entities/DistrictPlan.ts` maps run distance to the visible district. It is presentation only and has no influence on hazards or difficulty.
 
 ## 10. Randomness and procedural generation
 
@@ -337,7 +337,9 @@ Rules:
 
 Originals and recipes are versioned in `assets/source` and `assets/metadata`. Candidates write only ignored `reports/assets/previews`; they do not activate assets or replace current `public/assets` files. Gameplay systems retain collision, movement, input and interaction authority.
 
-The managed-runtime path is source + active recipe → ignored immutable generations in `assets/processed/mgd` and an atomically switched `src/generated/assets.ts` static-import registry → Vite's packaged URLs. Repository entrypoints prepare and verify this set under a shared consumer guard; live dev sessions require an explicit stop before changed runtime output is replaced. Spike and Missile use this path; remaining legacy `public` files migrate with their real loaders/presentations. Atlas/audio profiles, production budgets and device/art acceptance are not inferred from the static-image pilot.
+The managed-runtime path is source + active recipe → ignored immutable generations in `assets/processed/mgd` and an atomically switched `src/generated/assets.ts` static-import registry → Vite's packaged URLs. Repository entrypoints prepare and verify this set under a shared consumer guard; live dev sessions require an explicit stop before changed runtime output is replaced. The Missile uses this path. Atlas/audio profiles, production budgets and device/art acceptance are not inferred from the static-image pilot.
+
+Art and sound that this project draws or composes itself are code: `scripts/art` renders vector drawings into the texture atlas and district layers in `public/assets/art`, `scripts/audio` renders music and effects into `public/assets/audio`. The results are committed, so a normal build never renders them. `src/entities/GameArt.ts` is the only place that names art files and texture keys; `src/audio/soundSprite.json` is written by the audio build and names every effect.
 
 ## 14. Platform abstraction
 

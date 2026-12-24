@@ -4,17 +4,17 @@ This document owns MGD's image preparation, candidate identity and managed runti
 
 ## Current scope
 
-Static-image preparation and comparison previews remain isolated. Task 3 adds the complete active-set runtime build, generated registry and automatic entrypoint preparation; Spike and Missile exercise the real game loader.
+Static-image preparation and comparison previews remain isolated. Task 3 adds the complete active-set runtime build, generated registry and automatic entrypoint preparation; the Missile exercises the real game loader. The Spike drawing left the game with the 2026-12-24 redraw and stays as the pipeline's reference candidate.
 
 | Stage | Status |
 |---|---|
 | Prepare / validate / preview | Implemented; commands below |
-| Full runtime builder, generated registry, build entrypoints and Spike migration | Implemented; Spike uses the generated registry |
+| Full runtime builder, generated registry, build entrypoints and Spike migration | Implemented; since the 2026-12-24 redraw the game no longer loads the Spike |
 | Existing non-pixel Missile migration | Implemented; Lanczos3 recipe and generated loader URL |
 | CI triggers, bounded previews, Linux/Windows processing and packaged loader | Implemented; per-head CI provides platform evidence |
 | Physical Android update/restart and final art/device acceptance | Pending Director/device evidence |
 
-Gate B/C remain partial. A valid candidate is neither runtime integration nor visual acceptance. Both Spike and Missile use managed output; their sources are retained and duplicate legacy Public images are removed. No audio, animation, atlas, gallery or new artwork is introduced.
+Gate B/C remain partial. A valid candidate is neither runtime integration nor visual acceptance. Spike and Missile have managed output, and the game loads the Missile; their sources are retained and duplicate legacy Public images are removed. No audio, animation, atlas, gallery or new artwork is introduced.
 
 ## Prepare and inspect
 

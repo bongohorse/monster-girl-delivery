@@ -59,7 +59,7 @@
       "type": "Hero",
       "categoryId": "heros",
       "tags": ["Kurierin", "Art Gate", "Pose", "Posenwechsel", "Animation"],
-      "description": "Provisorische Kurierin aus dem Art-Gate-Trial. Der aktuelle Code lädt drei Konzeptposen und wechselt abhängig vom Flugzustand. Endgültige Produktionsart ist noch nicht belegt.",
+      "description": "Kurierin als animierte Gliederfigur. Die Körperteile stammen aus den drei Art-Gate-Konzeptposen; Laufen, Fliegen, Reiten und Sturz entstehen im Spiel aus Gelenkwinkeln. Endgültige Artfreigabe steht aus.",
       "documentation": {
         "state": "source-conflict",
         "date": "2026-10-13",
@@ -1033,7 +1033,7 @@
       "type": "Hazard",
       "categoryId": "hazards",
       "tags": ["Bestand #539", "Implementiert"],
-      "description": "Statischer M6-Hazard mit bestehender ausgewählter Bildvariante A; Trial-Auswahl ist keine finale Artfreigabe.",
+      "description": "Statischer Hazard. Das Spiel zeigt die gezeichnete Mine aus dem Bildatlas; Bildvariante A bleibt als frühere Auswahl dokumentiert.",
       "documentation": {
         "state": "checked",
         "date": "2026-10-13",
@@ -2800,8 +2800,8 @@
       },
       "implementation": "implemented",
       "archived": false,
-      "previewArtifactId": "starter-background-runtime",
-      "assetIds": ["starter-background"],
+      "previewArtifactId": "loading-hero-runtime",
+      "assetIds": ["loading-hero"],
       "sources": [
         {
           "id": "foundation",
@@ -3616,30 +3616,21 @@
         "sourceUrl": "https://github.com/bongohorse/monster-girl-delivery/pull/489"
       },
       "usage": {
-        "state": "default-game",
-        "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
-        "reason": "A ist Start-/Resetpose; B/C werden abhängig vom Flugzustand ausgewählt. Alle drei sind vorab ladbar. Primitive Ersatzgrafik bei fehlender A-Textur.",
+        "state": "conditional",
+        "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+        "reason": "Quellzeichnung der animierten Gliederfigur: scripts/art/courier.ts schneidet Körperteile daraus. Die Pose selbst wird nicht mehr als Bild geladen.",
         "evidence": [
           {
-            "id": "loader",
-            "path": "src/game/scenes/Preloader.ts",
-            "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
-            "kind": "code",
-            "symbol": "preload"
+            "id": "rig-build",
+            "path": "scripts/art/courier.ts",
+            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "kind": "code"
           },
           {
-            "id": "presentation",
-            "path": "src/entities/PrototypePlayerPresentation.ts",
-            "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
-            "kind": "code",
-            "symbol": "constructor / setFlightVelocity / resetFlightPose"
-          },
-          {
-            "id": "admission",
-            "path": "src/game/scenes/Foundation.ts",
-            "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
-            "kind": "code",
-            "symbol": "create / flight pose update"
+            "id": "rig",
+            "path": "src/entities/CourierRig.ts",
+            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "kind": "code"
           }
         ]
       },
@@ -3673,29 +3664,20 @@
       },
       "usage": {
         "state": "conditional",
-        "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
-        "reason": "A ist Start-/Resetpose; B/C werden abhängig vom Flugzustand ausgewählt. Alle drei sind vorab ladbar. Primitive Ersatzgrafik bei fehlender A-Textur.",
+        "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+        "reason": "Quellzeichnung der animierten Gliederfigur: scripts/art/courier.ts schneidet Körperteile daraus. Die Pose selbst wird nicht mehr als Bild geladen.",
         "evidence": [
           {
-            "id": "loader",
-            "path": "src/game/scenes/Preloader.ts",
-            "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
-            "kind": "code",
-            "symbol": "preload"
+            "id": "rig-build",
+            "path": "scripts/art/courier.ts",
+            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "kind": "code"
           },
           {
-            "id": "presentation",
-            "path": "src/entities/PrototypePlayerPresentation.ts",
-            "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
-            "kind": "code",
-            "symbol": "constructor / setFlightVelocity / resetFlightPose"
-          },
-          {
-            "id": "admission",
-            "path": "src/game/scenes/Foundation.ts",
-            "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
-            "kind": "code",
-            "symbol": "create / flight pose update"
+            "id": "rig",
+            "path": "src/entities/CourierRig.ts",
+            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "kind": "code"
           }
         ]
       },
@@ -3729,29 +3711,20 @@
       },
       "usage": {
         "state": "conditional",
-        "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
-        "reason": "A ist Start-/Resetpose; B/C werden abhängig vom Flugzustand ausgewählt. Alle drei sind vorab ladbar. Primitive Ersatzgrafik bei fehlender A-Textur.",
+        "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+        "reason": "Quellzeichnung der animierten Gliederfigur: scripts/art/courier.ts schneidet Körperteile daraus. Die Pose selbst wird nicht mehr als Bild geladen.",
         "evidence": [
           {
-            "id": "loader",
-            "path": "src/game/scenes/Preloader.ts",
-            "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
-            "kind": "code",
-            "symbol": "preload"
+            "id": "rig-build",
+            "path": "scripts/art/courier.ts",
+            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "kind": "code"
           },
           {
-            "id": "presentation",
-            "path": "src/entities/PrototypePlayerPresentation.ts",
-            "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
-            "kind": "code",
-            "symbol": "constructor / setFlightVelocity / resetFlightPose"
-          },
-          {
-            "id": "admission",
-            "path": "src/game/scenes/Foundation.ts",
-            "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
-            "kind": "code",
-            "symbol": "create / flight pose update"
+            "id": "rig",
+            "path": "src/entities/CourierRig.ts",
+            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "kind": "code"
           }
         ]
       },
@@ -3784,50 +3757,33 @@
         "sourceUrl": "https://github.com/bongohorse/monster-girl-delivery/pull/493#issuecomment-5894320223"
       },
       "usage": {
-        "state": "debug-workshop",
-        "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
-        "reason": "Aktives Rezept → generierter Export → Preloader → Director M → Active-Bild. AUTO schließt Missile aus. Start links ist ein implementierter Codepfad, kein aktueller authored Spawn. Original ist Quellenmedium, nicht Spieltextur.",
+        "state": "default-game",
+        "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+        "reason": "Aktives Rezept → generierter Export → Preloader → Rakete im Endloslauf (EndlessEncounterCatalog) und Director-Taste M.",
         "evidence": [
           {
             "id": "recipe",
             "path": "assets/metadata/red-monster-missile.json",
-            "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
-            "kind": "code"
-          },
-          {
-            "id": "builder",
-            "path": "scripts/assets/AssetRuntime.ts",
-            "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
-            "kind": "code",
-            "symbol": "buildRuntimeLocked / registry"
+            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "kind": "manifest"
           },
           {
             "id": "loader",
             "path": "src/game/scenes/Preloader.ts",
-            "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
-            "kind": "code",
-            "symbol": "ASSET_RED_MONSTER_MISSILE"
-          },
-          {
-            "id": "admission",
-            "path": "src/game/scenes/Foundation.ts",
-            "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
-            "kind": "code",
-            "symbol": "spawnDirectorMissile → spawnDirectorPattern"
+            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "kind": "code"
           },
           {
             "id": "catalog",
-            "path": "src/generation/M5LiveEncounterCatalog.ts",
-            "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
-            "kind": "code",
-            "symbol": "Missile excluded from AUTO"
+            "path": "src/generation/EndlessEncounterCatalog.ts",
+            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "kind": "code"
           },
           {
             "id": "presentation",
             "path": "src/entities/PrototypeHazardPresentation.ts",
-            "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
-            "kind": "code",
-            "symbol": "Active image / launch-side flip"
+            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "kind": "code"
           }
         ]
       },
@@ -3866,7 +3822,7 @@
       "description": "Vorhandene GPT-Image-Quelle A und verwalteter Trial-Export; keine neue Grafik.",
       "elementIds": ["molten-spike"],
       "artifactIds": ["molten-spike-original", "molten-spike-runtime"],
-      "variant": "Bildvariante A · horizontal gespiegelt im Spiel",
+      "variant": "Bildvariante A · nicht mehr im Spiel geladen",
       "review": {
         "state": "selected",
         "date": "2026-09-29",
@@ -3874,59 +3830,27 @@
         "sourceUrl": "https://github.com/bongohorse/monster-girl-delivery/blob/aa2beb6422100d482bddea94fe34922e97bbdb40/assets/source/district-01/hazards/README.md"
       },
       "usage": {
-        "state": "default-game",
-        "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
-        "reason": "M6-Trial-Slot im aktuellen AUTO-Katalog und Director-Button SP. Rezept aktiv; Preloader lädt Export; GeneratedHazardPresentation dispatcht molten-spike an MoltenSpikePresentation. Height-Selector variiert Platzierung, nicht das Asset. Keine deployte Revision behauptet.",
+        "state": "disabled",
+        "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+        "reason": "Das Spiel zeigt seit der Neuzeichnung die gezeichnete Mine spike-mine aus dem Bildatlas; Hitbox und Platzierung sind unverändert. Der Preloader lädt diesen Export nicht mehr. Rezept und Quelle bleiben als Referenz der Bildpipeline.",
         "evidence": [
           {
             "id": "recipe",
             "path": "assets/metadata/molten-spike-trial.json",
-            "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
+            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
             "kind": "manifest"
-          },
-          {
-            "id": "catalog",
-            "path": "src/generation/M6MoltenSpikeTrial.ts",
-            "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
-            "kind": "code"
-          },
-          {
-            "id": "domain",
-            "path": "src/generation/PrototypeHazardVerticalDomain.ts",
-            "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
-            "kind": "code"
-          },
-          {
-            "id": "foundation",
-            "path": "src/game/scenes/Foundation.ts",
-            "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
-            "kind": "code",
-            "symbol": "spawnDirectorSpike"
-          },
-          {
-            "id": "loader",
-            "path": "src/game/scenes/Preloader.ts",
-            "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
-            "kind": "code"
-          },
-          {
-            "id": "dispatch",
-            "path": "src/entities/GeneratedHazardPresentation.ts",
-            "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
-            "kind": "code"
           },
           {
             "id": "presentation",
             "path": "src/entities/MoltenSpikePresentation.ts",
-            "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
+            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
             "kind": "code"
           },
           {
-            "id": "director-hud",
-            "path": "src/devtools/DirectorPerformanceHud.ts",
-            "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
-            "kind": "code",
-            "symbol": "SP → spawnSpike"
+            "id": "loader",
+            "path": "src/game/scenes/Preloader.ts",
+            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+            "kind": "code"
           }
         ]
       },
@@ -3938,56 +3862,48 @@
       ]
     },
     {
-      "id": "starter-background",
-      "name": "Starter-Preloader-Hintergrund",
-      "description": "Vorhandenes bg.png; aktive Preloader-Darstellung, nicht die prozedurale Endless-Stadt.",
+      "id": "loading-hero",
+      "name": "Ladebildschirm · Kurierin",
+      "description": "Große Kurierin neben Logo und Ladebalken; dieselbe Zeichnung steht auch auf dem Titel.",
       "elementIds": ["loading-screen"],
-      "artifactIds": ["starter-background-runtime"],
-      "variant": "Starter-PNG · Preloader",
+      "artifactIds": ["loading-hero-runtime"],
+      "variant": "HD-Cartoon · v0.6.0",
       "review": {
         "state": "open",
-        "date": "2026-10-13",
-        "reason": "Vorhandene Nutzung belegt; keine Director-Artreview/-Auswahlentscheidung zur Quelle belegt.",
-        "sourceUrl": "https://github.com/bongohorse/monster-girl-delivery/blob/331821d72badb2cc1b4f5a699a54e7e1606ca1e3/src/game/scenes/Boot.ts"
+        "date": "2026-12-24",
+        "reason": "Neuzeichnung im Auftrag des Directors; Sichtprüfung durch den Director steht aus.",
+        "sourceUrl": "https://github.com/bongohorse/monster-girl-delivery/blob/6980d65d021e6873a12c5553cc8147fad2cd02dd/scripts/art/build.ts"
       },
       "usage": {
-        "state": "conditional",
-        "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
-        "reason": "Boot lädt background; Preloader zeigt das Bild während Assetloading. Foundation verwendet stattdessen Graphics-Skyline und Kamerafarbe.",
+        "state": "default-game",
+        "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+        "reason": "Boot lädt Kurierin und Logo; Preloader zeigt beide, bis alle Spieldateien geladen sind.",
         "evidence": [
           {
             "id": "boot",
             "path": "src/game/scenes/Boot.ts",
-            "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
+            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
             "kind": "code"
           },
           {
             "id": "preloader",
             "path": "src/game/scenes/Preloader.ts",
-            "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
-            "kind": "code"
-          },
-          {
-            "id": "foundation",
-            "path": "src/game/scenes/Foundation.ts",
-            "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
+            "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
             "kind": "code"
           }
         ]
       },
       "archived": false,
       "history": [],
-      "openQuestions": [
-        "Ursprüngliche Quelldatei, Prompt/Provenienz und Artfreigabe unbekannt; nur vorhandene Runtime-PNG belegt."
-      ]
+      "openQuestions": []
     }
   ],
   "artifacts": [
     {
       "id": "courier-pose-a-preview",
       "assetId": "courier-pose-a",
-      "sourcePath": "public/assets/art-gate/pose-a-concept-preview.png",
-      "revision": "1fafb9e71a704ae2848bb5215c65328cb422441a",
+      "sourcePath": "assets/source/courier/pose-a.png",
+      "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
       "sha256": "46e458e965ede28ac5df42a096a5d5bf5a5acabc92836dcd19a756e30168cc3d",
       "role": "preview",
       "runtimeAssetId": null,
@@ -4009,8 +3925,8 @@
     {
       "id": "courier-pose-b-preview",
       "assetId": "courier-pose-b",
-      "sourcePath": "public/assets/art-gate/pose-b-concept-preview.png",
-      "revision": "1fafb9e71a704ae2848bb5215c65328cb422441a",
+      "sourcePath": "assets/source/courier/pose-b.png",
+      "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
       "sha256": "7d2b06c69e2af6097d6b6b6c545a6d31a8c1328ec3844e78b825e4d3aece4ef1",
       "role": "preview",
       "runtimeAssetId": null,
@@ -4032,8 +3948,8 @@
     {
       "id": "courier-pose-c-preview",
       "assetId": "courier-pose-c",
-      "sourcePath": "public/assets/art-gate/pose-c-concept-preview.png",
-      "revision": "1fafb9e71a704ae2848bb5215c65328cb422441a",
+      "sourcePath": "assets/source/courier/pose-c.png",
+      "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
       "sha256": "72e5180e6498eb0f61c56cd5e9db3aaa4b8db4f69925d27b645268df4901d433",
       "role": "preview",
       "runtimeAssetId": null,
@@ -4162,24 +4078,24 @@
       }
     },
     {
-      "id": "starter-background-runtime",
-      "assetId": "starter-background",
-      "sourcePath": "public/assets/bg.png",
-      "revision": "331821d72badb2cc1b4f5a699a54e7e1606ca1e3",
-      "sha256": "868de612a0040e2a25e14f8b983d1c9fc96f0ac8cc6ed93dba9a74366b6c82e1",
+      "id": "loading-hero-runtime",
+      "assetId": "loading-hero",
+      "sourcePath": "public/assets/art/hero.webp",
+      "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
+      "sha256": "bd7cfe830243991c3f6d99cc87fcaeb494f49426ab168225952dd01ccf1081c0",
       "role": "runtime",
       "runtimeAssetId": null,
       "recipe": null,
       "derivedFromArtifactId": null,
       "metadata": {
-        "format": "png",
-        "width": 1024,
-        "height": 768,
+        "format": "webp",
+        "width": 619,
+        "height": 720,
         "hasAlpha": true,
         "durationSeconds": null
       },
       "provenance": {
-        "text": "Vorhandene Starter-Runtime-Datei public/assets/bg.png; Boot/Preloader belegen Nutzung. Vorgelagerte Quelle und Generierungsprompt nicht belegt.",
+        "text": "Von scripts/art/build.ts aus assets/source/courier/pose-a.png gerendert.",
         "prompt": null,
         "referenceUrls": []
       }
