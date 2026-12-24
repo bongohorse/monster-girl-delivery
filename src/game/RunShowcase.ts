@@ -6,6 +6,7 @@ import type { Haptics } from '../core/Haptics';
 import type { ViewportSnapshot } from '../core/ViewportService';
 import { RESTING_HEAD } from '../entities/CourierTumble';
 import { resolveDistrictStretch } from '../entities/DistrictPlan';
+import type { DragonMouth } from '../entities/DragonMountPresentation';
 import type { District } from '../entities/GameArt';
 import type { ScreenPoint } from '../entities/HazardBlastPoints';
 import { RecordMark } from '../entities/RecordMark';
@@ -29,14 +30,18 @@ export interface RunShowcaseServices {
 }
 
 export interface RunShowcaseFrame {
-  /** Screen places of the hazards an arriving dragon has just destroyed. */
+  /** Screen places of the hazards the blast of a dragon has just destroyed. */
   readonly blastPoints: ReadonlyArray<ScreenPoint>;
+  /** Screen places of the hazards its fire has just burnt. */
+  readonly burnPoints: ReadonlyArray<ScreenPoint>;
   readonly courierGrounded: boolean;
   readonly courierX: number;
   readonly courierY: number;
   /** Aftermath of the hit: contacts with the street and the thing that lands on her head. */
   readonly crash: Readonly<{ impacts: number; knocked: boolean }> | null;
   readonly deliveryRoute: Readonly<ParcelDeliveryRoute> | undefined;
+  /** The mouth of a dragon that is breathing fire right now. */
+  readonly fire: Readonly<DragonMouth> | null;
   /** Paused or stopped by a Director tool; nothing may keep streaming. */
   readonly frozen: boolean;
   readonly runState: Readonly<PrototypeRunState>;
@@ -44,7 +49,8 @@ export interface RunShowcaseFrame {
   readonly scrollSpeed: number;
   /** Screen height of the street surface. */
   readonly streetY: number;
-  readonly thrustHeld: boolean;
+  /** The jetpack is burning; a rider steers without it. */
+  readonly thrusting: boolean;
   readonly tierIndex: number;
   readonly soundscape: Readonly<HazardSoundscape>;
   /** Footfalls of the running courier so far. */
@@ -79,6 +85,8 @@ export class RunShowcase {
   private observed: Readonly<PrototypeRunState> | null = null;
   private scrollSpeed = Number.POSITIVE_INFINITY;
   private viewport: Readonly<ViewportSnapshot> | null = null;
+  private breathing = false;
+  private diveTaught = false;
   private grounded = true;
   private soundscape: Readonly<HazardSoundscape> = SILENT_SOUNDSCAPE;
   private stepCount = 0;
@@ -135,6 +143,7 @@ export class RunShowcase {
     this.scrollSpeed = Number.POSITIVE_INFINITY;
     this.soundscape = SILENT_SOUNDSCAPE;
     this.grounded = true;
+    this.breathing = false;
     const { district, end } = resolveDistrictStretch(0);
     this.district = district;
     this.gateDistance = end;
@@ -156,11 +165,12 @@ export class RunShowcase {
       grounded: moving && courierGrounded,
       landed,
       streetY,
-      thrusting: moving && frame.thrustHeld,
+      thrusting: moving && frame.thrusting,
       x: courierX,
       y: courierY,
     });
-    this.services.audio.setThrust(moving && frame.thrustHeld);
+    this.services.audio.setThrust(moving && frame.thrusting);
+    this.breatheFire(moving ? frame.fire : null);
     this.playHazards(running ? frame.soundscape : SILENT_SOUNDSCAPE);
     if (frame.crash) this.playCrash(frame.crash, courierX, courierY, streetY);
     if (!running) return;
@@ -174,6 +184,10 @@ export class RunShowcase {
       this.services.audio.play('blast');
       this.services.haptics.play('blast');
       this.effects.blast(courierX, courierY, frame.blastPoints);
+    }
+    if (frame.burnPoints.length > 0) {
+      this.services.audio.play('burn');
+      this.effects.burn(frame.burnPoints);
     }
     this.observed = runState;
     this.showRecord(runState.motion.distance, courierX, courierY, streetY);
@@ -301,6 +315,12 @@ export class RunShowcase {
     this.recordPassed = passed;
   }
 
+  private breatheFire(mouth: Readonly<DragonMouth> | null): void {
+    if (mouth && !this.breathing) this.services.audio.play('fire');
+    this.breathing = mouth !== null;
+    this.effects.breatheFire(mouth);
+  }
+
   private playSteps(grounded: boolean, landed: boolean, stepCount: number): void {
     if (landed) this.services.audio.play('land');
     else if (grounded && stepCount !== this.stepCount) this.services.audio.play('step');
@@ -366,6 +386,8 @@ export class RunShowcase {
       case 'mounted':
         audio.play('mount');
         this.effects.mounted(x, y);
+        if (!this.diveTaught) this.effects.teachDive(x, y);
+        this.diveTaught = true;
         break;
       case 'mount-lost':
         audio.play('shield');

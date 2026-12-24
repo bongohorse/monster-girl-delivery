@@ -17,6 +17,8 @@ export const formatCount = (value: number): string => groupDigits(Math.max(0, Ma
 export const GAME_TEXT = Object.freeze({
   /** Label of the start button until the first run is over; it doubles as the only tutorial. */
   firstStart: 'Hold to fly!',
+  /** The dragon turns the controls around, so the first ride says it once. */
+  dive: 'Hold to dive!',
   newRecord: 'New best!',
   pause: 'Pause',
   retry: 'Retry!',

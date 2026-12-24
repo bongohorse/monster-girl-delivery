@@ -38,11 +38,13 @@ const BOUNDS = { ceilingY: 28, floorY: 362 };
 
 const createFrame = (overrides: Partial<RunShowcaseFrame> = {}): RunShowcaseFrame => ({
   blastPoints: [],
+  burnPoints: [],
   courierGrounded: false,
   courierX: 200,
   courierY: 195,
   crash: null,
   deliveryRoute: createFirstDeliveryRoute(BOUNDS),
+  fire: null,
   frozen: false,
   runState: {
     phase: 'running',
@@ -53,7 +55,7 @@ const createFrame = (overrides: Partial<RunShowcaseFrame> = {}): RunShowcaseFram
   soundscape: SILENT_SOUNDSCAPE,
   stepCount: 0,
   streetY: 416,
-  thrustHeld: false,
+  thrusting: false,
   tierIndex: 0,
   ...overrides,
 });
@@ -234,6 +236,26 @@ describe('RunShowcase', () => {
     const mount = { ...EMPTY_DRAGON_MOUNT_RUN_STATE, riding: true };
     showcase.update(createFrame({ runState: { ...runState, collectibles: gem, mount } }));
     expect(effects.mounted).toHaveBeenCalledOnce();
+    expect(effects.teachDive).toHaveBeenCalledOnce();
+  });
+
+  it('roars once per breath of fire and once for everything it burns', () => {
+    const { audio, showcase } = createShowcase();
+    const effects = latest(RunEffects);
+    const fire = { rotation: 0, x: 380, y: 210 };
+    const burnPoints = [{ x: 500, y: 210 }];
+    showcase.beginRun(false);
+    const count = (cue: string) =>
+      audio.play.mock.calls.filter(([played]) => played === cue).length;
+    for (const frame of [{}, { fire }, { burnPoints, fire }, { fire }, {}, { fire }]) {
+      showcase.update(createFrame(frame));
+    }
+    expect(count('fire')).toBe(2);
+    expect(count('burn')).toBe(1);
+    expect(effects.burn).toHaveBeenCalledExactlyOnceWith(burnPoints);
+    // A paused run holds its breath.
+    showcase.update(createFrame({ fire, frozen: true }));
+    expect(effects.breatheFire).toHaveBeenLastCalledWith(null);
   });
 
   it('points the HUD at the customer who is really waiting after a missed handoff', () => {

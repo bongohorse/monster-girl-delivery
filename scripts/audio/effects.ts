@@ -703,6 +703,34 @@ export const renderEffects = (): ReadonlyArray<SoundEffect> => [
     },
     { room: 0.3 },
   ),
+  create(
+    'fire',
+    0.75,
+    0.16,
+    (track) => {
+      // One breath: a throaty rush that swells, holds and runs out with the dive.
+      noise(track, {
+        attack: 0.05,
+        decay: 0.55,
+        duration: 0.72,
+        filter: { fall: 0.6, from: 1_500, kind: 'low', resonance: 0.7, to: 420 },
+        gain: 0.8,
+        start: 0,
+      });
+      crackle(track, 0.05, 0.55, 0.45);
+    },
+    { room: 0.2 },
+  ),
+  create(
+    'burn',
+    0.6,
+    0.18,
+    (track) => {
+      boom(track, 0, 0.6);
+      crackle(track, 0.02, 0.4, 0.8);
+    },
+    { room: 0.25 },
+  ),
   create('gate', 0.8, 0.13, (track) => {
     noise(track, {
       attack: 0.22,

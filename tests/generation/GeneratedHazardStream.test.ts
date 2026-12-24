@@ -179,10 +179,10 @@ describe('generated hazard motion planning', () => {
     expect(secondSegment?.startRunDistance).toBeCloseTo(3_000, 12);
     expect(secondSegment?.endRunDistance).toBeCloseTo(3_028, 12);
     expect(secondSegment?.scrollSpeed).toBeCloseTo(392, 12);
-    expect(secondSegment?.flightTuning.gravity).toBeCloseTo(1_667.2, 10);
-    expect(secondSegment?.flightTuning.thrust).toBeCloseTo(2_709.2, 10);
-    expect(secondSegment?.flightTuning.maxFallVelocity).toBeCloseTo(725.2, 10);
-    expect(secondSegment?.flightTuning.maxRiseVelocity).toBeCloseTo(569.8, 10);
+    expect(secondSegment?.flightTuning.gravity).toBeCloseTo(1_686.4, 10);
+    expect(secondSegment?.flightTuning.thrust).toBeCloseTo(2_740.4, 10);
+    expect(secondSegment?.flightTuning.maxFallVelocity).toBeCloseTo(716.8, 10);
+    expect(secondSegment?.flightTuning.maxRiseVelocity).toBeCloseTo(563.2, 10);
     expect(plan.endRunDistance).toBeCloseTo(3_028, 12);
     expect(plan.averageScrollSpeed).toBeCloseTo(380, 12);
     expect(resolveGeneratedHazardMotionRunDistance(plan, 10 / 350)).toBeCloseTo(3_000, 12);

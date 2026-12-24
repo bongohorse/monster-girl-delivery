@@ -65,7 +65,7 @@ describe('flight layout', () => {
   it('keeps the courier inside asymmetric horizontal safe areas', () => {
     const safeArea = { top: 0, right: 44, bottom: 21, left: 44 };
 
-    expect(getPrototypePlayerX({ width: 844, safeArea })).toBeCloseTo(202.76);
+    expect(getPrototypePlayerX({ width: 844, safeArea })).toBeCloseTo(270.8);
   });
 
   it('validates projection inputs', () => {

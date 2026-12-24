@@ -15,7 +15,7 @@ import {
 } from '../../src/hazards/TelegraphedHazardSimulation';
 import {
   blastHazardStream,
-  hasDragonArrived,
+  hasDragonBlasted,
   isDestroyedByDragonBlast,
   PROTOTYPE_DRAGON_BLAST_REACH,
 } from '../../src/systems/DragonBlast';
@@ -24,8 +24,13 @@ import {
   getDragonLanternDistance,
 } from '../../src/systems/DragonMount';
 
-const MOUNT = { ...EMPTY_DRAGON_MOUNT_RUN_STATE, riding: true, takenLanternIndex: 1 };
 const LANTERN = getDragonLanternDistance(1);
+const MOUNT = {
+  ...EMPTY_DRAGON_MOUNT_RUN_STATE,
+  blastDistance: LANTERN,
+  riding: true,
+  takenLanternIndex: 1,
+};
 
 const spawnAt = (entry: HazardPatternEntryDefinition, left: number): LogicalHazardSpawnInstance =>
   ({
@@ -42,13 +47,14 @@ const spawnAt = (entry: HazardPatternEntryDefinition, left: number): LogicalHaza
   }) as unknown as LogicalHazardSpawnInstance;
 
 describe('DragonBlast', () => {
-  it('goes off once, in the step that takes the lantern', () => {
+  it('goes off when the dragon comes and when it is lost, once each', () => {
     const thrown = { ...MOUNT, riding: false };
-    expect(hasDragonArrived(undefined, MOUNT)).toBe(true);
-    expect(hasDragonArrived(thrown, MOUNT)).toBe(true);
-    expect(hasDragonArrived(MOUNT, MOUNT)).toBe(false);
-    expect(hasDragonArrived(MOUNT, thrown)).toBe(false);
-    expect(hasDragonArrived(undefined, undefined)).toBe(false);
+    expect(hasDragonBlasted(undefined, MOUNT)).toBe(true);
+    expect(hasDragonBlasted(thrown, MOUNT)).toBe(true);
+    expect(hasDragonBlasted(MOUNT, thrown)).toBe(true);
+    expect(hasDragonBlasted(MOUNT, MOUNT)).toBe(false);
+    expect(hasDragonBlasted(thrown, thrown)).toBe(false);
+    expect(hasDragonBlasted(undefined, undefined)).toBe(false);
   });
 
   it('destroys everything on the screen and leaves what is still beyond it', () => {

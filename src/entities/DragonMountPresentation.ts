@@ -3,23 +3,33 @@ import {
   type PrototypeVerticalProjection,
   projectLogicalYToScreen,
 } from '../game/PrototypeFlightLayout';
+import { CORRIDOR_HEIGHT } from '../game/Stage';
 import type { DragonLantern } from '../systems/DragonMount';
 import { ART_UNIT, addArt } from './GameArt';
 
 /** Behind the courier, in front of parcels and street life. */
 const DRAGON_DEPTH = -0.5;
 const LANTERN_DEPTH = 18;
-const BODY_COUNT = 5;
+/** Long enough to run out past the left edge of the screen, tail and all. */
+const BODY_COUNT = 14;
 const LINK_SPACING = 30;
 /** The courier sits on the second link from the front. */
 const NECK_OFFSET_X = 22;
-const HEAD_OFFSET = { x: 67, y: -5 } as const;
+const HEAD_OFFSET = { x: 70, y: -6 } as const;
+const HEAD_SIZE = 1.14;
+const BODY_SIZE = 1.14;
+/** Head and body lie on the street instead of sinking into it. */
+const HEAD_CLEARANCE = 27;
+const BODY_CLEARANCE = 13;
+/** From the middle of the head to the open mouth. */
+const MOUTH_OFFSET = { x: 47, y: 13 } as const;
+const FIRE_LENGTH = 170;
+const FIRE_CLEARANCE = 18;
 const SEAT_OFFSET_Y = 20;
-/** Later links repeat her flight, which makes the body snake through every arc. */
-const LINK_DELAY_SECONDS = 0.065;
-const HISTORY_STEP_SECONDS = 1 / 60;
-const HISTORY_LENGTH = 40;
-const WAVE_HEIGHT = 3.5;
+/** The body follows the very path she has flown, sampled along the run. */
+const PATH_STEP = 5;
+const PATH_LENGTH = 115;
+const WAVE_HEIGHT = 2.5;
 const UNCOIL_SECONDS = 0.42;
 const SCATTER_SECONDS = 1.1;
 const SCATTER_GRAVITY = 1_100;
@@ -34,6 +44,18 @@ export interface DragonMountFrame {
   readonly riding: boolean;
   readonly runDistance: number;
   readonly viewportWidth: number;
+}
+
+interface PathPoint {
+  readonly runDistance: number;
+  readonly y: number;
+}
+
+/** Where the fire leaves the dragon and which way it points. */
+export interface DragonMouth {
+  readonly rotation: number;
+  readonly x: number;
+  readonly y: number;
 }
 
 interface ScatteredLink {
@@ -51,13 +73,14 @@ export class DragonMountPresentation {
   private readonly lantern: GameObjects.Image;
   /** Neck first, tail last: every link covers the end of the one ahead, so its gold ring shows. */
   private readonly links: ReadonlyArray<GameObjects.Image>;
-  private readonly history: number[] = [];
-  private historySeconds = 0;
+  /** Newest place first. */
+  private readonly path: PathPoint[] = [];
   private lossSeconds = Number.POSITIVE_INFINITY;
   private lossOrigins: ReadonlyArray<ScatteredLink> = [];
   private rideSeconds = 0;
   private riding = false;
   private seconds = 0;
+  private streetY = 0;
 
   constructor(scene: Scene) {
     this.glow = addArt(scene, 'glow', LANTERN_DEPTH - 1)
@@ -77,10 +100,10 @@ export class DragonMountPresentation {
     this.seconds += frame.elapsedSeconds;
     this.renderLantern(frame);
     if (frame.riding) {
-      if (!this.riding) this.beginRide(frame.courierY);
+      if (!this.riding) this.beginRide(frame);
       this.rideSeconds += frame.elapsedSeconds;
-      this.recordHistory(frame.courierY, frame.elapsedSeconds);
-      this.renderRide(frame.courierX, frame.courierY);
+      this.recordPath(frame);
+      this.renderRide(frame);
       return;
     }
     if (this.riding) {
@@ -91,6 +114,22 @@ export class DragonMountPresentation {
     if (this.lossSeconds >= SCATTER_SECONDS) return;
     this.lossSeconds += frame.elapsedSeconds;
     this.renderLoss();
+  }
+
+  /** Only while she rides; the fire starts here. */
+  getMouth(): Readonly<DragonMouth> | null {
+    if (!this.riding) return null;
+    const { rotation, x, y } = this.head;
+    const cosine = Math.cos(rotation);
+    const sine = Math.sin(rotation);
+    const mouthY = y + MOUTH_OFFSET.x * sine + MOUTH_OFFSET.y * cosine;
+    const room = this.streetY - FIRE_CLEARANCE - mouthY;
+    return {
+      // Close to the street the fire rolls along it instead of vanishing into it.
+      rotation: Math.min(rotation, Math.atan2(room, FIRE_LENGTH)),
+      x: x + MOUTH_OFFSET.x * cosine - MOUTH_OFFSET.y * sine,
+      y: mouthY,
+    };
   }
 
   reset(): void {
@@ -128,63 +167,92 @@ export class DragonMountPresentation {
       .setAlpha(0.75);
   }
 
-  private beginRide(courierY: number): void {
+  private beginRide({ courierY, runDistance }: Readonly<DragonMountFrame>): void {
     this.riding = true;
     this.rideSeconds = 0;
     this.lossSeconds = Number.POSITIVE_INFINITY;
-    this.historySeconds = 0;
-    this.history.length = 0;
-    for (let index = 0; index < HISTORY_LENGTH; index += 1) this.history.push(courierY);
-  }
-
-  /** Newest height first, sampled at a fixed rate so the body looks the same at any frame rate. */
-  private recordHistory(courierY: number, elapsedSeconds: number): void {
-    this.historySeconds += elapsedSeconds;
-    const steps = Math.floor(this.historySeconds / HISTORY_STEP_SECONDS);
-    if (steps === 0) return;
-    this.historySeconds -= steps * HISTORY_STEP_SECONDS;
-    const previous = this.history[0] ?? courierY;
-    for (let step = 1; step <= Math.min(steps, HISTORY_LENGTH); step += 1) {
-      this.history.unshift(previous + ((courierY - previous) * step) / steps);
+    this.path.length = 0;
+    for (let index = 0; index < PATH_LENGTH; index += 1) {
+      this.path.push({ runDistance: runDistance - index * PATH_STEP, y: courierY });
     }
-    this.history.length = HISTORY_LENGTH;
   }
 
-  private readHistory(secondsAgo: number): number {
-    const position = secondsAgo / HISTORY_STEP_SECONDS;
-    const index = Math.min(HISTORY_LENGTH - 2, Math.floor(position));
-    const newer = this.history[index] ?? 0;
-    const older = this.history[index + 1] ?? newer;
-    return newer + (older - newer) * Math.min(1, position - index);
+  private recordPath({ courierY, runDistance }: Readonly<DragonMountFrame>): void {
+    const newest = this.path[0];
+    if (!newest) return;
+    const steps = Math.floor((runDistance - newest.runDistance) / PATH_STEP);
+    const slope = (courierY - newest.y) / Math.max(PATH_STEP, runDistance - newest.runDistance);
+    for (let step = 1; step <= Math.min(steps, PATH_LENGTH); step += 1) {
+      this.path.unshift({
+        runDistance: newest.runDistance + step * PATH_STEP,
+        y: newest.y + slope * step * PATH_STEP,
+      });
+    }
+    this.path.length = PATH_LENGTH;
   }
 
-  private renderRide(courierX: number, courierY: number): void {
+  private renderRide({
+    courierX,
+    courierY,
+    projection,
+    runDistance,
+  }: Readonly<DragonMountFrame>): void {
+    this.streetY = projectLogicalYToScreen(CORRIDOR_HEIGHT, projection);
+    const seatY = courierY + SEAT_OFFSET_Y;
+    // Links keep their distance along the body, so a steep dive never pulls gaps into it.
+    let x = courierX + NECK_OFFSET_X;
+    let y = seatY;
+    let pathIndex = 0;
     let aheadX = courierX + HEAD_OFFSET.x;
-    let aheadY = courierY + SEAT_OFFSET_Y + HEAD_OFFSET.y;
+    let aheadY = seatY + HEAD_OFFSET.y;
     this.links.forEach((link, behind) => {
-      const x = courierX + NECK_OFFSET_X - behind * LINK_SPACING;
-      const y =
-        this.readHistory(Math.max(0, behind - 1) * LINK_DELAY_SECONDS) +
-        SEAT_OFFSET_Y +
+      let missing = behind === 0 ? 0 : LINK_SPACING;
+      while (missing > 0) {
+        const point = this.path[pathIndex];
+        const pointX = point ? courierX + point.runDistance - runDistance : x - missing;
+        const pointY = point ? point.y + SEAT_OFFSET_Y : y;
+        const length = Math.hypot(pointX - x, pointY - y);
+        if (pointX >= x) {
+          pathIndex += 1;
+          continue;
+        }
+        const share = Math.min(1, missing / length);
+        x += (pointX - x) * share;
+        y += (pointY - y) * share;
+        // Never by subtraction alone: a rounding rest would keep the walk going forever.
+        missing = share < 1 ? 0 : missing - length;
+        if (share === 1) pathIndex += 1;
+      }
+      const wave =
         Math.sin(this.seconds * 7 - behind * 0.8) * WAVE_HEIGHT * Math.min(1, behind / 2);
+      const linkY = Math.min(this.streetY - BODY_CLEARANCE, y + wave);
       link
-        .setPosition(x, y)
-        .setRotation(Math.atan2(aheadY - y, aheadX - x))
-        .setScale(ART_UNIT * this.getGrowth(behind + 1) * (1 - behind * 0.045))
+        .setPosition(x, linkY)
+        .setRotation(Math.atan2(aheadY - linkY, aheadX - x))
+        .setScale(ART_UNIT * BODY_SIZE * this.getGrowth(behind + 1) * (1 - behind * 0.022))
         .setAlpha(1)
         .setVisible(true);
       aheadX = x;
-      aheadY = y;
+      aheadY = linkY;
     });
     // The head looks where she is about to be and nods a little on its own.
-    const slope = (courierY - this.readHistory(0.09)) / 45;
+    const before = this.path[8];
+    const slope = before
+      ? (courierY - before.y) / Math.max(PATH_STEP, runDistance - before.runDistance)
+      : 0;
     this.head
       .setPosition(
         courierX + HEAD_OFFSET.x,
-        courierY + SEAT_OFFSET_Y + HEAD_OFFSET.y + Math.sin(this.seconds * 5) * 1.5,
+        Math.min(
+          this.streetY - HEAD_CLEARANCE,
+          seatY +
+            HEAD_OFFSET.y +
+            Math.max(-14, Math.min(26, slope * 26)) +
+            Math.sin(this.seconds * 5) * 1.5,
+        ),
       )
-      .setRotation(Math.max(-0.45, Math.min(0.45, slope)) + Math.sin(this.seconds * 3.4) * 0.04)
-      .setScale(ART_UNIT * this.getGrowth(0))
+      .setRotation(Math.max(-0.4, Math.min(0.6, slope * 0.6)) + Math.sin(this.seconds * 3.4) * 0.04)
+      .setScale(ART_UNIT * HEAD_SIZE * this.getGrowth(0))
       .setAlpha(1)
       .setVisible(true);
   }

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppServices } from '../../../src/core/AppServices';
+import { getLogicalHazardSpawnIdentity } from '../../../src/generation/PatternSpawnScheduler';
 
 const directorPanelConstructed = vi.hoisted(() => vi.fn());
 const directorPerformanceHudConstructed = vi.hoisted(() => vi.fn());
@@ -506,10 +507,14 @@ describe('Foundation Director mode boundary', () => {
     });
 
     const timedState = Reflect.get(foundation, 'timedZapperState') as {
-      instances: ReadonlyArray<{ lifecycle: { phase: string } }>;
+      instances: ReadonlyArray<{ lifecycle: { phase: string }; spawnIdentity: string }>;
     };
-    expect(timedState.instances).toHaveLength(1);
-    expect(timedState.instances[0]?.lifecycle.phase).toBe('off');
+    // The generated run may bring a blinking Zapper of its own.
+    const manual = timedState.instances.filter(
+      ({ spawnIdentity }) => spawnIdentity === getLogicalHazardSpawnIdentity(hazards[7] as never),
+    );
+    expect(manual).toHaveLength(1);
+    expect(manual[0]?.lifecycle.phase).toBe('off');
 
     controls?.spawnZapper?.();
     const wrappedHazards = Reflect.get(foundation, 'directorManualHazards') as typeof hazards;

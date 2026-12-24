@@ -164,6 +164,24 @@ describe('riding the dragon', () => {
     expect(passed.graze?.count ?? 0).toBe(0);
   });
 
+  it('takes along a parcel that it only brushes', () => {
+    const deliveryRoute = {
+      customerIndex: 0,
+      id: 'delivery-1',
+      pickup: { runDistance: 150, y: 90 },
+      recipient: { runDistance: 3_000, y: 300 },
+    };
+    const step = context({ deliveryRoute });
+    // Too far below the parcel to touch it herself.
+    const flight = { positionY: 145, velocityY: 0 };
+    for (const schedule of SCHEDULES) {
+      const held = { ...step, thrustHeld: true };
+      const start = startAt(120, { flight, mount: RIDING });
+      expect(run(start, 0.2, schedule, held).delivery?.phase).toBe('carrying');
+      expect(run(startAt(120, { flight }), 0.4, schedule, step).delivery?.phase).toBe('missed');
+    }
+  });
+
   it('pulls in coins that would otherwise be missed', () => {
     const coin: Readonly<LogicalCollectibleSpawnInstance> = {
       intent: 'safe-guide',

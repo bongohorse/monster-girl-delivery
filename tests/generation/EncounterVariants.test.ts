@@ -4,6 +4,7 @@ import { PROTOTYPE_DIFFICULTY_CONFIG } from '../../src/difficulty/DifficultySyst
 import {
   getEncounterStretch,
   mirrorHazardPattern,
+  PROTOTYPE_ENCOUNTER_BASE_STRETCH,
   selectEncounterVariants,
   stretchEncounterCatalog,
 } from '../../src/generation/EncounterVariants';
@@ -40,12 +41,13 @@ describe('mirrored encounters', () => {
 });
 
 describe('stretched encounters', () => {
-  it('leaves the opening speed as authored and grows with every tier, but less than the speed', () => {
-    expect(stretches[0]).toBe(1);
+  it('opens with its base width and grows with every tier, but less than the speed', () => {
+    expect(stretches[0]).toBe(PROTOTYPE_ENCOUNTER_BASE_STRETCH);
     stretches.slice(1).forEach((stretch, index) => {
       expect(stretch).toBeGreaterThan(stretches[index] ?? 0);
       expect(stretch).toBeLessThan(
-        PROTOTYPE_DIFFICULTY_CONFIG.tiers[index + 1]?.scrollSpeedMultiplier ?? 0,
+        PROTOTYPE_ENCOUNTER_BASE_STRETCH *
+          (PROTOTYPE_DIFFICULTY_CONFIG.tiers[index + 1]?.scrollSpeedMultiplier ?? 0),
       );
     });
   });

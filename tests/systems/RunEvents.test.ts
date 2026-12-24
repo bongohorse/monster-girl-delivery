@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_GEM_VALUE } from '../../src/generation/GeneratedCollectibles';
+import { createCoinBurst } from '../../src/systems/CoinBurst';
 import { EMPTY_DRAGON_MOUNT_RUN_STATE } from '../../src/systems/DragonMount';
 import type { ParcelDeliveryRunState } from '../../src/systems/ParcelDelivery';
 import { EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE } from '../../src/systems/PrototypeCollectibles';
@@ -44,8 +45,13 @@ describe('readRunEvents', () => {
 
   it('announces a piggy bank once and its break once', () => {
     const bank = { index: 0, runDistance: 9_000, speed: 400, y: 195 };
-    const arrived = { piggyBank: { bank, brokenAtDistance: null, coins: [] } };
-    const broken = { piggyBank: { ...arrived.piggyBank, brokenAtDistance: 8_950 } };
+    const burst = createCoinBurst(
+      0,
+      { runDistance: 9_000, scrollSpeed: 400, startSeconds: 20, y: 195 },
+      362,
+    );
+    const arrived = { piggyBank: { bank, burst: null, coins: [] } };
+    const broken = { piggyBank: { ...arrived.piggyBank, burst } };
     expect(readRunEvents({}, arrived)).toEqual([{ kind: 'piggy-arrived' }]);
     expect(readRunEvents(arrived, broken)).toEqual([{ kind: 'piggy-broken' }]);
     expect(readRunEvents(broken, { ...broken, piggyBank: { ...broken.piggyBank } })).toEqual([]);

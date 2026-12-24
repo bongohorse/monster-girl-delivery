@@ -39,10 +39,7 @@ import { FirstDeliveryPresentation } from '../../entities/FirstDeliveryPresentat
 import { GeneratedCollectiblePresentation } from '../../entities/GeneratedCollectiblePresentation';
 import { GeneratedHazardPresentation } from '../../entities/GeneratedHazardPresentation';
 import { getBlastPoints, type ScreenPoint } from '../../entities/HazardBlastPoints';
-import {
-  PiggyBankPresentation,
-  resolveBankCoinPlacement,
-} from '../../entities/PiggyBankPresentation';
+import { isBankCoinDrawn, PiggyBankPresentation } from '../../entities/PiggyBankPresentation';
 import { PrototypePlayerPresentation } from '../../entities/PrototypePlayerPresentation';
 import { StreetLifePresentation } from '../../entities/StreetLifePresentation';
 import { DIRECTOR_LASER_VARIANTS } from '../../generation/DirectorLaserCatalog';
@@ -67,6 +64,7 @@ import {
   type GeneratedHazardStreamState,
   PROTOTYPE_LIVE_RUN_SEED,
   planGeneratedHazardMotion,
+  removeStreamHazards,
 } from '../../generation/GeneratedHazardStream';
 import type { HazardPattern } from '../../generation/HazardPattern';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../generation/LiveEncounterPolicy';
@@ -101,13 +99,13 @@ import {
 import { PhaserInputAdapter } from '../../input/PhaserInputAdapter';
 import {
   blastHazardStream,
-  hasDragonArrived,
+  hasDragonBlasted,
   isDestroyedByDragonBlast,
   keepCoinsBeforeNextEncounter,
 } from '../../systems/DragonBlast';
+import { isDragonBreathingFire, resolveFlightControl } from '../../systems/DragonBreath';
 import {
   DRAGON_LANTERN_HALF_SIZE,
-  type DragonMountRunState,
   getDragonLantern,
   isShieldedByDragon,
 } from '../../systems/DragonMount';
@@ -302,6 +300,7 @@ export class Foundation extends Scene {
   private deathRetryState: Readonly<PrototypeDeathRetryState> = createPrototypeDeathRetryState();
   /** Where hazards burst since the last frame was shown. */
   private blastPoints: ReadonlyArray<ScreenPoint> = [];
+  private burnPoints: ReadonlyArray<ScreenPoint> = [];
   private retainedGeneratedTelegraphedHazards: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>> =
     Object.freeze([]);
   private directorManualHazards: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>> =
@@ -593,12 +592,13 @@ export class Foundation extends Scene {
         const initialMotion = this.runState.motion;
         const initialMount = this.runState.mount;
         const runMotionTuning = this.getCachedRunMotionTuning(motionSegment.scrollSpeed);
+        const control = resolveFlightControl(initialMount, thrustHeld, activeFlightTuning);
         const resolvePlayerTargetAtDelta = (deltaSeconds: number): TelegraphedHazardTarget => {
           const subFlight = stepVerticalFlight(
             initialFlight,
             deltaSeconds,
-            thrustHeld,
-            activeFlightTuning,
+            control.thrustHeld,
+            control.flightTuning,
             flightBounds,
           );
           const subMotion = stepRunMotion(initialMotion, deltaSeconds, runMotionTuning);
@@ -640,6 +640,10 @@ export class Foundation extends Scene {
             viewportRight: viewport.width,
           },
         );
+        const collisionHazards = getCollisionHazardsForTimedZapperSimulation(
+          this.timedZapperState,
+          telegraphedCollisionHazards,
+        );
         const result = stepPrototypeRun(this.runState, motionSegment.durationSeconds, {
           collectibles: this.collectibleSpawns,
           coinReach: PROTOTYPE_COIN_MAGNET_REACH,
@@ -648,10 +652,7 @@ export class Foundation extends Scene {
           flightTuning: activeFlightTuning,
           mountsEnabled: true,
           piggyBanksEnabled: this.directorAutoHazardsEnabled,
-          hazards: getCollisionHazardsForTimedZapperSimulation(
-            this.timedZapperState,
-            telegraphedCollisionHazards,
-          ),
+          hazards: collisionHazards,
           broadphaseWorkCounters: this.directorBroadphaseWorkCounters,
           runMotionTuning,
           thrustHeld,
@@ -666,9 +667,34 @@ export class Foundation extends Scene {
         }
 
         if (this.runState.phase === 'running') {
-          if (hasDragonArrived(initialMount, this.runState.mount)) {
-            this.blastHazards(this.runState.mount, viewport);
-            plannedStream = blastHazardStream(plannedStream, this.runState.mount);
+          const { mount } = this.runState;
+          if (hasDragonBlasted(initialMount, mount)) {
+            const blast = (stream: Readonly<GeneratedHazardStreamState>) =>
+              blastHazardStream(stream, mount);
+            this.blastPoints = this.destroyHazards(
+              (spawn) => isDestroyedByDragonBlast(mount, spawn),
+              blast,
+              viewport,
+            );
+            plannedStream = blast(plannedStream);
+            if (this.hazardStream) {
+              this.collectibleSpawns = keepCoinsBeforeNextEncounter(
+                this.collectibleSpawns,
+                this.hazardStream,
+              );
+            }
+          } else if (result.burntHazards.length > 0) {
+            const burnt = new Set(
+              collisionHazards
+                .filter((hazard) => result.burntHazards.includes(hazard))
+                .map(getLogicalHazardSpawnIdentity),
+            );
+            const isBurnt = (spawn: Readonly<LogicalHazardSpawnInstance>) =>
+              burnt.has(getLogicalHazardSpawnIdentity(spawn));
+            const burn = (stream: Readonly<GeneratedHazardStreamState>) =>
+              removeStreamHazards(stream, isBurnt, null);
+            this.burnPoints = this.destroyHazards(isBurnt, burn, viewport);
+            plannedStream = burn(plannedStream);
           }
           if (
             this.deliveryRoute &&
@@ -1606,15 +1632,16 @@ export class Foundation extends Scene {
     this.retainedGeneratedTelegraphedHazards = Object.freeze(nextRetained);
   }
 
-  /** Takes every hazard on the screen out of the run and remembers where to show its end. */
-  private blastHazards(
-    mount: Readonly<DragonMountRunState>,
+  /** Takes hazards out of the run and returns where the screen has to show their end. */
+  private destroyHazards(
+    isDestroyed: (spawn: Readonly<LogicalHazardSpawnInstance>) => boolean,
+    clearStream: (
+      stream: Readonly<GeneratedHazardStreamState>,
+    ) => Readonly<GeneratedHazardStreamState>,
     viewport: ReturnType<ViewportService['getSnapshot']>,
-  ): void {
-    const isDestroyed = (spawn: Readonly<LogicalHazardSpawnInstance>): boolean =>
-      isDestroyedByDragonBlast(mount, spawn);
+  ): ReadonlyArray<ScreenPoint> {
     const survives = (spawn: Readonly<LogicalHazardSpawnInstance>): boolean => !isDestroyed(spawn);
-    this.blastPoints = getBlastPoints(
+    const points = getBlastPoints(
       this.getActiveHazardSpawns().filter(isDestroyed),
       this.telegraphedHazardState,
       {
@@ -1625,17 +1652,12 @@ export class Foundation extends Scene {
         width: viewport.width,
       },
     );
-    if (this.hazardStream) {
-      this.hazardStream = blastHazardStream(this.hazardStream, mount);
-      this.collectibleSpawns = keepCoinsBeforeNextEncounter(
-        this.collectibleSpawns,
-        this.hazardStream,
-      );
-    }
+    if (this.hazardStream) this.hazardStream = clearStream(this.hazardStream);
     this.retainedGeneratedTelegraphedHazards = Object.freeze(
       this.retainedGeneratedTelegraphedHazards.filter(survives),
     );
     this.directorManualHazards = Object.freeze(this.directorManualHazards.filter(survives));
+    return points;
   }
 
   private pruneDirectorManualHazards(): void {
@@ -1761,6 +1783,7 @@ export class Foundation extends Scene {
     this.directorPanel?.reset();
     this.retainedGeneratedTelegraphedHazards = Object.freeze([]);
     this.blastPoints = [];
+    this.burnPoints = [];
     this.dragonMountPresentation?.reset();
     this.directorManualHazards = Object.freeze([]);
     this.directorHazardSerial = 0;
@@ -1934,16 +1957,16 @@ export class Foundation extends Scene {
       projection,
       // A hit stops the run, and coins on their way must not hang in the air meanwhile.
       tumble ? null : { riding: this.runState.mount?.riding ?? false, screenY: courierScreenY },
-      piggyBank?.bank
-        ? (spawn) => resolveBankCoinPlacement(spawn, piggyBank, motion.distance)
-        : undefined,
+      piggyBank?.bank ? (spawn) => isBankCoinDrawn(spawn, piggyBank, motion.distance) : undefined,
     );
     this.piggyBankPresentation?.render({
       courierX: playerScreenX,
       projection,
       runDistance: motion.distance,
       seconds: this.scenerySeconds,
+      simulationSeconds: motion.simulationSeconds ?? 0,
       state: piggyBank,
+      viewportWidth: viewport.width,
     });
     if (this.deliveryRoute) {
       this.firstDeliveryPresentation?.render(
@@ -1972,6 +1995,10 @@ export class Foundation extends Scene {
     if (!this.awaitingStart) {
       this.showcase?.update({
         blastPoints: this.blastPoints,
+        burnPoints: this.burnPoints,
+        fire: isDragonBreathingFire(this.runState.mount, motion.simulationSeconds ?? 0)
+          ? (this.dragonMountPresentation?.getMouth() ?? null)
+          : null,
         courierGrounded: this.playerPresentation?.isGrounded() ?? false,
         courierX: playerScreenX,
         courierY: courierScreenY,
@@ -1981,7 +2008,7 @@ export class Foundation extends Scene {
         runState: this.runState,
         scrollSpeed: this.hazardStream?.schedulingWindow.scrollSpeed ?? 0,
         streetY: getStreetTop(viewport.height),
-        thrustHeld: this.services.input.isThrustHeld() && !this.services.lifecycle.isPaused(),
+        thrusting: this.isJetBurning() && !this.services.lifecycle.isPaused(),
         tierIndex,
         soundscape: readHazardSoundscape(
           activeHazards,
@@ -1993,6 +2020,7 @@ export class Foundation extends Scene {
         stepCount: this.playerPresentation?.getStepCount() ?? 0,
       });
       this.blastPoints = [];
+      this.burnPoints = [];
     }
     this.directorDebugOverlay?.render({
       collectibles: this.collectibleSpawns,
@@ -2067,6 +2095,11 @@ export class Foundation extends Scene {
     );
   }
 
+  /** On the dragon the finger steers the dragon, so the pack stays cold. */
+  private isJetBurning(): boolean {
+    return this.services.input.isThrustHeld() && !this.runState.mount?.riding;
+  }
+
   private animateCourier(elapsedSeconds: number): void {
     this.scenerySeconds += elapsedSeconds;
     if (this.runState.phase === 'dead') {
@@ -2088,7 +2121,7 @@ export class Foundation extends Scene {
       scrollSpeed: this.awaitingStart
         ? TITLE_DRIFT_SPEED
         : (this.hazardStream?.schedulingWindow.scrollSpeed ?? 0),
-      thrusting: !this.awaitingStart && this.services.input.isThrustHeld(),
+      thrusting: !this.awaitingStart && this.isJetBurning(),
       velocityY,
     });
   }

@@ -1,5 +1,7 @@
 import type { GameObjects, Scene } from 'phaser';
+import { GAME_TEXT } from '../ui/GameText';
 import { createGameText, UI_COLORS } from '../ui/GameTextStyle';
+import type { DragonMouth } from './DragonMountPresentation';
 import { ART_ATLAS_KEY, ART_UNIT, addArt } from './GameArt';
 import type { ScreenPoint } from './HazardBlastPoints';
 
@@ -10,6 +12,9 @@ const CONFETTI_TINTS = [0xffd24a, 0xff8fa8, 0x8fe3c4, 0x9fd0ff, 0xffffff];
 const DUST_TINTS = [0xd9cdf2, 0xb7a6dc];
 const FIREBALL_TINTS = [0xfff1b0, 0xffb545, 0xff6b2c, 0x8a6fb8];
 const DEBRIS_TINTS = [0x3a2a5c, 0x6a4f96, 0xffa52e, 0xff5a2a];
+const FIRE_SPEED = 720;
+/** Half the opening angle of the dragon's breath, in degrees. */
+const FIRE_SPREAD = 8;
 /** Pack nozzle relative to the courier's position anchor. */
 const NOZZLE = { x: -20, y: 26 } as const;
 /** The jet only stirs up the street while she flies this close to it. */
@@ -39,6 +44,7 @@ export class RunEffects {
   private readonly exhaust: Emitter;
   private readonly exhaustFloor: GameObjects.Particles.ParticleBounds;
   private readonly fireballs: Emitter;
+  private readonly fireBreath: Emitter;
   private readonly grazeMark: GameObjects.Image;
   private readonly hearts: Emitter;
   private readonly popups: GameObjects.Text[];
@@ -49,6 +55,7 @@ export class RunEffects {
   private readonly splash: Emitter;
   private readonly streaks: Emitter;
   private readonly twinkles: Emitter;
+  private fireAngle = 0;
   private nextPopup = 0;
   private nextRing = 0;
 
@@ -162,6 +169,18 @@ export class RunEffects {
       speed: { min: 20, max: 150 },
       tint: FIREBALL_TINTS,
     });
+    this.fireBreath = emitter('puff', 3, {
+      alpha: { start: 1, end: 0, ease: 'Cubic.easeIn' },
+      // White hot at the teeth, red at the tip: a dense tongue ahead of the dragon.
+      angle: { onEmit: () => this.fireAngle + (Math.random() * 2 - 1) * FIRE_SPREAD },
+      color: [0xfffbe0, 0xffdf5a, 0xffa22c, 0xff5a24, 0xc93a24],
+      frequency: 5,
+      gravityY: -260,
+      lifespan: { min: 190, max: 300 },
+      rotate: { min: 0, max: 360 },
+      scale: size(0.45, 1.6),
+      speed: { min: FIRE_SPEED * 0.75, max: FIRE_SPEED },
+    });
     this.debris = emitter('shard', EFFECT_DEPTH, {
       alpha: { start: 1, end: 0.4 },
       gravityY: 900,
@@ -224,7 +243,33 @@ export class RunEffects {
   }
 
   stopTrail(): void {
-    for (const emitter of [this.exhaust, this.smoke, this.splash, this.dust]) emitter.stop();
+    for (const emitter of [this.exhaust, this.smoke, this.splash, this.dust, this.fireBreath]) {
+      emitter.stop();
+    }
+  }
+
+  /** The dragon's breath; `null` closes its mouth. */
+  breatheFire(mouth: Readonly<DragonMouth> | null): void {
+    if (mouth) {
+      const { rotation, x, y } = mouth;
+      this.fireBreath.setPosition(x, y);
+      this.fireAngle = (rotation * 180) / Math.PI;
+    }
+    this.toggle(this.fireBreath, mouth !== null);
+  }
+
+  /** The fire got something: it goes up in flames where it stood. */
+  burn(points: ReadonlyArray<ScreenPoint>): void {
+    for (const point of points) {
+      this.fireballs.explode(6, point.x, point.y);
+      this.debris.explode(7, point.x, point.y);
+    }
+    this.scene.cameras.main.shake(90, 0.003);
+  }
+
+  /** Teaches the dragon once, in the free sky ahead of her. */
+  teachDive(x: number, y: number): void {
+    this.popup(GAME_TEXT.dive, x + 230, y + 60, UI_COLORS.gold, 40, 2_200);
   }
 
   coins(x: number, y: number): void {
@@ -332,6 +377,7 @@ export class RunEffects {
       this.dustBursts,
       this.exhaust,
       this.fireballs,
+      this.fireBreath,
       this.hearts,
       this.shards,
       this.smoke,
@@ -399,7 +445,14 @@ export class RunEffects {
     });
   }
 
-  private popup(text: string, x: number, y: number, color: string, size: number): void {
+  private popup(
+    text: string,
+    x: number,
+    y: number,
+    color: string,
+    size: number,
+    holdMilliseconds = 520,
+  ): void {
     const popup = this.popups[this.nextPopup];
     this.nextPopup = (this.nextPopup + 1) % this.popups.length;
     if (!popup) return;
@@ -417,7 +470,7 @@ export class RunEffects {
       targets: popup,
       y: Math.max(20, y - 30),
       alpha: 0,
-      delay: 520,
+      delay: holdMilliseconds,
       duration: 380,
       onComplete: () => popup.setVisible(false),
     });

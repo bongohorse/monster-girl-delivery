@@ -60,7 +60,7 @@ export const readRunEvents = (
 
   if (next.piggyBank?.bank) {
     if (!previous.piggyBank?.bank) events.push({ kind: 'piggy-arrived' });
-    if (next.piggyBank.brokenAtDistance !== null && !previous.piggyBank?.brokenAtDistance) {
+    if (next.piggyBank.burst && !previous.piggyBank?.burst) {
       events.push({ kind: 'piggy-broken' });
     }
   }

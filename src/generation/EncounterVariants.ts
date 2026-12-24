@@ -58,13 +58,20 @@ export const mirrorHazardPattern = (pattern: Readonly<HazardPattern>): Readonly<
  * PROTOTYPE share of a speed increase that also widens an encounter. At 1 every encounter would
  * leave exactly the authored time between its hazards; below 1 a fast run stays the harder one.
  */
-export const PROTOTYPE_ENCOUNTER_STRETCH_EXPONENT = 0.65;
+export const PROTOTYPE_ENCOUNTER_STRETCH_EXPONENT = 0.45;
+
+/**
+ * PROTOTYPE width of every encounter in a fresh run compared to its authored numbers. They were
+ * written for a courier who climbed and fell almost twice as hard.
+ */
+export const PROTOTYPE_ENCOUNTER_BASE_STRETCH = 1.2;
 
 /** How much wider encounters are at `scrollSpeed` than they were authored. */
 export const getEncounterStretch = (scrollSpeed: number): number => {
   const ratio = scrollSpeed / PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed;
-  if (!Number.isFinite(ratio) || ratio <= 1) return 1;
-  return Math.round(ratio ** PROTOTYPE_ENCOUNTER_STRETCH_EXPONENT * 100) / 100;
+  if (!Number.isFinite(ratio) || ratio <= 1) return PROTOTYPE_ENCOUNTER_BASE_STRETCH;
+  const stretch = PROTOTYPE_ENCOUNTER_BASE_STRETCH * ratio ** PROTOTYPE_ENCOUNTER_STRETCH_EXPONENT;
+  return Math.round(stretch * 100) / 100;
 };
 
 /** Hazards that overlap along the run are one obstacle and move together. */

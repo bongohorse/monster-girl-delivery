@@ -5,6 +5,7 @@ import {
   createDifficultyReactionTimeConstraint,
   scaleFlightTuningForDifficulty,
 } from '../difficulty/DifficultySystem';
+import { BEHIND_COURIER_DISTANCE } from '../game/PrototypeFlightLayout';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../systems/HazardCollision';
 import { createEncounterReadabilityBudgetState } from './EncounterReadabilityBudget';
 import type { EncounterStreamObservation } from './EncounterStreamObservation';
@@ -61,7 +62,7 @@ export const PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG: Readonly<GeneratedHazardS
   Object.freeze({
     maxCandidateAttempts: PROTOTYPE_MAX_PATTERN_CANDIDATE_ATTEMPTS,
     reactionTime: PROTOTYPE_HAZARD_REACTION_TIME_CONSTRAINT,
-    retainBehindDistance: 340,
+    retainBehindDistance: BEHIND_COURIER_DISTANCE,
   });
 
 /** Initial prototype live seed exposed by development-only Director diagnostics/restart tooling. */
@@ -758,14 +759,16 @@ const fillPolicySpawnWindow = (
 /**
  * Takes hazards out of a running stream. If that leaves nothing ahead, the place of the destroyed
  * encounter is free again: the next one may start `minimumReactionDistance` behind `clearDistance`
- * instead of waiting for the end of something that is no longer there.
+ * instead of waiting for the end of something that is no longer there. Without a `clearDistance` the
+ * place stays taken.
  */
 export const removeStreamHazards = (
   state: Readonly<GeneratedHazardStreamState>,
   isRemoved: (spawn: Readonly<LogicalHazardSpawnInstance>) => boolean,
-  clearDistance: number,
+  clearDistance: number | null,
 ): Readonly<GeneratedHazardStreamState> => {
   const spawns = Object.freeze(state.spawns.filter((spawn) => !isRemoved(spawn)));
+  if (clearDistance === null) return freezeState({ ...state, spawns });
   const reopensAt = getPatternSchedulingBoundary(clearDistance, state.schedulingWindow);
   if (
     state.policy === null ||

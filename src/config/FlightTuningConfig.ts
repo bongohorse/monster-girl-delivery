@@ -16,13 +16,14 @@ export interface FlightTuningValues {
 export type FlightTuningUpdate = Partial<FlightTuningValues>;
 
 /**
- * Prototype starting values only; they must remain adjustable through playtesting. A soft fall and
- * a punchier jetpack (net 1,700 up against 1,300 down) make short taps carry the courier.
+ * Prototype starting values only; they must remain adjustable through playtesting. Measured from the
+ * Director's reference recording (2026-12-24): from street to ceiling in about 0.85 seconds, down
+ * again in about 0.95. She floats, so every tap is a small, readable arc.
  */
 export const PROTOTYPE_FLIGHT_TUNING_DEFAULTS: Readonly<FlightTuningValues> = Object.freeze({
-  gravity: 1_300,
-  thrust: 3_000,
-  maxFallVelocity: 740,
+  gravity: 780,
+  thrust: 1_850,
+  maxFallVelocity: 580,
   maxRiseVelocity: 600,
 });
 

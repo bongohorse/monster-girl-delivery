@@ -120,35 +120,45 @@
       "loop": false,
       "start": 21.33
     },
+    "fire": {
+      "duration": 0.75,
+      "loop": false,
+      "start": 22.73
+    },
+    "burn": {
+      "duration": 0.6,
+      "loop": false,
+      "start": 23.58
+    },
     "gate": {
       "duration": 0.8,
       "loop": false,
-      "start": 22.73
+      "start": 24.28
     },
     "speed-up": {
       "duration": 0.9,
       "loop": false,
-      "start": 23.63
+      "start": 25.18
     },
     "start": {
       "duration": 1.1,
       "loop": false,
-      "start": 24.63
+      "start": 26.18
     },
     "record": {
       "duration": 1.9,
       "loop": false,
-      "start": 25.83
+      "start": 27.38
     },
     "count": {
       "duration": 0.12,
       "loop": false,
-      "start": 27.83
+      "start": 29.38
     },
     "tap": {
       "duration": 0.12,
       "loop": false,
-      "start": 28.05
+      "start": 29.6
     }
   },
   "music": {
