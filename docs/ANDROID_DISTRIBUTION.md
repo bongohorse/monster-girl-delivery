@@ -11,10 +11,8 @@ the scope check instead of starting an APK build.
 
 Game/native inputs, dependencies and lockfiles, shared Vite configuration, production
 asset tooling, and the Android workflows/scope checker remain Android-relevant.
-Only `workshop:*` and `pages:*` commands are ignored when comparing `package.json`;
-any other package change still requires Android CI. The dedicated Workshop Vite config
-and browser-only package-smoke script are excluded. General CI and Pages retain their
-own triggers. An explicit manual Android CI dispatch still requests a build.
+Every change to `package.json` requires Android CI. The browser-only package-smoke
+script is excluded. General CI and Pages retain their own triggers. An explicit manual Android CI dispatch still requests a build.
 
 When the scope check selects an Android build, the workflow:
 

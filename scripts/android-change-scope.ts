@@ -18,17 +18,6 @@ function manifestAt(root: string, sha: string): Record<string, unknown> {
     throw new Error('Invalid package.json for Android scope.');
   return data as Record<string, unknown>;
 }
-function withoutWorkshopCommands(manifest: Record<string, unknown>): Record<string, unknown> {
-  const scripts = manifest.scripts;
-  if (!scripts || typeof scripts !== 'object' || Array.isArray(scripts))
-    throw new Error('Invalid package.json scripts for Android scope.');
-  return {
-    ...manifest,
-    scripts: Object.fromEntries(
-      Object.entries(scripts).filter(([name]) => !/^(workshop|pages):/.test(name)),
-    ),
-  };
-}
 const files = new Set([
   '.github/workflows/android-ci.yml',
   '.github/workflows/android-release.yml',
@@ -57,13 +46,9 @@ export function androidBuildRequired(root: string, before: string, after: string
     .split('\0')
     .filter(Boolean);
   return paths.some((path) => {
-    if (path === 'vite/config.workshop.mjs' || path === 'scripts/assets/package-smoke.ts')
-      return false;
+    if (path === 'scripts/assets/package-smoke.ts') return false;
     if (path === 'package.json')
-      return !isDeepStrictEqual(
-        withoutWorkshopCommands(manifestAt(root, before)),
-        withoutWorkshopCommands(manifestAt(root, after)),
-      );
+      return !isDeepStrictEqual(manifestAt(root, before), manifestAt(root, after));
     return (
       files.has(path) ||
       ['android/', 'src/', 'public/', 'assets/', 'scripts/assets/', 'vite/'].some((directory) =>
