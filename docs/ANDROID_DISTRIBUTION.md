@@ -2,19 +2,14 @@
 
 ## Canonical build
 
-GitHub Actions is the canonical Android test-build environment. The `Android CI` workflow:
+GitHub Actions is the canonical Android test-build environment. The `Android CI` workflow builds a test APK in two cases:
 
-Automatic runs first classify the complete event diff, before dependency installation,
-Java setup or Gradle. A PR uses its merge base and head; a main push uses the event's
-`before` and head, including every commit in a multi-commit push. Missing history fails
-the scope check instead of starting an APK build.
+- a pull request touches the Android project, its tooling, the Vite configuration or dependencies; the [CI scope](../DEVELOPMENT.md#8-ci) decides this;
+- someone starts it by hand under **Actions → Android CI → Run workflow**, for any branch.
 
-Game/native inputs, dependencies and lockfiles, shared Vite configuration, production
-asset tooling, and the Android workflows/scope checker remain Android-relevant.
-Every change to `package.json` requires Android CI. The browser-only package-smoke
-script is excluded. General CI and Pages retain their own triggers. An explicit manual Android CI dispatch still requests a build.
+Game code alone does not build an APK: the app ships the same web package that CI already starts in a real browser. On `main` only a new version builds one, as a signed release.
 
-When the scope check selects an Android build, the workflow:
+The build:
 
 1. checks out the workflow ref and records the exact checked-out commit with `git rev-parse HEAD`;
 2. records the PR head separately when the event is `pull_request`;
@@ -33,14 +28,14 @@ The artifact is named `mgd-android-debug-<built-commit>` and contains:
 - `SHA256SUMS.txt`;
 - `apk-signature.txt` from Android `apksigner`.
 
-For a normal `main` push, `builtCommit` is the pushed `main` commit. For a pull-request workflow, GitHub normally checks out the synthetic PR merge ref; in that case `builtCommit` identifies that synthetic merge commit and `prHeadCommit` identifies the contributor branch head. These identities must not be treated as interchangeable.
+For a manual run, `builtCommit` is the selected branch's commit. For a pull-request workflow, GitHub normally checks out the synthetic PR merge ref; in that case `builtCommit` identifies that synthetic merge commit and `prHeadCommit` identifies the contributor branch head. These identities must not be treated as interchangeable.
 
 Artifacts are retained for 14 days. The build does not require Codespaces, the personal server, Firebase or a developer workstation.
 
 ## Installing a test APK
 
 1. Open the repository's **Actions** tab.
-2. Open the successful **Android CI** run for the desired build.
+2. Open the successful **Android CI** run, or the PR's **CI** run if it built the app.
 3. Download the `mgd-android-debug-<built-commit>` artifact.
 4. Extract the ZIP and transfer/open the `.apk` on the Android device.
 5. Android may ask for permission to install apps from the browser/file manager used for the download.
@@ -52,7 +47,7 @@ The Actions debug artifact is evidence/development output, not the Obtainium upd
 
 ## Test signing and updates
 
-PR builds and manual builds outside `main` always use an ephemeral debug key and receive no test-signing secrets. On `main`, with no repository signing secrets configured, CI falls back to Gradle's runner-local debug key and marks `build-info.json` as `ephemeral-debug`.
+PR builds and manual builds outside `main` always use an ephemeral debug key and receive no test-signing secrets. In a manual build on `main`, with no repository signing secrets configured, CI falls back to Gradle's runner-local debug key and marks `build-info.json` as `ephemeral-debug`.
 
 That APK is installable, but a later CI runner may use a different debug certificate. Android will then reject an in-place update; uninstall the previous ephemeral build before installing the new one.
 
@@ -93,7 +88,7 @@ The production Play signing key is a separate future concern and must not reuse 
 
 ## GitHub Releases for Obtainium
 
-Direct tester updates use GitHub Releases rather than a self-updater inside MGD. The normal path is automatic: when `package.json` is bumped to a new stable SemVer version and that change lands on `main`, the `Android Release` workflow builds, signs and verifies the APK, then creates the matching `vMAJOR.MINOR.PATCH` GitHub Release and tag in the same workflow. Manually pushed stable SemVer tags remain supported as a fallback.
+Direct tester updates use GitHub Releases rather than a self-updater inside MGD. The normal path is automatic: when `package.json` is bumped to a new stable SemVer version and that change lands on `main`, CI first runs its normal checks and then calls the `Android Release` workflow, which builds, signs and verifies the APK, then creates the matching `vMAJOR.MINOR.PATCH` GitHub Release and tag in the same workflow. Manually pushed stable SemVer tags remain supported as a fallback.
 
 Release safety rules:
 
@@ -112,7 +107,7 @@ Android release versions are derived deterministically from the tag:
 
 For example, `v0.4.1` produces `versionName=0.4.1` and `versionCode=4001`. `MINOR` and `PATCH` must each remain at or below 999. This keeps Android update ordering monotonic for the supported SemVer scheme.
 
-The workflow runs the source quality gates, builds the production web bundle, syncs Capacitor, assembles a signed release APK, and checks the finished APK itself for the expected package ID, version code, version name, non-debuggable release state, valid signature and pinned signing-certificate identity before anything is published. It then creates a new matching GitHub Release. If that release tag already has a GitHub Release, the workflow fails instead of replacing files.
+A failed check stops the release before it starts. The workflow builds the production web bundle, syncs Capacitor, assembles a signed release APK, and checks the finished APK itself for the expected package ID, version code, version name, non-debuggable release state, valid signature and pinned signing-certificate identity before anything is published. It then creates a new matching GitHub Release. If that release tag already has a GitHub Release, the workflow fails instead of replacing files.
 
 Each release contains:
 
@@ -130,14 +125,14 @@ Before the first release, create the dedicated stable test keystore, configure t
 For each release:
 
 1. Update `package.json` to the intended stable version and merge that change to `main`.
-2. GitHub Actions automatically detects the new version, runs the release quality gates, builds/signs/verifies the APK, and creates the matching tag and GitHub Release. No Oracle server, local Git command, or manual tag push is required.
-3. Confirm the `Android Release` workflow finishes successfully.
+2. GitHub Actions automatically detects the new version, runs the CI checks, builds/signs/verifies the APK, and creates the matching tag and GitHub Release. No Oracle server, local Git command, or manual tag push is required.
+3. Confirm the `release` job of the `CI` run on `main` finishes successfully.
 4. Verify the GitHub Release contains exactly one MGD APK plus the evidence files above and that `apk-cert-sha256.txt` matches the pinned certificate fingerprint.
 5. For the first stable-key release, uninstall any previously installed `ephemeral-debug` APK and install the release APK on representative Android hardware.
 6. Verify launch, package identity, landscape/touch/back-gesture behavior and the device features required for the release.
 7. Before calling the update path proven, publish a later version signed by the same stable key and verify that Obtainium/Android performs a real in-place update without uninstalling the prior stable-key release.
 
-A main push that edits `package.json` without changing its version finishes the release-intent check successfully without building or publishing an APK. The workflow compares the event's `before` version with the checked-out version **before** checking existing tags. A real version change to an already-used tag still fails rather than moving or reusing it. Tag-triggered releases retain their existing checks. The automated release/tag is created only after the APK has passed the release checks, so a failed build does not consume a version.
+A main push that edits `package.json` without changing its version starts no release. CI compares the event's `before` version with the checked-out version; the release workflow then checks existing tags. A real version change to an already-used tag still fails rather than moving or reusing it. Tag-triggered releases run the source quality gates themselves. The automated release/tag is created only after the APK has passed the release checks, so a failed build does not consume a version.
 
 Do not move or reuse a published version tag for different source code. Do not overwrite an existing GitHub Release. Publish a new version instead.
 

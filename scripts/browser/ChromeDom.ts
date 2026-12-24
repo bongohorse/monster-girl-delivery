@@ -6,14 +6,25 @@ import { resolve } from 'node:path';
 // The first launch on a fresh CI runner reads Chrome from a cold disk and can take well over 10 s.
 const STARTUP_LIMIT_MS = 40_000;
 const PAGE_LIMIT_MS = 15_000;
-// Backstop for a hung process; it must outlast both limits so their own errors are reported.
-const WATCHDOG_MS = STARTUP_LIMIT_MS + PAGE_LIMIT_MS + 5_000;
+
+interface BrowserPage {
+  url: string;
+  /** Browser expression that turns into 'passed' or 'failed' once the page is done. */
+  status: string;
+  limitMs?: number;
+  failureReport?: string;
+}
+
+export function chromePath(): string {
+  const chrome = process.env.MGD_CHROME_PATH;
+  if (!chrome) throw new Error('Set MGD_CHROME_PATH to the installed Chrome/Chromium executable.');
+  return chrome;
+}
 
 // Use real elapsed time: virtual-time budgets can outrun Phaser's GPU/animation-frame boot.
 export async function browserDom(
   chrome: string,
-  url: string,
-  failureReport?: string,
+  { url, status, limitMs = PAGE_LIMIT_MS, failureReport }: BrowserPage,
 ): Promise<{ stdout: string; stderr: string }> {
   const launchedAt = Date.now();
   let phase = 'startup';
@@ -68,10 +79,12 @@ export async function browserDom(
       done();
     }),
   );
+  // Backstop for a hung process; it must outlast both limits so their own errors are reported.
+  const watchdogMs = STARTUP_LIMIT_MS + limitMs + 5_000;
   const watchdog = setTimeout(() => {
     recordProcess('watchdog');
     child.kill('SIGKILL');
-  }, WATCHDOG_MS);
+  }, watchdogMs);
   let socket: WebSocket | undefined;
   try {
     const started = Date.now();
@@ -146,14 +159,13 @@ export async function browserDom(
     phase = 'navigation';
     navigation = await command('Page.navigate', { url }, sessionId);
     phase = 'page-condition';
-    const deadline = Date.now() + PAGE_LIMIT_MS;
+    const deadline = Date.now() + limitMs;
     let stdout = '';
     while (Date.now() < deadline) {
       const evaluation = await command(
         'Runtime.evaluate',
         {
-          expression:
-            'JSON.stringify({status:document.documentElement.dataset.packageSmoke,url:location.href,readyState:document.readyState,html:document.documentElement.outerHTML})',
+          expression: `JSON.stringify({status:${status},url:location.href,readyState:document.readyState,html:document.documentElement.outerHTML})`,
           returnByValue: true,
         },
         sessionId,

@@ -35,11 +35,11 @@ Expected project URL:
 
 `https://bongohorse.github.io/monster-girl-delivery/`
 
-The Pages workflow builds the normal Vite production output in `dist/`, starts it in a real Chromium and publishes it unchanged. Android packages the same `dist/`. Pull requests build and upload a reviewable preview without deploying it.
+CI builds the normal Vite production output in `dist/`, starts it in real Chrome and, once the tests have passed too, publishes it unchanged. Android packages the same `dist/`. Pull requests build and upload a reviewable preview without deploying it. Changes that leave the shipped game alone, such as documentation, publish nothing.
 
 Repository Settings → Pages → Source must be **GitHub Actions**. Branch/Jekyll publishing is not supported: it can overwrite `dist/` with uncompiled repository sources. The deployment job reads the Pages `build_type` and fails with setup instructions unless it is `workflow`.
 
-Only runs on `main` can publish. PR builds have a separate concurrency group, so a PR cannot replace a queued production deployment. To publish the latest build, dispatch the workflow on current `main`; rerunning an old run republishes that run's commit.
+Only runs on `main` can publish, one after another. To publish the latest build again, run the `CI` workflow by hand on current `main`; rerunning an old run republishes that run's commit.
 
 Before upload, `scripts/verify-web-package.mjs` checks the actual production output: relative asset links, compiled JavaScript, manifest identity/scope/display, and install-icon PNG dimensions. The Android workflow applies the same check to the copied web package. These checks do not replace installed-device acceptance.
 

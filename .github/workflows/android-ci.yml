@@ -1,79 +1,15 @@
 name: Android CI
 
+# CI calls this for pull requests that touch the Android app. Run it by hand for a test APK of any branch.
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/android-ci.yml'
-      - '.github/workflows/android-release.yml'
-      - 'android/**'
-      - 'capacitor.config.ts'
-      - 'index.html'
-      - 'public/**'
-      - 'assets/**'
-      - 'scripts/assets/**'
-      - '!scripts/assets/package-smoke.ts'
-      - 'src/**'
-      - 'vite/**'
-      - 'scripts/android-change-scope.ts'
-      - 'scripts/android-gradle.mjs'
-      - 'scripts/android-release-version.mjs'
-      - 'scripts/verify-android-launcher-assets.mjs'
-      - 'scripts/verify-web-package.mjs'
-      - 'tsconfig.json'
-      - 'package.json'
-      - 'bun.lock'
-      - '.bun-version'
-  push:
-    branches:
-      - main
-    paths:
-      - '.github/workflows/android-ci.yml'
-      - '.github/workflows/android-release.yml'
-      - 'android/**'
-      - 'capacitor.config.ts'
-      - 'index.html'
-      - 'public/**'
-      - 'assets/**'
-      - 'scripts/assets/**'
-      - '!scripts/assets/package-smoke.ts'
-      - 'src/**'
-      - 'vite/**'
-      - 'scripts/android-change-scope.ts'
-      - 'scripts/android-gradle.mjs'
-      - 'scripts/android-release-version.mjs'
-      - 'scripts/verify-android-launcher-assets.mjs'
-      - 'scripts/verify-web-package.mjs'
-      - 'tsconfig.json'
-      - 'package.json'
-      - 'bun.lock'
-      - '.bun-version'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  android-scope:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      build_android: ${{ steps.scope.outputs.build_android }}
-    steps:
-      - name: Check out complete event history
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .bun-version
-      - name: Check Android relevance before any APK build
-        id: scope
-        run: bun scripts/android-change-scope.ts ci >> "$GITHUB_OUTPUT"
-
   android-debug-build:
-    needs: android-scope
-    if: needs.android-scope.outputs.build_android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -82,7 +18,9 @@ jobs:
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Record checked-out build identity
         id: build_identity
@@ -99,12 +37,12 @@ jobs:
           echo "BUILT_SHA=$BUILT_SHA"
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
 
       - name: Set up Java
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '25'
@@ -112,12 +50,6 @@ jobs:
 
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
-
-      - name: Verify Android release version mapping
-        shell: bash
-        run: |
-          PACKAGE_VERSION="$(node --input-type=module -e "import { readFileSync } from 'node:fs'; console.log(JSON.parse(readFileSync('package.json', 'utf8')).version)")"
-          node scripts/android-release-version.mjs "v${PACKAGE_VERSION}"
 
       - name: Sync production web build into Android
         run: bun run android:sync
@@ -222,7 +154,7 @@ jobs:
           NODE
 
       - name: Upload Android test APK
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mgd-android-debug-${{ steps.build_identity.outputs.built_sha }}
           path: reports/android/

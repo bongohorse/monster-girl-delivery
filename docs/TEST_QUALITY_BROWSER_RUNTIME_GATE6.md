@@ -35,7 +35,7 @@ The deeper browser fixture must establish all of the following before it reports
 6. A live container resize from 640x360 to 360x640 followed by the browser `resize` event reaches the render-resolution controller, updates the canvas metadata and reconciles Foundation to portrait.
 7. A second live resize to 800x450 follows the same browser event path and reconciles back to landscape without losing the active Foundation scene.
 
-The render-resolution controller also owns a real `ResizeObserver` path in production. Its callback behavior remains covered by the focused render-resolution tests; the headless smoke uses the browser `resize` listener because Chrome's `--virtual-time-budget` mode does not reliably deliver layout-observer callbacks before DOM dumping.
+The render-resolution controller also owns a real `ResizeObserver` path in production. Its callback behavior remains covered by the focused render-resolution tests; the headless smoke uses the browser `resize` listener.
 
 8. `Game.destroy(true)` removes the canvas without a captured browser error or unhandled rejection.
 
@@ -43,15 +43,9 @@ The fixture also checks the render-resolution metadata written onto the actual c
 
 ## CI placement
 
-Browser smoke is a separate workflow from the fast Node CI.
+The smoke is part of CI's `web` job, next to the production package check, and runs whenever the shipped game or the browser checks change. [DEVELOPMENT.md §8](../DEVELOPMENT.md#8-ci) owns the triggers. [`scripts/browser/runtime-smoke.ts`](../scripts/browser/runtime-smoke.ts) starts both pages.
 
-It runs on:
-
-- manual dispatch;
-- pull requests touching browser/runtime-relevant paths, including the root `src/main.ts` entrypoint;
-- pushes to `main` touching those paths.
-
-This keeps coverage/mutation/stability diagnostics separate while still preventing browser-only regressions from silently landing in runtime code.
+Since 2026-12-24 both passes wait in real elapsed time through Chrome's debugging protocol. The earlier `--virtual-time-budget` clock could run ahead of the renderer and failed runs at random.
 
 ## Evidence boundary
 

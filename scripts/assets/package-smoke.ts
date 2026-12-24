@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
-import { browserDom } from '../browser/ChromeDom.ts';
+import { browserDom, chromePath } from '../browser/ChromeDom.ts';
 import { openAssetSession } from './AssetEntrypoints.ts';
 import { inspectRuntimePackage } from './AssetPackage.ts';
 
@@ -86,8 +86,7 @@ function observeImages(expected: { id: string; hash: string; width: number; heig
 async function main() {
   const root = resolve('.');
   const packageDirectory = resolve(process.argv[2] ?? 'dist');
-  const chrome = process.env.MGD_CHROME_PATH;
-  if (!chrome) throw new Error('Set MGD_CHROME_PATH to the installed Chrome/Chromium executable.');
+  const chrome = chromePath();
   const reports = resolve('reports/browser-runtime-smoke/package');
   await mkdir(reports, { recursive: true });
   const session = await openAssetSession(root);
@@ -148,11 +147,11 @@ async function main() {
         mount = prefix;
         staleStartPage = stale;
         requests.length = 0;
-        const { stdout, stderr } = await browserDom(
-          chrome,
-          `http://127.0.0.1:${address.port}${prefix}`,
-          resolve(reports, `${name}-chrome-failure.json`),
-        );
+        const { stdout, stderr } = await browserDom(chrome, {
+          url: `http://127.0.0.1:${address.port}${prefix}`,
+          status: 'document.documentElement.dataset.packageSmoke',
+          failureReport: resolve(reports, `${name}-chrome-failure.json`),
+        });
         await writeFile(resolve(reports, `${name}-dom.html`), stdout);
         await writeFile(resolve(reports, `${name}-chrome.log`), stderr);
         const encoded = stdout.match(/<pre id="package-smoke-result">([^<]*)<\/pre>/)?.[1];
