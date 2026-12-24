@@ -1,7 +1,12 @@
+import { SONGS, SOUND_SETS, type Song, type SoundSet } from '../audio/SoundOptions';
+
 /** The only gameplay-facing boundary to browser storage. */
 export interface SaveData {
   readonly bestDistance: number;
   readonly muted: boolean;
+  /** Music of a run. */
+  readonly song: Song;
+  readonly soundSet: SoundSet;
 }
 
 interface StoredSave extends SaveData {
@@ -13,7 +18,12 @@ export type SaveStorage = Pick<Storage, 'getItem' | 'setItem'>;
 export const SAVE_STORAGE_KEY = 'mgd:save';
 export const SAVE_VERSION = 1;
 
-const DEFAULT_SAVE: Readonly<SaveData> = Object.freeze({ bestDistance: 0, muted: false });
+const DEFAULT_SAVE: Readonly<SaveData> = Object.freeze({
+  bestDistance: 0,
+  muted: false,
+  song: SONGS[0],
+  soundSet: SOUND_SETS[0],
+});
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -24,13 +34,15 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  */
 export const migrateSave = (stored: unknown): Readonly<SaveData> => {
   if (!isRecord(stored) || stored.version !== SAVE_VERSION) return DEFAULT_SAVE;
-  const { bestDistance, muted } = stored;
+  const { bestDistance, muted, song, soundSet } = stored;
   return Object.freeze({
     bestDistance:
       typeof bestDistance === 'number' && Number.isFinite(bestDistance) && bestDistance > 0
         ? bestDistance
         : DEFAULT_SAVE.bestDistance,
     muted: muted === true,
+    song: SONGS.find((known) => known === song) ?? DEFAULT_SAVE.song,
+    soundSet: SOUND_SETS.find((known) => known === soundSet) ?? DEFAULT_SAVE.soundSet,
   });
 };
 
@@ -63,6 +75,14 @@ export class SaveManager {
 
   setMuted(muted: boolean): void {
     if (this.data.muted !== muted) this.write({ ...this.data, muted });
+  }
+
+  setSong(song: Song): void {
+    if (this.data.song !== song) this.write({ ...this.data, song });
+  }
+
+  setSoundSet(soundSet: SoundSet): void {
+    if (this.data.soundSet !== soundSet) this.write({ ...this.data, soundSet });
   }
 
   private read(): Readonly<SaveData> {

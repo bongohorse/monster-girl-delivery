@@ -19,8 +19,12 @@ export const GAME_TEXT = Object.freeze({
   firstStart: 'Hold to fly!',
   /** The dragon turns the controls around, so the first ride says it once. */
   dive: 'Hold to dive!',
+  music: 'Music',
   newRecord: 'New best!',
   pause: 'Pause',
   retry: 'Retry!',
+  songs: { folk: 'Folk', funk: 'Funk', old: 'Old', pop: 'Pop', swing: 'Swing' },
+  soundSets: { new: 'New', old: 'Old' },
+  sounds: 'Sounds',
   start: 'Play!',
 });

@@ -1,10 +1,12 @@
 import type { GameObjects, Scene } from 'phaser';
+import type { Song, SoundSet } from '../audio/SoundOptions';
 import type { ViewportSnapshot } from '../core/ViewportService';
 import { ART_LOGO_KEY, ART_UNIT, addArt } from '../entities/GameArt';
 import type { PrototypeRunResultSnapshot } from '../systems/PrototypeRunResult';
 import { calculateDeliveryReward } from '../systems/PrototypeRunResult';
 import { formatCount, formatMeters, GAME_TEXT } from './GameText';
 import { createFrame, createGameText, UI_COLORS } from './GameTextStyle';
+import { SoundPicker, type SoundPickerActions } from './SoundPicker';
 
 const PANEL_DEPTH = 300;
 const CARD = { height: 222, width: 430 } as const;
@@ -288,14 +290,18 @@ export class ResultPanel {
   }
 }
 
-/** Dims the frozen run and offers to continue; the run comes back into view while it is counted in. */
+/**
+ * Dims the frozen run, offers to continue and lets the player choose the sound of the game. The run
+ * comes back into view while it is counted in.
+ */
 export class PausePanel {
   private readonly count: GameObjects.Text;
   private readonly prompt: ActionPrompt;
   private readonly shade: GameObjects.Rectangle;
+  private readonly sounds: SoundPicker;
   private readonly title: GameObjects.Text;
 
-  constructor(scene: Scene) {
+  constructor(scene: Scene, actions: Readonly<SoundPickerActions>) {
     this.shade = scene.add
       .rectangle(0, 0, 1, 1, 0x120a24, 0.66)
       .setOrigin(0, 0)
@@ -308,10 +314,16 @@ export class PausePanel {
       .setVisible(false);
     this.prompt = new ActionPrompt(scene, 130, 'button-play');
     this.prompt.container.setDepth(PANEL_DEPTH);
+    this.sounds = new SoundPicker(scene, PANEL_DEPTH, actions);
     this.count = createGameText(scene, 120, UI_COLORS.gold)
       .setOrigin(0.5)
       .setDepth(PANEL_DEPTH)
       .setVisible(false);
+  }
+
+  /** Lights the chosen options. */
+  markSounds(set: SoundSet, song: Song): void {
+    this.sounds.mark(set, song);
   }
 
   /** `beats` falls from 3 to 0; every whole beat shows one number that pops up and settles. */
@@ -325,6 +337,7 @@ export class PausePanel {
   setVisible(visible: boolean): void {
     this.count.setVisible(false);
     this.shade.setVisible(visible);
+    this.sounds.setVisible(visible);
     this.title.setVisible(visible);
     if (visible) this.prompt.show();
     else this.prompt.hide();
@@ -332,6 +345,7 @@ export class PausePanel {
 
   setResolution(resolution: number): void {
     this.title.setResolution(resolution);
+    this.sounds.setResolution(resolution);
     this.count.setResolution(resolution);
     this.prompt.setResolution(resolution);
   }
@@ -340,14 +354,16 @@ export class PausePanel {
     const center = getSafeCenter(viewport);
     this.count.setPosition(center.x, center.y);
     this.shade.setSize(viewport.width, viewport.height);
-    this.title.setPosition(center.x, center.y - 44);
-    this.prompt.container.setPosition(center.x, center.y + 34);
+    this.title.setPosition(center.x, center.y - 142);
+    this.sounds.setPosition(center.x, center.y - 62);
+    this.prompt.container.setPosition(center.x, center.y + 92);
   }
 
   destroy(): void {
     this.count.destroy();
     this.prompt.destroy();
     this.shade.destroy();
+    this.sounds.destroy();
     this.title.destroy();
   }
 }

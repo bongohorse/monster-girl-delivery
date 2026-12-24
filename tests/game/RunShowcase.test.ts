@@ -15,7 +15,7 @@ import { createPrototypeRunResultSnapshot } from '../../src/systems/PrototypeRun
 import type { PrototypeRunState } from '../../src/systems/PrototypeRunSimulation';
 import { PlacePicker } from '../../src/ui/PlacePicker';
 import { RunHud } from '../../src/ui/RunHud';
-import { ResultPanel } from '../../src/ui/RunPanels';
+import { PausePanel, ResultPanel } from '../../src/ui/RunPanels';
 
 vi.mock('../../src/entities/RunEffects');
 vi.mock('../../src/entities/RecordMark', async (original) => {
@@ -63,17 +63,19 @@ const createFrame = (overrides: Partial<RunShowcaseFrame> = {}): RunShowcaseFram
   ...overrides,
 });
 
-const createShowcase = () => {
+const createShowcase = (save = new SaveManager(null)) => {
   const audio = {
     play: vi.fn(),
     preload: vi.fn(),
+    preview: vi.fn(),
     setBeam: vi.fn(),
     setHum: vi.fn(),
     setMood: vi.fn(),
     setMuted: vi.fn(),
+    setSong: vi.fn(),
+    setSoundSet: vi.fn(),
     setThrust: vi.fn(),
   };
-  const save = new SaveManager(null);
   const showcase = new RunShowcase(
     {} as Scene,
     { audio: audio as unknown as AudioService, haptics: new Haptics({}), save },
@@ -92,6 +94,32 @@ const latest = <T>(type: new (...args: never[]) => T): T => {
 beforeEach(() => vi.clearAllMocks());
 
 describe('RunShowcase', () => {
+  it('uses the saved sounds before it loads any', () => {
+    const save = new SaveManager(null);
+    save.setSong('folk');
+    save.setSoundSet('old');
+    const { audio } = createShowcase(save);
+    expect(audio.setSong).toHaveBeenCalledWith('folk');
+    expect(audio.setSoundSet).toHaveBeenCalledWith('old');
+    const [preloaded = 0] = audio.preload.mock.invocationCallOrder;
+    expect(audio.setSong.mock.invocationCallOrder[0]).toBeLessThan(preloaded);
+    expect(audio.setSoundSet.mock.invocationCallOrder[0]).toBeLessThan(preloaded);
+    expect(latest(PausePanel).markSounds).toHaveBeenLastCalledWith('old', 'folk');
+  });
+
+  it('saves, marks and plays a sound choice from the pause panel at once', () => {
+    const { audio, save } = createShowcase();
+    const actions = vi.mocked(PausePanel).mock.lastCall?.[1];
+    actions?.onSong('pop');
+    expect(audio.setSong).toHaveBeenLastCalledWith('pop');
+    expect(audio.preview).toHaveBeenCalledTimes(1);
+    actions?.onSoundSet('old');
+    expect(audio.setSoundSet).toHaveBeenLastCalledWith('old');
+    expect(audio.preview).toHaveBeenCalledTimes(2);
+    expect(latest(PausePanel).markSounds).toHaveBeenLastCalledWith('old', 'pop');
+    expect(save.getSnapshot()).toMatchObject({ song: 'pop', soundSet: 'old' });
+  });
+
   it('mentions the next parcel only once it is close', () => {
     const { showcase } = createShowcase();
     const hud = latest(RunHud);

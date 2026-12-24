@@ -1,6 +1,7 @@
 import type { Scene } from 'phaser';
 import type { AudioService, SoundCue } from '../audio/AudioService';
 import { type HazardSoundscape, SILENT_SOUNDSCAPE } from '../audio/HazardSoundscape';
+import type { Song, SoundSet } from '../audio/SoundOptions';
 import { PROTOTYPE_DELIVERY_TUNING } from '../config/DeliveryTuning';
 import type { Haptics } from '../core/Haptics';
 import type { ViewportSnapshot } from '../core/ViewportService';
@@ -128,7 +129,10 @@ export class RunShowcase {
     this.recordMark = new RecordMark(scene);
     this.titlePanel = new TitlePanel(scene);
     this.resultPanel = new ResultPanel(scene);
-    this.pausePanel = new PausePanel(scene);
+    this.pausePanel = new PausePanel(scene, {
+      onSong: this.chooseSong,
+      onSoundSet: this.chooseSoundSet,
+    });
     this.hud = new RunHud(scene, {
       onMuteToggle: this.toggleMute,
       onPauseToggle: () => {
@@ -141,7 +145,10 @@ export class RunShowcase {
       actions.onPlaceChoice(index);
     });
     this.placePicker.setKept(null);
-    const { muted } = services.save.getSnapshot();
+    const { muted, song, soundSet } = services.save.getSnapshot();
+    services.audio.setSong(song);
+    services.audio.setSoundSet(soundSet);
+    this.pausePanel.markSounds(soundSet, song);
     services.audio.preload();
     services.audio.setMuted(muted);
     services.haptics.setMuted(muted);
@@ -337,6 +344,25 @@ export class RunShowcase {
     this.resultPanel.destroy();
     this.pausePanel.destroy();
     this.placePicker.destroy();
+  }
+
+  private readonly chooseSong = (song: Song): void => {
+    this.services.save.setSong(song);
+    this.services.audio.setSong(song);
+    this.previewSounds('tap');
+  };
+
+  private readonly chooseSoundSet = (set: SoundSet): void => {
+    this.services.save.setSoundSet(set);
+    this.services.audio.setSoundSet(set);
+    this.previewSounds('jackpot');
+  };
+
+  /** The player hears a choice at once, although the paused run stays silent. */
+  private previewSounds(cue: SoundCue): void {
+    const { song, soundSet } = this.services.save.getSnapshot();
+    this.pausePanel.markSounds(soundSet, song);
+    this.services.audio.preview(cue);
   }
 
   private readonly toggleMute = (): void => {
