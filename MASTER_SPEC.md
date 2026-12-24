@@ -2,7 +2,7 @@
 
 **Document status:** Living product/game specification  
 **Project status:** Pre-Production  
-**Current phase:** M5 complete; Product Gate A decided; Art Gate evidence pending before M6 production work  
+**Current phase:** M5 complete; Product Gate A decided; M6 in progress  
 **Current version:** `0.5` (`package.json`: `0.5.5`)
 
 **Human role:** Game Director / Product Owner  
@@ -640,7 +640,7 @@ Unless reopened by the Director:
 
 ## 21. Roadmap ownership and current scope
 
-[`docs/ROADMAP.md`](docs/ROADMAP.md) is the **single source of truth for milestone sequencing and milestone-level future scope**.
+[`docs/ROADMAP_NEU.md`](docs/ROADMAP_NEU.md) is the **single source of truth for milestone sequencing and milestone-level future scope** from 0.6 on. The earlier [`docs/ROADMAP.md`](docs/ROADMAP.md) keeps the history, the version mapping and the gates that the new one does not replace.
 
 This specification intentionally does not duplicate the complete M0–M10 roadmap.
 
@@ -648,8 +648,8 @@ Current phase:
 
 - **M5 — Complete Arcade Loop & Skill Layer: complete; parent #197 closed**
 - **Product Gate A: release-core decision recorded above; Issue #486**
-- **Art Gate: representative device, rendering, and pipeline evidence pending; Issue #487**
-- **Current version: `0.5` (`package.json`: `0.5.5`); M6 production work awaits Art Gate evidence**
+- **Art Gate: look chosen by the Director (painted anime style, see §23); phone evidence pending; Issue #487**
+- **Current version: `0.5` (`package.json`: `0.5.5`); M6 / `0.6` in progress**
 - Latest completed milestone report: [`docs/milestones/M5-complete-arcade-loop-skill-layer.md`](docs/milestones/M5-complete-arcade-loop-skill-layer.md)
 
 Completed milestone history and evidence live under [`docs/milestones/`](docs/milestones/).
@@ -721,4 +721,5 @@ Backlog / reference idea
 - Director found 0.5.1 better in feel, sound, pacing and fun, but still too generic to look at, and chose image AI for the figures. Selected from the first rounds: courier D, slime E, gorgon D, mines A and B, with coin, gem, parcels, zapper head and house style. [`docs/ART_DIRECTION.md`](docs/ART_DIRECTION.md) records the scope.
 - Director set English as the default language and asked for as little text as possible.
 - Director approved the painted old town for release (0.5.2). Street, sky, dragon, laser and warning sign follow in the same style.
-- Director played 0.5.2, called the gameplay already quite good and asked for more air between the sections, far fewer parcels and passers-by, a parcel carried in front of the courier, a coin that turns all the way round and a coin sound that never sticks to its highest note. Whether parcels stay in the game is **open**; until then they are rare.
+- Director approved the roadmap [`docs/ROADMAP_NEU.md`](docs/ROADMAP_NEU.md) and with it the painted anime style around courier D as the look of the game. It replaces the pixel-art trial of #487. 0.6 adds a coin magnet and a piggy bank; parcels stay as a rare optional extra.
+- Director played 0.5.2, called the gameplay already quite good and asked for more air between the sections, far fewer parcels and passers-by, a parcel carried in front of the courier, a coin that turns all the way round and a coin sound that never sticks to its highest note. They asked whether parcels should stay at all; the roadmap entry above settles it.

@@ -10,8 +10,8 @@ The hub is intentionally a navigation/ownership document, not another specificat
 ## Project status and planning
 
 - **Live phase/progress:** [GitHub Milestones](https://github.com/bongohorse/monster-girl-delivery/milestones)
-- **Approved milestone sequence/scope:** [`ROADMAP.md`](ROADMAP.md)
-- **Draft of the next roadmap (German, not in force yet):** [`ROADMAP_NEU.md`](ROADMAP_NEU.md)
+- **Approved milestone sequence/scope from 0.6 on:** [`ROADMAP_NEU.md`](ROADMAP_NEU.md) (German)
+- **Earlier roadmap with proof questions and entry/exit gates:** [`ROADMAP.md`](ROADMAP.md)
 - **Completed milestone history/evidence:** [`milestones/README.md`](milestones/README.md)
 - **Product/game specification:** [`../MASTER_SPEC.md`](../MASTER_SPEC.md)
 
@@ -27,7 +27,7 @@ GitHub Milestones and focused Issues/PRs are the live execution trail. Completed
 |---|---|
 | Start or preview the game | [`../README.md`](../README.md) |
 | See what is being built now | [GitHub Milestones](https://github.com/bongohorse/monster-girl-delivery/milestones) |
-| See milestone order and future milestone scope | [`ROADMAP.md`](ROADMAP.md) |
+| See milestone order and future milestone scope | [`ROADMAP_NEU.md`](ROADMAP_NEU.md) |
 | Check an approved game/product rule | [`../MASTER_SPEC.md`](../MASTER_SPEC.md) |
 | Browse unapproved future ideas | [`BACKLOG.md`](BACKLOG.md) |
 | Review Endless Runner / Jetpack Joyride lessons | [`ENDLESS_RUNNER_BLUEPRINT.md`](ENDLESS_RUNNER_BLUEPRINT.md) |
@@ -55,7 +55,7 @@ README.md
    ↓
 docs/README.md
    ↓
-docs/ROADMAP.md
+docs/ROADMAP_NEU.md
    ↓
 current GitHub Issue / PR
 ```
@@ -102,7 +102,8 @@ A **current explicit Game Director decision** controls product intent. Living do
 | [`WORKSHOP_PLAN.md`](WORKSHOP_PLAN.md) | technical inventory and incremental implementation plan for Workshop #522 | game rules, production art approval, implemented Workshop features |
 | [`ASSET_WORKFLOW.md`](ASSET_WORKFLOW.md) | image source/recipe identity, candidate processing, runtime target and scoped asset evidence | product art decisions, automatic acceptance, game collision/interaction authority |
 | [`ART_DIRECTION.md`](ART_DIRECTION.md) | visual reference register, scoped acceptance and asset-type art profiles | product decision states, technical asset tooling, automatic Art Gate approval |
-| [`ROADMAP.md`](ROADMAP.md) | M0–M10 order, milestone versions, and milestone-level future scope | focused implementation details, product decisions outside sequencing |
+| [`ROADMAP_NEU.md`](ROADMAP_NEU.md) | milestone order from 0.6 on, what each milestone contains, unscheduled ideas | focused implementation details, product decisions outside sequencing |
+| [`ROADMAP.md`](ROADMAP.md) | history up to M5, milestone versions, proof questions and gates that `ROADMAP_NEU.md` does not replace | current feature order |
 | Native GitHub Milestone | numbered roadmap-phase membership/progress and explicitly approved non-numbered cross-cutting/tooling initiative membership/progress | roadmap sequencing, detailed dependency planning, historical closeout evidence |
 | Milestone umbrella Issue | detailed live planning, ordering, dependencies, Director decisions, and acceptance trail for one milestone | replacing the native milestone progress view or the roadmap |
 | Focused GitHub Issue / PR | concrete live scope, acceptance criteria, implementation/review trail | silent overrides of `DECIDED` product rules or architecture boundaries |
@@ -284,7 +285,8 @@ DEVELOPMENT.md                Commands, validation, workflow
 docs/
 ├── README.md                     Documentation hub / ownership map
 ├── ASSET_WORKFLOW.md             Image preparation / managed-runtime contract
-├── ROADMAP.md                    Approved milestone sequence
+├── ROADMAP_NEU.md                Approved milestone sequence from 0.6 on (German)
+├── ROADMAP.md                    Earlier roadmap: history, versions, gates
 ├── BACKLOG.md                    Unified future ideas / exploration
 ├── ENDLESS_RUNNER_BLUEPRINT.md   Endless Runner design reference
 ├── JETPACK_JOYRIDE_WIKI_RESEARCH.md

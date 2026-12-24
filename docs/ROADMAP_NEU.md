@@ -1,6 +1,6 @@
 # Monster Girl Delivery: Roadmap (neue Fassung)
 
-**Status:** ENTWURF vom 2026-12-24. Sie gilt, sobald die Spielleitung zustimmt. Bis dahin gilt [`ROADMAP.md`](ROADMAP.md).
+**Status:** GILT seit dem 2026-12-24, freigegeben von der Spielleitung. Die bisherige [`ROADMAP.md`](ROADMAP.md) bleibt zum Nachlesen erhalten. Aus ihr gelten weiter die Prüffragen und Bedingungen je Stufe, soweit hier nichts anderes steht.
 
 Diese Fassung führt drei Quellen zusammen: die bisherige Roadmap, den Ideenspeicher [`BACKLOG.md`](BACKLOG.md) und die offenen [Issues](https://github.com/bongohorse/monster-girl-delivery/issues). Die Quellen selbst bleiben unverändert.
 

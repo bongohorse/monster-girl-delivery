@@ -109,7 +109,7 @@ Exact installed versions are defined by `package.json` and `bun.lock`.
 | Need | Source |
 |---|---|
 | Product/game decisions | [`MASTER_SPEC.md`](MASTER_SPEC.md) |
-| Milestone sequence | [`docs/ROADMAP.md`](docs/ROADMAP.md) |
+| Milestone sequence | [`docs/ROADMAP_NEU.md`](docs/ROADMAP_NEU.md) |
 | Current implementation scope | current GitHub Issue / PR |
 | Technical boundaries | [`ARCHITECTURE.md`](ARCHITECTURE.md) |
 | Development/validation workflow | [`DEVELOPMENT.md`](DEVELOPMENT.md) |
