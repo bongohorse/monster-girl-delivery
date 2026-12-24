@@ -149,7 +149,11 @@ describe('expanded flight-domain live validation evidence', () => {
     const baselineBounds = createPrototypeFlightBounds(BASELINE_VIEWPORT);
     const tallBounds = createPrototypeFlightBounds(TALL_VIEWPORT);
     const baselineContext = createLiveContext(baselineBounds);
-    const tallContext = createLiveContext(tallBounds);
+    const acceptedTops: number[] = [];
+    const tallContext = createLiveContext(tallBounds, (observation) => {
+      if (observation.schedule?.status !== 'accepted') return;
+      acceptedTops.push(...observation.schedule.spawns.map((spawn) => spawn.hitbox.top));
+    });
     const beforeResize = createGeneratedHazardStream(seed, baselineContext, runMotion);
 
     const atResizeBoundary = advanceGeneratedHazardStream(
@@ -165,33 +169,47 @@ describe('expanded flight-domain live validation evidence', () => {
     expect(atResizeBoundary.scheduledPatternCount).toBe(beforeResize.scheduledPatternCount);
     expect(atResizeBoundary.spawns).toEqual(beforeResize.spawns);
 
+    const advanceToNextAdmission = (
+      stream: Readonly<GeneratedHazardStreamState>,
+    ): Readonly<GeneratedHazardStreamState> =>
+      advanceGeneratedHazardStream(
+        stream,
+        Math.max(
+          stream.runDistance,
+          stream.nextPatternStartDistance -
+            stream.schedulingWindow.minimumReactionDistance -
+            PROTOTYPE_PLAYER_COLLISION_EXTENTS.right,
+        ),
+        tallContext,
+        runMotion,
+        0,
+        true,
+      );
     let afterResize = atResizeBoundary;
     for (
       let step = 0;
       step < 24 && afterResize.scheduledPatternCount === beforeResize.scheduledPatternCount;
       step += 1
     ) {
-      const schedulingBoundary =
-        afterResize.nextPatternStartDistance -
-        afterResize.schedulingWindow.minimumReactionDistance -
-        PROTOTYPE_PLAYER_COLLISION_EXTENTS.right;
-      const nextDistance = Math.max(afterResize.runDistance, schedulingBoundary);
-      afterResize = advanceGeneratedHazardStream(
-        afterResize,
-        nextDistance,
-        tallContext,
-        runMotion,
-        0,
-        true,
-      );
+      afterResize = advanceToNextAdmission(afterResize);
     }
 
     expect(afterResize.scheduledPatternCount).toBeGreaterThan(beforeResize.scheduledPatternCount);
     expectSpawnPrefixUnchanged(beforeResize, afterResize);
 
-    const addedSpawns = afterResize.spawns.slice(beforeResize.spawns.length);
-    expect(addedSpawns.length).toBeGreaterThan(0);
-    expect(addedSpawns.some((spawn) => spawn.hitbox.top < 0)).toBe(true);
+    // Which encounter comes first is the seed's choice; within a few, the added height is in use.
+    for (let step = 0; step < 40; step += 1) {
+      afterResize = advanceGeneratedHazardStream(
+        afterResize,
+        afterResize.runDistance + 120,
+        tallContext,
+        runMotion,
+        120 / runMotion.baseScrollSpeed,
+        true,
+      );
+    }
+    expect(acceptedTops.length).toBeGreaterThan(0);
+    expect(acceptedTops.some((top) => top < 0)).toBe(true);
   });
 
   it('does not retroactively retarget an already locked reactive strike when the domain changes', () => {

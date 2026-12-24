@@ -22,6 +22,7 @@ import {
   PROTOTYPE_MISSILE_PATTERN,
 } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
+import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 
 const REACHABILITY = Object.freeze({
   flightState: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
@@ -36,8 +37,8 @@ const evaluateUnderLivePolicy = (pattern: (typeof M5_AUTHORED_MULTI_HAZARD_PATTE
   // First production peak window: cross-family combinations stay out of ordinary pressure beats
   // and are evaluated by the real live policy only at the strongest authored challenge beat.
   const runDistance = 11_500;
-  const state = createLiveEncounterPolicyState(runDistance, REACHABILITY);
-  const selection = selectLiveEncounterCandidates([pattern], runDistance, state);
+  const state = createLiveEncounterPolicyState(runDistance, REACHABILITY, M5_POLICY_CONFIG);
+  const selection = selectLiveEncounterCandidates([pattern], runDistance, state, M5_POLICY_CONFIG);
   expect(selection.pacing.intensity).toBe('peak');
   expect(selection.primaryCatalog).toEqual([pattern]);
 
@@ -50,6 +51,7 @@ const evaluateUnderLivePolicy = (pattern: (typeof M5_AUTHORED_MULTI_HAZARD_PATTE
     runDistance,
     350,
     REACHABILITY.playerExtents,
+    M5_POLICY_CONFIG,
   )[0];
   if (!evaluation) {
     throw new Error(`Missing live-policy evaluation for ${pattern.id}.`);

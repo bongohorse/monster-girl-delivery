@@ -19,6 +19,7 @@ import {
   PROTOTYPE_LINE_PATTERN,
 } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
+import { M5_DIFFICULTY_CONFIG } from '../support/M5PolicyTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
 const COMPLEX_PATTERN = createHazardPattern({
@@ -105,7 +106,7 @@ describe('difficulty system', () => {
   ])(
     'selects tier $tierIndex at representative distance $runDistance',
     ({ runDistance, tierIndex, nextTierStartDistance }) => {
-      const snapshot = calculateDifficulty(runDistance);
+      const snapshot = calculateDifficulty(runDistance, M5_DIFFICULTY_CONFIG);
 
       expect(snapshot).toMatchObject({
         runDistance,
@@ -153,8 +154,8 @@ describe('difficulty system', () => {
   });
 
   it('caps progression explicitly at the final prototype tier', () => {
-    const atCap = calculateDifficulty(26_000);
-    const farBeyondCap = calculateDifficulty(Number.MAX_SAFE_INTEGER);
+    const atCap = calculateDifficulty(26_000, M5_DIFFICULTY_CONFIG);
+    const farBeyondCap = calculateDifficulty(Number.MAX_SAFE_INTEGER, M5_DIFFICULTY_CONFIG);
 
     expect(atCap).toMatchObject({ capped: true, nextTierStartDistance: null, tierIndex: 5 });
     expect(farBeyondCap).toMatchObject({ capped: true, nextTierStartDistance: null, tierIndex: 5 });
@@ -162,7 +163,7 @@ describe('difficulty system', () => {
   });
 
   it('adapts one snapshot for speed, flight authority, reaction timing, and validator constraints', () => {
-    const difficulty = calculateDifficulty(7_000);
+    const difficulty = calculateDifficulty(7_000, M5_DIFFICULTY_CONFIG);
 
     expect(scaleRunMotionForDifficulty({ baseScrollSpeed: 350 }, difficulty)).toEqual({
       baseScrollSpeed: 437.5,
@@ -193,8 +194,8 @@ describe('difficulty system', () => {
   });
 
   it('keeps late-run flight response deliberately below world-speed growth', () => {
-    const tierFour = calculateDifficulty(18_000);
-    const capped = calculateDifficulty(26_000);
+    const tierFour = calculateDifficulty(18_000, M5_DIFFICULTY_CONFIG);
+    const capped = calculateDifficulty(26_000, M5_DIFFICULTY_CONFIG);
 
     expect(tierFour.scrollSpeedMultiplier).toBe(1.5);
     expect(scaleFlightTuningForDifficulty(PROTOTYPE_FLIGHT_TUNING_DEFAULTS, tierFour)).toEqual({
@@ -214,8 +215,8 @@ describe('difficulty system', () => {
   });
 
   it('returns structured pattern eligibility from entry and density limits', () => {
-    const introductory = calculateDifficulty(0);
-    const capped = calculateDifficulty(26_000);
+    const introductory = calculateDifficulty(0, M5_DIFFICULTY_CONFIG);
+    const capped = calculateDifficulty(26_000, M5_DIFFICULTY_CONFIG);
 
     expect(evaluatePatternDifficultyEligibility(COMPLEX_PATTERN, introductory)).toEqual({
       eligible: false,
@@ -243,7 +244,7 @@ describe('difficulty system', () => {
   });
 
   it('preserves seeded generation for the same explicit difficulty inputs', () => {
-    const difficulty = calculateDifficulty(7_000);
+    const difficulty = calculateDifficulty(7_000, M5_DIFFICULTY_CONFIG);
     const catalog = filterPatternsForDifficulty(PROTOTYPE_HAZARD_PATTERN_FIXTURES, difficulty);
     const constraints = createDifficultyPatternValidationConstraints(difficulty);
     const reachability = {
@@ -271,8 +272,8 @@ describe('difficulty system', () => {
   it('is deterministic, deeply immutable, viewport-independent, and separate from pacing', () => {
     const narrowLandscape = { width: 640, height: 360 };
     const wideLandscape = { width: 1_280, height: 540 };
-    const first = calculateDifficulty(4_000);
-    const repeated = calculateDifficulty(4_000);
+    const first = calculateDifficulty(4_000, M5_DIFFICULTY_CONFIG);
+    const repeated = calculateDifficulty(4_000, M5_DIFFICULTY_CONFIG);
 
     expect(narrowLandscape.width).not.toBe(wideLandscape.width);
     expect(repeated).toEqual(first);
@@ -288,8 +289,8 @@ describe('difficulty system', () => {
   });
 
   it('rejects malformed configuration and invalid run distance', () => {
-    expect(() => calculateDifficulty(-1)).toThrow(RangeError);
-    expect(() => calculateDifficulty(Number.NaN)).toThrow(RangeError);
+    expect(() => calculateDifficulty(-1, M5_DIFFICULTY_CONFIG)).toThrow(RangeError);
+    expect(() => calculateDifficulty(Number.NaN, M5_DIFFICULTY_CONFIG)).toThrow(RangeError);
     expect(() => calculateDifficulty(0, { tiers: [] })).toThrow(RangeError);
 
     const invalidConfigs = [

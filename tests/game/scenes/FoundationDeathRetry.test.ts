@@ -24,6 +24,7 @@ import {
 } from '../../../src/systems/PrototypeDeathRetryFlow';
 import { createPrototypeRunResultSnapshot } from '../../../src/systems/PrototypeRunResult';
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
+import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
 
 vi.mock('phaser', () => ({
   Input: {
@@ -71,15 +72,7 @@ const createHarness = () => {
     0,
     { positionY: -10, runDistance: 0 },
   );
-  const instructions = {
-    setPosition: vi.fn(),
-    setResolution: vi.fn(),
-    setText: vi.fn(),
-    setWordWrapWidth: vi.fn(),
-  };
-  instructions.setPosition.mockReturnValue(instructions);
-  instructions.setText.mockReturnValue(instructions);
-  instructions.setWordWrapWidth.mockReturnValue(instructions);
+  const showcase = createRunShowcaseFake();
   const playerPresentation = {
     setFlightVelocity: vi.fn(),
     resetFlightPose: vi.fn(),
@@ -89,7 +82,7 @@ const createHarness = () => {
     setScale: vi.fn(),
   };
   const generatedHazardPresentation = { destroy: vi.fn(), sync: vi.fn() };
-  const scrollingWorldPresentation = { destroy: vi.fn(), render: vi.fn() };
+  const cityBackdropPresentation = { destroy: vi.fn(), render: vi.fn(), setTier: vi.fn() };
   const cameraMain = { setOrigin: vi.fn(), setZoom: vi.fn() };
   cameraMain.setOrigin.mockReturnValue(cameraMain);
   cameraMain.setZoom.mockReturnValue(cameraMain);
@@ -98,10 +91,10 @@ const createHarness = () => {
   Reflect.set(foundation, 'hazardVerticalDomain', verticalDomain);
   Reflect.set(foundation, 'hazardStream', hazardStream);
   Reflect.set(foundation, 'telegraphedHazardState', telegraphedHazardState);
-  Reflect.set(foundation, 'instructions', instructions);
+  Reflect.set(foundation, 'showcase', showcase);
   Reflect.set(foundation, 'playerPresentation', playerPresentation);
   Reflect.set(foundation, 'generatedHazardPresentation', generatedHazardPresentation);
-  Reflect.set(foundation, 'scrollingWorldPresentation', scrollingWorldPresentation);
+  Reflect.set(foundation, 'cityBackdropPresentation', cityBackdropPresentation);
   Reflect.set(foundation, 'runState', {
     phase: 'running',
     motion: { distance: 100 },
@@ -123,9 +116,9 @@ const createHarness = () => {
     foundation,
     generatedHazardPresentation,
     hazardStream,
-    instructions,
+    showcase,
     playerPresentation,
-    scrollingWorldPresentation,
+    cityBackdropPresentation,
     services,
     telegraphedHazardState,
     viewportService,
@@ -166,7 +159,7 @@ afterEach(() => {
 
 describe('Foundation M5 death-to-retry flow', () => {
   it('reveals the same earned delivery coins automatically or immediately on tap, then retries on a fresh tap', () => {
-    const { foundation, instructions, services } = createHarness();
+    const { foundation, services, showcase } = createHarness();
     const result = createPrototypeRunResultSnapshot(800, {
       collectedCount: 2,
       collectedValue: 2,
@@ -184,19 +177,14 @@ describe('Foundation M5 death-to-retry flow', () => {
 
     for (let frame = 0; frame < 11; frame++) foundation.update(0, 50);
     expect(getDeathRetryState(foundation).phase).toBe('fail-state');
-    expect(instructions.setText).toHaveBeenLastCalledWith(
-      expect.stringContaining('Lieferungen 1/1 · Bonus +100 Coins'),
-    );
-    expect(instructions.setText).toHaveBeenLastCalledWith(expect.stringContaining('Coins 102'));
+    expect(showcase.showResult).toHaveBeenLastCalledWith(result, 1, false);
     expect(getRunState(foundation).finalResult).toBe(result);
 
     Reflect.set(foundation, 'deathRetryState', enterPrototypeFailState(result));
     services.input.pressPointer(1, 'touch');
     foundation.update(0, 0);
     expect(getDeathRetryState(foundation).phase).toBe('retry-ready');
-    expect(instructions.setText).toHaveBeenLastCalledWith(
-      expect.stringContaining('Lieferungen 1/1 · Bonus +100 Coins'),
-    );
+    expect(showcase.showResult).toHaveBeenLastCalledWith(result, 1, true);
     expect(getRunState(foundation).finalResult).toBe(result);
 
     services.input.releasePointer(1);
@@ -353,7 +341,7 @@ describe('Foundation M5 death-to-retry flow', () => {
     const {
       foundation,
       hazardStream: initialStream,
-      instructions,
+      showcase,
       playerPresentation,
       services,
     } = createHarness();
@@ -377,13 +365,13 @@ describe('Foundation M5 death-to-retry flow', () => {
       phase: 'fail-state',
       result: finalResult,
     });
-    expect(instructions.setText).toHaveBeenLastCalledWith(
-      expect.stringContaining('Delivery interrupted'),
+    expect(showcase.endRun).toHaveBeenCalledExactlyOnceWith(
+      finalResult,
+      expect.any(Number),
+      expect.any(Number),
+      true,
     );
-    expect(instructions.setText).toHaveBeenLastCalledWith(expect.stringContaining('Distanz'));
-    expect(instructions.setText).toHaveBeenLastCalledWith(expect.stringContaining('Grazes'));
-    expect(instructions.setText).toHaveBeenLastCalledWith(expect.stringContaining('Items'));
-    expect(instructions.setText).toHaveBeenLastCalledWith(expect.stringContaining('Coins'));
+    expect(showcase.showResult).not.toHaveBeenCalled();
     expect(services.input.isThrustHeld()).toBe(false);
 
     services.input.pressPointer(4, 'touch');
@@ -402,9 +390,8 @@ describe('Foundation M5 death-to-retry flow', () => {
     services.input.setSpaceHeld(true);
     foundation.update(0, 50);
     expect(getDeathRetryState(foundation).phase).toBe('retry-ready');
-    expect(instructions.setText).toHaveBeenLastCalledWith(
-      expect.stringContaining('press Space to retry'),
-    );
+    expect(showcase.showResult).toHaveBeenLastCalledWith(finalResult, 0, true);
+    expect(showcase.beginRun).not.toHaveBeenCalled();
     expect(getRunState(foundation)).toBe(deadState);
     expect(services.input.consumePrimaryActionPress()).toBe(false);
 
@@ -427,6 +414,7 @@ describe('Foundation M5 death-to-retry flow', () => {
     expect(services.input.isThrustHeld()).toBe(false);
     expect(services.input.consumePrimaryActionPress()).toBe(false);
     expect(playerPresentation.setRotation).toHaveBeenLastCalledWith(0);
+    expect(showcase.beginRun).toHaveBeenCalledExactlyOnceWith(false);
   });
 
   it('does not advance fail-state time while paused or on the first resume frame', () => {
@@ -481,6 +469,48 @@ describe('Foundation M5 death-to-retry flow', () => {
     expect(services.time.getDeltaSeconds()).toBe(0.05);
   });
 
+  it('lets diagnostics leave the title for a run but never end a run behind it', () => {
+    const { foundation, showcase } = createHarness();
+    Reflect.set(foundation, 'awaitingStart', true);
+    (Reflect.get(foundation, 'handleDirectorDeath') as () => void)();
+    expect(getRunState(foundation).phase).toBe('running');
+    expect(showcase.endRun).not.toHaveBeenCalled();
+
+    (Reflect.get(foundation, 'handleRestartSameSeed') as () => void)();
+    expect(showcase.beginRun).toHaveBeenCalledExactlyOnceWith(true);
+    foundation.update(0, 50);
+    expect(getRunState(foundation).motion.distance).toBeGreaterThan(0);
+  });
+
+  it.each(['directorGodModeEnabled', 'directorAutoHazardsEnabled'])(
+    'keeps a run out of the records once %s helped, until the next run',
+    (setting) => {
+      const { foundation, showcase } = createHarness();
+      const normal = Reflect.get(foundation, setting) as boolean;
+      Reflect.set(foundation, setting, !normal);
+      foundation.update(0, 16);
+      Reflect.set(foundation, setting, normal);
+      forceLethalCollision(foundation);
+      expect(showcase.endRun).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.any(Number),
+        expect.any(Number),
+        false,
+      );
+
+      vi.restoreAllMocks();
+      (Reflect.get(foundation, 'handleRestartSameSeed') as () => void)();
+      foundation.update(0, 16);
+      (Reflect.get(foundation, 'handleDirectorDeath') as () => void)();
+      expect(showcase.endRun).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.any(Number),
+        expect.any(Number),
+        true,
+      );
+    },
+  );
+
   it('keeps Director same-seed restart distinct from ordinary new-seed retry', () => {
     const { foundation } = createHarness();
     const currentSeed = getHazardStream(foundation).generationState.seed;
@@ -498,7 +528,7 @@ describe('Foundation M5 death-to-retry flow', () => {
       foundation,
       generatedHazardPresentation,
       playerPresentation,
-      scrollingWorldPresentation,
+      cityBackdropPresentation,
       services,
       viewportService,
     } = createHarness();
@@ -536,13 +566,11 @@ describe('Foundation M5 death-to-retry flow', () => {
       expect(Reflect.get(foundation, 'generatedHazardPresentation')).toBe(
         generatedHazardPresentation,
       );
-      expect(Reflect.get(foundation, 'scrollingWorldPresentation')).toBe(
-        scrollingWorldPresentation,
-      );
+      expect(Reflect.get(foundation, 'cityBackdropPresentation')).toBe(cityBackdropPresentation);
     }
 
     expect(playerPresentation.destroy).not.toHaveBeenCalled();
     expect(generatedHazardPresentation.destroy).not.toHaveBeenCalled();
-    expect(scrollingWorldPresentation.destroy).not.toHaveBeenCalled();
+    expect(cityBackdropPresentation.destroy).not.toHaveBeenCalled();
   });
 });

@@ -31,6 +31,7 @@ import {
 } from '../../../src/systems/PrototypeDeathRetryFlow';
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../../support/FramePartitionHarness';
+import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
 
 vi.mock('phaser', () => ({
   Scale: { Events: { RESIZE: 'resize' } },
@@ -164,16 +165,8 @@ const createHarness = () => {
     setRotation: vi.fn(),
     setScale: vi.fn(),
   };
-  const scrollingWorldPresentation = { destroy: vi.fn(), render: vi.fn() };
-  const instructions = {
-    setPosition: vi.fn(),
-    setResolution: vi.fn(),
-    setText: vi.fn(),
-    setWordWrapWidth: vi.fn(),
-  };
-  instructions.setPosition.mockReturnValue(instructions);
-  instructions.setText.mockReturnValue(instructions);
-  instructions.setWordWrapWidth.mockReturnValue(instructions);
+  const cityBackdropPresentation = { destroy: vi.fn(), render: vi.fn(), setTier: vi.fn() };
+  const showcase = createRunShowcaseFake();
   const cameraMain = { setOrigin: vi.fn(), setZoom: vi.fn() };
   cameraMain.setOrigin.mockReturnValue(cameraMain);
   cameraMain.setZoom.mockReturnValue(cameraMain);
@@ -183,11 +176,11 @@ const createHarness = () => {
   Reflect.set(foundation, 'hazardStream', hazardStream);
   Reflect.set(foundation, 'collectibleSpawns', Object.freeze([COLLECTIBLE]));
   Reflect.set(foundation, 'telegraphedHazardState', createTelegraphedHazardSimulationState());
-  Reflect.set(foundation, 'instructions', instructions);
+  Reflect.set(foundation, 'showcase', showcase);
   Reflect.set(foundation, 'playerPresentation', playerPresentation);
   Reflect.set(foundation, 'generatedCollectiblePresentation', generatedCollectiblePresentation);
   Reflect.set(foundation, 'generatedHazardPresentation', generatedHazardPresentation);
-  Reflect.set(foundation, 'scrollingWorldPresentation', scrollingWorldPresentation);
+  Reflect.set(foundation, 'cityBackdropPresentation', cityBackdropPresentation);
   Reflect.set(foundation, 'runState', {
     phase: 'running',
     motion: { distance: 0 },
@@ -211,7 +204,7 @@ const createHarness = () => {
     generatedHazardPresentation,
     initialStream: hazardStream,
     playerPresentation,
-    scrollingWorldPresentation,
+    cityBackdropPresentation,
     services,
   };
 };
@@ -269,7 +262,7 @@ describe('Foundation integrated M5 arcade lifecycle', () => {
         generatedHazardPresentation,
         initialStream,
         playerPresentation,
-        scrollingWorldPresentation,
+        cityBackdropPresentation,
         services,
       } = createHarness();
       const scrollSpeed = initialStream.schedulingWindow.scrollSpeed;
@@ -376,13 +369,11 @@ describe('Foundation integrated M5 arcade lifecycle', () => {
       expect(Reflect.get(foundation, 'generatedHazardPresentation')).toBe(
         generatedHazardPresentation,
       );
-      expect(Reflect.get(foundation, 'scrollingWorldPresentation')).toBe(
-        scrollingWorldPresentation,
-      );
+      expect(Reflect.get(foundation, 'cityBackdropPresentation')).toBe(cityBackdropPresentation);
       expect(playerPresentation.destroy).not.toHaveBeenCalled();
       expect(generatedCollectiblePresentation.destroy).not.toHaveBeenCalled();
       expect(generatedHazardPresentation.destroy).not.toHaveBeenCalled();
-      expect(scrollingWorldPresentation.destroy).not.toHaveBeenCalled();
+      expect(cityBackdropPresentation.destroy).not.toHaveBeenCalled();
 
       evidence.push({
         collectedCount: finalResult.collectedCount,

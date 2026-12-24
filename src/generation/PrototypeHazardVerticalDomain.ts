@@ -37,20 +37,35 @@ const createDomainConstraints = (
   });
 };
 
+/**
+ * Authored content this close to a playable edge belongs to that edge: it keeps its distance to the
+ * floor or ceiling, and only the middle of the band stretches. Otherwise a taller screen would open
+ * a permanently safe gap behind every floor and ceiling hazard.
+ */
+const EDGE_LANE_HEIGHT = 100;
+
 const createCenterMapper = (
   constraints: Readonly<PatternValidationConstraints>,
 ): ((authoredY: number) => number) => {
   const authoredTop = PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS.playableTop;
   const authoredBottom = PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS.playableBottom;
-  const authoredSpan = authoredBottom - authoredTop;
   const effectiveSpan = constraints.playableBottom - constraints.playableTop;
+  const edge = Math.min(EDGE_LANE_HEIGHT, Math.max(0, effectiveSpan / 2));
+  const stretch = (effectiveSpan - edge * 2) / (authoredBottom - authoredTop - edge * 2);
 
   return (authoredY: number): number => {
     if (!Number.isFinite(authoredY)) {
       throw new RangeError('Authored hazard center must be finite.');
     }
+    if (effectiveSpan === authoredBottom - authoredTop) {
+      return authoredY + constraints.playableTop - authoredTop;
+    }
 
-    return constraints.playableTop + ((authoredY - authoredTop) / authoredSpan) * effectiveSpan;
+    const fromTop = authoredY - authoredTop;
+    if (fromTop <= edge) return constraints.playableTop + fromTop;
+    const fromBottom = authoredBottom - authoredY;
+    if (fromBottom <= edge) return constraints.playableBottom - fromBottom;
+    return constraints.playableTop + edge + (fromTop - edge) * stretch;
   };
 };
 
@@ -109,8 +124,8 @@ const adaptPattern = (
  * Derives the live prototype encounter catalog from the effective logical flight domain.
  *
  * The authored baseline is returned unchanged. When the ceiling/floor changes, hazard centers and
- * collectible guidance are distributed across the corresponding validation band while preserving
- * horizontal timing. Reactive target-lock limits expand with the flight-bound edges so the full
+ * collectible guidance near an edge stay with that edge, and the rest is distributed across the
+ * remaining validation band while preserving horizontal timing. Reactive target-lock limits expand with the flight-bound edges so the full
  * supported player domain remains targetable. The resulting catalog is passed to validation and
  * scheduling before spawn acceptance; already accepted spawn data is never mutated by this adapter,
  * which makes live resize affect only future scheduling at its normal deterministic gate.

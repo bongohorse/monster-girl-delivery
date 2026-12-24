@@ -12,6 +12,7 @@ import {
 import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
 
 const route = Object.freeze({
+  customerIndex: 0,
   id: 'first-delivery',
   pickup: Object.freeze({ runDistance: 200, y: 195 }),
   recipient: Object.freeze({ runDistance: 500, y: 195 }),
@@ -44,6 +45,7 @@ const advance = (state: Readonly<ParcelDeliveryRunState>, from: number, seconds:
 describe('one optional parcel in the Endless run', () => {
   it('allows a later route after a delivery and accumulates both rewards', () => {
     const secondRoute = {
+      customerIndex: 1,
       id: 'second-delivery',
       pickup: { runDistance: 800, y: 195 },
       recipient: { runDistance: 1_100, y: 195 },
@@ -81,6 +83,7 @@ describe('one optional parcel in the Endless run', () => {
     expect(missed).toMatchObject({ phase: 'missed', completedCount: 0 });
 
     const laterRoute = {
+      customerIndex: 1,
       id: 'second-delivery',
       pickup: { runDistance: 800, y: 195 },
       recipient: { runDistance: 1_100, y: 195 },

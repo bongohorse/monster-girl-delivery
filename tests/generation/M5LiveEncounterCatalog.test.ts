@@ -13,13 +13,19 @@ import {
   PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG,
 } from '../../src/generation/M5LiveEncounterCatalog';
 import { validatePattern } from '../../src/generation/PatternValidator';
+import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 
 const candidatesAt = (runDistance: number) => {
-  const state = createLiveEncounterPolicyState(runDistance, PROTOTYPE_PATTERN_REACHABILITY_CONTEXT);
+  const state = createLiveEncounterPolicyState(
+    runDistance,
+    PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+    M5_POLICY_CONFIG,
+  );
   const selection = selectLiveEncounterCandidates(
     PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG,
     runDistance,
     state,
+    M5_POLICY_CONFIG,
   );
   return { selection, state };
 };
@@ -92,6 +98,7 @@ describe('M5 authored live encounter catalog candidate', () => {
     const scrollSpeed = scaleLiveEncounterRunMotion(
       { baseScrollSpeed: 350 },
       runDistance,
+      M5_POLICY_CONFIG,
     ).baseScrollSpeed;
     const evaluations = evaluateLiveEncounterReadability(
       [...selection.primaryCatalog, ...selection.deferredCatalog],
@@ -102,6 +109,7 @@ describe('M5 authored live encounter catalog candidate', () => {
       runDistance,
       scrollSpeed,
       PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
+      M5_POLICY_CONFIG,
     );
 
     expect(evaluations).toHaveLength(11);

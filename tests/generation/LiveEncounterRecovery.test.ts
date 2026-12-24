@@ -7,19 +7,17 @@ import {
   type GeneratedHazardStreamContext,
 } from '../../src/generation/GeneratedHazardStream';
 import { createHazardPattern } from '../../src/generation/HazardPattern';
-import {
-  type LiveEncounterPolicyConfig,
-  PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-} from '../../src/generation/LiveEncounterPolicy';
+import type { LiveEncounterPolicyConfig } from '../../src/generation/LiveEncounterPolicy';
 import {
   PROTOTYPE_TIMED_PULSE_PATTERN,
   PROTOTYPE_ZAPPER_PATTERN,
 } from '../../src/generation/PrototypeHazardPatternFixtures';
+import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
 const MOTION = { baseScrollSpeed: 350 };
 const POLICY: LiveEncounterPolicyConfig = {
-  ...PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
+  ...M5_POLICY_CONFIG,
   difficulty: {
     tiers: [
       {
@@ -83,7 +81,7 @@ describe('live stream recovery regressions', () => {
   it('keeps the entire default second breather empty and resumes pressure after its boundary', () => {
     const context = {
       catalog: [PROTOTYPE_ZAPPER_PATTERN],
-      policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
+      policy: M5_POLICY_CONFIG,
       reachability: REACHABILITY,
     };
     let state = createGeneratedHazardStream('breather-lead-in', context, MOTION);

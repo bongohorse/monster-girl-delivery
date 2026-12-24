@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Preloader } from '../../../src/game/scenes/Preloader';
 import { ASSET_MOLTEN_SPIKE_TRIAL, ASSET_RED_MONSTER_MISSILE } from '../../../src/generated/assets';
+import { GAME_FONT_KEY } from '../../../src/ui/GameTextStyle';
 
 vi.mock('phaser', () => ({
   Loader: { Events: { PROGRESS: 'progress' } },
   Scale: { Events: { RESIZE: 'resize' } },
   Scene: class {},
   Scenes: { Events: { SHUTDOWN: 'shutdown' } },
+  Textures: { FilterMode: { NEAREST: 1 } },
 }));
 
 const createResizableObject = () => {
@@ -40,6 +42,7 @@ const createPreloaderHarness = (
   const addRectangle = vi.fn().mockReturnValueOnce(frame).mockReturnValueOnce(fill);
   const loadOn = vi.fn();
   const loadOff = vi.fn();
+  const loadFont = vi.fn();
   const loadImage = vi.fn();
   const scaleOn = vi.fn();
   const scaleOff = vi.fn();
@@ -57,7 +60,12 @@ const createPreloaderHarness = (
   };
 
   Reflect.set(preloader, 'add', { image: addImage, rectangle: addRectangle });
-  Reflect.set(preloader, 'load', { on: loadOn, off: loadOff, image: loadImage });
+  Reflect.set(preloader, 'load', {
+    on: loadOn,
+    off: loadOff,
+    font: loadFont,
+    image: loadImage,
+  });
   Reflect.set(preloader, 'scale', scale);
   Reflect.set(preloader, 'events', { once: sceneOnce });
   Reflect.set(preloader, 'cameras', {
@@ -78,6 +86,7 @@ const createPreloaderHarness = (
     fill,
     frame,
     loadOff,
+    loadFont,
     loadImage,
     loadOn,
     preloader,
@@ -98,9 +107,14 @@ const getHandler = (preloader: Preloader, name: string): ((...args: unknown[]) =
 };
 
 describe('Preloader scene responsive layout', () => {
-  it('preloads the live hazard textures and all three provisional player poses', () => {
-    const { loadImage, preloader } = createPreloaderHarness();
+  it('preloads the game font, live hazard textures and all three provisional player poses', () => {
+    const { loadFont, loadImage, preloader } = createPreloaderHarness();
     preloader.preload();
+    expect(loadFont).toHaveBeenCalledExactlyOnceWith(
+      GAME_FONT_KEY,
+      'assets/fonts/jersey-15-latin-400.woff2',
+      'woff2',
+    );
     expect(loadImage).toHaveBeenCalledTimes(5);
     expect(loadImage).toHaveBeenNthCalledWith(
       1,

@@ -21,6 +21,7 @@ import {
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import { validatePattern } from '../../src/generation/PatternValidator';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
+import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 
 const countCollectibles = (pattern: (typeof M5_AUTHORED_SINGLE_ENCOUNTER_SEGMENTS)[number]) =>
   (pattern.collectiblePaths ?? []).reduce((total, path) => total + path.points.length, 0);
@@ -82,8 +83,14 @@ describe('M5 authored single-decision encounter segments', () => {
       const state = createLiveEncounterPolicyState(
         runDistance,
         PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+        M5_POLICY_CONFIG,
       );
-      const selection = selectLiveEncounterCandidates([pattern], runDistance, state);
+      const selection = selectLiveEncounterCandidates(
+        [pattern],
+        runDistance,
+        state,
+        M5_POLICY_CONFIG,
+      );
 
       expect(selection).toMatchObject({
         difficulty: { tierIndex: 0 },
@@ -98,16 +105,23 @@ describe('M5 authored single-decision encounter segments', () => {
       const openingState = createLiveEncounterPolicyState(
         1_600,
         PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+        M5_POLICY_CONFIG,
       );
-      const opening = selectLiveEncounterCandidates([pattern], 1_600, openingState);
+      const opening = selectLiveEncounterCandidates(
+        [pattern],
+        1_600,
+        openingState,
+        M5_POLICY_CONFIG,
+      );
       expect(opening.primaryCatalog).toEqual([]);
       expect(opening.deferredCatalog).toEqual([]);
 
       const laterState = createLiveEncounterPolicyState(
         3_900,
         PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+        M5_POLICY_CONFIG,
       );
-      const later = selectLiveEncounterCandidates([pattern], 3_900, laterState);
+      const later = selectLiveEncounterCandidates([pattern], 3_900, laterState, M5_POLICY_CONFIG);
       expect(later).toMatchObject({
         difficulty: { tierIndex: 1 },
         pacing: { intensity: 'medium' },
@@ -122,8 +136,9 @@ describe('M5 authored single-decision encounter segments', () => {
       const mediumState = createLiveEncounterPolicyState(
         3_900,
         PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+        M5_POLICY_CONFIG,
       );
-      const medium = selectLiveEncounterCandidates([pattern], 3_900, mediumState);
+      const medium = selectLiveEncounterCandidates([pattern], 3_900, mediumState, M5_POLICY_CONFIG);
       expect(medium.primaryCatalog).toEqual([]);
       expect(medium.deferredCatalog).toEqual([]);
     }
@@ -132,16 +147,19 @@ describe('M5 authored single-decision encounter segments', () => {
     const highState = createLiveEncounterPolicyState(
       highDistance,
       PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+      M5_POLICY_CONFIG,
     );
     const scrollSpeed = scaleLiveEncounterRunMotion(
       { baseScrollSpeed: 350 },
       highDistance,
+      M5_POLICY_CONFIG,
     ).baseScrollSpeed;
 
     const laserSelection = selectLiveEncounterCandidates(
       [M5_SEGMENT_LASER_HIGH],
       highDistance,
       highState,
+      M5_POLICY_CONFIG,
     );
     expect(laserSelection.primaryCatalog).toEqual([M5_SEGMENT_LASER_HIGH]);
     const laserEvaluation = evaluateLiveEncounterReadability(
@@ -153,6 +171,7 @@ describe('M5 authored single-decision encounter segments', () => {
       highDistance,
       scrollSpeed,
       PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
+      M5_POLICY_CONFIG,
     )[0];
     expect(laserEvaluation).toMatchObject({
       intrinsicallyEligible: true,
@@ -163,6 +182,7 @@ describe('M5 authored single-decision encounter segments', () => {
       [M5_SEGMENT_MISSILE_BAIT_DODGE],
       highDistance,
       highState,
+      M5_POLICY_CONFIG,
     );
     expect(missileSelection.primaryCatalog).toEqual([M5_SEGMENT_MISSILE_BAIT_DODGE]);
     const missileEvaluation = evaluateLiveEncounterReadability(
@@ -174,6 +194,7 @@ describe('M5 authored single-decision encounter segments', () => {
       highDistance,
       scrollSpeed,
       PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
+      M5_POLICY_CONFIG,
     )[0];
     expect(missileEvaluation).toMatchObject({
       intrinsicallyEligible: true,

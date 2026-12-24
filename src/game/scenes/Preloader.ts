@@ -1,10 +1,14 @@
 import { Loader, Scale, Scene, Scenes } from 'phaser';
+import { createCityBackdropTextures } from '../../entities/CityBackdropTextures';
+import { shrinkCourierTextures } from '../../entities/CourierTextures';
+import { createPixelSpriteTextures } from '../../entities/PixelSprites';
 import {
   ART_GATE_POSE_A_TEXTURE_KEY,
   ART_GATE_POSE_B_TEXTURE_KEY,
   ART_GATE_POSE_C_TEXTURE_KEY,
 } from '../../entities/PrototypePlayerPresentation';
 import { ASSET_MOLTEN_SPIKE_TRIAL, ASSET_RED_MONSTER_MISSILE } from '../../generated/assets';
+import { GAME_FONT_KEY, GAME_FONT_URL } from '../../ui/GameTextStyle';
 import { createPreloaderLayout, type PreloaderLayout } from '../PreloaderLayout';
 import { getLogicalViewportFromBacking } from '../RenderResolution';
 
@@ -20,6 +24,7 @@ export class Preloader extends Scene {
   }
 
   preload() {
+    this.load.font(GAME_FONT_KEY, GAME_FONT_URL, 'woff2');
     this.load.image('molten-spike-trial', ASSET_MOLTEN_SPIKE_TRIAL.url);
     this.load.image('red-monster-missile', ASSET_RED_MONSTER_MISSILE.url);
     this.load.image(ART_GATE_POSE_A_TEXTURE_KEY, 'assets/art-gate/pose-a-concept-preview.png');
@@ -54,10 +59,9 @@ export class Preloader extends Scene {
   }
 
   create() {
-    //  When all the assets have loaded, it's often worth creating global objects here that the rest of the game can use.
-    //  For example, you can define global animations here, so we can use them in other scenes.
-
-    //  Enter the M0 foundation diagnostics after starter assets are ready.
+    shrinkCourierTextures(this.textures);
+    createPixelSpriteTextures(this.textures);
+    createCityBackdropTextures(this.textures);
     this.scene.start('Foundation');
   }
 

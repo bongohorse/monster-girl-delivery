@@ -78,7 +78,8 @@ vi.mock('../../../src/input/PhaserInputAdapter', () => ({
   },
 }));
 
-vi.mock('../../../src/entities/PrototypePlayerPresentation', () => ({
+vi.mock('../../../src/entities/PrototypePlayerPresentation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/entities/PrototypePlayerPresentation')>()),
   PrototypePlayerPresentation: class {
     destroy() {}
     setPosition() {}
@@ -108,12 +109,24 @@ vi.mock('../../../src/entities/GeneratedHazardPresentation', () => ({
   },
 }));
 
-vi.mock('../../../src/entities/PrototypeScrollingWorldPresentation', () => ({
-  PrototypeScrollingWorldPresentation: class {
+vi.mock('../../../src/entities/CityBackdropPresentation', () => ({
+  CityBackdropPresentation: class {
     destroy() {}
     render() {}
+    setTier() {}
   },
 }));
+
+vi.mock('../../../src/game/RunShowcase', async () => {
+  const { createRunShowcaseFake } = await import('../../support/RunShowcaseFake');
+  return {
+    RunShowcase: class {
+      constructor() {
+        Object.assign(this, createRunShowcaseFake());
+      }
+    },
+  };
+});
 
 vi.mock('../../../src/devtools/DirectorPanel', () => ({
   DirectorPanel: class {

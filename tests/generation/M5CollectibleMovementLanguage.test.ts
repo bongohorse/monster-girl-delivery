@@ -26,6 +26,7 @@ import {
 } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createPrototypeHazardVerticalDomain } from '../../src/generation/PrototypeHazardVerticalDomain';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
+import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 
 const REACHABILITY = Object.freeze({
   flightState: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
@@ -182,8 +183,13 @@ describe('M5 collectible movement language', () => {
   ] as const)(
     '$pattern.id remains selectable through its accepted $intensity pressure beat',
     ({ pattern, runDistance, intensity }) => {
-      const state = createLiveEncounterPolicyState(runDistance, REACHABILITY);
-      const selection = selectLiveEncounterCandidates([pattern], runDistance, state);
+      const state = createLiveEncounterPolicyState(runDistance, REACHABILITY, M5_POLICY_CONFIG);
+      const selection = selectLiveEncounterCandidates(
+        [pattern],
+        runDistance,
+        state,
+        M5_POLICY_CONFIG,
+      );
       expect(selection.pacing.intensity).toBe(intensity);
       const candidateCatalog = [...selection.primaryCatalog, ...selection.deferredCatalog];
       expect(candidateCatalog).toContain(pattern);
@@ -197,6 +203,7 @@ describe('M5 collectible movement language', () => {
         runDistance,
         350,
         REACHABILITY.playerExtents,
+        M5_POLICY_CONFIG,
       ).find((candidate) => candidate.pattern === pattern);
 
       expect(evaluation).toMatchObject({
@@ -210,8 +217,13 @@ describe('M5 collectible movement language', () => {
     '$id keeps its collectible language but is withheld from the denser normal live pacing',
     (pattern) => {
       const runDistance = 6_400;
-      const state = createLiveEncounterPolicyState(runDistance, REACHABILITY);
-      const selection = selectLiveEncounterCandidates([pattern], runDistance, state);
+      const state = createLiveEncounterPolicyState(runDistance, REACHABILITY, M5_POLICY_CONFIG);
+      const selection = selectLiveEncounterCandidates(
+        [pattern],
+        runDistance,
+        state,
+        M5_POLICY_CONFIG,
+      );
       expect(selection.pacing.intensity).toBe('high');
       expect([...selection.primaryCatalog, ...selection.deferredCatalog]).not.toContain(pattern);
       expect(validatePattern(pattern)).toEqual({ valid: true, issues: [] });

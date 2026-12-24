@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAppServices } from '../../../src/core/AppServices';
+import type { LifecycleListener } from '../../../src/core/LifecycleService';
 import { ViewportService } from '../../../src/core/ViewportService';
 import { MemoryEvidenceSampler } from '../../../src/devtools/MemoryEvidenceSampler';
 import {
@@ -9,7 +10,10 @@ import {
 } from '../../../src/game/PrototypeFlightLayout';
 import { Foundation } from '../../../src/game/scenes/Foundation';
 import { createEncounterExitStateEnvelope } from '../../../src/generation/EncounterTransitionValidator';
-import { createFirstDeliveryRoute } from '../../../src/generation/FirstDeliveryRoute';
+import {
+  createFirstDeliveryRoute,
+  FIRST_DELIVERY_PROTECTED_INTERVALS,
+} from '../../../src/generation/FirstDeliveryRoute';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
@@ -45,6 +49,7 @@ import {
   stepVerticalFlight,
   type VerticalFlightState,
 } from '../../../src/systems/VerticalFlightSimulation';
+import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
 
 vi.mock('phaser', () => ({
   Scale: { Events: { RESIZE: 'resize' } },
@@ -103,15 +108,7 @@ const createFoundationHarness = () => {
   const directorRunControls = { destroy: vi.fn(), layout: vi.fn() };
   const directorTuningControls = { destroy: vi.fn(), layout: vi.fn() };
   const generatedHazardPresentation = { destroy: vi.fn(), sync: vi.fn() };
-  const instructions = {
-    setPosition: vi.fn(),
-    setResolution: vi.fn(),
-    setText: vi.fn(),
-    setWordWrapWidth: vi.fn(),
-  };
-  instructions.setPosition.mockReturnValue(instructions);
-  instructions.setText.mockReturnValue(instructions);
-  instructions.setWordWrapWidth.mockReturnValue(instructions);
+  const showcase = createRunShowcaseFake();
   const playerPresentation = {
     setFlightVelocity: vi.fn(),
     resetFlightPose: vi.fn(),
@@ -120,7 +117,7 @@ const createFoundationHarness = () => {
     setRotation: vi.fn(),
     setScale: vi.fn(),
   };
-  const scrollingWorldPresentation = { destroy: vi.fn(), render: vi.fn() };
+  const cityBackdropPresentation = { destroy: vi.fn(), render: vi.fn(), setTier: vi.fn() };
   const scaleOff = vi.fn();
   const cameraResize = vi.fn();
   const cameraSetZoom = vi.fn();
@@ -148,9 +145,9 @@ const createFoundationHarness = () => {
       { positionY: 195, runDistance: 0 },
     ),
   );
-  Reflect.set(foundation, 'instructions', instructions);
+  Reflect.set(foundation, 'showcase', showcase);
   Reflect.set(foundation, 'playerPresentation', playerPresentation);
-  Reflect.set(foundation, 'scrollingWorldPresentation', scrollingWorldPresentation);
+  Reflect.set(foundation, 'cityBackdropPresentation', cityBackdropPresentation);
   Reflect.set(foundation, 'runState', {
     phase: 'running',
     motion: { distance: 0 },
@@ -177,9 +174,9 @@ const createFoundationHarness = () => {
     directorRunControls,
     foundation,
     generatedHazardPresentation,
-    instructions,
+    showcase,
     playerPresentation,
-    scrollingWorldPresentation,
+    cityBackdropPresentation,
     scaleOff,
     services,
     viewportService,
@@ -217,6 +214,7 @@ describe('Foundation scene gameplay orchestration', () => {
       expect.any(Number),
       expect.any(Number),
       expect.any(Object),
+      expect.any(Number),
     );
   });
 
@@ -242,7 +240,7 @@ describe('Foundation scene gameplay orchestration', () => {
     });
     expect(Reflect.get(foundation, 'deliveryRoute')).toMatchObject({
       id: 'delivery-2',
-      pickup: { runDistance: 14_800 },
+      pickup: { runDistance: 6_900 },
     });
   });
 
@@ -351,6 +349,7 @@ describe('Foundation scene gameplay orchestration', () => {
     const context = Object.freeze({
       ...createTestHazardStreamContext(services, domain.catalog),
       constraints: domain.constraints,
+      protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
     });
     let initial = createGeneratedHazardStream(1, context, services.runMotion.getSnapshot());
     let distance = 0;
@@ -428,7 +427,7 @@ describe('Foundation scene gameplay orchestration', () => {
       directorPanel,
       generatedHazardPresentation,
       playerPresentation,
-      scrollingWorldPresentation,
+      cityBackdropPresentation,
       services,
       viewportService,
     } = createFoundationHarness();
@@ -465,7 +464,7 @@ describe('Foundation scene gameplay orchestration', () => {
       getPrototypeVerticalProjection(viewportService.getSnapshot()).scaleY,
     );
     expect(getRunMotionState(foundation)).toEqual(expectedRunMotion);
-    expect(scrollingWorldPresentation.render).toHaveBeenLastCalledWith(
+    expect(cityBackdropPresentation.render).toHaveBeenLastCalledWith(
       expectedRunMotion.distance,
       viewportService.getSnapshot(),
     );
@@ -511,14 +510,13 @@ describe('Foundation scene gameplay orchestration', () => {
   });
 
   it('keeps player screen-space X stable while the world advances', () => {
-    const { foundation, playerPresentation, scrollingWorldPresentation } =
-      createFoundationHarness();
+    const { foundation, playerPresentation, cityBackdropPresentation } = createFoundationHarness();
 
     foundation.update(0, 16);
     foundation.update(0, 16);
 
     expect(playerPresentation.setPosition.mock.calls.map(([x]) => x)).toEqual([100, 100]);
-    const renderedDistances = scrollingWorldPresentation.render.mock.calls.map(
+    const renderedDistances = cityBackdropPresentation.render.mock.calls.map(
       ([distance]) => distance as number,
     );
     expect(renderedDistances[1]).toBeGreaterThan(renderedDistances[0] ?? 0);
@@ -551,7 +549,7 @@ describe('Foundation scene gameplay orchestration', () => {
   });
 
   it('does not jump while paused or on the first frame after resume', () => {
-    const { foundation, scrollingWorldPresentation, services } = createFoundationHarness();
+    const { foundation, cityBackdropPresentation, services } = createFoundationHarness();
     services.input.pressPointer(7, 'touch');
     services.lifecycle.pause('hidden');
     const beforePause = getFlightState(foundation);
@@ -564,7 +562,7 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(getRunMotionState(foundation)).toEqual(runBeforePause);
     expect(getHazardStream(foundation)).toBe(hazardsBeforePause);
     expect(getTelegraphedHazardState(foundation)).toBe(telegraphedHazardsBeforePause);
-    expect(scrollingWorldPresentation.render).toHaveBeenLastCalledWith(
+    expect(cityBackdropPresentation.render).toHaveBeenLastCalledWith(
       runBeforePause.distance,
       expect.any(Object),
     );
@@ -582,8 +580,69 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(getRunMotionState(foundation).distance).toBeGreaterThan(runBeforePause.distance);
   });
 
+  it('waits on the title until a fresh press starts the run', () => {
+    const { foundation, services, showcase } = createFoundationHarness();
+    Reflect.set(foundation, 'awaitingStart', true);
+    const before = getRunState(foundation);
+
+    for (let frame = 0; frame < 40; frame += 1) foundation.update(0, 50);
+    expect(getRunState(foundation)).toBe(before);
+    expect(showcase.beginRun).not.toHaveBeenCalled();
+    expect(showcase.update).not.toHaveBeenCalled();
+
+    services.input.pressPointer(1, 'touch');
+    foundation.update(0, 50);
+    expect(showcase.beginRun).toHaveBeenCalledExactlyOnceWith(true);
+    expect(getRunMotionState(foundation).distance).toBeGreaterThan(0);
+    // The starting press already lifts the courier instead of being swallowed by the title.
+    expect(getFlightState(foundation).velocityY).toBeLessThan(0);
+  });
+
+  it('freezes a user pause until the pause button or a fresh press resumes it', () => {
+    const { foundation, services, showcase } = createFoundationHarness();
+    const connect = Reflect.get(foundation, 'handleLifecycleChange') as LifecycleListener;
+    const togglePause = Reflect.get(foundation, 'handlePauseToggle') as () => void;
+    services.lifecycle.setListener(connect);
+
+    togglePause();
+    const paused = getRunState(foundation);
+    for (let frame = 0; frame < 10; frame += 1) foundation.update(0, 50);
+    expect(getRunState(foundation)).toBe(paused);
+    expect(showcase.setPaused).toHaveBeenLastCalledWith(true);
+
+    togglePause();
+    expect(services.lifecycle.isPaused()).toBe(false);
+    expect(showcase.setPaused).toHaveBeenLastCalledWith(false);
+
+    togglePause();
+    services.input.pressPointer(1, 'touch');
+    foundation.update(0, 50);
+    expect(services.lifecycle.isPaused()).toBe(false);
+    // The first frame after a resume never carries paused time into the run.
+    foundation.update(0, 50);
+    foundation.update(0, 50);
+    expect(getRunMotionState(foundation).distance).toBeGreaterThan(paused.motion.distance);
+  });
+
+  it.each(['hidden', 'blur'] as const)(
+    'turns losing the app during a run (%s) into a pause that survives the return',
+    (reason) => {
+      const { foundation, services, showcase } = createFoundationHarness();
+      Reflect.set(foundation, 'directorMode', false);
+      services.lifecycle.setListener(
+        Reflect.get(foundation, 'handleLifecycleChange') as LifecycleListener,
+      );
+
+      services.lifecycle.pause(reason);
+      services.lifecycle.resume(reason);
+
+      expect(services.lifecycle.getSnapshot()).toEqual({ pauseReasons: ['user'], paused: true });
+      expect(showcase.setPaused).toHaveBeenLastCalledWith(true);
+    },
+  );
+
   it('enters death once and holds authoritative simulation throughout the fail state', () => {
-    const { foundation, instructions, services } = createFoundationHarness();
+    const { foundation, services, showcase } = createFoundationHarness();
     const { context: lowPhaseContext, stream: scheduledHazardStream } =
       createLowPhaseHazardStream(services);
     const collisionHazard = scheduledHazardStream.spawns.find(
@@ -626,10 +685,12 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(deadState.motion.distance).toBe(collisionHazard.hitbox.left);
     expect(deadState.finalResult).toBeDefined();
     expect(services.input.isThrustHeld()).toBe(false);
-    expect(instructions.setText).toHaveBeenCalledExactlyOnceWith(
-      expect.stringContaining('Delivery interrupted'),
+    expect(showcase.endRun).toHaveBeenCalledExactlyOnceWith(
+      deadState.finalResult,
+      expect.any(Number),
+      expect.any(Number),
+      true,
     );
-    expect(instructions.setText).toHaveBeenLastCalledWith(expect.stringContaining('Distanz'));
 
     for (let frame = 0; frame < 5; frame += 1) {
       foundation.update(0, 50);
@@ -651,7 +712,7 @@ describe('Foundation scene gameplay orchestration', () => {
       cameraResize,
       foundation,
       playerPresentation,
-      scrollingWorldPresentation,
+      cityBackdropPresentation,
       services,
       viewportService,
     } = createFoundationHarness();
@@ -683,7 +744,7 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(services.runMotion.getSnapshot()).toEqual(runTuningBefore);
     expect(getRunMotionState(foundation)).toEqual({ distance: 123 });
     expect(getHazardStream(foundation)).toBe(hazardStreamBeforeResize);
-    expect(scrollingWorldPresentation.render).toHaveBeenLastCalledWith(
+    expect(cityBackdropPresentation.render).toHaveBeenLastCalledWith(
       123,
       viewportService.getSnapshot(),
     );
@@ -798,7 +859,8 @@ describe('Foundation scene gameplay orchestration', () => {
 
     expect(getRunState(foundation).phase).toBe('running');
     expect(getFlightState(foundation)).toEqual({ positionY: -302, velocityY: 0 });
-    expect(playerPresentation.setPosition).toHaveBeenLastCalledWith(320, 28);
+    // The larger drawn courier keeps her horns on screen while the body rests on the ceiling.
+    expect(playerPresentation.setPosition).toHaveBeenLastCalledWith(320, 45);
     expect(playerPresentation.setScale).toHaveBeenLastCalledWith(1, 1);
     const motion = getRunMotionState(foundation);
     const naturallyProgressedStream = getHazardStream(foundation);
@@ -868,7 +930,7 @@ describe('Foundation scene gameplay orchestration', () => {
       generatedHazardPresentation,
       playerPresentation,
       scaleOff,
-      scrollingWorldPresentation,
+      cityBackdropPresentation,
       services,
     } = createFoundationHarness();
     const inputAdapter = { destroy: vi.fn() };
@@ -901,7 +963,7 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(directorPerformanceHud.destroy).toHaveBeenCalledOnce();
     expect(playerPresentation.destroy).toHaveBeenCalledOnce();
     expect(generatedHazardPresentation.destroy).toHaveBeenCalledOnce();
-    expect(scrollingWorldPresentation.destroy).toHaveBeenCalledOnce();
+    expect(cityBackdropPresentation.destroy).toHaveBeenCalledOnce();
     expect(inputAdapter.destroy).toHaveBeenCalledOnce();
     expect(lifecycleAdapter.destroy).toHaveBeenCalledOnce();
     expect(services.input.getSnapshot().gameplayBlocked).toBe(false);

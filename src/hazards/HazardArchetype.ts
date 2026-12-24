@@ -427,6 +427,15 @@ export const resolveTargetLockStrikeHitbox = (
   });
 };
 
+/**
+ * A Missile commits to one height and then crosses horizontally. Its possible heights exclude each
+ * other, so its swept range is not a wall: route checks must skip it and rely on warning and lock.
+ */
+export const isPlayerSeekingHazard = (
+  hazard: Readonly<Pick<BehavioralLogicalHazard, 'behavior'>>,
+): boolean =>
+  isTargetLockStrikeHazardBehavior(hazard.behavior) && hazard.behavior.missile !== undefined;
+
 /** Conservative authored extent used by the existing geometry/reachability validator. */
 export const getHazardSweptHitbox = (
   hazard: Readonly<LogicalHazard> & { readonly behavior: Readonly<HazardBehavior> },

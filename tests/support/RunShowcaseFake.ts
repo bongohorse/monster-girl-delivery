@@ -1,0 +1,17 @@
+import { vi } from 'vitest';
+import type { RunShowcase } from '../../src/game/RunShowcase';
+
+type ShowcaseMethod = Exclude<keyof RunShowcase, symbol>;
+
+/** Records how a scene drives the player-facing layer without needing Phaser display objects. */
+export const createRunShowcaseFake = () =>
+  ({
+    beginRun: vi.fn<RunShowcase['beginRun']>(),
+    destroy: vi.fn<RunShowcase['destroy']>(),
+    endRun: vi.fn<RunShowcase['endRun']>(),
+    layout: vi.fn<RunShowcase['layout']>(),
+    setPaused: vi.fn<RunShowcase['setPaused']>(),
+    showResult: vi.fn<RunShowcase['showResult']>(),
+    showTitle: vi.fn<RunShowcase['showTitle']>(),
+    update: vi.fn<RunShowcase['update']>(),
+  }) satisfies Record<ShowcaseMethod, unknown>;

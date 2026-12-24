@@ -52,8 +52,9 @@ const createTier = (definition: DifficultyTierDefinition): Readonly<DifficultyTi
   Object.freeze({ ...definition });
 
 /**
- * PROTOTYPE M5 feel-pass progression. Speed now carries more of the late-run intensity while
- * density, spacing and corridor pressure rise deliberately instead of all tightening at once.
+ * PROTOTYPE progression. Each tier starts as a handoff approach begins (`DeliveryTuning`), where no
+ * new encounter is due. The stream still holds the old speed until the previous wave has cleared, so
+ * the run gets faster a few seconds later; anything announcing it must watch the applied speed.
  */
 export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.freeze({
   tiers: Object.freeze([
@@ -65,51 +66,51 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
       minimumReactionSpacing: 96,
       minimumVerticalCorridor: 96,
       maximumPatternEntries: 3,
-      maximumHazardsPer1000Distance: 5,
+      maximumHazardsPer1000Distance: 6,
     }),
     createTier({
       id: 'tier-1',
-      startDistance: 3_000,
+      startDistance: 4_330,
       scrollSpeedMultiplier: 1.12,
       minimumReactionTimeSeconds: 1.95,
       minimumReactionSpacing: 96,
       minimumVerticalCorridor: 96,
       maximumPatternEntries: 3,
-      maximumHazardsPer1000Distance: 5,
+      maximumHazardsPer1000Distance: 6,
     }),
     createTier({
       id: 'tier-2',
-      startDistance: 7_000,
+      startDistance: 9_730,
       scrollSpeedMultiplier: 1.25,
       minimumReactionTimeSeconds: 1.9,
       minimumReactionSpacing: 94,
       minimumVerticalCorridor: 94,
       maximumPatternEntries: 3,
-      maximumHazardsPer1000Distance: 5,
+      maximumHazardsPer1000Distance: 6,
     }),
     createTier({
       id: 'tier-3',
-      startDistance: 12_000,
+      startDistance: 15_130,
       scrollSpeedMultiplier: 1.38,
       minimumReactionTimeSeconds: 1.85,
       minimumReactionSpacing: 92,
       minimumVerticalCorridor: 92,
       maximumPatternEntries: 4,
-      maximumHazardsPer1000Distance: 5.5,
+      maximumHazardsPer1000Distance: 6,
     }),
     createTier({
       id: 'tier-4',
-      startDistance: 18_000,
+      startDistance: 20_530,
       scrollSpeedMultiplier: 1.5,
       minimumReactionTimeSeconds: 1.8,
       minimumReactionSpacing: 90,
       minimumVerticalCorridor: 90,
       maximumPatternEntries: 4,
-      maximumHazardsPer1000Distance: 5.5,
+      maximumHazardsPer1000Distance: 6,
     }),
     createTier({
       id: 'tier-5',
-      startDistance: 26_000,
+      startDistance: 25_930,
       scrollSpeedMultiplier: 1.6,
       minimumReactionTimeSeconds: 1.75,
       minimumReactionSpacing: 88,

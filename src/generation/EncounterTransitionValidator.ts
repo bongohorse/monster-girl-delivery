@@ -2,7 +2,7 @@ import {
   assertValidFlightTuningValues,
   type FlightTuningValues,
 } from '../config/FlightTuningConfig';
-import { getHazardSweptHitbox } from '../hazards/HazardArchetype';
+import { getHazardSweptHitbox, isPlayerSeekingHazard } from '../hazards/HazardArchetype';
 import {
   assertValidPlayerCollisionExtents,
   type PrototypePlayerCollisionExtents,
@@ -99,6 +99,7 @@ const getEntryRequirement = (
   constraints: Readonly<PatternValidationConstraints>,
 ): Readonly<EncounterEntryRequirement> | null => {
   const relevantEntries = pattern.entries.filter((entry) => {
+    if (isPlayerSeekingHazard(entry)) return false;
     const sweptHitbox = getHazardSweptHitbox(entry);
     return (
       sweptHitbox.bottom > constraints.playableTop && sweptHitbox.top < constraints.playableBottom

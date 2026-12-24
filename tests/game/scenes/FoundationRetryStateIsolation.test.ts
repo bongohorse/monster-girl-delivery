@@ -33,6 +33,7 @@ import {
 } from '../../../src/systems/PrototypeDeathRetryFlow';
 import { createPrototypeRunResultSnapshot } from '../../../src/systems/PrototypeRunResult';
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
+import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
 
 vi.mock('phaser', () => ({
   Scale: { Events: { RESIZE: 'resize' } },
@@ -192,8 +193,8 @@ describe('Foundation M5 retry state isolation', () => {
       setScale: vi.fn(),
     };
     const generatedHazardPresentation = { sync: vi.fn() };
-    const scrollingWorldPresentation = { render: vi.fn() };
-    const instructions = { setText: vi.fn() };
+    const cityBackdropPresentation = { render: vi.fn(), setTier: vi.fn() };
+    const showcase = createRunShowcaseFake();
 
     Reflect.set(foundation, 'viewportService', viewportService);
     Reflect.set(foundation, 'hazardVerticalDomain', verticalDomain);
@@ -208,8 +209,8 @@ describe('Foundation M5 retry state isolation', () => {
     Reflect.set(foundation, 'deathRetryState', retryReadyState);
     Reflect.set(foundation, 'playerPresentation', playerPresentation);
     Reflect.set(foundation, 'generatedHazardPresentation', generatedHazardPresentation);
-    Reflect.set(foundation, 'scrollingWorldPresentation', scrollingWorldPresentation);
-    Reflect.set(foundation, 'instructions', instructions);
+    Reflect.set(foundation, 'cityBackdropPresentation', cityBackdropPresentation);
+    Reflect.set(foundation, 'showcase', showcase);
 
     services.input.setSpaceHeld(true);
     foundation.update(0, 0);

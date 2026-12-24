@@ -33,4 +33,27 @@ describe('LifecycleService', () => {
     expect(time.isPaused()).toBe(false);
     expect(time.update(1_000)).toBe(0);
   });
+
+  it('keeps a user pause through a background round trip and reports every change', () => {
+    const lifecycle = new LifecycleService(new TimeService(), new InputService());
+    const changes: Array<readonly [boolean, string]> = [];
+    lifecycle.setListener((paused, reason) => changes.push([paused, reason]));
+
+    lifecycle.pause('user');
+    lifecycle.pause('hidden');
+    lifecycle.resume('hidden');
+    expect(lifecycle.isPausedBy('user')).toBe(true);
+    expect(lifecycle.isPausedBy('hidden')).toBe(false);
+    lifecycle.resume('user');
+
+    expect(changes).toEqual([
+      [true, 'user'],
+      [true, 'hidden'],
+      [true, 'hidden'],
+      [false, 'user'],
+    ]);
+    lifecycle.setListener(null);
+    lifecycle.pause('user');
+    expect(changes).toHaveLength(4);
+  });
 });

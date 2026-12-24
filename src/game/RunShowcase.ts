@@ -1,0 +1,236 @@
+import type { Scene } from 'phaser';
+import type { AudioService } from '../audio/AudioService';
+import type { ViewportSnapshot } from '../core/ViewportService';
+import { RunEffects } from '../entities/RunEffects';
+import type { SaveManager } from '../persistence/SaveManager';
+import type { ParcelDeliveryRoute } from '../systems/ParcelDelivery';
+import {
+  calculateDeliveryReward,
+  type PrototypeRunResultSnapshot,
+} from '../systems/PrototypeRunResult';
+import type { PrototypeRunState } from '../systems/PrototypeRunSimulation';
+import { type RunEvent, readRunEvents } from '../systems/RunEvents';
+import { GAME_TEXT } from '../ui/GameText';
+import { getUiScale } from '../ui/GameTextStyle';
+import { RunHud } from '../ui/RunHud';
+import { PausePanel, ResultPanel, TitlePanel } from '../ui/RunPanels';
+
+export interface RunShowcaseServices {
+  readonly audio: AudioService;
+  readonly save: SaveManager;
+}
+
+export interface RunShowcaseFrame {
+  readonly courierScale: number;
+  readonly courierX: number;
+  readonly courierY: number;
+  readonly deliveryRoute: Readonly<ParcelDeliveryRoute> | undefined;
+  readonly runState: Readonly<PrototypeRunState>;
+  /** Applied speed, which trails the tier until older encounters have cleared. */
+  readonly scrollSpeed: number;
+  readonly thrustHeld: boolean;
+  readonly tierIndex: number;
+  /** Identities of hazards whose telegraph is currently announcing danger. */
+  readonly warningCount: number;
+}
+
+/**
+ * Everything around the run that the player sees or hears: HUD, title, results, pause, effects and
+ * sound. It consumes authoritative snapshots and can be removed without changing a single run.
+ */
+export class RunShowcase {
+  private readonly effects: RunEffects;
+  private readonly hud: RunHud;
+  private readonly pausePanel: PausePanel;
+  private readonly resultPanel: ResultPanel;
+  private readonly titlePanel: TitlePanel;
+  private bestBeforeRun: number;
+  private newRecord = false;
+  private observed: Readonly<PrototypeRunState> | null = null;
+  private scrollSpeed = Number.POSITIVE_INFINITY;
+  private viewport: Readonly<ViewportSnapshot> | null = null;
+  private warningCount = 0;
+
+  constructor(
+    scene: Scene,
+    private readonly services: Readonly<RunShowcaseServices>,
+    onPauseToggle: () => void,
+  ) {
+    this.bestBeforeRun = services.save.getSnapshot().bestDistance;
+    this.effects = new RunEffects(scene);
+    this.titlePanel = new TitlePanel(scene);
+    this.resultPanel = new ResultPanel(scene);
+    this.pausePanel = new PausePanel(scene);
+    this.hud = new RunHud(scene, {
+      onMuteToggle: this.toggleMute,
+      onPauseToggle: () => {
+        services.audio.play('tap');
+        onPauseToggle();
+      },
+    });
+    const { muted } = services.save.getSnapshot();
+    services.audio.setMuted(muted);
+    this.hud.setMuted(muted);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pointerdown', services.audio.unlock);
+      window.addEventListener('pointerup', services.audio.unlock);
+      window.addEventListener('keydown', services.audio.unlock);
+    }
+  }
+
+  showTitle(): void {
+    this.hud.setRunning(false);
+    this.titlePanel.show(this.services.save.getSnapshot().bestDistance);
+    this.services.audio.setMood('calm');
+  }
+
+  beginRun(fromTitle: boolean): void {
+    if (fromTitle) this.titlePanel.hide();
+    this.resultPanel.hide();
+    this.bestBeforeRun = this.services.save.getSnapshot().bestDistance;
+    this.newRecord = false;
+    this.observed = null;
+    this.scrollSpeed = Number.POSITIVE_INFINITY;
+    this.warningCount = 0;
+    this.hud.setRunning(true);
+    this.services.audio.setMood('run', 0);
+    this.services.audio.play('start');
+  }
+
+  update(frame: Readonly<RunShowcaseFrame>): void {
+    const { courierScale, courierX, courierY, deliveryRoute, runState } = frame;
+    const running = runState.phase === 'running';
+    this.effects.setThrust(running && frame.thrustHeld, courierX, courierY, courierScale);
+    this.services.audio.setThrust(running && frame.thrustHeld);
+    this.services.audio.update();
+    if (!running) return;
+
+    if (this.observed) {
+      for (const event of readRunEvents(this.observed, runState)) {
+        this.celebrate(event, courierX, courierY);
+      }
+    }
+    this.observed = runState;
+    if (frame.warningCount > this.warningCount) this.services.audio.play('warning');
+    this.warningCount = frame.warningCount;
+    if (frame.scrollSpeed > this.scrollSpeed) {
+      this.services.audio.setMood('run', frame.tierIndex);
+      this.services.audio.play('speed-up');
+      if (this.viewport) {
+        this.effects.speedUp(this.viewport.width, this.viewport.height, GAME_TEXT.speedUp);
+      }
+    }
+    this.scrollSpeed = frame.scrollSpeed;
+
+    const { delivery, motion } = runState;
+    const carrying = delivery?.phase === 'carrying';
+    const deliveries = delivery?.completedCount ?? 0;
+    const stop = carrying ? deliveryRoute?.recipient : deliveryRoute?.pickup;
+    this.hud.update({
+      bestDistance: this.bestBeforeRun,
+      carrying,
+      coins: (runState.collectibles?.earnedReward ?? 0) + calculateDeliveryReward(deliveries),
+      customerIndex: deliveryRoute?.customerIndex ?? 0,
+      deliveries,
+      distanceToStop: stop ? stop.runDistance - motion.distance : null,
+      runDistance: motion.distance,
+    });
+  }
+
+  endRun(
+    result: Readonly<PrototypeRunResultSnapshot>,
+    courierX: number,
+    courierY: number,
+    countsForRecord: boolean,
+  ): void {
+    this.newRecord = countsForRecord && this.services.save.recordRunDistance(result.finalDistance);
+    this.effects.setThrust(false, courierX, courierY, 1);
+    this.effects.death(courierX, courierY);
+    this.services.audio.setThrust(false);
+    this.services.audio.setMood('calm');
+    this.services.audio.play('death');
+  }
+
+  showResult(
+    result: Readonly<PrototypeRunResultSnapshot>,
+    revealedDeliveries: number,
+    retryReady: boolean,
+  ): void {
+    this.hud.setRunning(false);
+    this.resultPanel.show({
+      newRecord: this.newRecord,
+      previousBest: this.bestBeforeRun,
+      result,
+      retryReady,
+      revealedDeliveries,
+    });
+    if (retryReady && this.newRecord) this.services.audio.play('record');
+  }
+
+  setPaused(paused: boolean): void {
+    this.pausePanel.setVisible(paused);
+    this.hud.setPaused(paused);
+  }
+
+  layout(viewport: Readonly<ViewportSnapshot>, resolution: number): void {
+    this.viewport = viewport;
+    const textResolution = resolution * getUiScale(viewport);
+    for (const part of [this.hud, this.titlePanel, this.resultPanel, this.pausePanel]) {
+      part.setResolution(textResolution);
+      part.layout(viewport);
+    }
+    this.effects.setResolution(resolution);
+  }
+
+  destroy(): void {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pointerdown', this.services.audio.unlock);
+      window.removeEventListener('pointerup', this.services.audio.unlock);
+      window.removeEventListener('keydown', this.services.audio.unlock);
+    }
+    this.services.audio.destroy();
+    this.effects.destroy();
+    this.hud.destroy();
+    this.titlePanel.destroy();
+    this.resultPanel.destroy();
+    this.pausePanel.destroy();
+  }
+
+  private readonly toggleMute = (): void => {
+    const muted = !this.services.save.getSnapshot().muted;
+    this.services.save.setMuted(muted);
+    this.services.audio.setMuted(muted);
+    this.hud.setMuted(muted);
+    if (!muted) this.services.audio.play('tap');
+  };
+
+  private celebrate(event: RunEvent, x: number, y: number): void {
+    const { audio } = this.services;
+    switch (event.kind) {
+      case 'coins':
+        audio.play('coin');
+        this.effects.coins(x, y);
+        break;
+      case 'graze':
+        audio.play('graze');
+        this.effects.graze(x, y, GAME_TEXT.graze);
+        break;
+      case 'pickup':
+        audio.play('pickup');
+        this.effects.pickup(x, y, GAME_TEXT.parcelPickup);
+        break;
+      case 'delivered': {
+        const bonus =
+          calculateDeliveryReward(event.completedCount) -
+          calculateDeliveryReward(Math.max(0, event.completedCount - 1));
+        audio.play('delivered');
+        this.effects.delivered(x, y, `${GAME_TEXT.handoff} +${bonus}`);
+        break;
+      }
+      case 'missed':
+        audio.play('missed');
+        this.effects.missed(x, y, GAME_TEXT.missedHandoff);
+        break;
+    }
+  }
+}

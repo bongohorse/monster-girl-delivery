@@ -10,6 +10,8 @@ export const PARCEL_HANDOFF_HALF_WIDTH = 52;
 export const PARCEL_HANDOFF_HALF_HEIGHT = 72;
 
 export interface ParcelDeliveryRoute {
+  /** Position in the run's queue of customers; missed handoffs advance it too. */
+  readonly customerIndex: number;
   readonly id: string;
   readonly pickup: Readonly<{ runDistance: number; y: number }>;
   readonly recipient: Readonly<{ runDistance: number; y: number }>;
