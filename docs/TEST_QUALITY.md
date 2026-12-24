@@ -163,17 +163,9 @@ Run:
 bun run test:coverage
 ```
 
-`@vitest/coverage-istanbul@5.0.1` is a pinned devDependency and is recorded in `bun.lock`. The command itself only runs coverage; it does not install or mutate dependencies.
+`@vitest/coverage-istanbul` is a pinned devDependency recorded in `bun.lock`. The command itself only runs coverage; it does not install or mutate dependencies.
 
-The coverage command explicitly invokes Vitest with Node:
-
-```text
-node ./node_modules/vitest/vitest.mjs run --coverage.enabled
-```
-
-A clean GitHub-runner probe in PR #373 / CI #956 confirmed the existing Vitest CLI also executed under Node 22.23.2 in that environment: `process.release.name === "node"` and `process.versions.bun === undefined`. This matters because `bun run` is a package-script launcher and respects a CLI's Node shebang unless Bun runtime execution is explicitly forced.
-
-Istanbul remains the selected provider because it is runtime-independent and produces the branch-level instrumentation needed by the audit. The choice is not based on the false assumption that invoking the package script with Bun necessarily means Vitest itself runs in Bun.
+Vitest runs on Bun here: `scripts/assets/run.ts` starts it with the Bun executable that runs the script, as it does for `bun run test`. Istanbul remains the selected provider because it is runtime-independent and produces the branch-level instrumentation needed by the audit.
 
 ## Coverage output
 
@@ -199,15 +191,12 @@ Normal PR CI remains:
 3. Vitest;
 4. production build.
 
-Coverage is available separately through the manually triggered **Coverage audit** GitHub Actions workflow. It uses the locked dependency graph, runs coverage on an explicitly configured Node runtime, and uploads the full `coverage/` directory as an artifact.
+Coverage is available separately through the manually triggered **Coverage audit** GitHub Actions workflow. It uses the locked dependency graph, runs coverage on the pinned Bun version, and uploads the full `coverage/` directory as an artifact.
 
 The artifact includes:
 
 - HTML/JSON coverage reports;
-- commit SHA through `run-metadata.json`;
-- Node runtime metadata;
-- Bun version;
-- the Vitest CLI shebang.
+- commit SHA, workflow run and Bun version through `run-metadata.json`.
 
 This keeps the coverage command continuously executable without imposing its extra cost on every PR.
 
