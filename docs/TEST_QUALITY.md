@@ -211,50 +211,7 @@ The artifact includes:
 
 This keeps the coverage command continuously executable without imposing its extra cost on every PR.
 
-## Gate 1 baseline
-
-Clean GitHub runner evidence from PR #372 / CI #952:
-
-| Scope | Statements | Branches | Functions | Lines |
-| --- | ---: | ---: | ---: | ---: |
-| All `src/**/*.ts` | 91.29% | 83.12% | 95.03% | 91.43% |
-| `src/systems` | 88.43% | 86.34% | 94.56% | 88.54% |
-| `src/hazards` | 90.81% | 85.97% | 97.58% | 90.75% |
-| `src/generation` | 93.37% | 86.90% | 99.23% | 93.50% |
-| `src/game/scenes` | 85.11% | 64.06% | 72.58% | 85.24% |
-
-The same coverage run kept all **112 test files / 809 tests** green.
-
-Normal Vitest on that runner took about **22.95 s**. The Istanbul coverage run took about **36.57 s**, before setup/build overhead. Coverage therefore remains a deliberate audit workflow rather than a default PR gate.
-
-### First audit candidates
-
-These are priorities for inspection, not proof that a bug or missing test exists:
-
-| File | Statements | Branches | Functions | Lines | Why inspect |
-| --- | ---: | ---: | ---: | ---: | --- |
-| `src/systems/PrototypeCollectibles.ts` | 66.87% | 58.33% | 68.75% | 67.29% | pickup/death ordering and collectible broadphase are gameplay authority |
-| `src/game/scenes/Foundation.ts` | 84.73% | 63.77% | 75.00% | integration/orchestration contains many runtime branches |
-| `src/generation/CollectibleFormationGenerator.ts` | 85.84% | 67.85% | 100% | generated collectible behavior and formation validation |
-| `src/hazards/PrototypeLaserHazard.ts` | 80.64% | 67.56% | 100% | hazard geometry/lifecycle boundaries |
-| `src/generation/PrototypeLaserLaneCatalog.ts` | 80.82% | 64.44% | 94.44% | lane/catalog boundary cases |
-| `src/systems/HazardCollision.ts` | 89.90% | 85.84% | 100% | high-risk collision authority despite relatively strong coverage |
-
-Coverage alone does not determine priority. Gate work also considers gameplay impact, prior regressions, complexity, and assertion quality.
-
-Useful stronger-coverage examples:
-
-- `PrototypeRunSimulation.ts`: 100% statements/branches/functions/lines;
-- `PrototypeGraze.ts`: 95.30% statements and 92.30% branches;
-- `VerticalFlightSimulation.ts`: 94.90% statements and 93.23% branches.
-
-Those values do not remove the need for independent reference cases or mutation testing.
-
-Entry/browser wiring such as `src/main.ts` and `Boot.ts` appears at 0% under the Node suite. The browser/runtime-smoke gate owns that gap rather than padding it with low-value Node mocks.
-
 ## Sampling evidence limits
-
-Gate 5's cross-subsystem evidence matrix, seed-preservation rule, and test-order/isolation audit are documented in [`TEST_QUALITY_GATE5_EVIDENCE_MATRIX.md`](TEST_QUALITY_GATE5_EVIDENCE_MATRIX.md).
 
 A finer numerical sampler is not automatically a correctness oracle.
 
@@ -270,8 +227,6 @@ Frame-partition evidence proves a defined determinism contract, not absolute phy
 
 ## Determinism contract
 
-Gate 5 deterministic Collectibles evidence and the explicit terminal endpoint limitation are documented in [`TEST_QUALITY_DETERMINISM_GATE5.md`](TEST_QUALITY_DETERMINISM_GATE5.md).
-
 Cross-frame-rate comparisons must specify:
 
 - identical seed and initial state;
@@ -279,6 +234,8 @@ Cross-frame-rate comparisons must specify:
 - the same comparison time/horizon;
 - exact equality for discrete events, IDs, counts and rewards where the model promises exactness;
 - documented numerical tolerances for continuous quantities where exact equality is not the contract.
+
+The run end stores the endpoint of the enclosing step. Recorded death time, final distance and score may therefore differ between frame schedules; do not assert them equal.
 
 Randomized failures must preserve the failing seed. Where practical, minimize/shrink the counterexample. Flake investigations should vary ordering and process/isolation conditions instead of relying only on repeated identical runs.
 
@@ -290,15 +247,11 @@ This layer covers DOM, Phaser, canvas, browser input, resize and lifecycle integ
 
 ## Mutation-testing interpretation
 
-The bounded Collectibles pilot, exact mutation ranges, reproducibility check, result classification and evidence are documented in [`TEST_QUALITY_STRYKER_GATE3.md`](TEST_QUALITY_STRYKER_GATE3.md).
-
-Gate 4 survivor hardening, performance-work evidence and the remaining justified survivor set are documented in [`TEST_QUALITY_STRYKER_GATE4.md`](TEST_QUALITY_STRYKER_GATE4.md).
-
-Gate 5 begins with independently solved Collectibles contact-time references documented in [`TEST_QUALITY_COLLISION_REFERENCE_GATE5.md`](TEST_QUALITY_COLLISION_REFERENCE_GATE5.md).
+The repository ships no mutation tool. Use narrow temporary faults, or set a tool up for the audit that needs one. Reject any result where the focused tests did not actually run.
 
 Mutation testing measures whether tests detect changes; it does not prove that the expected behavior is correct.
 
-Every pilot report records separate counts for:
+A tool-based report records separate counts for:
 
 - killed by an assertion/test failure;
 - survived;
@@ -321,15 +274,13 @@ For important killed mutants, confirm that the test failed for the expected game
 
 ## Collectibles audit procedure
 
-Detailed Gate 2 contract, executed fault-injection evidence, exact commits and remaining limits are recorded in [`TEST_QUALITY_COLLECTIBLES_GATE2.md`](TEST_QUALITY_COLLECTIBLES_GATE2.md).
+These rules are protected by [`PrototypeCollectiblesAuthorityAudit.test.ts`](../tests/systems/PrototypeCollectiblesAuthorityAudit.test.ts) and [`PrototypeCollectiblesReferenceOracle.test.ts`](../tests/systems/PrototypeCollectiblesReferenceOracle.test.ts):
 
-The first Gate 2 slice is intentionally small. Audit these rules before expanding scope:
-
-1. **pickup boundary** — define analytically what counts as outside, exactly on the boundary, and inside;
+1. **pickup boundary** — pickup needs positive-area overlap; an exact edge touch does not count;
 2. **single award** — one collectible occurrence can increase reward/count at most once;
-3. **death ordering** — when lethal contact precedes or coincides with pickup according to the game rule, state the expected outcome independently.
+3. **death ordering** — a pickup before lethal contact counts, one after it does not, and an exact tie goes to the pickup while the run still ends.
 
-For each rule:
+To audit a rule:
 
 1. write the rule/oracle in the test or supporting documentation;
 2. add the smallest focused behavioral test;

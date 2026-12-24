@@ -29,7 +29,6 @@
     "typecheck": "bun scripts/assets/run.ts typecheck --noEmit",
     "test": "bun scripts/assets/run.ts test run",
     "test:coverage": "bun scripts/assets/run.ts test run --coverage.enabled",
-    "test:mutation:collectibles": "stryker run stryker.collectibles.config.mjs",
     "android:sync": "bun run build && node scripts/verify-android-launcher-assets.mjs && cap sync android",
     "android:open": "bun run android:sync && cap open android",
     "android:debug": "bun run android:sync && node scripts/android-gradle.mjs assembleDebug",
@@ -44,7 +43,6 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
     "@capacitor/cli": "8.7.2",
-    "@stryker-mutator/core": "10.2.0",
     "@types/node": "26.6.12",
     "@vitest/coverage-istanbul": "5.1.2",
     "sharp": "0.35.6",
