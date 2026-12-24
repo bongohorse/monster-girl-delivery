@@ -190,7 +190,7 @@ install
 → production build
 ```
 
-Additional path-filtered or manual evidence workflows are not part of every PR by default. In particular, the browser-runtime smoke runs for browser/runtime-relevant paths, while coverage, mutation and stability audits remain targeted diagnostics under [`docs/TEST_QUALITY.md`](docs/TEST_QUALITY.md).
+Additional path-filtered or manual evidence workflows are not part of every PR by default. In particular, the browser-runtime smoke runs for browser/runtime-relevant paths, while coverage and stability audits remain targeted diagnostics under [`docs/TEST_QUALITY.md`](docs/TEST_QUALITY.md).
 
 `main` may additionally deploy the validated game package to GitHub Pages. The Pages workflow builds `dist`, checks it and starts it in a real Chromium. PRs upload a reviewable `pages-preview-<sha>` artifact and evidence without publishing.
 
