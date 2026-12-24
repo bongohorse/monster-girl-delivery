@@ -8,7 +8,7 @@ import { RESTING_HEAD } from '../entities/CourierTumble';
 import { resolveDistrictStretch } from '../entities/DistrictPlan';
 import type { DragonMouth } from '../entities/DragonMountPresentation';
 import type { District } from '../entities/GameArt';
-import type { ScreenPoint } from '../entities/HazardBlastPoints';
+import type { ScreenPoint } from '../entities/HazardPlaces';
 import { RecordMark } from '../entities/RecordMark';
 import { RunEffects } from '../entities/RunEffects';
 import type { SaveManager } from '../persistence/SaveManager';

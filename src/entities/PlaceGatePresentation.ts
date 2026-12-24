@@ -10,17 +10,64 @@ import {
   GATE_REACH,
   type GateHalf,
 } from './GateGeometry';
+import {
+  GATE_OPENING_EDGE,
+  GATE_OPENING_LIMIT,
+  type GateOpenings,
+  resolveGateOpenings,
+} from './GateOpenings';
+import type { HazardSpan } from './HazardPlaces';
 import type { StreetLights } from './StreetLights';
 import { STREET_HORIZON } from './StreetProjection';
 
 /** Behind the residents, in front of the houses. */
 const BACK_DEPTH = -66;
-/** In front of the residents, but behind every danger: the pillar never hides what lies ahead. */
-const FRONT_DEPTH = -52;
-/** In front of the courier while she flies through. */
-const PASSING_DEPTH = 5;
-/** She cannot react to anything closer than this any more. */
-const PASSING_REACH = 80;
+/** In front of dangers, coins, courier and parcel, but below the warnings. */
+const FRONT_DEPTH = 27;
+/** Below the sky, where the front half is only worked out for its screen. */
+const HIDDEN_DEPTH = -200;
+
+/**
+ * The front half is drawn like the walls in old games: where a danger or the courier passes behind
+ * it, the stone dissolves into a grid of small cells and the street behind it shows through. So the
+ * pillar stands in front of everything and still hides nothing she has to react to.
+ */
+const SCREEN = { cell: 1.5, share: 0.125 } as const;
+
+/** Each cell of a fixed 4 x 4 pattern is either stone or completely open. */
+const SCREEN_FRAGMENT = `
+#pragma phaserTemplate(shaderName)
+precision highp float;
+uniform sampler2D uPicture;
+uniform float uCell;    // size of a cell in pixels of the screen
+uniform float uEdge;    // width of the edge of an opening
+uniform float uShare;   // stone that is left in an opening
+uniform vec4 uPlace;    // left, top, width and height of the picture
+uniform vec4 uLines[${GATE_OPENING_LIMIT}];
+uniform float uRadii[${GATE_OPENING_LIMIT}];
+varying vec2 outTexCoord;
+
+float rankOfTwo (vec2 cell)
+{
+  return mod(cell.x * 2.0 + cell.y * 3.0, 4.0);
+}
+
+void main ()
+{
+  vec2 at = uPlace.xy + vec2(outTexCoord.x, 1.0 - outTexCoord.y) * uPlace.zw;
+  float away = 1e5;
+  for (int i = 0; i < ${GATE_OPENING_LIMIT}; i++) {
+    vec2 from = at - uLines[i].xy;
+    vec2 way = uLines[i].zw - uLines[i].xy;
+    float along = clamp(dot(from, way) / max(dot(way, way), 1e-4), 0.0, 1.0);
+    away = min(away, length(from - way * along) - uRadii[i]);
+  }
+  float stone = mix(uShare, 1.0, smoothstep(0.0, uEdge, away));
+  vec2 cell = floor(gl_FragCoord.xy / uCell);
+  float rank = rankOfTwo(mod(cell, 2.0)) * 4.0 + rankOfTwo(mod(floor(cell / 2.0), 2.0));
+  gl_FragColor = (rank + 0.5) / 16.0 < stone ? texture2D(uPicture, outTexCoord) : vec4(0.0);
+}
+`;
 
 /** The eye looks straight ahead here, because the gate is taller than the screen. */
 const EYE_DISTANCE = 400;
@@ -130,6 +177,8 @@ interface GateSide {
   readonly glow: GameObjects.Image;
   readonly lamp: GameObjects.Light3D;
   readonly parts: Readonly<Record<keyof GateHalf, GameObjects.Mesh3D>>;
+  /** What the player sees of this half. */
+  readonly picture: GameObjects.Shader | GameObjects.World3D;
   readonly side: (typeof SIDES)[number];
   readonly world: GameObjects.World3D;
 }
@@ -140,6 +189,7 @@ export class PlaceGatePresentation {
   private readonly sides: ReadonlyArray<GateSide>;
   /** Where each picture lies beside the middle of the screen, in halves of its width. */
   private readonly sights: Record<(typeof SIDES)[number], number> = { back: 0, front: 0 };
+  private openings: Readonly<GateOpenings> = resolveGateOpenings([], 0, 0, 0);
   private place: District | null = null;
 
   constructor(private readonly scene: Scene) {
@@ -151,7 +201,7 @@ export class PlaceGatePresentation {
       const world = scene.add
         .world3D(0, 0, 16, 16)
         .setOrigin(0, 0)
-        .setDepth(depth)
+        .setDepth(side === 'back' ? depth : HIDDEN_DEPTH)
         .setVisible(false);
       world.camera
         .setPosition(0, STREET_HORIZON, EYE_DISTANCE)
@@ -178,6 +228,7 @@ export class PlaceGatePresentation {
         glow: addArt(scene, 'glow', depth + 0.5).setVisible(false),
         lamp,
         parts,
+        picture: side === 'back' ? world : this.createScreen(world),
         side,
         world,
       };
@@ -188,7 +239,6 @@ export class PlaceGatePresentation {
   render(
     next: District,
     borderX: number,
-    playerScreenX: number,
     viewport: Readonly<StageView>,
     streetLights: StreetLights,
   ): void {
@@ -208,18 +258,10 @@ export class PlaceGatePresentation {
       .setPosition(width / 2 + x * backScale, feetY - STREET_HORIZON * (1 - backScale))
       .setDisplaySize(SHADOW.width, SHADOW.height)
       .setVisible(true);
-    for (const { glow, side, world } of this.sides) {
+    for (const { glow, picture, side, world } of this.sides) {
       const [lampX, lampY, lampZ] = GATE_LAMPS[side];
       const scale = scaleAt(lampZ);
       const screenX = width / 2 + (x + lampX) * scale;
-      if (side === 'front') {
-        const depth =
-          screenX - REACH / 2 < playerScreenX + PASSING_REACH ? PASSING_DEPTH : FRONT_DEPTH;
-        if (world.depth !== depth) {
-          world.setDepth(depth);
-          glow.setDepth(depth + 0.5);
-        }
-      }
       // A narrow picture that follows the gate, instead of one as large as the screen.
       const [far, near] = GATE_REACH[side];
       const sizes = [scaleAt(far), scaleAt(near)];
@@ -234,7 +276,9 @@ export class PlaceGatePresentation {
       if (world.width !== textureWidth || world.height !== textureHeight) {
         world.resize(textureWidth, textureHeight);
       }
-      world
+      // A 3D world is only worked out while it is on the screen; one pixel below the sky will do.
+      if (picture !== world) world.setDisplaySize(1, 1).setVisible(true);
+      picture
         .setPosition(width / 2 + middle - strip / 2, feetY - STREET_HORIZON - HALF_HEIGHT)
         .setDisplaySize(strip, HALF_HEIGHT * 2)
         .setVisible(true);
@@ -257,20 +301,67 @@ export class PlaceGatePresentation {
     }
   }
 
+  /** Opens the front pillar where something passes behind it. Asks only while it is in sight. */
+  open(getSpans: () => ReadonlyArray<Readonly<HazardSpan>>): void {
+    const { picture } = this.sides[1] as GateSide;
+    if (!picture.visible) return;
+    const right = picture.x + picture.displayWidth;
+    this.openings = resolveGateOpenings(
+      getSpans(),
+      picture.x,
+      right,
+      picture.y + picture.displayHeight,
+    );
+  }
+
   hide(): void {
     this.shadow.setVisible(false);
-    for (const { glow, world } of this.sides) {
+    for (const { glow, picture, world } of this.sides) {
       world.setVisible(false);
+      picture.setVisible(false);
       glow.setVisible(false);
     }
   }
 
   destroy(): void {
     this.shadow.destroy();
-    for (const { glow, world } of this.sides) {
+    for (const { glow, picture, world } of this.sides) {
+      if (picture !== world) picture.destroy();
       world.destroy();
       glow.destroy();
     }
+  }
+
+  private createScreen(world: GameObjects.World3D): GameObjects.Shader {
+    const screen: GameObjects.Shader = this.scene.add
+      .shader(
+        {
+          fragmentSource: SCREEN_FRAGMENT,
+          name: 'GateScreen',
+          setupUniforms: (setUniform: (name: string, value: unknown) => void) => {
+            const { displayHeight, displayWidth, x, y } = screen;
+            setUniform('uPicture', 0);
+            setUniform(
+              'uCell',
+              Math.max(1, Math.round(SCREEN.cell * this.scene.cameras.main.zoom)),
+            );
+            setUniform('uEdge', GATE_OPENING_EDGE);
+            setUniform('uShare', SCREEN.share);
+            setUniform('uPlace', [x, y, displayWidth, displayHeight]);
+            setUniform('uLines[0]', this.openings.lines);
+            setUniform('uRadii[0]', this.openings.radii);
+          },
+        },
+        0,
+        0,
+        1,
+        1,
+        [world.texture],
+      )
+      .setOrigin(0, 0)
+      .setDepth(FRONT_DEPTH)
+      .setVisible(false);
+    return screen;
   }
 
   /**

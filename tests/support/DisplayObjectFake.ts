@@ -32,6 +32,8 @@ export interface DisplayObjectFake {
   texture: string;
   tint: number;
   tilePositionX: number;
+  /** What a shader hands to its program when it is drawn. */
+  uniforms?: () => Readonly<Record<string, unknown>>;
   visible: boolean;
   width: number;
   height: number;
@@ -103,7 +105,8 @@ export const createDisplayScene = (
     };
     adopt(children);
     const setters: Record<string, (...args: number[]) => void> = {
-      setDisplaySize: (w = 0, h = 0) => Object.assign(state, { height: h, width: w }),
+      setDisplaySize: (w = 0, h = 0) =>
+        Object.assign(state, { displayHeight: h, displayWidth: w, height: h, width: w }),
       setPosition: (px = 0, py = 0) => Object.assign(state, { x: px, y: py }),
       setRotation: (rotation = 0) => Object.assign(state, { rotation }),
       setScale: (sx = 1, sy = sx) => Object.assign(state, { scaleX: sx, scaleY: sy }),
@@ -176,8 +179,28 @@ export const createDisplayScene = (
       particles: (x: number, y: number, key: string) => create('particles', x, y, key),
       rectangle: (x: number, y: number, width: number, height: number) =>
         create('rectangle', x, y, 'rectangle', width, height),
-      shader: (_config: unknown, x: number, y: number, width: number, height: number) =>
-        create('shader', x, y, 'shader', width, height, undefined, [], { textures: [] }),
+      shader: (
+        config: { setupUniforms: (set: (name: string, value: unknown) => void) => void },
+        x: number,
+        y: number,
+        width: number,
+        height: number,
+      ) => {
+        const shader = create('shader', x, y, 'shader', width, height, undefined, [], {
+          textures: [],
+        });
+        const state = objects[objects.length - 1];
+        if (state) {
+          state.uniforms = () => {
+            const values: Record<string, unknown> = {};
+            config.setupUniforms((name, value) => {
+              values[name] = value;
+            });
+            return values;
+          };
+        }
+        return shader;
+      },
       tileSprite: (x: number, y: number, width: number, height: number, key: string) =>
         create('tileSprite', x, y, key, width, height),
       text: (x: number, y: number) => create('text', x, y, 'text'),

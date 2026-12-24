@@ -40,7 +40,7 @@ import { FirstDeliveryPresentation } from '../../entities/FirstDeliveryPresentat
 import { DISTRICTS } from '../../entities/GameArt';
 import { GeneratedCollectiblePresentation } from '../../entities/GeneratedCollectiblePresentation';
 import { GeneratedHazardPresentation } from '../../entities/GeneratedHazardPresentation';
-import { getBlastPoints, type ScreenPoint } from '../../entities/HazardBlastPoints';
+import { getBlastPoints, getHazardSpans, type ScreenPoint } from '../../entities/HazardPlaces';
 import { isBankCoinDrawn, PiggyBankPresentation } from '../../entities/PiggyBankPresentation';
 import { PrototypePlayerPresentation } from '../../entities/PrototypePlayerPresentation';
 import { StreetLifePresentation } from '../../entities/StreetLifePresentation';
@@ -167,6 +167,8 @@ const RESULT_SKIP_SECONDS = 0.6;
 /** Counts the deliveries one by one once the card is open. */
 const DELIVERY_RESULT_REVEAL_SECONDS = 0.45;
 const TITLE_DRIFT_SPEED = 190;
+/** She stays in sight behind a gate, with her jets and the back of her dragon. */
+const COURIER_RADIUS = 40;
 
 type StreetGlow = Pick<StreetLight, 'color' | 'intensity' | 'radius'>;
 const STREET_GLOWS = {
@@ -1667,6 +1669,7 @@ export class Foundation extends Scene {
       this.telegraphedHazardState,
       {
         courierX: getPrototypePlayerX(viewport),
+        height: viewport.height,
         projection: getPrototypeVerticalProjection(viewport),
         runDistance: this.runState.motion.distance,
         simulationSeconds: this.runState.motion.simulationSeconds ?? 0,
@@ -1962,6 +1965,18 @@ export class Foundation extends Scene {
       viewport,
       this.streetLights,
     );
+    const courier = { x: playerScreenX, y: courierScreenY };
+    this.cityBackdropPresentation?.openGate(() => [
+      { from: courier, radius: COURIER_RADIUS, to: courier },
+      ...getHazardSpans(activeHazards, this.telegraphedHazardState, {
+        courierX: playerScreenX,
+        height: viewport.height,
+        projection,
+        runDistance: motion.distance,
+        simulationSeconds: motion.simulationSeconds ?? 0,
+        width: viewport.width,
+      }),
+    ]);
     this.streetLifePresentation?.render(
       motion.distance + idleDistance,
       this.scenerySeconds,

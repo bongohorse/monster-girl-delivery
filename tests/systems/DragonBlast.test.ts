@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
-import { getBlastPoints } from '../../src/entities/HazardBlastPoints';
+import { getBlastPoints } from '../../src/entities/HazardPlaces';
 import { laser, missile, spike, zapper } from '../../src/generation/EncounterParts';
 import { ENDLESS_ENCOUNTER_SEGMENTS } from '../../src/generation/EndlessEncounterCatalog';
 import {
@@ -103,6 +103,7 @@ describe('DragonBlast', () => {
       { positionY: 180, runDistance: LANTERN },
     );
     const points = getBlastPoints(spawns, telegraphed, {
+      height: 480,
       courierX: 200,
       projection: { offsetY: 0, scaleY: 1 },
       runDistance: LANTERN,

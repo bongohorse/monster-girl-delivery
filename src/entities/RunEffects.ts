@@ -3,7 +3,7 @@ import { GAME_TEXT } from '../ui/GameText';
 import { createGameText, UI_COLORS } from '../ui/GameTextStyle';
 import type { DragonMouth } from './DragonMountPresentation';
 import { ART_ATLAS_KEY, ART_UNIT, addArt } from './GameArt';
-import type { ScreenPoint } from './HazardBlastPoints';
+import type { ScreenPoint } from './HazardPlaces';
 
 const EFFECT_DEPTH = 40;
 const POPUP_COUNT = 2;

@@ -12,6 +12,7 @@ import {
   WATER_DEPTH,
 } from './DistrictScenery';
 import { DISTRICTS, type District } from './GameArt';
+import type { HazardSpan } from './HazardPlaces';
 import { PlaceGatePresentation } from './PlaceGatePresentation';
 import { mixColor, StreetFloorPresentation } from './StreetFloorPresentation';
 import type { StreetLights } from './StreetLights';
@@ -90,7 +91,7 @@ export class CityBackdropPresentation {
       if (view) scenery.render(view, streetLights);
     });
 
-    if (changes) this.gate.render(next, border, playerScreenX, viewport, streetLights);
+    if (changes) this.gate.render(next, border, viewport, streetLights);
     else this.gate.hide();
 
     const share = changes ? Math.max(0, Math.min(1, (width - border) / width)) : 0;
@@ -112,6 +113,11 @@ export class CityBackdropPresentation {
       mixColor(here.frame.floor, there.frame.floor, share),
       viewport,
     );
+  }
+
+  /** Lets everything that passes behind the front pillar of the gate show through it. */
+  openGate(getSpans: () => ReadonlyArray<Readonly<HazardSpan>>): void {
+    this.gate.open(getSpans);
   }
 
   /** Whether the lake is what lies below this place on the screen. */
