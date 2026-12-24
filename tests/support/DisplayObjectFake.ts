@@ -153,7 +153,11 @@ export const createDisplayScene = (
         create('zone', x, y, 'zone', width, height),
     },
     cameras: {
-      main: Object.assign(camera, { flash: () => undefined, shake: () => undefined }),
+      // The prototype keeps later changes of the test's own camera visible.
+      main: Object.assign(Object.create(camera), {
+        flash: () => undefined,
+        shake: () => undefined,
+      }),
     },
     tweens: { add: () => undefined, killTweensOf: () => undefined },
   } as unknown as Scene;
