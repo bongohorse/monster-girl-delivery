@@ -22,11 +22,6 @@ jobs:
         with:
           bun-version-file: .bun-version
 
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24.21.0
-
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
@@ -34,25 +29,23 @@ jobs:
         run: bun run test:coverage
 
       - name: Record evidence metadata
-        shell: bash
         run: |
-          node - <<'NODE'
-          import fs from 'node:fs';
+          bun run - <<'JS'
+          import { writeFileSync } from 'node:fs';
 
-          const metadata = {
-            commit: process.env.GITHUB_SHA,
-            workflowRunId: process.env.GITHUB_RUN_ID,
-            node: process.version,
-            runtime: process.release.name,
-          };
-
-          fs.writeFileSync(
+          writeFileSync(
             'coverage/run-metadata.json',
-            JSON.stringify(metadata, null, 2) + '\n',
+            `${JSON.stringify(
+              {
+                commit: process.env.GITHUB_SHA,
+                workflowRunId: process.env.GITHUB_RUN_ID,
+                bun: process.versions.bun,
+              },
+              null,
+              2,
+            )}\n`,
           );
-          NODE
-          bun --version > coverage/bun-version.txt
-          printf '%s\n' "$(head -n 1 node_modules/vitest/vitest.mjs)" > coverage/vitest-shebang.txt
+          JS
 
       - name: Upload coverage report
         uses: actions/upload-artifact@v7
