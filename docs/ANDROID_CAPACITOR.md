@@ -5,8 +5,8 @@ MGD keeps Phaser/Vite TypeScript as the gameplay authority and uses Capacitor on
 ## Identity
 
 - Capacitor: `8.7.2`
-- Android Gradle Plugin: `9.4.1`
-- Gradle wrapper: `9.8.1`
+- Android Gradle Plugin: `9.5.3`
+- Gradle wrapper: `9.9.4`
 - app name: `MGD`
 - Android application id: `com.bongohorse.monstergirldelivery`
 - web output: `dist/`
