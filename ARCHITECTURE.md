@@ -249,7 +249,9 @@ Phaser scenes/presentation may orchestrate and display these systems, but should
 
 `src/systems/PiggyBank.ts` places the piggy bank and its thread of coins; `src/systems/CoinBurst.ts` owns the coins it bursts into. Every coin's bounces are computed once from the bank's seed, and pickup is decided on a fixed clock that starts with the burst, so the bag fills the same way at every frame rate.
 
-`src/entities/DistrictPlan.ts` maps run distance to the visible district. It is presentation only and has no influence on hazards or difficulty.
+`src/entities/DistrictPlan.ts` maps run distance to the visible district. It is presentation only and has no influence on hazards or difficulty. `src/entities/DistrictLooks.ts` lists what each district shows: its strips, buildings, objects, lights and ground. The art build reads sizes from the same list, so a new place needs an entry there, its paintings and its strip settings in `scripts/art/scenery.ts`.
+
+The street is a small Phaser `World3D` behind the sprites. `src/entities/StreetProjection.ts` owns its camera and tells every sprite on the street how large it is and how fast it passes at its distance from the courier's feet; the feet line itself always moves with the run at scale 1. `StreetLights` collects the lamps, rockets and flames of a frame, and the street shows the strongest four. The lake is one shader quad (`WaterPresentation`) that mirrors the strips, the moon and a small picture of the courier.
 
 ## 10. Randomness and procedural generation
 
@@ -341,7 +343,7 @@ Originals and recipes are versioned in `assets/source` and `assets/metadata`. Ca
 
 The managed-runtime path is source + active recipe → ignored immutable generations in `assets/processed/mgd` and an atomically switched `src/generated/assets.ts` static-import registry → Vite's packaged URLs. Repository entrypoints prepare and verify this set under a shared consumer guard; live dev sessions require an explicit stop before changed runtime output is replaced. The Missile uses this path. Atlas/audio profiles, production budgets and device/art acceptance are not inferred from the static-image pilot.
 
-Art and sound that this project draws or composes itself are code: `scripts/art` renders vector drawings and the paintings in `assets/source/painted` into the texture atlases and district layers in `public/assets/art`, `scripts/audio` renders music and effects into `public/assets/audio`. The results are committed, so a normal build never renders them. `src/entities/GameArt.ts` is the only place that names art files and texture keys; `src/audio/soundSprite.json` is written by the audio build and names every effect. These files keep their names across releases, so load them through `publicAssetUrl`: it adds a fingerprint of `public/assets`, and a browser never pairs new code with an older cached atlas.
+Art and sound that this project draws or composes itself are code: `scripts/art` renders vector drawings and the paintings in `assets/source/painted` into the texture atlases and the district folders in `public/assets/art`, `scripts/audio` renders music and effects into `public/assets/audio`. The results are committed, so a normal build never renders them. `src/entities/GameArt.ts` is the only place that names art files and texture keys; `src/audio/soundSprite.json` is written by the audio build and names every effect. These files keep their names across releases, so load them through `publicAssetUrl`: it adds a fingerprint of `public/assets`, and a browser never pairs new code with an older cached atlas.
 
 ## 14. Platform abstraction
 

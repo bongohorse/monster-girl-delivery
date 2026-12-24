@@ -9,7 +9,8 @@ const EFFECT_DEPTH = 40;
 const POPUP_COUNT = 2;
 const FIRE_TINTS = [0xffffff, 0xffe27a, 0xffa52e, 0xff5a2a];
 const CONFETTI_TINTS = [0xffd24a, 0xff8fa8, 0x8fe3c4, 0x9fd0ff, 0xffffff];
-const DUST_TINTS = [0xd9cdf2, 0xb7a6dc];
+const DUST_TINTS = [0xd9cdf2, 0xb7a6dc] as const;
+const SPRAY_TINTS = [0xe6f3ff, 0x9cc8ff] as const;
 const FIREBALL_TINTS = [0xfff1b0, 0xffb545, 0xff6b2c, 0x8a6fb8];
 const DEBRIS_TINTS = [0x3a2a5c, 0x6a4f96, 0xffa52e, 0xff5a2a];
 const FIRE_SPEED = 720;
@@ -24,6 +25,7 @@ export interface CourierTrail {
   readonly grounded: boolean;
   /** True only in the frame that touches the street after a flight. */
   readonly landed: boolean;
+  readonly onWater?: boolean;
   readonly streetY: number;
   readonly thrusting: boolean;
   readonly x: number;
@@ -59,6 +61,7 @@ export class RunEffects {
   private fireAngle = 0;
   private nextPopup = 0;
   private nextRing = 0;
+  private onWater = false;
 
   constructor(private readonly scene: Scene) {
     const emitter = (
@@ -69,6 +72,13 @@ export class RunEffects {
       scene.add
         .particles(0, 0, ART_ATLAS_KEY, { emitting: false, frame, ...config })
         .setDepth(depth);
+    // What her feet and the jet stir up: dust on the street, spray on the lake.
+    const ground = {
+      onEmit: (): number => {
+        const [light, dark] = this.onWater ? SPRAY_TINTS : DUST_TINTS;
+        return Math.random() < 0.5 ? light : dark;
+      },
+    };
     const size = (start: number, end: number) => ({ start: ART_UNIT * start, end: ART_UNIT * end });
 
     // Hidden until the first `follow` places it below the courier.
@@ -94,7 +104,7 @@ export class RunEffects {
       scale: size(0.25, 0.95),
       speedX: { min: -300, max: -200 },
       speedY: { min: 90, max: 190 },
-      tint: DUST_TINTS,
+      tint: ground,
     });
     this.splash = emitter('puff', -2, {
       alpha: { start: 0.6, end: 0 },
@@ -103,7 +113,7 @@ export class RunEffects {
       scale: size(0.25, 0.85),
       speedX: { min: -420, max: 80 },
       speedY: { min: -90, max: -10 },
-      tint: DUST_TINTS,
+      tint: ground,
     });
     // Bursts need their own emitter: `explode` permanently ends the flow of a streaming one.
     this.dustBursts = emitter('puff', -2, {
@@ -112,7 +122,7 @@ export class RunEffects {
       scale: size(0.25, 0.9),
       speedX: { min: -420, max: 120 },
       speedY: { min: -90, max: -10 },
-      tint: DUST_TINTS,
+      tint: ground,
     });
     this.dust = emitter('puff', -2, {
       alpha: { start: 0.5, end: 0 },
@@ -121,7 +131,7 @@ export class RunEffects {
       scale: size(0.18, 0.6),
       speedX: { min: -300, max: -190 },
       speedY: { min: -60, max: -15 },
-      tint: DUST_TINTS,
+      tint: ground,
     });
     // Kicked up ahead of her and left behind as the street runs on.
     this.scrapeDust = emitter('puff', 1, {
@@ -131,7 +141,7 @@ export class RunEffects {
       scale: size(0.3, 1.15),
       speedX: { min: -260, max: 60 },
       speedY: { min: -120, max: -20 },
-      tint: DUST_TINTS,
+      tint: ground,
     });
     this.bursts = emitter('spark', EFFECT_DEPTH, {
       alpha: { start: 1, end: 0 },
@@ -233,7 +243,9 @@ export class RunEffects {
   }
 
   /** Continuous effects that follow the courier: jet, stirred dust, footfall and shadow. */
-  follow({ grounded, landed, streetY, thrusting, x, y }: Readonly<CourierTrail>): void {
+  follow(trail: Readonly<CourierTrail>): void {
+    const { grounded, landed, onWater = false, streetY, thrusting, x, y } = trail;
+    this.onWater = onWater;
     const jetX = x + NOZZLE.x;
     this.exhaust.setPosition(jetX, y + NOZZLE.y);
     this.exhaustFloor.bounds.height = streetY + 6 - this.exhaustFloor.bounds.y;

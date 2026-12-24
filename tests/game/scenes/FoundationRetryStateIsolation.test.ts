@@ -31,6 +31,7 @@ import {
 } from '../../../src/systems/PrototypeDeathRetryFlow';
 import { createPrototypeRunResultSnapshot } from '../../../src/systems/PrototypeRunResult';
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
+import { createCityBackdropFake } from '../../support/CityBackdropFake';
 import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
 import { LIVE_HAZARD_CONTENT } from '../../support/LiveHazardContent';
 import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
@@ -183,8 +184,8 @@ describe('Foundation M5 retry state isolation', () => {
     expect(retryReadyState.phase).toBe('retry-ready');
 
     const playerPresentation = createCourierPresentationFake();
-    const generatedHazardPresentation = { sync: vi.fn() };
-    const cityBackdropPresentation = { render: vi.fn(), startNextRun: vi.fn() };
+    const generatedHazardPresentation = { getNozzles: vi.fn(() => []), sync: vi.fn() };
+    const cityBackdropPresentation = createCityBackdropFake();
     const showcase = createRunShowcaseFake();
 
     Reflect.set(foundation, 'viewportService', viewportService);

@@ -140,17 +140,23 @@ vi.mock('../../../src/entities/FirstDeliveryPresentation', () => ({
 vi.mock('../../../src/entities/GeneratedHazardPresentation', () => ({
   GeneratedHazardPresentation: class {
     destroy() {}
+    getNozzles() {
+      return [];
+    }
     sync() {}
   },
 }));
 
-vi.mock('../../../src/entities/CityBackdropPresentation', () => ({
-  CityBackdropPresentation: class {
-    destroy() {}
-    render() {}
-    startNextRun() {}
-  },
-}));
+vi.mock('../../../src/entities/CityBackdropPresentation', async () => {
+  const { createCityBackdropFake } = await import('../../support/CityBackdropFake');
+  return {
+    CityBackdropPresentation: class {
+      constructor() {
+        Object.assign(this, createCityBackdropFake());
+      }
+    },
+  };
+});
 
 vi.mock('../../../src/game/RunShowcase', async () => {
   const { createRunShowcaseFake } = await import('../../support/RunShowcaseFake');

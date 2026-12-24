@@ -71,6 +71,8 @@ class CustomerStop {
       .setFrame(residentFrame(variant, mood === 'waiting' ? 'wave' : mood))
       .setScale(ART_UNIT)
       .setPosition(x, stepY + 3 - hop * scaleY)
+      // The sad one looks after the courier who has passed her.
+      .setFlipX(mood === 'sad')
       .setRotation(waiting ? Math.sin(beat * 1.6) * 0.05 : 0)
       .setVisible(true);
     const showsWish = mood !== 'sad';

@@ -46,6 +46,7 @@ const createFrame = (overrides: Partial<RunShowcaseFrame> = {}): RunShowcaseFram
   deliveryRoute: createFirstDeliveryRoute(BOUNDS),
   fire: null,
   frozen: false,
+  onWater: false,
   runState: {
     phase: 'running',
     motion: { distance: 500 },

@@ -3,6 +3,7 @@ import { createAppServices } from '../../../src/core/AppServices';
 import type { LifecycleListener } from '../../../src/core/LifecycleService';
 import { ViewportService } from '../../../src/core/ViewportService';
 import { MemoryEvidenceSampler } from '../../../src/devtools/MemoryEvidenceSampler';
+import { StreetLights } from '../../../src/entities/StreetLights';
 import {
   getPrototypeVerticalProjection,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
@@ -46,6 +47,7 @@ import {
   stepVerticalFlight,
   type VerticalFlightState,
 } from '../../../src/systems/VerticalFlightSimulation';
+import { createCityBackdropFake } from '../../support/CityBackdropFake';
 import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
 import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
 
@@ -105,10 +107,14 @@ const createFoundationHarness = () => {
   const directorPanel = { layout: vi.fn(), update: vi.fn(), destroy: vi.fn(), reset: vi.fn() };
   const directorRunControls = { destroy: vi.fn(), layout: vi.fn() };
   const directorTuningControls = { destroy: vi.fn(), layout: vi.fn() };
-  const generatedHazardPresentation = { destroy: vi.fn(), sync: vi.fn() };
+  const generatedHazardPresentation = {
+    destroy: vi.fn(),
+    getNozzles: vi.fn(() => []),
+    sync: vi.fn(),
+  };
   const showcase = createRunShowcaseFake();
   const playerPresentation = createCourierPresentationFake();
-  const cityBackdropPresentation = { destroy: vi.fn(), render: vi.fn(), startNextRun: vi.fn() };
+  const cityBackdropPresentation = createCityBackdropFake();
   const scaleOff = vi.fn();
   const cameraResize = vi.fn();
   const cameraSetZoom = vi.fn();
@@ -430,8 +436,10 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(cityBackdropPresentation.render).toHaveBeenLastCalledWith(
       expectedRunMotion.distance,
       0,
+      expect.any(Number),
       120,
       viewportService.getSnapshot(),
+      expect.any(StreetLights),
     );
     expect(generatedHazardPresentation.sync).toHaveBeenLastCalledWith(
       getHazardStream(foundation).spawns,
@@ -525,7 +533,9 @@ describe('Foundation scene gameplay orchestration', () => {
       runBeforePause.distance,
       0,
       expect.any(Number),
+      expect.any(Number),
       expect.any(Object),
+      expect.any(StreetLights),
     );
     expect(services.input.isThrustHeld()).toBe(false);
 
@@ -736,8 +746,10 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(cityBackdropPresentation.render).toHaveBeenLastCalledWith(
       123,
       0,
+      expect.any(Number),
       300,
       viewportService.getSnapshot(),
+      expect.any(StreetLights),
     );
 
     handleResize({ width: 800, height: 300 });

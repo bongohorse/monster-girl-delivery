@@ -1,4 +1,4 @@
-import { AUTO, Game, Scale } from 'phaser';
+import { AUTO, Game, Renderer, Scale } from 'phaser';
 import { createAppServices } from '../core/AppServices';
 import { DEFAULT_RENDER_SCALE_CAP, measureRenderResolution } from './RenderResolution';
 import { Boot } from './scenes/Boot';
@@ -23,7 +23,6 @@ const StartGame = (parent: string, options: StartGameOptions) => {
     // Every drawing brings its own soft edges and nearly all share one atlas. Multisampling and
     // multi-texture batches would only cost fill rate, which decides the frame time on phones.
     antialiasGL: false,
-    maxTextures: 1,
     pixelArt: false,
     disableContextMenu: true,
     input: {
@@ -43,6 +42,14 @@ const StartGame = (parent: string, options: StartGameOptions) => {
       width: renderResolution.backingWidth,
       height: renderResolution.backingHeight,
       zoom: 1 / renderResolution.renderScale,
+    },
+    callbacks: {
+      postBoot: ({ renderer }) => {
+        // The street needs a second texture for its relief; ordinary sprites still batch with one.
+        if (renderer instanceof Renderer.WebGL.WebGLRenderer) {
+          renderer.renderNodes.setMaxParallelTextureUnits(1);
+        }
+      },
     },
     scene: [Boot, Preloader, new Foundation(services, options.directorMode)],
   };

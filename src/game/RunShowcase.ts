@@ -66,6 +66,8 @@ export interface RunShowcaseFrame {
   readonly tierIndex: number;
   readonly soundscape: Readonly<HazardSoundscape>;
   /** Footfalls of the running courier so far. */
+  /** She runs on the lake, so her feet stir up water instead of dust. */
+  readonly onWater: boolean;
   readonly stepCount: number;
 }
 
@@ -177,6 +179,7 @@ export class RunShowcase {
     this.effects.follow({
       grounded: moving && courierGrounded,
       landed,
+      onWater: frame.onWater,
       streetY,
       thrusting: moving && frame.thrusting,
       x: courierX,

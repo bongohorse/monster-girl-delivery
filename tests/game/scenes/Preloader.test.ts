@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
+import { DISTRICT_LOOKS } from '../../../src/entities/DistrictLooks';
 import {
   ART_ATLAS_KEY,
-  ART_GATE_KEY,
   ART_HERO_KEY,
   ART_LOGO_KEY,
-  DISTRICT_LAYERS,
   DISTRICTS,
+  districtAtlasKey,
   districtLayerKey,
-  SCENERY_ATLAS_KEY,
+  districtPavementKey,
+  districtWallKey,
 } from '../../../src/entities/GameArt';
 import { Boot } from '../../../src/game/scenes/Boot';
 import { Preloader } from '../../../src/game/scenes/Preloader';
@@ -26,7 +27,10 @@ vi.mock('phaser', () => ({
 /** Records every requested file by its key. */
 const createLoader = () => {
   const files = new Map<string, string>();
-  const add = (key: string, url: string) => files.set(key, url);
+  const add = (file: string | { key: string; normalMap: string; url: string }, url = '') => {
+    if (typeof file === 'string') files.set(file, url);
+    else files.set(file.key, file.url).set(`${file.key} relief`, file.normalMap);
+  };
   return {
     atlas: vi.fn(add),
     files,
@@ -81,11 +85,17 @@ describe('loading scenes', () => {
     const keys = [
       GAME_FONT_KEY,
       ART_ATLAS_KEY,
-      ART_GATE_KEY,
-      SCENERY_ATLAS_KEY,
-      ...DISTRICTS.flatMap((district) =>
-        DISTRICT_LAYERS.map((layer) => districtLayerKey(district, layer)),
-      ),
+      ...DISTRICTS.flatMap((district) => {
+        const { ground, layers } = DISTRICT_LOOKS[district];
+        const pavement = districtPavementKey(district);
+        return [
+          districtAtlasKey(district),
+          ...layers.map((layer) => districtLayerKey(district, layer)),
+          ...(ground === 'street'
+            ? [pavement, `${pavement} relief`, districtWallKey(district)]
+            : []),
+        ];
+      }),
     ];
     for (const key of keys) {
       const url = load.files.get(key);

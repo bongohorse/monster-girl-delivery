@@ -112,6 +112,11 @@ export class PrototypePlayerPresentation {
     this.pose();
   }
 
+  /** What the lake mirrors. */
+  getFigure(): GameObjects.GameObject {
+    return this.container;
+  }
+
   isGrounded(): boolean {
     return this.hitSeconds < 0 && this.airShare < 0.5;
   }

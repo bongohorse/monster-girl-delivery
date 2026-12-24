@@ -9,6 +9,7 @@ export const createCourierPresentationFake = () =>
     animate: vi.fn<PrototypePlayerPresentation['animate']>(),
     animateHit: vi.fn<PrototypePlayerPresentation['animateHit']>(),
     destroy: vi.fn<PrototypePlayerPresentation['destroy']>(),
+    getFigure: vi.fn<PrototypePlayerPresentation['getFigure']>(),
     getStepCount: vi.fn<PrototypePlayerPresentation['getStepCount']>(() => 0),
     isGrounded: vi.fn<PrototypePlayerPresentation['isGrounded']>(() => false),
     reset: vi.fn<PrototypePlayerPresentation['reset']>(),

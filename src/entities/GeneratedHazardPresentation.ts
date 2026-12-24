@@ -15,7 +15,7 @@ import {
 import type { RunMotionState } from '../systems/RunMotionSimulation';
 import { MissileSmoke, type SmokeSource } from './MissileSmoke';
 import { MoltenSpikePresentation } from './MoltenSpikePresentation';
-import { PrototypeHazardPresentation } from './PrototypeHazardPresentation';
+import { PrototypeHazardPresentation, type ScreenPlace } from './PrototypeHazardPresentation';
 import { PrototypeLaserPresentation } from './PrototypeLaserPresentation';
 import {
   PrototypeZapperPresentation,
@@ -33,6 +33,8 @@ export class GeneratedHazardPresentation {
   private readonly active = new Map<string, ActiveHazardPresentation>();
   private readonly spikeActive = new Map<string, MoltenSpikePresentation>();
   private readonly laserActive = new Map<string, PrototypeLaserPresentation>();
+  /** Glow of the flying rockets, until the next frame. */
+  private readonly nozzles: Readonly<ScreenPlace>[] = [];
   private readonly smoke: MissileSmoke;
   private readonly zapperPresentation: PrototypeZapperPresentation;
   private readonly zapperSpawns: LogicalHazardSpawnInstance[] = [];
@@ -55,6 +57,7 @@ export class GeneratedHazardPresentation {
       return;
     }
 
+    this.nozzles.length = 0;
     const retainedIdentities = new Set<string>();
     const retainedSpikeIdentities = new Set<string>();
     const retainedLaserIdentities = new Set<string>();
@@ -112,6 +115,7 @@ export class GeneratedHazardPresentation {
         getPrototypeMissileLaunchRelativeLeft(telegraphedHazards, spawn),
       );
       const nozzle = active.presentation.getMissileNozzle();
+      if (nozzle) this.nozzles.push(nozzle);
       active.smokeEnd =
         nozzle === null
           ? null
@@ -170,6 +174,11 @@ export class GeneratedHazardPresentation {
     return (
       this.active.size + this.spikeActive.size + this.laserActive.size + this.zapperSpawns.length
     );
+  }
+
+  /** Where the flying rockets burn on the screen. */
+  getNozzles(): ReadonlyArray<Readonly<ScreenPlace>> {
+    return this.nozzles;
   }
 
   destroy(): void {

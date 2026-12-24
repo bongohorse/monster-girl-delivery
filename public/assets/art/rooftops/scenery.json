@@ -1,0 +1,156 @@
+{
+  "frames": {
+    "birdhouse": {
+      "frame": {
+        "x": 471,
+        "y": 3,
+        "w": 358,
+        "h": 653
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 358,
+        "h": 653
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 358,
+        "h": 653
+      },
+      "trimmed": false
+    },
+    "chimneys": {
+      "frame": {
+        "x": 1689,
+        "y": 3,
+        "w": 286,
+        "h": 234
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 286,
+        "h": 234
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 286,
+        "h": 234
+      },
+      "trimmed": false
+    },
+    "greenhouse": {
+      "frame": {
+        "x": 832,
+        "y": 3,
+        "w": 854,
+        "h": 419
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 854,
+        "h": 419
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 854,
+        "h": 419
+      },
+      "trimmed": false
+    },
+    "laundry": {
+      "frame": {
+        "x": 3,
+        "y": 717,
+        "w": 505,
+        "h": 207
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 505,
+        "h": 207
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 505,
+        "h": 207
+      },
+      "trimmed": false
+    },
+    "tank": {
+      "frame": {
+        "x": 3,
+        "y": 3,
+        "w": 465,
+        "h": 711
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 465,
+        "h": 711
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 465,
+        "h": 711
+      },
+      "trimmed": false
+    },
+    "telescope": {
+      "frame": {
+        "x": 511,
+        "y": 717,
+        "w": 152,
+        "h": 167
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 152,
+        "h": 167
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 152,
+        "h": 167
+      },
+      "trimmed": false
+    }
+  },
+  "meta": {
+    "image": "scenery.webp",
+    "scale": "2.25",
+    "size": {
+      "w": 2048,
+      "h": 927
+    }
+  }
+}
