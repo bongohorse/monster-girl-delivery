@@ -13,11 +13,14 @@ export interface DisplayObjectFake {
     | 'container'
     | 'graphics'
     | 'image'
+    | 'mesh'
     | 'nineslice'
     | 'particles'
     | 'rectangle'
+    | 'shader'
     | 'text'
     | 'tileSprite'
+    | 'world3D'
     | 'zone';
   /** Container this object was placed in, which also decides whether it is on screen. */
   parent: DisplayObjectFake | null;
@@ -63,6 +66,7 @@ export const createDisplayScene = (
     height = 0,
     frame?: string,
     children: ReadonlyArray<unknown> = [],
+    members: Readonly<Record<string, unknown>> = {},
   ) => {
     const state: DisplayObjectFake = {
       alpha: 1,
@@ -107,9 +111,11 @@ export const createDisplayScene = (
       setTint: (tint = 0xffffff) => Object.assign(state, { tint }),
       setAlpha: (alpha = 1) => Object.assign(state, { alpha }),
       setDepth: (depth = 0) => Object.assign(state, { depth }),
+      setTextureScroll: (scroll = 0) => Object.assign(state, { tilePositionX: scroll }),
     };
     const proxy: unknown = new Proxy(state, {
       get(target, property) {
+        if (typeof property === 'string' && property in members) return members[property];
         if (typeof property !== 'string' || property in target) {
           return Reflect.get(target, property);
         }
@@ -127,6 +133,27 @@ export const createDisplayScene = (
     });
     proxies.set(state, proxy);
     return proxy;
+  };
+  /** Anything that is only configured: every call answers with the object itself. */
+  const chain: unknown = new Proxy({}, { get: () => () => chain });
+  /** Surfaces of a 3D world count as objects of their own; their place is given in its units. */
+  const createWorld = (x: number, y: number, width: number, height: number) => {
+    const world = create('world3D', x, y, 'world3D', width, height, undefined, [], {
+      addLight: () => chain,
+      addPlane: (px: number, _y: number, _z: number, w: number, d: number, key: string) =>
+        addSurface(px, w, d, key),
+      addQuad: (px: number, _y: number, _z: number, w: number, h: number, key: string) =>
+        addSurface(px, w, h, key),
+      camera: chain,
+    });
+    const owner = objects[objects.length - 1] ?? null;
+    const addSurface = (px: number, w: number, h: number, key: string) => {
+      const mesh = create('mesh', px, 0, key, w, h);
+      const state = objects[objects.length - 1];
+      if (state) state.parent = owner;
+      return mesh;
+    };
+    return world;
   };
   const scene = {
     add: {
@@ -147,9 +174,12 @@ export const createDisplayScene = (
       particles: (x: number, y: number, key: string) => create('particles', x, y, key),
       rectangle: (x: number, y: number, width: number, height: number) =>
         create('rectangle', x, y, 'rectangle', width, height),
+      shader: (_config: unknown, x: number, y: number, width: number, height: number) =>
+        create('shader', x, y, 'shader', width, height, undefined, [], { textures: [] }),
       tileSprite: (x: number, y: number, width: number, height: number, key: string) =>
         create('tileSprite', x, y, key, width, height),
       text: (x: number, y: number) => create('text', x, y, 'text'),
+      world3D: createWorld,
       zone: (x: number, y: number, width: number, height: number) =>
         create('zone', x, y, 'zone', width, height),
     },
@@ -161,7 +191,7 @@ export const createDisplayScene = (
       }),
     },
     // Fonts of ready-made digits count as drawn: tests describe the text, not its pixels.
-    textures: { exists: () => true },
+    textures: { addDynamicTexture: () => null, exists: () => true, remove: () => undefined },
     tweens: { add: () => undefined, killTweensOf: () => undefined },
   } as unknown as Scene;
   return {

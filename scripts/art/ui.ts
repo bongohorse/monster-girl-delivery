@@ -189,6 +189,14 @@ const phone = sprite('rotate-phone', 180, 150, (paint) =>
   ].join(''),
 );
 
+/** Frame around the picture of a place; the game tints it. */
+const placeFrame = sprite('place-frame', 98, 64, () =>
+  [
+    rect(-47.5, -30.5, 95, 61, 'none', 12, { stroke: INK, 'stroke-width': 3 }),
+    rect(-45, -28, 90, 56, 'none', 10, { stroke: '#ffffff', 'stroke-width': 3 }),
+  ].join(''),
+);
+
 export const UI_SPRITES: ReadonlyArray<Sprite> = [
   pauseButton,
   playButton,
@@ -199,6 +207,7 @@ export const UI_SPRITES: ReadonlyArray<Sprite> = [
   ribbonGold,
   flag,
   near,
+  placeFrame,
 ];
 
 /** Drawn large on the title only, so it ships outside the atlas. */

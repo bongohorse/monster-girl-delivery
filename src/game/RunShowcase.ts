@@ -20,6 +20,7 @@ import {
 import type { PrototypeRunState } from '../systems/PrototypeRunSimulation';
 import { type RunEvent, readRunEvents } from '../systems/RunEvents';
 import { formatCount } from '../ui/GameText';
+import { PlacePicker } from '../ui/PlacePicker';
 import { RunHud } from '../ui/RunHud';
 import { PausePanel, ResultPanel, TitlePanel } from '../ui/RunPanels';
 
@@ -27,6 +28,12 @@ export interface RunShowcaseServices {
   readonly audio: AudioService;
   readonly haptics: Haptics;
   readonly save: SaveManager;
+}
+
+export interface RunShowcaseActions {
+  readonly onPauseToggle: () => void;
+  /** The player tapped the picture of a place to start in. */
+  readonly onPlaceChoice: (index: number) => void;
 }
 
 /** What a crashed courier is doing in this frame. */
@@ -65,6 +72,8 @@ export interface RunShowcaseFrame {
   readonly thrusting: boolean;
   readonly tierIndex: number;
   readonly soundscape: Readonly<HazardSoundscape>;
+  /** She runs on the lake, so her feet stir up water instead of dust. */
+  readonly onWater: boolean;
   /** Footfalls of the running courier so far. */
   readonly stepCount: number;
 }
@@ -88,6 +97,7 @@ export class RunShowcase {
   private readonly effects: RunEffects;
   private readonly hud: RunHud;
   private readonly pausePanel: PausePanel;
+  private readonly placePicker: PlacePicker;
   private readonly recordMark: RecordMark;
   private readonly resultPanel: ResultPanel;
   private readonly titlePanel: TitlePanel;
@@ -111,7 +121,7 @@ export class RunShowcase {
   constructor(
     scene: Scene,
     private readonly services: Readonly<RunShowcaseServices>,
-    onPauseToggle: () => void,
+    actions: Readonly<RunShowcaseActions>,
   ) {
     this.bestBeforeRun = services.save.getSnapshot().bestDistance;
     this.effects = new RunEffects(scene);
@@ -123,9 +133,14 @@ export class RunShowcase {
       onMuteToggle: this.toggleMute,
       onPauseToggle: () => {
         services.audio.play('tap');
-        onPauseToggle();
+        actions.onPauseToggle();
       },
     });
+    this.placePicker = new PlacePicker(scene, (index) => {
+      services.audio.play('tap');
+      actions.onPlaceChoice(index);
+    });
+    this.placePicker.setKept(null);
     const { muted } = services.save.getSnapshot();
     services.audio.preload();
     services.audio.setMuted(muted);
@@ -141,12 +156,14 @@ export class RunShowcase {
   showTitle(): void {
     this.hud.setRunning(false);
     this.titlePanel.show(this.services.save.getSnapshot().bestDistance);
+    this.placePicker.show('bottom');
     this.services.audio.setMood('calm');
   }
 
   beginRun(fromTitle: boolean): void {
     if (fromTitle) this.titlePanel.hide();
     this.resultPanel.hide();
+    this.placePicker.hide();
     this.bestBeforeRun = this.services.save.getSnapshot().bestDistance;
     this.newRecord = false;
     this.recordPassed = false;
@@ -177,6 +194,7 @@ export class RunShowcase {
     this.effects.follow({
       grounded: moving && courierGrounded,
       landed,
+      onWater: frame.onWater,
       streetY,
       thrusting: moving && frame.thrusting,
       x: courierX,
@@ -269,6 +287,7 @@ export class RunShowcase {
     this.hud.setRunning(false);
     if (revealedDeliveries > this.countedDeliveries) this.services.audio.play('count');
     this.countedDeliveries = revealedDeliveries;
+    this.placePicker.show('top');
     this.resultPanel.show({
       newRecord: this.newRecord,
       previousBest: this.bestBeforeRun,
@@ -277,6 +296,11 @@ export class RunShowcase {
       revealedDeliveries,
     });
     if (retryReady && this.newRecord) this.services.audio.play('record');
+  }
+
+  /** Marks the place every run begins at; null while runs move on by themselves. */
+  setKeptPlace(index: number | null): void {
+    this.placePicker.setKept(index);
   }
 
   setPaused(paused: boolean): void {
@@ -295,6 +319,7 @@ export class RunShowcase {
       part.setResolution(resolution);
       part.layout(viewport);
     }
+    this.placePicker.layout(viewport);
     this.effects.setResolution(resolution);
   }
 
@@ -311,6 +336,7 @@ export class RunShowcase {
     this.titlePanel.destroy();
     this.resultPanel.destroy();
     this.pausePanel.destroy();
+    this.placePicker.destroy();
   }
 
   private readonly toggleMute = (): void => {

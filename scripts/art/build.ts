@@ -1,23 +1,20 @@
 import { mkdir, writeFile } from 'node:fs/promises';
+import { basename } from 'node:path';
 import { COURIER_TEXTURE_SCALE } from '../../src/entities/CourierRig';
-import { ART_ATLAS_SCALE, ART_GATE_SCALE, SCENERY_ATLAS_SCALE } from '../../src/entities/GameArt';
+import { ART_ATLAS_SCALE, DISTRICTS, SCENERY_ATLAS_SCALE } from '../../src/entities/GameArt';
 import { createCourierParts, loadCourierPainting } from './courier';
-import { createDistrictLayers, GATE } from './districts';
-import {
-  createPaintedOldTown,
-  createPaintedSprites,
-  createScenerySprites,
-  type PaintedEntry,
-} from './painted';
+import { createPaintedSprites, type PaintedEntry } from './painted';
+import { createPlacePictures } from './places';
 import { PROP_SPRITES } from './props';
 import { encodeWebp, placeRasters, renderSvg, resizeRaster, trimRaster } from './raster';
+import { createScenerySprites, createSceneryTextures } from './scenery';
 import type { Sprite } from './svg';
 import { LOGO_SPRITE, ROTATE_PHONE_SPRITE, UI_SPRITES } from './ui';
 
 /**
  * Renders the drawn game art into the runtime files below `public/assets/art`. The results are
  * committed, so building or testing the game never needs this step. Run `bun run art:build` after
- * changing a drawing; `atlas`, `scenery`, `districts` or `title` as argument renders only that part.
+ * changing a drawing; `atlas`, `title` or the name of a district as argument renders only that part.
  */
 const OUTPUT = 'public/assets/art';
 const ATLAS_SIZE = 2_048;
@@ -72,13 +69,16 @@ const writeAtlas = async (
   await encodeWebp(placeRasters(ATLAS_SIZE, used, placed), ATLAS_QUALITY, `${OUTPUT}/${file}.webp`);
   await writeFile(
     `${OUTPUT}/${file}.json`,
-    `${JSON.stringify({ frames, meta: { image: `${file}.webp`, scale: String(pixelsPerUnit), size: { w: ATLAS_SIZE, h: used } } }, null, 2)}\n`,
+    `${JSON.stringify({ frames, meta: { image: `${basename(file)}.webp`, scale: String(pixelsPerUnit), size: { w: ATLAS_SIZE, h: used } } }, null, 2)}\n`,
   );
   process.stdout.write(`${file}: ${placed.length} frames, ${used}/${ATLAS_SIZE} rows used\n`);
 };
 
 const buildAtlas = async (): Promise<void> => {
-  const painted = await createPaintedSprites(ART_ATLAS_SCALE);
+  const [painted, places] = await Promise.all([
+    createPaintedSprites(ART_ATLAS_SCALE),
+    createPlacePictures(ART_ATLAS_SCALE),
+  ]);
   const sprites: ReadonlyArray<Sprite> = [...PROP_SPRITES, ...UI_SPRITES];
   const drawn = await Promise.all(
     sprites.map(async ({ name, svg }) => ({
@@ -93,45 +93,39 @@ const buildAtlas = async (): Promise<void> => {
       raster,
     }),
   );
-  await writeAtlas('sprites', [...drawn, ...painted, ...courier], ART_ATLAS_SCALE);
+  await writeAtlas('sprites', [...drawn, ...painted, ...places, ...courier], ART_ATLAS_SCALE);
 };
 
-const buildScenery = async (): Promise<void> => {
-  const [sprites, layers] = await Promise.all([createScenerySprites(), createPaintedOldTown()]);
+const buildDistrict = async (district: (typeof DISTRICTS)[number]): Promise<void> => {
+  const folder = `${OUTPUT}/${district}`;
+  await mkdir(folder, { recursive: true });
+  const [sprites, textures] = await Promise.all([
+    createScenerySprites(district),
+    createSceneryTextures(district),
+  ]);
   await Promise.all([
-    writeAtlas('scenery', sprites, SCENERY_ATLAS_SCALE),
-    ...Object.entries(layers).map(([layer, raster]) =>
-      encodeWebp(raster, LAYER_QUALITY, `${OUTPUT}/oldtown-${layer}.webp`),
+    writeAtlas(`${district}/scenery`, sprites, SCENERY_ATLAS_SCALE),
+    ...Object.entries(textures).map(([name, raster]) =>
+      encodeWebp(raster, LAYER_QUALITY, `${folder}/${name}.webp`),
     ),
   ]);
 };
-
-const buildDistricts = () =>
-  Promise.all(
-    createDistrictLayers().map(async ({ district, layer, scale, svg }) =>
-      encodeWebp(await renderSvg(svg, scale), LAYER_QUALITY, `${OUTPUT}/${district}-${layer}.webp`),
-    ),
-  );
 
 const buildTitleArt = async (): Promise<void> => {
   const hero = trimRaster(await loadCourierPainting());
   await encodeWebp(await resizeRaster(hero, HERO_HEIGHT / hero.height), 86, `${OUTPUT}/hero.webp`);
   await encodeWebp(await renderSvg(LOGO_SPRITE.svg, ART_ATLAS_SCALE), 90, `${OUTPUT}/logo.webp`);
   await encodeWebp(await renderSvg(ROTATE_PHONE_SPRITE.svg, 2), 90, `${OUTPUT}/rotate-phone.webp`);
-  await encodeWebp(await renderSvg(GATE.svg, ART_GATE_SCALE), LAYER_QUALITY, `${OUTPUT}/gate.webp`);
 };
 
 await mkdir(OUTPUT, { recursive: true });
-const steps = {
+const steps: Readonly<Record<string, () => Promise<void>>> = {
   atlas: buildAtlas,
-  districts: buildDistricts,
-  scenery: buildScenery,
   title: buildTitleArt,
+  ...Object.fromEntries(DISTRICTS.map((name) => [name, () => buildDistrict(name)])),
 };
 const requested = process.argv.slice(2);
-const isStep = (name: string): name is keyof typeof steps => name in steps;
-const unknown = requested.filter((name) => !isStep(name));
+const unknown = requested.filter((name) => !steps[name]);
 if (unknown.length > 0) throw new Error(`Unknown art step: ${unknown.join(', ')}`);
-const selected =
-  requested.length > 0 ? requested.filter(isStep) : Object.keys(steps).filter(isStep);
-await Promise.all(selected.map((name) => steps[name]()));
+const selected = requested.length > 0 ? requested : Object.keys(steps);
+await Promise.all(selected.map((name) => steps[name]?.()));

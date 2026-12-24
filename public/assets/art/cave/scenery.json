@@ -1,0 +1,156 @@
+{
+  "frames": {
+    "fungi": {
+      "frame": {
+        "x": 1172,
+        "y": 636,
+        "w": 205,
+        "h": 198
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 205,
+        "h": 198
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 205,
+        "h": 198
+      },
+      "trimmed": false
+    },
+    "kiosk": {
+      "frame": {
+        "x": 967,
+        "y": 636,
+        "w": 202,
+        "h": 221
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 202,
+        "h": 221
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 202,
+        "h": 221
+      },
+      "trimmed": false
+    },
+    "mushroom-house": {
+      "frame": {
+        "x": 3,
+        "y": 3,
+        "w": 572,
+        "h": 630
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 572,
+        "h": 630
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 572,
+        "h": 630
+      },
+      "trimmed": false
+    },
+    "station": {
+      "frame": {
+        "x": 578,
+        "y": 3,
+        "w": 555,
+        "h": 522
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 555,
+        "h": 522
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 555,
+        "h": 522
+      },
+      "trimmed": false
+    },
+    "suitcases": {
+      "frame": {
+        "x": 1380,
+        "y": 636,
+        "w": 148,
+        "h": 131
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 148,
+        "h": 131
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 148,
+        "h": 131
+      },
+      "trimmed": false
+    },
+    "train": {
+      "frame": {
+        "x": 3,
+        "y": 636,
+        "w": 961,
+        "h": 320
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 961,
+        "h": 320
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 961,
+        "h": 320
+      },
+      "trimmed": false
+    }
+  },
+  "meta": {
+    "image": "scenery.webp",
+    "scale": "2.25",
+    "size": {
+      "w": 2048,
+      "h": 959
+    }
+  }
+}

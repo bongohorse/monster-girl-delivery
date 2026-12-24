@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
+import { DISTRICT_LOOKS } from '../../../src/entities/DistrictLooks';
 import {
   ART_ATLAS_KEY,
-  ART_GATE_KEY,
   ART_HERO_KEY,
   ART_LOGO_KEY,
-  DISTRICT_LAYERS,
   DISTRICTS,
+  districtAtlasKey,
   districtLayerKey,
-  SCENERY_ATLAS_KEY,
+  districtPavementKey,
+  districtWallKey,
 } from '../../../src/entities/GameArt';
 import { Boot } from '../../../src/game/scenes/Boot';
 import { Preloader } from '../../../src/game/scenes/Preloader';
@@ -17,6 +18,7 @@ import { GAME_FONT_KEY } from '../../../src/ui/GameTextStyle';
 import { createDisplayScene } from '../../support/DisplayObjectFake';
 
 vi.mock('phaser', () => ({
+  Core: { Events: { POST_RENDER: 'postrender' } },
   Loader: { Events: { PROGRESS: 'progress' } },
   Scale: { Events: { RESIZE: 'resize' } },
   Scene: class {},
@@ -26,7 +28,10 @@ vi.mock('phaser', () => ({
 /** Records every requested file by its key. */
 const createLoader = () => {
   const files = new Map<string, string>();
-  const add = (key: string, url: string) => files.set(key, url);
+  const add = (file: string | { key: string; normalMap: string; url: string }, url = '') => {
+    if (typeof file === 'string') files.set(file, url);
+    else files.set(file.key, file.url).set(`${file.key} relief`, file.normalMap);
+  };
   return {
     atlas: vi.fn(add),
     files,
@@ -46,20 +51,23 @@ const createPreloaderHarness = (width = 1_040, height = 480, zoom = 1) => {
   const cameras = { main, resize: vi.fn() };
   const scale = { height, off: vi.fn(), on: vi.fn(), width, zoom };
   const events = { once: vi.fn() };
+  const game = { events: { once: vi.fn() }, loop: { frame: 0 } };
+  const start = vi.fn();
   Object.assign(preloader, {
-    add: Reflect.get(display.scene, 'add'),
+    ...display.scene,
     cameras,
     events,
+    game,
     load,
     scale,
-    scene: { start: vi.fn() },
+    scene: { start },
   });
   preloader.init();
   const [frame, fill] = display.objects.filter(({ kind }) => kind === 'rectangle');
   const emit = (source: ReturnType<typeof vi.fn>, ...args: unknown[]): void => {
     for (const [, handler] of source.mock.calls) handler(...args);
   };
-  return { ...display, cameras, emit, events, fill, frame, load, preloader, scale };
+  return { ...display, cameras, emit, events, fill, frame, game, load, preloader, scale, start };
 };
 
 describe('loading scenes', () => {
@@ -81,11 +89,17 @@ describe('loading scenes', () => {
     const keys = [
       GAME_FONT_KEY,
       ART_ATLAS_KEY,
-      ART_GATE_KEY,
-      SCENERY_ATLAS_KEY,
-      ...DISTRICTS.flatMap((district) =>
-        DISTRICT_LAYERS.map((layer) => districtLayerKey(district, layer)),
-      ),
+      ...DISTRICTS.flatMap((district) => {
+        const { ground, layers } = DISTRICT_LOOKS[district];
+        const pavement = districtPavementKey(district);
+        return [
+          districtAtlasKey(district),
+          ...layers.map((layer) => districtLayerKey(district, layer)),
+          ...(ground === 'street'
+            ? [pavement, `${pavement} relief`, districtWallKey(district)]
+            : []),
+        ];
+      }),
     ];
     for (const key of keys) {
       const url = load.files.get(key);
@@ -110,6 +124,22 @@ describe('loading scenes', () => {
     const { cameras, frame } = createPreloaderHarness(2_080, 960, 0.5);
     expect(cameras.main.setZoom).toHaveBeenLastCalledWith(2);
     expect(frame?.x).toBeLessThan(1_040);
+  });
+
+  it('draws water and street once behind the loading picture before the game starts', () => {
+    const { emit, game, objects, preloader, shown, start } = createPreloaderHarness();
+    const picture = objects.slice();
+    preloader.create();
+    const [cover, ...scenery] = objects.slice(picture.length);
+    expect(scenery.map(({ kind }) => kind)).toEqual(expect.arrayContaining(['shader', 'world3D']));
+    for (const { depth } of scenery) expect(depth).toBeLessThan(cover?.depth ?? 0);
+    for (const { depth } of picture) expect(depth).toBeGreaterThan(cover?.depth ?? 0);
+    expect(start).not.toHaveBeenCalled();
+
+    emit(game.events.once);
+    expect(start).toHaveBeenCalledExactlyOnceWith('Foundation');
+    expect(scenery.every(({ destroyed, parent }) => destroyed || parent?.destroyed)).toBe(true);
+    expect(shown(ART_HERO_KEY)).toHaveLength(1);
   });
 
   it('removes its listeners exactly once on shutdown', () => {

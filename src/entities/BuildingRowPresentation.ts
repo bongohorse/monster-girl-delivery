@@ -1,58 +1,124 @@
 import type { Scene } from 'phaser';
-import { ART_UNIT, ArtPool, SCENERY_ATLAS_KEY, SCENERY_UNIT } from './GameArt';
+import { ART_UNIT, ArtPool, type District, districtAtlasKey, SCENERY_UNIT } from './GameArt';
+import type { StreetLights } from './StreetLights';
 import type { BuildingRow } from './StreetPlan';
 
-const LIGHT_TINT = 0xffb45e;
-/** Radius of the shared glow sprite in logical units. */
+/** Radius of the shared glow and half the width of the shared shadow, in logical units. */
 const GLOW_RADIUS = 64;
+const SHADOW_HALF_WIDTH = 40;
+const REFLECTION = { alpha: 0.42, squash: 0.92, tint: 0x7f9fd8 } as const;
 
-/** Draws the houses of a planned row that are on screen. */
+/** Where the ground is on the screen, and what part of the run it shows. */
+export interface GroundView {
+  /** Run distance in the middle of the screen, on the feet line. */
+  readonly distance: number;
+  readonly feetY: number;
+  readonly width: number;
+}
+
+export interface RowPlacement {
+  /** How much of a thing shows at a place on the screen; districts fade into each other. */
+  readonly alphaAt: (screenX: number) => number;
+  /** Part of the run that the row may cover, and where its plan begins. */
+  readonly from: number;
+  readonly origin: number;
+  readonly scaleAt: (rise: number) => number;
+  readonly to: number;
+}
+
+export interface RowDepths {
+  /** Below the things themselves: their shadows, or their mirror images on water. */
+  readonly ground: number;
+  readonly lights: number;
+  readonly things: number;
+}
+
+/** Draws the part of a planned row that is on screen, each thing at the speed of its own place. */
 export class BuildingRowPresentation {
-  private readonly houses: ArtPool;
   private readonly lights: ArtPool;
+  private readonly mirrored: ArtPool;
+  private readonly shadows: ArtPool;
+  private readonly things: ArtPool;
 
   constructor(
     scene: Scene,
-    private readonly row: Readonly<BuildingRow>,
-    depth: number,
+    district: District,
+    private readonly ground: 'mirror' | 'plain' | 'shadow',
+    depths: Readonly<RowDepths>,
   ) {
-    this.houses = new ArtPool(scene, depth, SCENERY_ATLAS_KEY);
-    this.lights = new ArtPool(scene, depth);
+    const atlas = districtAtlasKey(district);
+    this.mirrored = new ArtPool(scene, depths.ground, atlas);
+    this.shadows = new ArtPool(scene, depths.ground);
+    this.things = new ArtPool(scene, depths.things, atlas);
+    this.lights = new ArtPool(scene, depths.lights);
   }
 
-  /** `shift` is how far the row has moved to the left; `groundY` is where the houses stand. */
-  render(shift: number, left: number, right: number, groundY: number): void {
-    const { buildings, length } = this.row;
-    this.houses.begin();
-    this.lights.begin();
-    const start = ((shift % length) + length) % length;
-    for (let lap = 0; lap * length - start < right; lap += 1) {
-      for (const { flipX, frame, halfWidth, lights, tint, x } of buildings) {
-        const screenX = x + lap * length - start;
-        if (screenX + halfWidth < left || screenX - halfWidth > right) continue;
-        this.houses
-          .next(frame)
+  render(
+    { buildings, length }: Readonly<BuildingRow>,
+    view: Readonly<GroundView>,
+    place: Readonly<RowPlacement>,
+    streetLights: StreetLights,
+  ): void {
+    const pools = [this.mirrored, this.shadows, this.things, this.lights];
+    for (const pool of pools) pool.begin();
+    const middle = view.width / 2;
+    for (const { flipX, kind, size, tint, x } of buildings) {
+      const scale = place.scaleAt(kind.rise);
+      const half = (kind.width * size) / 2;
+      const reach = (middle + half) / scale;
+      const lap = Math.max(0, Math.ceil((view.distance - reach - place.origin - x) / length));
+      const at = place.origin + x + lap * length;
+      if (at > view.distance + reach) continue;
+      if (at - half / scale < place.from || at + half / scale > place.to) continue;
+      const screenX = middle + (at - view.distance) * scale;
+      const alpha = place.alphaAt(screenX);
+      if (alpha <= 0) continue;
+      const groundY = view.feetY - kind.rise;
+      this.things
+        .next(kind.frame)
+        .setPosition(screenX, groundY)
+        .setScale(SCENERY_UNIT * size)
+        .setFlipX(flipX)
+        .setAlpha(alpha)
+        .setTint(tint);
+      if (this.ground === 'mirror') {
+        this.mirrored
+          .next(kind.frame)
           .setPosition(screenX, groundY)
-          .setScale(SCENERY_UNIT)
+          .setScale(SCENERY_UNIT * size, -SCENERY_UNIT * size * REFLECTION.squash)
           .setFlipX(flipX)
-          .setTint(tint);
-        for (const light of lights) {
-          this.lights
-            .next('glow')
-            .setBlendMode('ADD')
-            .setPosition(screenX + (flipX ? -light.x : light.x), groundY - light.y)
-            .setScale((ART_UNIT * light.radius) / GLOW_RADIUS)
-            .setTint(LIGHT_TINT)
-            .setAlpha(light.strength);
-        }
+          .setAlpha(alpha * REFLECTION.alpha)
+          .setTint(REFLECTION.tint);
+      } else if (this.ground === 'shadow') {
+        this.shadows
+          .next('shadow')
+          .setPosition(screenX, groundY)
+          .setScale(((half * 0.92) / SHADOW_HALF_WIDTH) * ART_UNIT, ART_UNIT * 0.62)
+          .setAlpha(alpha * 0.8);
+      }
+      for (const light of kind.lights) {
+        const lightX = screenX + (flipX ? -light.x : light.x) * size;
+        if (light.street) streetLights.add({ ...light.street, rise: kind.rise, x: lightX });
+        this.lights
+          .next('glow')
+          .setBlendMode('ADD')
+          .setPosition(lightX, groundY - light.y * size)
+          .setScale((ART_UNIT * light.radius) / GLOW_RADIUS)
+          .setTint(light.color)
+          .setAlpha(alpha * light.strength);
       }
     }
-    this.houses.finish();
-    this.lights.finish();
+    for (const pool of pools) pool.finish();
+  }
+
+  hide(): void {
+    for (const pool of [this.mirrored, this.shadows, this.things, this.lights]) {
+      pool.begin();
+      pool.finish();
+    }
   }
 
   destroy(): void {
-    this.houses.destroy();
-    this.lights.destroy();
+    for (const pool of [this.mirrored, this.shadows, this.things, this.lights]) pool.destroy();
   }
 }

@@ -2,7 +2,7 @@ import type { Scene } from 'phaser';
 import type { ViewportSnapshot } from '../core/ViewportService';
 import { getStreetTop } from '../game/Stage';
 import { decorHash as hash } from './DecorHash';
-import { ART_UNIT, ArtPool, flipsResident, RESIDENTS, residentFrame } from './GameArt';
+import { ART_UNIT, ArtPool, RESIDENTS, residentFrame } from './GameArt';
 import { type CourierInTheStreet, resolveResidentReaction } from './ResidentReaction';
 
 const DEPTH = -60;
@@ -38,6 +38,7 @@ export class StreetLifePresentation {
     playerScreenX: number,
     viewport: Readonly<ViewportSnapshot>,
     courier: Readonly<CourierInTheStreet>,
+    isWaterAt: (screenX: number) => boolean = () => false,
   ): void {
     this.people.begin();
     this.shadows.begin();
@@ -60,6 +61,8 @@ export class StreetLifePresentation {
       const walks = worried ? reaction.hurrying : strolls;
       const step = seconds * (reaction.hurrying ? 17 : walks ? 9 : 3) + phase;
       const x = playerScreenX + at - distance + reaction.offsetX;
+      // Nobody strolls across the lake.
+      if (isWaterAt(x)) continue;
       // The happy pose belongs to a customer with her parcel; passers-by cheer by waving.
       const cheers = reaction.mood === 'cheers' || reaction.mood === 'leaps';
       const frame = worried ? 'sad' : strolls && !cheers ? 'walk' : 'wave';
@@ -78,7 +81,7 @@ export class StreetLifePresentation {
           ART_UNIT * SCALE * (1 + (1 - reaction.squash) * 0.35),
           ART_UNIT * SCALE * reaction.squash,
         )
-        .setFlipX(flipsResident(frame, looksRight))
+        .setFlipX(looksRight)
         .setRotation(Math.sin(step) * (walks ? 0.07 : 0.03))
         .setTint(TINT);
     }

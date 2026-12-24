@@ -43,6 +43,47 @@ export const resizeRaster = async (raster: Raster, scale: number, squeeze = 1): 
   return { data, height, width };
 };
 
+/** Exact size, for textures whose sides have to be powers of two. */
+export const fitRaster = async (
+  raster: Raster,
+  width: number,
+  height: number,
+): Promise<Raster> => ({
+  data: await toSharp(raster)
+    .resize(width, height, { fit: 'fill', kernel: 'lanczos3' })
+    .raw()
+    .toBuffer(),
+  height,
+  width,
+});
+
+/**
+ * Normal map of a painted, repeating surface: bright paint counts as high, dark joints as low.
+ * Red points to the right and green to the top, as Phaser expects.
+ */
+export const reliefRaster = async (surface: Raster, strength: number): Promise<Raster> => {
+  const { height, width } = surface;
+  const soft = await toSharp(surface).blur(1.6).raw().toBuffer();
+  const heightAt = (x: number, y: number): number => {
+    const i = (((y + height) % height) * width + ((x + width) % width)) * 4;
+    return ((soft[i] ?? 0) + (soft[i + 1] ?? 0) + (soft[i + 2] ?? 0)) / 765;
+  };
+  const data = Buffer.alloc(surface.data.length);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const dx = (heightAt(x - 1, y) - heightAt(x + 1, y)) * strength;
+      const dy = (heightAt(x, y + 1) - heightAt(x, y - 1)) * strength;
+      const length = Math.hypot(dx, dy, 1);
+      const i = (y * width + x) * 4;
+      data[i] = Math.round((dx / length / 2 + 0.5) * 255);
+      data[i + 1] = Math.round((dy / length / 2 + 0.5) * 255);
+      data[i + 2] = Math.round((1 / length / 2 + 0.5) * 255);
+      data[i + 3] = 255;
+    }
+  }
+  return { data, height, width };
+};
+
 export type Point = readonly [x: number, y: number];
 
 const isInside = (polygon: ReadonlyArray<Point>, x: number, y: number): boolean => {

@@ -3,7 +3,7 @@
 **Document status:** Living product/game specification  
 **Project status:** Pre-Production  
 **Current phase:** M5 complete; Product Gate A decided; M6 in progress  
-**Current version:** `0.5` (`package.json`: `0.5.13`)
+**Current version:** `0.5` (`package.json`: `0.5.14`)
 
 **Human role:** Game Director / Product Owner  
 **Coding-agent role:** Implementation / Engineering
@@ -657,7 +657,7 @@ Current phase:
 - **M5 — Complete Arcade Loop & Skill Layer: complete; parent #197 closed**
 - **Product Gate A: release-core decision recorded above; Issue #486**
 - **Art Gate: look chosen by the Director (painted anime style, see §23); phone evidence pending; Issue #487**
-- **Current version: `0.5` (`package.json`: `0.5.13`); M6 / `0.6` in progress**
+- **Current version: `0.5` (`package.json`: `0.5.14`); M6 / `0.6` in progress**
 - Latest completed milestone report: [`docs/milestones/M5-complete-arcade-loop-skill-layer.md`](docs/milestones/M5-complete-arcade-loop-skill-layer.md)
 
 Completed milestone history and evidence live under [`docs/milestones/`](docs/milestones/).
@@ -734,3 +734,5 @@ Backlog / reference idea
 - Director played 0.5.10 and asked for a slower, somewhat smaller, golden piggy bank, for a dragon that first destroys every hazard on the screen, for far more variety between encounters, and for controls that keep up at high speed. They find the residents hard to recognize and lean towards more chibi proportions, but left them as they are for now.
 - Director supplied a recording of Jetpack Joyride as the reference for pacing, sizes, distances and flight. From it they asked for a dragon that climbs on its own, dives and breathes fire while the screen is held, and for a piggy bank that draws a long thread of coins, waits in its place and bursts into coins that bounce along the street. They also asked for a clearly longer dragon.
 - Director played 0.5.12 up to 25 km and asked for a run that keeps getting faster and harder, a much rarer dragon with less generous fire that climbs faster and moves in stronger waves, piggy bank coins that fly well ahead, a crash that rolls and slides on with her speed, a smoke trail behind the Missiles, lit lanterns, and coins that turn once and then rest, each a little later than its neighbour. For the next release they want far more visual variety: open stretches without houses, a bridge between mountains, a castle, a forest, a lake that mirrors the world and the moon, and a wider street with a 3D look. All six residents enter the game in a chibi version.
+- Director saw the 3D street and the first shots of 0.5.14 and asked for things that stand in front of the houses: lanterns, trees, crates and barrels have their own place on the pavement and pass faster than the houses behind them. They consider targeted effects with Phaser's real 3D and light on painted figures worth trying; figures, houses and the dragon stay painted. The mix of technical and fantasy motifs is to be sorted out later.
+- Director asked for a choice of places at the start and for shaders to be prepared behind the loading screen. The title and the result show one small picture per place; a tapped place keeps every run of the session starting there until it is tapped again. Places are scenery only, so the choice changes neither hazards nor records.

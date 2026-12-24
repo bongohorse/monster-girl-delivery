@@ -37,12 +37,14 @@ import {
 import { CrashPresentation } from '../../entities/CrashPresentation';
 import { DragonMountPresentation } from '../../entities/DragonMountPresentation';
 import { FirstDeliveryPresentation } from '../../entities/FirstDeliveryPresentation';
+import { DISTRICTS } from '../../entities/GameArt';
 import { GeneratedCollectiblePresentation } from '../../entities/GeneratedCollectiblePresentation';
 import { GeneratedHazardPresentation } from '../../entities/GeneratedHazardPresentation';
 import { getBlastPoints, type ScreenPoint } from '../../entities/HazardBlastPoints';
 import { isBankCoinDrawn, PiggyBankPresentation } from '../../entities/PiggyBankPresentation';
 import { PrototypePlayerPresentation } from '../../entities/PrototypePlayerPresentation';
 import { StreetLifePresentation } from '../../entities/StreetLifePresentation';
+import { type StreetLight, StreetLights } from '../../entities/StreetLights';
 import { DIRECTOR_LASER_VARIANTS } from '../../generation/DirectorLaserCatalog';
 import {
   DIRECTOR_ZAPPER_GROUPS,
@@ -149,6 +151,7 @@ import {
 import { getLogicalViewportFromBacking } from '../RenderResolution';
 import { RunShowcase } from '../RunShowcase';
 import { getStreetTop } from '../Stage';
+import { StartPlace } from '../StartPlace';
 
 const DIRECTOR_NORMAL_PERFORMANCE_PRESET_ID = 'normal-run-v1';
 const DIRECTOR_MEMORY_EVIDENCE_PRESET_ID = 'allocation-long-run-v1';
@@ -164,6 +167,13 @@ const RESULT_SKIP_SECONDS = 0.6;
 /** Counts the deliveries one by one once the card is open. */
 const DELIVERY_RESULT_REVEAL_SECONDS = 0.45;
 const TITLE_DRIFT_SPEED = 190;
+
+type StreetGlow = Pick<StreetLight, 'color' | 'intensity' | 'radius'>;
+const STREET_GLOWS = {
+  fire: { color: 0xffb83c, intensity: 5, radius: 330 },
+  jet: { color: 0xffc85a, intensity: 2.6, radius: 190 },
+  rocket: { color: 0xffa03c, intensity: 3.6, radius: 230 },
+} as const satisfies Readonly<Record<string, StreetGlow>>;
 /** PROTOTYPE count before a paused run continues: 3, 2, 1. */
 const RESUME_BEATS = 3;
 const RESUME_BEAT_SECONDS = 0.45;
@@ -245,6 +255,7 @@ export class Foundation extends Scene {
   private awaitingStart = false;
   private resultShown = false;
   private showcase?: RunShowcase;
+  private startPlace = new StartPlace(DISTRICTS.length);
   private titleSeconds = 0;
   private diagnosticsBadge?: Phaser.GameObjects.Text;
   private diagnosticsAccess?: DiagnosticsAccess;
@@ -291,6 +302,7 @@ export class Foundation extends Scene {
   /** Seconds since the hit, for the presentation of the crash only. */
   private aftermathSeconds = 0;
   private crashPlan: Readonly<CrashPlan> | null = null;
+  private readonly streetLights = new StreetLights();
   /** Presentation clock of residents and other scenery. */
   private scenerySeconds = 0;
   private renderedScenerySeconds = 0;
@@ -400,6 +412,7 @@ export class Foundation extends Scene {
       0,
     );
     this.services.input.releaseAll();
+    this.startPlace = new StartPlace(DISTRICTS.length);
     this.cityBackdropPresentation = new CityBackdropPresentation(this);
     this.streetLifePresentation = new StreetLifePresentation(this);
     this.crashPresentation = new CrashPresentation(this);
@@ -415,7 +428,10 @@ export class Foundation extends Scene {
       projectLogicalYToScreen(this.runState.flight.positionY, initialProjection),
     );
     this.cameras.main.setBackgroundColor(0x121426);
-    this.showcase = new RunShowcase(this, this.services, this.handlePauseToggle);
+    this.showcase = new RunShowcase(this, this.services, {
+      onPauseToggle: this.handlePauseToggle,
+      onPlaceChoice: this.handlePlaceChoice,
+    });
     this.services.lifecycle.setListener(this.handleLifecycleChange);
     // A page opened in portrait is already paused, before anything listened.
     this.services.audio.setPaused(this.services.lifecycle.isPaused());
@@ -1811,7 +1827,8 @@ export class Foundation extends Scene {
     this.aftermathSeconds = 0;
     this.crashPlan = null;
     this.playerPresentation?.reset();
-    this.cityBackdropPresentation?.startNextRun();
+    this.startPlace.startNextRun();
+    this.cityBackdropPresentation?.startIn(this.startPlace.current);
     this.deliveryRouteIndex = 0;
     this.deliveryRoute = createFirstDeliveryRoute(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
     this.deathRetryState = createPrototypeDeathRetryState();
@@ -1936,7 +1953,15 @@ export class Foundation extends Scene {
     const tumble = this.resolveCourierTumble();
     const motion = this.getPresentedMotion(tumble);
     const idleDistance = this.titleSeconds * TITLE_DRIFT_SPEED;
-    this.cityBackdropPresentation?.render(motion.distance, idleDistance, playerScreenX, viewport);
+    this.streetLights.begin();
+    this.cityBackdropPresentation?.render(
+      motion.distance,
+      idleDistance,
+      this.scenerySeconds,
+      playerScreenX,
+      viewport,
+      this.streetLights,
+    );
     this.streetLifePresentation?.render(
       motion.distance + idleDistance,
       this.scenerySeconds,
@@ -1946,6 +1971,7 @@ export class Foundation extends Scene {
         crashSeconds: this.runState.phase === 'dead' ? this.aftermathSeconds : null,
         height: getStreetTop(viewport.height) - courierScreenY,
       },
+      (x) => this.cityBackdropPresentation?.isWaterAt(x) ?? false,
     );
     if (this.timedZapperState.instances.length > 0) {
       this.generatedHazardPresentation?.sync(
@@ -2031,6 +2057,7 @@ export class Foundation extends Scene {
         frozen: this.services.lifecycle.isPaused() || this.directorSimulationFrozen,
         runState: this.runState,
         scrollSpeed: this.hazardStream?.schedulingWindow.scrollSpeed ?? 0,
+        onWater: this.cityBackdropPresentation?.isWaterAt(playerScreenX) ?? false,
         streetY: getStreetTop(viewport.height),
         thrusting: this.isJetBurning() && !this.services.lifecycle.isPaused(),
         tierIndex,
@@ -2046,6 +2073,7 @@ export class Foundation extends Scene {
       this.blastPoints = [];
       this.burnPoints = [];
     }
+    this.lightStreet(viewport, playerScreenX, courierScreenY);
     this.directorDebugOverlay?.render({
       collectibles: this.collectibleSpawns,
       consumedCollectibleIds: this.runState.collectibles?.consumedCollectibleIds ?? [],
@@ -2059,6 +2087,39 @@ export class Foundation extends Scene {
       timedZappers: this.timedZapperState,
       viewport,
     });
+  }
+
+  /** Rockets, the jet of the courier and the breath of the dragon light the pavement as they pass. */
+  private lightStreet(
+    viewport: ReturnType<ViewportService['getSnapshot']>,
+    courierX: number,
+    courierY: number,
+  ): void {
+    const streetY = getStreetTop(viewport.height);
+    const shine = (x: number, y: number, light: Readonly<StreetGlow>): void =>
+      this.streetLights.add({ ...light, height: Math.max(14, streetY - y), rise: 0, x });
+    for (const { x, y } of this.generatedHazardPresentation?.getNozzles() ?? []) {
+      shine(x, y, STREET_GLOWS.rocket);
+    }
+    if (this.isJetBurning()) shine(courierX - 12, courierY + 20, STREET_GLOWS.jet);
+    const isBreathing = isDragonBreathingFire(
+      this.runState.mount,
+      this.runState.motion.simulationSeconds ?? 0,
+    );
+    const mouth = isBreathing ? this.dragonMountPresentation?.getMouth() : null;
+    if (mouth) shine(mouth.x + 70, mouth.y + 14, STREET_GLOWS.fire);
+    if (!this.playerPresentation) return;
+    this.cityBackdropPresentation?.finish(
+      this.streetLights,
+      {
+        figure: this.playerPresentation.getFigure(),
+        grounded: this.playerPresentation.isGrounded(),
+        steps: this.playerPresentation.getStepCount(),
+        x: courierX,
+        y: courierY,
+      },
+      viewport.width,
+    );
   }
 
   /** Where the courier is drawn; collision and pickups keep using the raw flight position. */
@@ -2151,6 +2212,13 @@ export class Foundation extends Scene {
       velocityY,
     });
   }
+
+  private readonly handlePlaceChoice = (index: number): void => {
+    this.startPlace.choose(index);
+    this.showcase?.setKeptPlace(this.startPlace.pinned);
+    // The title already shows where the run begins; a finished run keeps its place until the retry.
+    if (this.awaitingStart) this.cityBackdropPresentation?.startIn(this.startPlace.current);
+  };
 
   private readonly handlePauseToggle = (): void => {
     if (this.awaitingStart || this.runState.phase !== 'running') return;

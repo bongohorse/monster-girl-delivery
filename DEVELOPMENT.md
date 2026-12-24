@@ -254,7 +254,7 @@ Candidate commands leave live game exports unchanged. `bun run assets:build` bui
 The game art and the sound are rendered by scripts. Run these only after changing a drawing, a painting in `assets/source/painted` or a sound, then commit the results in `public/assets`:
 
 ```bash
-bun run art:build            # or: art:build atlas | scenery | districts | title
+bun run art:build            # or: art:build atlas | title | <district>, such as forest
 bun run audio:build          # needs ffmpeg on the PATH or in FFMPEG
 ```
 

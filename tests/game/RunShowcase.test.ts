@@ -13,6 +13,7 @@ import { EMPTY_DRAGON_MOUNT_RUN_STATE } from '../../src/systems/DragonMount';
 import { EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE } from '../../src/systems/PrototypeCollectibles';
 import { createPrototypeRunResultSnapshot } from '../../src/systems/PrototypeRunResult';
 import type { PrototypeRunState } from '../../src/systems/PrototypeRunSimulation';
+import { PlacePicker } from '../../src/ui/PlacePicker';
 import { RunHud } from '../../src/ui/RunHud';
 import { ResultPanel } from '../../src/ui/RunPanels';
 
@@ -32,6 +33,7 @@ vi.mock('../../src/entities/RecordMark', async (original) => {
   };
 });
 vi.mock('../../src/ui/RunHud');
+vi.mock('../../src/ui/PlacePicker');
 vi.mock('../../src/ui/RunPanels');
 
 const BOUNDS = { ceilingY: 28, floorY: 362 };
@@ -46,6 +48,7 @@ const createFrame = (overrides: Partial<RunShowcaseFrame> = {}): RunShowcaseFram
   deliveryRoute: createFirstDeliveryRoute(BOUNDS),
   fire: null,
   frozen: false,
+  onWater: false,
   runState: {
     phase: 'running',
     motion: { distance: 500 },
@@ -74,7 +77,7 @@ const createShowcase = () => {
   const showcase = new RunShowcase(
     {} as Scene,
     { audio: audio as unknown as AudioService, haptics: new Haptics({}), save },
-    vi.fn(),
+    { onPauseToggle: vi.fn(), onPlaceChoice: vi.fn() },
   );
   showcase.layout(new ViewportService(1_040, 480).getSnapshot(), 1);
   return { audio, save, showcase };
@@ -196,6 +199,20 @@ describe('RunShowcase', () => {
     audio.play.mockClear();
     crash(1, true);
     expect(audio.play.mock.calls).toEqual([['land'], ['bonk']]);
+  });
+
+  it('offers the places on the title and with the result, never during a run', () => {
+    const { showcase } = createShowcase();
+    const picker = latest(PlacePicker);
+    showcase.showTitle();
+    expect(picker.show).toHaveBeenLastCalledWith('bottom');
+    expect(picker.hide).not.toHaveBeenCalled();
+    showcase.beginRun(true);
+    showcase.update(createFrame());
+    expect(picker.hide).toHaveBeenCalledOnce();
+    expect(picker.show).toHaveBeenCalledOnce();
+    showcase.showResult(createPrototypeRunResultSnapshot(500), 0, false);
+    expect(picker.show).toHaveBeenLastCalledWith('top');
   });
 
   it('lets her footsteps follow the drawn run and hides them in the air', () => {

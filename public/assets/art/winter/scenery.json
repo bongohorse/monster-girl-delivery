@@ -1,0 +1,156 @@
+{
+  "frames": {
+    "dragon-house": {
+      "frame": {
+        "x": 3,
+        "y": 722,
+        "w": 940,
+        "h": 401
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 940,
+        "h": 401
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 940,
+        "h": 401
+      },
+      "trimmed": false
+    },
+    "fir": {
+      "frame": {
+        "x": 946,
+        "y": 722,
+        "w": 326,
+        "h": 378
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 326,
+        "h": 378
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 326,
+        "h": 378
+      },
+      "trimmed": false
+    },
+    "hut": {
+      "frame": {
+        "x": 3,
+        "y": 3,
+        "w": 367,
+        "h": 716
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 367,
+        "h": 716
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 367,
+        "h": 716
+      },
+      "trimmed": false
+    },
+    "ice-palace": {
+      "frame": {
+        "x": 373,
+        "y": 3,
+        "w": 869,
+        "h": 482
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 869,
+        "h": 482
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 869,
+        "h": 482
+      },
+      "trimmed": false
+    },
+    "sled": {
+      "frame": {
+        "x": 1424,
+        "y": 722,
+        "w": 258,
+        "h": 122
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 258,
+        "h": 122
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 258,
+        "h": 122
+      },
+      "trimmed": false
+    },
+    "snowman": {
+      "frame": {
+        "x": 1275,
+        "y": 722,
+        "w": 146,
+        "h": 162
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 146,
+        "h": 162
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 146,
+        "h": 162
+      },
+      "trimmed": false
+    }
+  },
+  "meta": {
+    "image": "scenery.webp",
+    "scale": "2.25",
+    "size": {
+      "w": 2048,
+      "h": 1126
+    }
+  }
+}

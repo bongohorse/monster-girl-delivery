@@ -1,0 +1,156 @@
+{
+  "frames": {
+    "candles": {
+      "frame": {
+        "x": 1836,
+        "y": 3,
+        "w": 169,
+        "h": 288
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 169,
+        "h": 288
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 169,
+        "h": 288
+      },
+      "trimmed": false
+    },
+    "chest": {
+      "frame": {
+        "x": 3,
+        "y": 830,
+        "w": 192,
+        "h": 140
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 192,
+        "h": 140
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 192,
+        "h": 140
+      },
+      "trimmed": false
+    },
+    "dungeon": {
+      "frame": {
+        "x": 387,
+        "y": 3,
+        "w": 537,
+        "h": 531
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 537,
+        "h": 531
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 537,
+        "h": 531
+      },
+      "trimmed": false
+    },
+    "knight": {
+      "frame": {
+        "x": 1630,
+        "y": 3,
+        "w": 203,
+        "h": 297
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 203,
+        "h": 297
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 203,
+        "h": 297
+      },
+      "trimmed": false
+    },
+    "pillar": {
+      "frame": {
+        "x": 3,
+        "y": 3,
+        "w": 381,
+        "h": 824
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 381,
+        "h": 824
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 381,
+        "h": 824
+      },
+      "trimmed": false
+    },
+    "throne": {
+      "frame": {
+        "x": 927,
+        "y": 3,
+        "w": 700,
+        "h": 509
+      },
+      "pivot": {
+        "x": 0.5,
+        "y": 1
+      },
+      "rotated": false,
+      "sourceSize": {
+        "w": 700,
+        "h": 509
+      },
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 700,
+        "h": 509
+      },
+      "trimmed": false
+    }
+  },
+  "meta": {
+    "image": "scenery.webp",
+    "scale": "2.25",
+    "size": {
+      "w": 2048,
+      "h": 973
+    }
+  }
+}

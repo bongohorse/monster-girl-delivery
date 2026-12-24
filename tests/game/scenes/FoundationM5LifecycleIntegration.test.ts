@@ -28,6 +28,7 @@ import {
   type PrototypeDeathRetryState,
 } from '../../../src/systems/PrototypeDeathRetryFlow';
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
+import { createCityBackdropFake } from '../../support/CityBackdropFake';
 import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../../support/FramePartitionHarness';
 import { LIVE_HAZARD_CONTENT } from '../../support/LiveHazardContent';
@@ -155,9 +156,13 @@ const createHarness = () => {
     status: 'exhausted',
   });
   const generatedCollectiblePresentation = { destroy: vi.fn(), sync: vi.fn() };
-  const generatedHazardPresentation = { destroy: vi.fn(), sync: vi.fn() };
+  const generatedHazardPresentation = {
+    destroy: vi.fn(),
+    getNozzles: vi.fn(() => []),
+    sync: vi.fn(),
+  };
   const playerPresentation = createCourierPresentationFake();
-  const cityBackdropPresentation = { destroy: vi.fn(), render: vi.fn(), startNextRun: vi.fn() };
+  const cityBackdropPresentation = createCityBackdropFake();
   const showcase = createRunShowcaseFake();
   const cameraMain = { setOrigin: vi.fn(), setZoom: vi.fn() };
   cameraMain.setOrigin.mockReturnValue(cameraMain);
