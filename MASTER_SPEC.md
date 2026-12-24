@@ -3,7 +3,7 @@
 **Document status:** Living product/game specification  
 **Project status:** Pre-Production  
 **Current phase:** M5 complete; Product Gate A decided; M6 in progress  
-**Current version:** `0.5` (`package.json`: `0.5.15`)
+**Current version:** `0.5` (`package.json`: `0.5.16`)
 
 **Human role:** Game Director / Product Owner  
 **Coding-agent role:** Implementation / Engineering
@@ -397,6 +397,7 @@ Five M5 pressure patterns and the M6 spike trial stay live beside it. The other 
 - **The coin magnet** (#279) works for every courier: coins within 32 logical units of her body count as collected and fly into her bag. The dragon reaches 76. The magnet never moves the courier and needs no upgrade.
 - **The lantern dragon** answers the backlog experiments "Monster mounts" and "extra hit". A dragon lantern hangs in the calm stretch of the fourth wave and then of every eighth, about once every four kilometres, because the Director found it far too common; flying through it calls the dragon. Riding keeps the one button but turns it around: the dragon climbs on its own, holding dives, and a press breathes fire for up to 0.7 s. After that the dragon needs 1.1 s to draw breath, so the fire opens a gap instead of clearing the whole ride; its throat glows once it is ready. The fire burns Zappers, mines and Missiles ahead of its mouth; only laser beams do not burn. The long body follows the path that was flown and has no collision of its own. The dragon draws in nearby coins, takes along a parcel it only brushes and absorbs one lethal hit. It arrives with a blast that destroys every hazard on the screen, and leaves with another one; the coins stay, and the run continues right behind the blast. Losing the dragon grants 1.6 s of protection to find a safe line again. The lantern is optional, and fairness checks assume a courier without a dragon.
 - **The piggy bank** (#280) is a rare guest at the end of the third wave, about 45 seconds into a run, and of every sixth wave after it. It never shares a stretch with a lantern, a parcel or a customer. It is golden, comes in from the right edge and draws a long thread of coins through the air for about three seconds. Then it stays where it is until she touches it: it bursts with a flash, and 169 coins and a gem fly ahead and hop along the street, every coin in its own rhythm, so she sweeps up as many as she can. A few larger coins shoot out towards the viewer; they are decoration. Coins never lie flat: at rest they stand upright and show their face. Missing it costs nothing, and no hazard reaches the thread or the coins on the street.
+- **The super piggy bank** is every fifth piggy bank; the seed of the run decides which one, so it can already be the first of a run. It is twice as large and a real 3D body that rolls and turns in the air. It bursts like any other and also throws 14 giant painted coins worth 25 coins each. They hop, rest upright on the street and are caught from further away, because they are larger. It needs no more room in the run than any other piggy bank.
 - **The personal best** stands in the street as a trophy in a beam of light. Flying past it celebrates the record at once instead of only on the result screen.
 - **A crash uses up her speed**: she is thrown up, turns over, bounces, rolls and slides on her back, the further the faster she was. The run is over at the hit; the result waits until the slide is seen, and a new tap from 0.6 s on skips it.
 - **Residents react** (#466): they leap over a running courier, duck below a low one, cheer when she passes higher, and hurry over after a crash. None of this touches the run.
@@ -657,7 +658,7 @@ Current phase:
 - **M5 — Complete Arcade Loop & Skill Layer: complete; parent #197 closed**
 - **Product Gate A: release-core decision recorded above; Issue #486**
 - **Art Gate: look chosen by the Director (painted anime style, see §23); phone evidence pending; Issue #487**
-- **Current version: `0.5` (`package.json`: `0.5.15`); M6 / `0.6` in progress**
+- **Current version: `0.5` (`package.json`: `0.5.16`); M6 / `0.6` in progress**
 - Latest completed milestone report: [`docs/milestones/M5-complete-arcade-loop-skill-layer.md`](docs/milestones/M5-complete-arcade-loop-skill-layer.md)
 
 Completed milestone history and evidence live under [`docs/milestones/`](docs/milestones/).
@@ -737,5 +738,7 @@ Backlog / reference idea
 - Director saw the 3D street and the first shots of 0.5.14 and asked for things that stand in front of the houses: lanterns, trees, crates and barrels have their own place on the pavement and pass faster than the houses behind them. They consider targeted effects with Phaser's real 3D and light on painted figures worth trying; figures, houses and the dragon stay painted. The mix of technical and fantasy motifs is to be sorted out later.
 - Director asked for a choice of places at the start and for shaders to be prepared behind the loading screen. The title and the result show one small picture per place; a tapped place keeps every run of the session starting there until it is tapped again. Places are scenery only, so the choice changes neither hazards nor records.
 - Director approved a real 3D gate at the border of two places. She flies between its pillars; it is scenery without collision, built from the painted stone of the place she enters, and it never covers a danger that is still ahead of her.
+- Director saw that hazards and coins were drawn over the front pillar of that gate, which broke its depth, and that a hazard hidden behind it would be unfair. The pillar now stands in front of everything and dissolves into a coarse pixel grid, like walls in old games such as Diablo 2, wherever a hazard or the courier passes behind it. The background shows through the same opening, so what is behind also looks behind. How it feels in play is still to be confirmed.
 - Director compared the piggy bank's coins in 2D and in real 3D and dropped the 3D version, because it does not fit the painted world. Instead the 2D explosion became larger and wilder, with more coins that hop more often and never lie flat. Their idea for later: a rare piggy bank in real 3D, twice as large, with giant coins.
+- Director saw that super piggy bank as a moving preview and approved it as shown: every fifth piggy bank, 14 giant coins on top of the usual ones, worth 25 coins each. The coins stay painted.
 - Director had the browser Workshop removed: its hand-kept catalogue was outdated and of no use to them. A new, simple one may be discussed later.

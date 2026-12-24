@@ -3,21 +3,24 @@ import {
   type PrototypeVerticalProjection,
   projectLogicalYToScreen,
 } from '../game/PrototypeFlightLayout';
-import {
-  type LogicalCollectibleSpawnInstance,
-  PROTOTYPE_COLLECTIBLE_VALUE,
-} from '../generation/GeneratedCollectibles';
-import { getLooseCoinPlace } from '../systems/CoinBurst';
+import type { LogicalCollectibleSpawnInstance } from '../generation/GeneratedCollectibles';
+import { getLooseCoinPlace, type LooseCoin } from '../systems/CoinBurst';
 import {
   getPiggyBankPosition,
   PIGGY_BANK_PATTERN_ID,
   type PiggyBankRunState,
 } from '../systems/PiggyBank';
-import { ART_UNIT, addArt, COIN_FRAMES } from './GameArt';
+import { ART_UNIT, addArt, COIN_FRAMES, SUPER_COIN_FRAMES } from './GameArt';
+import { SuperPigPresentation } from './SuperPigPresentation';
 
 const BANK_DEPTH = 17;
 /** The heap spills over the street in front of the courier. */
 const LOOSE_COIN_DEPTH = 2;
+const SUPER_COIN_DEPTH = 3;
+/** Giants turn more slowly than small coins. */
+const SUPER_COIN_FRAMES_PER_SECOND = 12;
+/** Half a turn of a super coin: from the face to the edge, and mirrored back to the other face. */
+const SUPER_COIN_TURN = 2 * (SUPER_COIN_FRAMES.length - 1);
 const LOOSE_COIN_SCALE = ART_UNIT * 0.92;
 const LOOSE_COIN_FRAMES_PER_SECOND = 17;
 /** Before a coin comes to rest it straightens up within this time and shows its face. */
@@ -26,7 +29,9 @@ const SETTLING_SECONDS = 0.2;
 const STREET_SPREAD = 20;
 /** The first coins shoot out towards the viewer and off the screen, above everything else. */
 const FLYING_COIN = { count: 14, depth: 45, largest: 5, seconds: 0.62, spread: 150 } as const;
-const OFFSCREEN_MARGIN = 40;
+/** The painted super coin at the size of a small one. */
+const FLYING_COIN_SCALE = ART_UNIT / 3;
+const OFFSCREEN_MARGIN = 60;
 
 /** Always the same look for the same coin; it is decoration and touches no rule. */
 const scatter = (index: number, salt: number): number => {
@@ -62,6 +67,7 @@ export class PiggyBankPresentation {
   private readonly flyingCoins: ReadonlyArray<GameObjects.Image>;
   private readonly glow: GameObjects.Image;
   private readonly looseCoins: GameObjects.Image[] = [];
+  private readonly superPig: SuperPigPresentation;
   private readonly wings: ReadonlyArray<GameObjects.Image>;
 
   constructor(private readonly scene: Scene) {
@@ -71,8 +77,9 @@ export class PiggyBankPresentation {
     const nearWing = addArt(scene, 'piggy-wing', BANK_DEPTH + 0.5).setOrigin(0.85, 0.85);
     this.wings = [farWing, nearWing];
     this.flyingCoins = Array.from({ length: FLYING_COIN.count }, () =>
-      addArt(scene, COIN_FRAMES[0], FLYING_COIN.depth),
+      addArt(scene, SUPER_COIN_FRAMES[0], FLYING_COIN.depth),
     );
+    this.superPig = new SuperPigPresentation(scene, BANK_DEPTH);
     this.hide();
   }
 
@@ -102,6 +109,7 @@ export class PiggyBankPresentation {
     ]) {
       image.destroy();
     }
+    this.superPig.destroy();
     this.looseCoins.length = 0;
   }
 
@@ -111,6 +119,7 @@ export class PiggyBankPresentation {
 
   private hideBank(): void {
     for (const image of [this.glow, this.bank, ...this.wings]) image.setVisible(false);
+    this.superPig.hide();
   }
 
   private renderBank(
@@ -124,6 +133,10 @@ export class PiggyBankPresentation {
     const ahead = getPiggyBankPosition(bank, runDistance + 12);
     const climb = (ahead.y - position.y) / Math.max(1, ahead.runDistance - position.runDistance);
     const tilt = Math.max(-0.35, Math.min(0.35, climb * 0.5)) + Math.sin(seconds * 2.2) * 0.05;
+    if (bank.isSuper) {
+      this.superPig.render(x, y, tilt, seconds);
+      return;
+    }
     this.glow
       .setPosition(x, y)
       .setScale(ART_UNIT * (1.7 + Math.sin(seconds * 5) * 0.12))
@@ -162,7 +175,6 @@ export class PiggyBankPresentation {
       );
     }
     burst.coins.forEach((coin, index) => {
-      const precious = coin.value > PROTOTYPE_COLLECTIBLE_VALUE;
       const image = this.looseCoins[index] ?? this.createLooseCoin();
       const place = getLooseCoinPlace(coin, burstSeconds);
       const x = courierX + place.runDistance - runDistance;
@@ -173,7 +185,11 @@ export class PiggyBankPresentation {
       const end = coin.hops[coin.hops.length - 1]?.startSeconds ?? 0;
       const landing = coin.hops[1]?.startSeconds ?? end;
       const y = projectLogicalYToScreen(place.y, projection);
-      if (precious) {
+      if (coin.kind === 'super') {
+        this.renderSuperCoin(image.setPosition(x, y), coin, index, burstSeconds);
+        return;
+      }
+      if (coin.kind === 'gem') {
         image.setFrame('gem').setPosition(x, y);
         return;
       }
@@ -192,6 +208,30 @@ export class PiggyBankPresentation {
     });
   }
 
+  /** It leans while it hops and turns, and ends upright with its face to the viewer. */
+  private renderSuperCoin(
+    image: GameObjects.Image,
+    { hops }: Readonly<LooseCoin>,
+    index: number,
+    burstSeconds: number,
+  ): void {
+    const end = hops[hops.length - 1]?.startSeconds ?? 0;
+    const settled = clamp((burstSeconds - end + SETTLING_SECONDS) / SETTLING_SECONDS);
+    const turned = Math.min(burstSeconds, end);
+    const phase =
+      settled === 1
+        ? 0
+        : (Math.floor(turned * SUPER_COIN_FRAMES_PER_SECOND) + index * 5) % SUPER_COIN_TURN;
+    const back = phase >= SUPER_COIN_FRAMES.length;
+    const frame = SUPER_COIN_FRAMES[back ? SUPER_COIN_TURN - phase : phase] ?? SUPER_COIN_FRAMES[0];
+    image
+      .setFrame(frame)
+      .setFlipX(back)
+      .setDepth(SUPER_COIN_DEPTH)
+      .setRotation(Math.sin(turned * 4 + index) * 0.25 * (1 - settled))
+      .setScale(ART_UNIT);
+  }
+
   private renderFlyingCoins(x: number, y: number, burstSeconds: number): void {
     const { count, largest, seconds, spread } = FLYING_COIN;
     this.flyingCoins.forEach((image, index) => {
@@ -203,12 +243,14 @@ export class PiggyBankPresentation {
       const size = 1 / (1 - share * (1 - 1 / largest));
       const angle = ((index + scatter(index, 5)) / count) * Math.PI * 2;
       const reach = spread * (size - 1 + share) * (0.8 + scatter(index, 6) * 0.6);
-      const turn = Math.floor(burstSeconds * 22 + index * 3);
+      const turn = Math.floor(burstSeconds * 22 + index * 3) % SUPER_COIN_TURN;
+      const back = turn >= SUPER_COIN_FRAMES.length;
       image
-        .setFrame(COIN_FRAMES[turn % COIN_FRAMES.length] ?? COIN_FRAMES[0])
+        .setFrame(SUPER_COIN_FRAMES[back ? SUPER_COIN_TURN - turn : turn] ?? SUPER_COIN_FRAMES[0])
+        .setFlipX(back)
         .setPosition(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach)
         .setRotation(burstSeconds * (scatter(index, 7) * 14 - 7))
-        .setScale(ART_UNIT * size);
+        .setScale(FLYING_COIN_SCALE * size);
     });
   }
 

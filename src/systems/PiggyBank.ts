@@ -9,6 +9,7 @@ import {
   type LogicalCollectibleSpawnInstance,
   PROTOTYPE_COLLECTIBLE_VALUE,
 } from '../generation/GeneratedCollectibles';
+import { stepSeededPrng } from '../generation/SeededPrng';
 import { type CoinBurst, createCoinBurst, getCoinBurstLength, stepCoinBurst } from './CoinBurst';
 import {
   getFirstPlayerContactSeconds,
@@ -43,14 +44,20 @@ export const PROTOTYPE_PIGGY_BANK_TUNING = Object.freeze({
   levelBefore: 150,
   safeBefore: 130,
   safeAfter: 90,
+  /** One of so many banks in a row is a super bank; the seed of the run decides which. */
+  superInterval: 5,
 });
 
 export const PIGGY_BANK_HALF_SIZE = 26;
+/** A super bank is twice as large as any other. */
+export const SUPER_PIGGY_BANK_HALF_SIZE = PIGGY_BANK_HALF_SIZE * 2;
 export const PIGGY_BANK_PATTERN_ID = 'piggy-bank';
 export const PIGGY_BANK_THREAD_ID = 'thread';
 
 export interface PiggyBank {
   readonly index: number;
+  /** A giant with super coins inside. */
+  readonly isSuper: boolean;
   /** Where it stops and waits. */
   readonly runDistance: number;
   /** Run units per second in its wave. */
@@ -80,13 +87,22 @@ const FIRST_BANK_DISTANCE =
   TUNING.beforeCalm;
 const BANK_REPEAT_DISTANCE = PROTOTYPE_WAVE_TUNING.distance * TUNING.waveInterval;
 
+/** Any bank of a run can be the super one, even the first; without a seed there is none. */
+export const isSuperPiggyBank = (index: number, runSeed: number | undefined): boolean =>
+  runSeed !== undefined && (index + stepSeededPrng(runSeed).value) % TUNING.superInterval === 0;
+
+export const getPiggyBankHalfSize = ({ isSuper }: Readonly<PiggyBank>): number =>
+  isSuper ? SUPER_PIGGY_BANK_HALF_SIZE : PIGGY_BANK_HALF_SIZE;
+
 export const createPiggyBank = (
   index: number,
   bounds: Readonly<VerticalFlightBounds>,
+  runSeed?: number,
 ): Readonly<PiggyBank> => {
   const runDistance = FIRST_BANK_DISTANCE + index * BANK_REPEAT_DISTANCE;
   return Object.freeze({
     index,
+    isSuper: isSuperPiggyBank(index, runSeed),
     runDistance,
     speed:
       PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed *
@@ -160,7 +176,8 @@ const createThread = (
   bank: Readonly<PiggyBank>,
 ): ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>> => {
   const start = getThreadStart(bank);
-  const length = bank.runDistance - PIGGY_BANK_HALF_SIZE - PROTOTYPE_COLLECTIBLE_HALF_SIZE - start;
+  const length =
+    bank.runDistance - getPiggyBankHalfSize(bank) - PROTOTYPE_COLLECTIBLE_HALF_SIZE - start;
   return Object.freeze(
     Array.from({ length: Math.floor(length / TUNING.threadCoinSpacing) }, (_, pathPointIndex) => {
       const runDistance = start + pathPointIndex * TUNING.threadCoinSpacing;
@@ -185,10 +202,11 @@ const getLeavesAt = (bank: Readonly<PiggyBank>): number =>
 const getNextBank = (
   runDistance: number,
   bounds: Readonly<VerticalFlightBounds>,
+  runSeed: number | undefined,
 ): Readonly<PiggyBank> => {
   const index = Math.max(0, Math.floor((runDistance - FIRST_BANK_DISTANCE) / BANK_REPEAT_DISTANCE));
-  const bank = createPiggyBank(index, bounds);
-  return runDistance <= getLeavesAt(bank) ? bank : createPiggyBank(index + 1, bounds);
+  const bank = createPiggyBank(index, bounds, runSeed);
+  return runDistance <= getLeavesAt(bank) ? bank : createPiggyBank(index + 1, bounds, runSeed);
 };
 
 export const stepPiggyBank = (
@@ -199,12 +217,13 @@ export const stepPiggyBank = (
   elapsedSeconds: number,
   tuning: Readonly<RunMotionValues>,
   coinReach = PROTOTYPE_COLLECTIBLE_HALF_SIZE,
+  runSeed?: number,
 ): Readonly<PiggyBankRunState> => {
   if (elapsedSeconds === 0) return state;
   const { baseScrollSpeed } = tuning;
   const distance = motion.distance + baseScrollSpeed * elapsedSeconds;
   if (!state.bank) {
-    const bank = getNextBank(distance, bounds);
+    const bank = getNextBank(distance, bounds, runSeed);
     return distance < getEntersAt(bank)
       ? state
       : Object.freeze({ bank, burst: null, coins: createThread(bank) });
@@ -215,15 +234,16 @@ export const stepPiggyBank = (
     const next = stepCoinBurst(burst, motion, flight, elapsedSeconds, baseScrollSpeed, coinReach);
     return next === burst ? state : Object.freeze({ ...state, burst: next });
   }
+  const halfSize = getPiggyBankHalfSize(bank);
   const contact = getFirstPlayerContactSeconds(
     motion.distance,
     baseScrollSpeed,
     flight,
     {
-      bottom: bank.y + PIGGY_BANK_HALF_SIZE,
-      left: bank.runDistance - PIGGY_BANK_HALF_SIZE,
-      right: bank.runDistance + PIGGY_BANK_HALF_SIZE,
-      top: bank.y - PIGGY_BANK_HALF_SIZE,
+      bottom: bank.y + halfSize,
+      left: bank.runDistance - halfSize,
+      right: bank.runDistance + halfSize,
+      top: bank.y - halfSize,
     },
     elapsedSeconds,
   );
@@ -240,6 +260,7 @@ export const stepPiggyBank = (
             y: bank.y,
           },
           bounds.floorY,
+          bank.isSuper,
         ),
       });
 };

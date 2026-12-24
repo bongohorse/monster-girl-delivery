@@ -322,14 +322,23 @@ export class RunEffects {
     this.ring(x, y, 0xffd84a, 2.2);
   }
 
-  jackpot(x: number, y: number): void {
-    this.shards.explode(60, x, y);
-    this.twinkles.explode(48, x, y);
-    this.bursts.explode(40, x, y);
-    this.ring(x, y, 0xfff0a8, 9, 420, 0.55);
-    this.ring(x, y, 0xffd84a, 4);
-    this.flare(x, y, 0xffd24a, 15);
-    this.scene.cameras.main.shake(300, 0.009);
+  jackpot(x: number, y: number, isSuper: boolean): void {
+    const size = isSuper ? 1.5 : 1;
+    this.shards.explode(60 * size, x, y);
+    this.twinkles.explode(48 * size, x, y);
+    this.bursts.explode(40 * size, x, y);
+    this.ring(x, y, 0xfff0a8, 9 * size, 420 * size, 0.55);
+    this.ring(x, y, 0xffd84a, 4 * size);
+    this.flare(x, y, 0xffd24a, 15 * size);
+    this.scene.cameras.main.shake(300 * size, 0.009 * size);
+  }
+
+  /** One of the giant coins; their number counts, so each one shows it. */
+  superCoin(x: number, y: number, reward: string): void {
+    this.twinkles.explode(18, x + 20, y);
+    this.shards.explode(10, x + 20, y);
+    this.ring(x + 10, y, 0xffd84a, 1.6);
+    this.popup(reward, x + 40, y - 56, UI_COLORS.gold, 42);
   }
 
   mounted(x: number, y: number): void {

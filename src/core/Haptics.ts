@@ -9,6 +9,8 @@ const PATTERNS = {
   land: [16],
   'mount-lost': [40],
   record: [18, 45, 18, 45, 36],
+  'super-coin': [20],
+  'super-jackpot': [60, 40, 30, 30, 30, 30, 50],
 } as const satisfies Readonly<Record<string, ReadonlyArray<number>>>;
 
 export type HapticCue = keyof typeof PATTERNS;

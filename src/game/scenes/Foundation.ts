@@ -678,6 +678,7 @@ export class Foundation extends Scene {
           hazards: collisionHazards,
           broadphaseWorkCounters: this.directorBroadphaseWorkCounters,
           runMotionTuning,
+          runSeed: this.hazardStream?.generationState.seed,
           thrustHeld,
           zapperCollisionWorkCounters: this.directorZapperCollisionWorkCounters,
         });

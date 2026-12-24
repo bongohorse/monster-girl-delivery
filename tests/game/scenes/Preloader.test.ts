@@ -15,7 +15,7 @@ import { Boot } from '../../../src/game/scenes/Boot';
 import { Preloader } from '../../../src/game/scenes/Preloader';
 import { ASSET_RED_MONSTER_MISSILE } from '../../../src/generated/assets';
 import { GAME_FONT_KEY } from '../../../src/ui/GameTextStyle';
-import { createDisplayScene } from '../../support/DisplayObjectFake';
+import { createDisplayScene, type DisplayObjectFake } from '../../support/DisplayObjectFake';
 
 vi.mock('phaser', () => ({
   Core: { Events: { POST_RENDER: 'postrender' } },
@@ -138,7 +138,9 @@ describe('loading scenes', () => {
 
     emit(game.events.once);
     expect(start).toHaveBeenCalledExactlyOnceWith('Foundation');
-    expect(scenery.every(({ destroyed, parent }) => destroyed || parent?.destroyed)).toBe(true);
+    const isGone = ({ destroyed, parent }: DisplayObjectFake): boolean =>
+      destroyed || (parent !== null && isGone(parent));
+    expect(scenery.every(isGone)).toBe(true);
     expect(shown(ART_HERO_KEY)).toHaveLength(1);
   });
 

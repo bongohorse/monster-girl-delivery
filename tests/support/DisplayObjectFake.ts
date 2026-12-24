@@ -142,6 +142,12 @@ export const createDisplayScene = (
   /** Surfaces of a 3D world count as objects of their own; their place is given in its units. */
   const createWorld = (x: number, y: number, width: number, height: number) => {
     const world = create('world3D', x, y, 'world3D', width, height, undefined, [], {
+      addContainer: (px: number, py: number, _z: number, children: ReadonlyArray<unknown>) => {
+        const container = create('container', px, py, 'container', 0, 0, undefined, children);
+        const state = objects[objects.length - 1];
+        if (state) state.parent = owner;
+        return container;
+      },
       addLight: () => chain,
       addMesh: (px: number, _y: number, _z: number, geometry: string, key = geometry) =>
         addSurface(px, 0, 0, key),

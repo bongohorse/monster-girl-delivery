@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { FIRST_DELIVERY_PROTECTED_INTERVALS } from '../../src/generation/FirstDeliveryRoute';
 import { getLogicalCollectibleSpawnIdentity } from '../../src/generation/GeneratedCollectibles';
-import { countCollectedCoins } from '../../src/systems/CoinBurst';
+import { countCollectedCoins, PROTOTYPE_SUPER_COIN_TUNING } from '../../src/systems/CoinBurst';
 import { getDragonLantern } from '../../src/systems/DragonMount';
 import {
   createPiggyBank,
   EMPTY_PIGGY_BANK_RUN_STATE,
   getPiggyBankPosition,
+  isSuperPiggyBank,
   mergePiggyBankCoins,
   PIGGY_BANK_PROTECTED_INTERVALS,
   type PiggyBankRunState,
@@ -19,6 +20,8 @@ const BOUNDS = Object.freeze({ ceilingY: 28, floorY: 362 });
 const MIDDLE = (BOUNDS.ceilingY + BOUNDS.floorY) / 2;
 const BANK = createPiggyBank(0, BOUNDS);
 const BANK_DISTANCE = BANK.runDistance;
+/** A run whose first bank is a super one. */
+const SUPER_SEED = [...Array(50).keys()].find((seed) => isSuperPiggyBank(0, seed));
 /** The stretch kept free for one bank; from the last speed-up on, one interval repeats. */
 const getProtectedInterval = (index: number) => {
   const last = PIGGY_BANK_PROTECTED_INTERVALS.length - 1;
@@ -40,6 +43,7 @@ const fly = (
     from = start - 1_500,
     speed = BANK.speed,
     gravity = 0,
+    runSeed = undefined as number | undefined,
   } = {},
 ) => {
   let state: PrototypeRunState = {
@@ -58,6 +62,7 @@ const fly = (
       hazards: [],
       piggyBanksEnabled: enabled,
       runMotionTuning: { baseScrollSpeed: speed },
+      ...(runSeed === undefined ? {} : { runSeed }),
       thrustHeld: false,
     }));
     if (state.piggyBank) seen.push(state.piggyBank);
@@ -114,6 +119,42 @@ describe('PiggyBank', () => {
     }
   });
 
+  it('makes exactly every fifth bank a super one, and the seed decides which', () => {
+    const firsts = new Set<number>();
+    for (let seed = 0; seed < 200; seed += 1) {
+      const supers = [...Array(20).keys()].filter((index) => isSuperPiggyBank(index, seed));
+      expect(supers).toHaveLength(4);
+      for (const [at, index] of supers.slice(1).entries())
+        expect(index - (supers[at] ?? 0)).toBe(5);
+      firsts.add(supers[0] ?? -1);
+    }
+    expect([...firsts].sort()).toEqual([0, 1, 2, 3, 4]);
+    expect(isSuperPiggyBank(0, undefined)).toBe(false);
+  });
+
+  it('is caught from further away when it is a super bank, and pays out giant coins', () => {
+    // This height misses a bank of the usual size and still touches the giant one.
+    const beside = MIDDLE - 65;
+    expect(getLastBurst(fly(beside, GONE).seen)).toBeNull();
+    const seconds = 1.2;
+    const from = BANK_DISTANCE - seconds * BANK.speed;
+    const gravity = (2 * (MIDDLE - BOUNDS.ceilingY)) / seconds ** 2;
+    expect(getLastBurst(fly(beside, GONE, { runSeed: SUPER_SEED }).seen)).not.toBeNull();
+    const flights = Object.values(STANDARD_FRAME_SCHEDULES).map((schedule) =>
+      fly(BOUNDS.ceilingY, GONE, { from, gravity, runSeed: SUPER_SEED, schedule }),
+    );
+    const { superCount, value } = countCollectedCoins(null, getLastBurst(flights[0]?.seen ?? []));
+    // Running through the heap brings most of them.
+    expect(superCount).toBeGreaterThan(PROTOTYPE_SUPER_COIN_TUNING.coins / 2);
+    expect(value).toBeGreaterThan(superCount * PROTOTYPE_SUPER_COIN_TUNING.value);
+    for (const { bag, state } of flights) {
+      expect(bag).toBe(flights[0]?.bag);
+      expect(state.collectibles?.collectedValue).toBe(
+        flights[0]?.state.collectibles?.collectedValue,
+      );
+    }
+  });
+
   it('shares its calm stretch with no parcel and no dragon lantern', () => {
     for (const bank of Array.from({ length: 16 }, (_, index) => getProtectedInterval(index))) {
       expect(getDragonLantern(bank.start - 600, BOUNDS).runDistance).toBeGreaterThan(
@@ -152,8 +193,10 @@ describe('PiggyBank', () => {
     for (const index of [0, 1, 2, 4, 5, 8]) {
       const bank = createPiggyBank(index, BOUNDS);
       const interval = getProtectedInterval(index);
+      const superSeed = [...Array(50).keys()].find((seed) => isSuperPiggyBank(index, seed));
       const { seen } = fly(MIDDLE, interval.end, {
         from: interval.start - 1_500,
+        runSeed: superSeed,
         speed: bank.speed,
       });
       const burst = getLastBurst(seen);

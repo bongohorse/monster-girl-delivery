@@ -77,6 +77,8 @@ export interface PrototypeRunStepContext {
   mountsEnabled?: boolean;
   /** PROTOTYPE piggy banks with their own coins appear only in runs that ask for them. */
   piggyBanksEnabled?: boolean;
+  /** Decides which piggy banks are super ones; without it there are none. */
+  runSeed?: number;
   resultTotals?: Readonly<PrototypeRunResultTotals>;
   runMotionTuning: Readonly<RunMotionValues>;
   thrustHeld: boolean;
@@ -217,6 +219,7 @@ export const stepPrototypeRun = (
         elapsedSeconds,
         context.runMotionTuning,
         coinReach,
+        context.runSeed,
       )
     : state.piggyBank;
   const threadResult = evaluatePrototypeCollectibleStep(

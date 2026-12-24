@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COIN_FRAMES } from '../../src/entities/GameArt';
+import { COIN_FRAMES, SUPER_COIN_FRAMES } from '../../src/entities/GameArt';
 import {
   isBankCoinDrawn,
   type PiggyBankFrame,
@@ -74,7 +74,8 @@ describe('PiggyBankPresentation', () => {
       { runDistance: bank.runDistance, scrollSpeed: bank.speed, startSeconds: 20, y: bank.y },
       362,
     );
-    const countShown = () => objects.filter(({ visible }) => visible).length;
+    const countShown = () =>
+      objects.filter(({ parent, visible }) => visible && parent === null).length;
     const state = { bank, burst, coins: [] };
     // At first some more of them shoot out towards the viewer; those are decoration.
     presentation.render(createFrame({ state, simulationSeconds: 20.1 }));
@@ -93,7 +94,9 @@ describe('PiggyBankPresentation', () => {
     // At rest every coin stands upright and shows its face, never its edge or a lying disc.
     const resting = { runDistance: bank.runDistance + 1_000, simulationSeconds: 40 };
     presentation.render(createFrame({ ...resting, state }));
-    const coins = objects.filter(({ texture, visible }) => visible && texture !== 'gem');
+    const coins = objects.filter(
+      ({ parent, texture, visible }) => visible && parent === null && texture !== 'gem',
+    );
     expect(coins.length).toBeGreaterThan(60);
     for (const entry of coins) {
       expect(entry.texture).toBe(COIN_FRAMES[0]);
@@ -104,6 +107,41 @@ describe('PiggyBankPresentation', () => {
     presentation.render(createFrame({ state: undefined }));
     expect(countShown()).toBe(0);
     presentation.destroy();
-    expect(objects.every(({ destroyed }) => destroyed)).toBe(true);
+    expect(objects.every(({ destroyed, parent }) => destroyed || parent !== null)).toBe(true);
+  });
+
+  it('shows a super bank as a 3D body and lets its giant coins stand on the street', () => {
+    const { objects, scene, shown } = createDisplayScene();
+    const presentation = new PiggyBankPresentation(scene);
+    const giant = { ...bank, isSuper: true };
+    const body = objects.find(({ kind }) => kind === 'world3D');
+    expect(body?.visible).toBe(false);
+    presentation.render(createFrame({ state: { bank: giant, burst: null, coins: [] } }));
+    expect(body?.visible).toBe(true);
+    expect(shown('piggy-bank')).toHaveLength(0);
+
+    const burst = createCoinBurst(
+      0,
+      { runDistance: bank.runDistance, scrollSpeed: bank.speed, startSeconds: 20, y: bank.y },
+      362,
+      true,
+    );
+    presentation.render(
+      createFrame({
+        runDistance: bank.runDistance + 1_000,
+        simulationSeconds: 40,
+        state: { bank: giant, burst, coins: [] },
+        viewportWidth: 4_000,
+      }),
+    );
+    expect(body?.visible).toBe(false);
+    const giants = shown(SUPER_COIN_FRAMES[0]).filter(({ depth }) => depth < 10);
+    expect(giants.length).toBeGreaterThan(8);
+    const small = shown(COIN_FRAMES[0]);
+    for (const entry of giants) {
+      expect(entry.rotation).toBeCloseTo(0);
+      // Larger than the small coins, so its middle rests higher above the same street.
+      expect(entry.y).toBeLessThan(Math.min(...small.map(({ y }) => y)));
+    }
   });
 });

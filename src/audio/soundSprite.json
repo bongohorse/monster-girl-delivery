@@ -159,6 +159,16 @@
       "duration": 0.12,
       "loop": false,
       "start": 29.6
+    },
+    "super-coin": {
+      "duration": 1.1,
+      "loop": false,
+      "start": 29.82
+    },
+    "super-oink": {
+      "duration": 1.1,
+      "loop": false,
+      "start": 31.02
     }
   },
   "music": {

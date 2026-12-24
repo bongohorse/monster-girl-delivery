@@ -445,12 +445,17 @@ export class RunShowcase {
         this.effects.mountLost(x, y);
         break;
       case 'piggy-arrived':
-        audio.play('oink');
+        audio.play(event.isSuper ? 'super-oink' : 'oink');
         break;
       case 'piggy-broken':
         audio.play('jackpot');
-        haptics.play('jackpot');
-        this.effects.jackpot(x + 30, y);
+        haptics.play(event.isSuper ? 'super-jackpot' : 'jackpot');
+        this.effects.jackpot(x + (event.isSuper ? 60 : 30), y, event.isSuper);
+        break;
+      case 'super-coins':
+        audio.play('super-coin');
+        haptics.play('super-coin');
+        this.effects.superCoin(x, y, `+${formatCount(event.value)}`);
         break;
       case 'missed':
         audio.play('missed');

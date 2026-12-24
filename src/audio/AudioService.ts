@@ -28,9 +28,14 @@ const CUE_GAINS: Partial<Readonly<Record<SoundCue, number>>> = {
   step: 0.5,
 };
 
-/** Longer than the gap between two coins of one line, shorter than the gap between two lines. */
-const COIN_STREAK_SECONDS = 0.32;
-const COIN_SPACING_SECONDS = 0.035;
+/**
+ * Coins in a row climb a ladder of tones. `hold` is longer than the gap between two coins of one
+ * line and shorter than the gap between two lines; closer than `spacing` one sound is enough.
+ */
+const STREAKS: Partial<Readonly<Record<SoundCue, Readonly<{ hold: number; spacing: number }>>>> = {
+  coin: { hold: 0.32, spacing: 0.035 },
+  'super-coin': { hold: 1.2, spacing: 0.06 },
+};
 /** Semitones above the first coin: one friendly octave that starts over instead of getting stuck. */
 const COIN_LADDER = [0, 2, 4, 7, 9, 12] as const;
 
@@ -72,10 +77,10 @@ const browserEnvironment: AudioEnvironment = {
  * nothing back: a browser without audio, a failed download or a muted player runs the same game.
  */
 export class AudioService {
-  private coinStreak = 0;
   private files: Map<SoundFile, Promise<ArrayBuffer>> | null = null;
   private graph: Graph | null = null;
-  private lastCoinTime = Number.NEGATIVE_INFINITY;
+  /** Length and last moment of each running streak. */
+  private readonly streaks = new Map<SoundCue, Readonly<{ at: number; length: number }>>();
   private readonly loopLevels = new Map<SoundLoop, number>();
   private mood: MusicMood = 'calm';
   private muted = false;
@@ -159,11 +164,13 @@ export class AudioService {
     }
     const now = graph.context.currentTime;
     let rate = 1;
-    if (cue === 'coin') {
-      if (now - this.lastCoinTime < COIN_SPACING_SECONDS) return;
-      this.coinStreak = now - this.lastCoinTime < COIN_STREAK_SECONDS ? this.coinStreak + 1 : 0;
-      this.lastCoinTime = now;
-      rate = 2 ** ((COIN_LADDER[this.coinStreak % COIN_LADDER.length] ?? 0) / 12);
+    const streak = STREAKS[cue];
+    if (streak) {
+      const { at, length } = this.streaks.get(cue) ?? { at: Number.NEGATIVE_INFINITY, length: -1 };
+      if (now - at < streak.spacing) return;
+      const next = now - at < streak.hold ? length + 1 : 0;
+      this.streaks.set(cue, { at: now, length: next });
+      rate = 2 ** ((COIN_LADDER[next % COIN_LADDER.length] ?? 0) / 12);
     }
     const { duration, start } = soundSprite.effects[cue];
     const source = graph.context.createBufferSource();

@@ -47,6 +47,17 @@ export const districtAtlasKey = (district: District): string => `mgd-${district}
 export const districtPavementKey = (district: District): string => `mgd-${district}-pavement`;
 export const districtWallKey = (district: District): string => `mgd-${district}-wall`;
 
+/** From the face to the edge of a giant coin; mirrored, they show the way back. */
+export const SUPER_COIN_FRAMES = [
+  'super-coin-0',
+  'super-coin-1',
+  'super-coin-2',
+  'super-coin-3',
+  'super-coin-4',
+  'super-coin-5',
+  'super-coin-6',
+] as const;
+
 /** Half a revolution, over the edge to the other face; both faces carry the same stamp. */
 export const COIN_FRAMES = [
   'coin-0',

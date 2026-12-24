@@ -451,6 +451,7 @@ export const runLiveBot = (
         flightTuning: segment.flightTuning,
         hazards: collisionHazards,
         runMotionTuning: { baseScrollSpeed: segment.scrollSpeed },
+        runSeed: seed,
         thrustHeld,
       });
       state = step.state;
