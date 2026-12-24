@@ -50,6 +50,7 @@ import {
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
 } from '../../src/systems/HazardCollision';
 import type { ParcelDeliveryRoute } from '../../src/systems/ParcelDelivery';
+import { PROTOTYPE_COIN_MAGNET_REACH } from '../../src/systems/PrototypeCollectibles';
 import {
   createPrototypeRunState,
   type PrototypeRunState,
@@ -340,6 +341,7 @@ export const runLiveBot = (
       const step = stepPrototypeRun(state, segment.durationSeconds, {
         collectibles,
         deliveryRoute: route,
+        coinReach: PROTOTYPE_COIN_MAGNET_REACH,
         mountsEnabled: true,
         flightBounds: bounds,
         flightTuning: segment.flightTuning,

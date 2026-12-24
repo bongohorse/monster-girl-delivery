@@ -17,7 +17,7 @@ export const PROTOTYPE_DRAGON_MOUNT_TUNING = Object.freeze({
   lanternBehindCustomer: 124,
   /** Time to leave the hazard that has just been absorbed. */
   guardSeconds: 1.6,
-  /** Pickup reach of coins while riding; the ordinary reach is 14. */
+  /** Pickup reach of coins while riding, instead of `PROTOTYPE_COIN_MAGNET_REACH`. */
   coinReach: 76,
 });
 

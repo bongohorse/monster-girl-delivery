@@ -3,11 +3,13 @@ import { FlightTuningConfig } from '../config/FlightTuningConfig';
 import { RunMotionConfig } from '../config/RunMotionConfig';
 import { InputService } from '../input/InputService';
 import { SaveManager } from '../persistence/SaveManager';
+import { Haptics } from './Haptics';
 import { LifecycleService } from './LifecycleService';
 import { TimeService } from './TimeService';
 
 export interface AppServices {
   audio: AudioService;
+  haptics: Haptics;
   flightTuning: FlightTuningConfig;
   input: InputService;
   lifecycle: LifecycleService;
@@ -22,6 +24,7 @@ export const createAppServices = (): AppServices => {
 
   return {
     audio: new AudioService(),
+    haptics: new Haptics(),
     flightTuning: new FlightTuningConfig(),
     runMotion: new RunMotionConfig(),
     time,

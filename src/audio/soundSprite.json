@@ -60,75 +60,90 @@
       "loop": false,
       "start": 9.63
     },
+    "bonk": {
+      "duration": 0.5,
+      "loop": false,
+      "start": 10.53
+    },
+    "oink": {
+      "duration": 0.42,
+      "loop": false,
+      "start": 11.13
+    },
+    "jackpot": {
+      "duration": 1.7,
+      "loop": false,
+      "start": 11.65
+    },
     "warning": {
       "duration": 0.44,
       "loop": false,
-      "start": 10.53
+      "start": 13.45
     },
     "lock": {
       "duration": 0.42,
       "loop": false,
-      "start": 11.07
+      "start": 13.99
     },
     "launch": {
       "duration": 1.1,
       "loop": false,
-      "start": 11.59
+      "start": 14.51
     },
     "charge": {
       "duration": 0.9,
       "loop": false,
-      "start": 12.79
+      "start": 15.71
     },
     "discharge": {
       "duration": 0.42,
       "loop": false,
-      "start": 13.79
+      "start": 16.71
     },
     "death": {
       "duration": 1.5,
       "loop": false,
-      "start": 14.31
+      "start": 17.23
     },
     "shield": {
       "duration": 0.9,
       "loop": false,
-      "start": 15.91
+      "start": 18.83
     },
     "mount": {
       "duration": 1.4,
       "loop": false,
-      "start": 16.91
+      "start": 19.83
     },
     "gate": {
       "duration": 0.8,
       "loop": false,
-      "start": 18.41
+      "start": 21.33
     },
     "speed-up": {
       "duration": 0.9,
       "loop": false,
-      "start": 19.31
+      "start": 22.23
     },
     "start": {
       "duration": 1.1,
       "loop": false,
-      "start": 20.31
+      "start": 23.23
     },
     "record": {
       "duration": 1.9,
       "loop": false,
-      "start": 21.51
+      "start": 24.43
     },
     "count": {
       "duration": 0.12,
       "loop": false,
-      "start": 23.51
+      "start": 26.43
     },
     "tap": {
       "duration": 0.12,
       "loop": false,
-      "start": 23.73
+      "start": 26.65
     }
   },
   "music": {

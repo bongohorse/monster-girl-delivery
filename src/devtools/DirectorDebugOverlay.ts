@@ -48,7 +48,7 @@ import {
   type ParcelDeliveryRoute,
   type ParcelDeliveryRunState,
 } from '../systems/ParcelDelivery';
-import { PROTOTYPE_COLLECTIBLE_HALF_SIZE } from '../systems/PrototypeCollectibles';
+import { PROTOTYPE_COIN_MAGNET_REACH } from '../systems/PrototypeCollectibles';
 import { PROTOTYPE_PLAYER_GRAZE_EXTENTS } from '../systems/PrototypeGraze';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
 import type { VerticalFlightState } from '../systems/VerticalFlightSimulation';
@@ -471,10 +471,10 @@ export const createDirectorDebugGeometry = (
       color: DIRECTOR_DEBUG_COLORS.collectible,
       hitbox: projectLogicalHitbox(
         {
-          left: collectible.runDistance - PROTOTYPE_COLLECTIBLE_HALF_SIZE,
-          right: collectible.runDistance + PROTOTYPE_COLLECTIBLE_HALF_SIZE,
-          top: collectible.y - PROTOTYPE_COLLECTIBLE_HALF_SIZE,
-          bottom: collectible.y + PROTOTYPE_COLLECTIBLE_HALF_SIZE,
+          left: collectible.runDistance - PROTOTYPE_COIN_MAGNET_REACH,
+          right: collectible.runDistance + PROTOTYPE_COIN_MAGNET_REACH,
+          top: collectible.y - PROTOTYPE_COIN_MAGNET_REACH,
+          bottom: collectible.y + PROTOTYPE_COIN_MAGNET_REACH,
         },
         frame.motion,
         playerScreenX,

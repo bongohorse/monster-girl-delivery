@@ -410,6 +410,100 @@ export const renderEffects = (): ReadonlyArray<SoundEffect> => [
     },
     { room: 0.2 },
   ),
+  // A parcel on a forehead: a hollow wooden knock with a small wobble behind it.
+  create('bonk', 0.5, 0.2, (track) => {
+    for (const [from, gain] of [
+      [520, 1],
+      [905, 0.55],
+      [1_430, 0.25],
+    ] as const) {
+      addVoice(track, {
+        attack: 0.001,
+        decay: 0.045,
+        duration: 0.2,
+        from,
+        gain,
+        start: 0,
+        to: from * 0.82,
+        wave: 'sine',
+      });
+    }
+    noise(track, {
+      attack: 0.001,
+      decay: 0.008,
+      duration: 0.03,
+      filter: { from: 2_600, kind: 'low' },
+      gain: 0.5,
+      start: 0,
+    });
+    [0.13, 0.22, 0.31].forEach((start, index) => {
+      addVoice(track, {
+        attack: 0.008,
+        decay: 0.05,
+        duration: 0.1,
+        from: 760 + index * 110,
+        gain: 0.2 - index * 0.05,
+        start,
+        to: 1_020 + index * 110,
+        wave: 'sine',
+      });
+    });
+  }),
+  create('oink', 0.42, 0.15, (track) => {
+    [0, 0.19].forEach((start, index) => {
+      addVoice(track, {
+        attack: 0.012,
+        duration: 0.13,
+        filter: { fall: 0.12, from: 1_500, kind: 'band', resonance: 3, to: 760 },
+        from: 250 + index * 34,
+        gain: 0.9,
+        release: 0.03,
+        start,
+        to: 168 + index * 34,
+        vibrato: { cents: 160, rate: 46 },
+        wave: 'saw',
+      });
+      noise(track, {
+        attack: 0.01,
+        duration: 0.11,
+        filter: { from: 1_100, kind: 'band', resonance: 2 },
+        gain: 0.35,
+        release: 0.03,
+        start,
+      });
+    });
+  }),
+  // Porcelain gives way, then a till's worth of coins comes down.
+  create(
+    'jackpot',
+    1.7,
+    0.2,
+    (track) => {
+      noise(track, {
+        attack: 0.001,
+        decay: 0.05,
+        duration: 0.22,
+        filter: { from: 3_200, kind: 'high' },
+        gain: 0.7,
+        start: 0,
+      });
+      [2_310, 3_140, 4_470, 5_260].forEach((from, index) => {
+        addVoice(track, {
+          attack: 0.001,
+          decay: 0.05 + index * 0.012,
+          duration: 0.3,
+          from,
+          gain: 0.4 - index * 0.07,
+          start: index * 0.018,
+          wave: 'sine',
+        });
+      });
+      [88, 91, 95, 93, 96, 100, 95, 98, 103, 100, 96, 103, 98, 107].forEach((midi, index) => {
+        ping(track, 0.12 + index * 0.075 + (index % 3) * 0.012, midi, 0.5 - index * 0.02, 0.1);
+      });
+    },
+    { room: 0.35 },
+  ),
   create('warning', 0.44, 0.15, (track) => {
     for (const start of [0, 0.2]) {
       addVoice(track, {

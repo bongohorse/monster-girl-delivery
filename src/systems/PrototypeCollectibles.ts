@@ -18,8 +18,15 @@ import type {
   VerticalFlightTrajectorySegment,
 } from './VerticalFlightSimulation';
 
-/** Pickup footprint intentionally reaches beyond the visible core coin for forgiving arcade contact. */
+/** Pickup footprint of a bare coin, without anything that draws it in. */
 export const PROTOTYPE_COLLECTIBLE_HALF_SIZE = 14;
+
+/**
+ * PROTOTYPE coin magnet (#279). Every courier draws coins in from a little further away than she can
+ * touch them; the dragon does the same from much further. The reach only widens the pickup, so it
+ * stays independent of the frame rate and never moves a coin or the courier.
+ */
+export const PROTOTYPE_COIN_MAGNET_REACH = 32;
 
 export interface PrototypeCollectibleRunState {
   readonly collectedCount: number;
@@ -318,7 +325,7 @@ export const evaluatePrototypeCollectibleStep = (
   resolvedLethalHazards: ReadonlyArray<Readonly<LogicalHazard>> | null = null,
   workCounters?: PrototypeZapperCollisionWorkCounters,
   broadphaseWorkCounters?: PrototypeBroadphaseWorkCounters,
-  /** Widened while a mount pulls coins in. */
+  /** Widened by the coin magnet and further by a mount. */
   pickupHalfSize = PROTOTYPE_COLLECTIBLE_HALF_SIZE,
 ): Readonly<PrototypeCollectibleRunState> => {
   if (elapsedSeconds === 0) {

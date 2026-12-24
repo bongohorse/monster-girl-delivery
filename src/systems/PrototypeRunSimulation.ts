@@ -57,6 +57,8 @@ export interface PrototypeRunState {
 export interface PrototypeRunStepContext {
   /** Generated collectible stream ordered by nondecreasing runDistance. */
   collectibles?: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>>;
+  /** Pickup reach of the coin magnet; without it a coin has to be touched. */
+  coinReach?: number;
   /** Planned route only: the live scheduler must guarantee a reachable, clear approach. */
   deliveryRoute?: Readonly<ParcelDeliveryRoute>;
   flightBounds: Readonly<VerticalFlightBounds>;
@@ -170,7 +172,7 @@ export const stepPrototypeRun = (
     shielded ? [] : grazeResult.resolvedLethalHazards,
     context.zapperCollisionWorkCounters,
     context.broadphaseWorkCounters,
-    state.mount?.riding ? PROTOTYPE_DRAGON_MOUNT_TUNING.coinReach : undefined,
+    state.mount?.riding ? PROTOTYPE_DRAGON_MOUNT_TUNING.coinReach : context.coinReach,
   );
   const collectibles =
     state.collectibles ||

@@ -33,6 +33,7 @@ import {
   resolveTumble,
   type TumblePose,
 } from '../../entities/CourierTumble';
+import { CrashPresentation } from '../../entities/CrashPresentation';
 import { DragonMountPresentation } from '../../entities/DragonMountPresentation';
 import { FirstDeliveryPresentation } from '../../entities/FirstDeliveryPresentation';
 import { GeneratedCollectiblePresentation } from '../../entities/GeneratedCollectiblePresentation';
@@ -112,6 +113,7 @@ import {
   type PrototypeBroadphaseWorkCounters,
   resetPrototypeBroadphaseWorkCounters,
 } from '../../systems/PrototypeBroadphaseWork';
+import { PROTOTYPE_COIN_MAGNET_REACH } from '../../systems/PrototypeCollectibles';
 import {
   createPrototypeDeathRetryState,
   enterPrototypeFailState,
@@ -263,6 +265,7 @@ export class Foundation extends Scene {
   private playerPresentation?: PrototypePlayerPresentation;
   private cityBackdropPresentation?: CityBackdropPresentation;
   private streetLifePresentation?: StreetLifePresentation;
+  private crashPresentation?: CrashPresentation;
   /** Seconds since the hit, for the presentation of the crash only. */
   private aftermathSeconds = 0;
   /** Presentation clock of residents and other scenery. */
@@ -373,6 +376,7 @@ export class Foundation extends Scene {
     this.services.input.releaseAll();
     this.cityBackdropPresentation = new CityBackdropPresentation(this);
     this.streetLifePresentation = new StreetLifePresentation(this);
+    this.crashPresentation = new CrashPresentation(this);
     this.generatedCollectiblePresentation = new GeneratedCollectiblePresentation(this);
     this.firstDeliveryPresentation = new FirstDeliveryPresentation(this);
     this.dragonMountPresentation = new DragonMountPresentation(this);
@@ -619,6 +623,7 @@ export class Foundation extends Scene {
         );
         const result = stepPrototypeRun(this.runState, motionSegment.durationSeconds, {
           collectibles: this.collectibleSpawns,
+          coinReach: PROTOTYPE_COIN_MAGNET_REACH,
           deliveryRoute: this.deliveryRoute,
           flightBounds,
           flightTuning: activeFlightTuning,
@@ -1865,7 +1870,8 @@ export class Foundation extends Scene {
       motion,
       playerScreenX,
       projection,
-      this.runState.mount?.riding ? courierScreenY : null,
+      // A hit stops the run, and coins on their way must not hang in the air meanwhile.
+      tumble ? null : { riding: this.runState.mount?.riding ?? false, screenY: courierScreenY },
     );
     if (this.deliveryRoute) {
       this.firstDeliveryPresentation?.render(
@@ -1880,11 +1886,23 @@ export class Foundation extends Scene {
     this.playerPresentation?.setPosition(playerScreenX, courierScreenY);
     this.playerPresentation?.setRotation(tumble?.rotation ?? 0);
     this.renderDragonMount(motion, playerScreenX, courierScreenY, viewport.width, projection);
+    if (!tumble) this.crashPresentation?.hide();
+    const knocked =
+      tumble !== null &&
+      (this.crashPresentation?.render({
+        carrying: this.runState.delivery?.phase === 'carrying',
+        courierX: playerScreenX,
+        courierY: courierScreenY,
+        seconds: this.aftermathSeconds,
+        tumble,
+      }) ??
+        false);
     if (!this.awaitingStart) {
       this.showcase?.update({
         courierGrounded: this.playerPresentation?.isGrounded() ?? false,
         courierX: playerScreenX,
         courierY: courierScreenY,
+        crash: tumble ? { impacts: tumble.impacts, knocked } : null,
         deliveryRoute: this.deliveryRoute,
         frozen: this.services.lifecycle.isPaused() || this.directorSimulationFrozen,
         runState: this.runState,
@@ -1979,7 +1997,10 @@ export class Foundation extends Scene {
     this.scenerySeconds += elapsedSeconds;
     if (this.runState.phase === 'dead') {
       this.aftermathSeconds += elapsedSeconds;
-      this.playerPresentation?.animateHit(this.aftermathSeconds);
+      this.playerPresentation?.animateHit(
+        this.aftermathSeconds,
+        this.resolveCourierTumble() ?? undefined,
+      );
       return;
     }
     const { positionY, velocityY } = this.runState.flight;
@@ -2042,6 +2063,8 @@ export class Foundation extends Scene {
     this.cityBackdropPresentation = undefined;
     this.streetLifePresentation?.destroy();
     this.streetLifePresentation = undefined;
+    this.crashPresentation?.destroy();
+    this.crashPresentation = undefined;
     this.generatedCollectiblePresentation?.destroy();
     this.generatedCollectiblePresentation = undefined;
     this.firstDeliveryPresentation?.destroy();

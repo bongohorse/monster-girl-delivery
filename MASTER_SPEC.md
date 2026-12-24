@@ -3,7 +3,7 @@
 **Document status:** Living product/game specification  
 **Project status:** Pre-Production  
 **Current phase:** M5 complete; Product Gate A decided; M6 in progress  
-**Current version:** `0.5` (`package.json`: `0.5.5`)
+**Current version:** `0.5` (`package.json`: `0.5.6`)
 
 **Human role:** Game Director / Product Owner  
 **Coding-agent role:** Implementation / Engineering
@@ -391,7 +391,9 @@ Five M5 pressure patterns and the M6 spike trial stay live beside it. The other 
 ### PROTOTYPE — gems and the lantern dragon
 
 - **Gems** sit in the middle of the optional risky coin lines and count as ten coins. They reward leaving the safe line and are never required.
+- **The coin magnet** (#279) works for every courier: coins within 32 logical units of her body count as collected and fly into her bag. The dragon reaches 76. The magnet never moves the courier and needs no upgrade.
 - **The lantern dragon** answers the backlog experiments "Monster mounts" and "extra hit". A dragon lantern hangs in the calm stretch of every third wave, starting with the first; flying through it calls the dragon. Riding keeps the one-button controls and the same collision body, draws in nearby coins and absorbs one lethal hit. Losing the dragon grants 1.6 s of protection to find a safe line again. The lantern is optional, and fairness checks assume a courier without a dragon.
+- **The personal best** stands in the street as a trophy in a beam of light. Flying past it celebrates the record at once instead of only on the result screen.
 
 Values live in `PROTOTYPE_DRAGON_MOUNT_TUNING` and `PROTOTYPE_GEM_VALUE`. Neither the mount roster nor permanent upgrades are decided.
 
@@ -649,7 +651,7 @@ Current phase:
 - **M5 — Complete Arcade Loop & Skill Layer: complete; parent #197 closed**
 - **Product Gate A: release-core decision recorded above; Issue #486**
 - **Art Gate: look chosen by the Director (painted anime style, see §23); phone evidence pending; Issue #487**
-- **Current version: `0.5` (`package.json`: `0.5.5`); M6 / `0.6` in progress**
+- **Current version: `0.5` (`package.json`: `0.5.6`); M6 / `0.6` in progress**
 - Latest completed milestone report: [`docs/milestones/M5-complete-arcade-loop-skill-layer.md`](docs/milestones/M5-complete-arcade-loop-skill-layer.md)
 
 Completed milestone history and evidence live under [`docs/milestones/`](docs/milestones/).

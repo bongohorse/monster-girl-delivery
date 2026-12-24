@@ -83,11 +83,29 @@ describe('GeneratedCollectiblePresentation', () => {
     const presentation = new GeneratedCollectiblePresentation(scene);
     const spawns = [createSpawn('near', 160), createSpawn('distant', 700)];
 
-    presentation.sync(spawns, [], { distance: 100 }, 200, 0, 250);
+    presentation.sync(spawns, [], { distance: 100 }, 200, 0, { riding: true, screenY: 250 });
 
     expect(objects[0]?.x).toBeLessThan(260);
     expect(objects[0]?.y).toBeGreaterThan(195);
     expect(objects[1]).toMatchObject({ x: 800, y: 195 });
+  });
+
+  it('lets a collected coin fly into her bag and clears it before a retry', () => {
+    const { objects, scene } = createDisplayScene();
+    const presentation = new GeneratedCollectiblePresentation(scene);
+    const spawn = createSpawn('safe', 130);
+    const taken = [getLogicalCollectibleSpawnIdentity(spawn)];
+    const courier = { riding: false, screenY: 240 };
+    presentation.sync([spawn], [], { distance: 100 }, 200, 0, courier);
+    presentation.sync([spawn], taken, { distance: 104 }, 200, 0, courier);
+    const [start] = visible(objects).map(({ x, y }) => ({ x, y }));
+    presentation.sync([spawn], taken, { distance: 134 }, 200, 0, courier);
+    const [late] = visible(objects).map(({ x, y }) => ({ x, y }));
+    expect(Math.abs((late?.x ?? 0) - 200)).toBeLessThan(Math.abs((start?.x ?? 0) - 200));
+    expect(late?.y).toBeGreaterThan(start?.y ?? Number.POSITIVE_INFINITY);
+
+    presentation.sync([spawn], taken, { distance: 0 }, 200, 0, courier);
+    expect(visible(objects)).toHaveLength(0);
   });
 
   it('removes a consumed coin and reuses its sprite for the next one', () => {
