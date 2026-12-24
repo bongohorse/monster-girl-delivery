@@ -138,8 +138,7 @@ export interface ExhaustedPatternSpawnSchedule extends PatternSpawnScheduleBase 
 }
 
 export type PatternSpawnSchedule =
-  | Readonly<AcceptedPatternSpawnSchedule>
-  | Readonly<ExhaustedPatternSpawnSchedule>;
+  Readonly<AcceptedPatternSpawnSchedule> | Readonly<ExhaustedPatternSpawnSchedule>;
 
 const assertValidRequest = (patternStartDistance: number, maxCandidateAttempts: number): void => {
   if (!Number.isFinite(patternStartDistance) || patternStartDistance < 0) {

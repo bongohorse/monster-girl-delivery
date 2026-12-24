@@ -37,9 +37,7 @@ export interface DifficultySnapshot extends DifficultyParameters {
 }
 
 export type PatternDifficultyIneligibilityReason =
-  | 'profile-difficulty-tier'
-  | 'pattern-density-limit'
-  | 'pattern-entry-limit';
+  'profile-difficulty-tier' | 'pattern-density-limit' | 'pattern-entry-limit';
 
 export interface PatternDifficultyEligibility {
   readonly eligible: boolean;
