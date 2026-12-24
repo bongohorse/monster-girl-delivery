@@ -3821,7 +3821,7 @@
       "name": "Molten Spike · A",
       "description": "Vorhandene GPT-Image-Quelle A und verwalteter Trial-Export; keine neue Grafik.",
       "elementIds": ["molten-spike"],
-      "artifactIds": ["molten-spike-original", "molten-spike-runtime"],
+      "artifactIds": ["molten-spike-original"],
       "variant": "Bildvariante A · nicht mehr im Spiel geladen",
       "review": {
         "state": "selected",
@@ -4041,36 +4041,6 @@
       },
       "provenance": {
         "text": "GPT Image Variante A; Trial-Auswahl #492. Unveränderte Quelle.",
-        "prompt": null,
-        "referenceUrls": [
-          "https://github.com/bongohorse/monster-girl-delivery/blob/aa2beb6422100d482bddea94fe34922e97bbdb40/assets/source/district-01/hazards/README.md"
-        ]
-      }
-    },
-    {
-      "id": "molten-spike-runtime",
-      "assetId": "molten-spike-trial",
-      "sourcePath": null,
-      "revision": null,
-      "sha256": null,
-      "role": "runtime",
-      "runtimeAssetId": "molten-spike-trial",
-      "recipe": {
-        "id": "spike-recipe",
-        "path": "assets/metadata/molten-spike-trial.json",
-        "revision": "aa2beb6422100d482bddea94fe34922e97bbdb40",
-        "kind": "manifest"
-      },
-      "derivedFromArtifactId": "molten-spike-original",
-      "metadata": {
-        "format": "png",
-        "width": 256,
-        "height": 256,
-        "hasAlpha": true,
-        "durationSeconds": null
-      },
-      "provenance": {
-        "text": "Bestehende Pipeline: alpha > 24, nearest, Padding 16 auf transparenter 256×256-Canvas; keine neue Aktivierung oder Bildbearbeitung.",
         "prompt": null,
         "referenceUrls": [
           "https://github.com/bongohorse/monster-girl-delivery/blob/aa2beb6422100d482bddea94fe34922e97bbdb40/assets/source/district-01/hazards/README.md"
