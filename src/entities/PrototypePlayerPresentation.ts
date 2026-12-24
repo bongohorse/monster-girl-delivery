@@ -9,6 +9,7 @@ import {
   mixCourierPose,
   resolveFlightPose,
   resolveHitPose,
+  resolveRidePose,
   resolveRunPose,
 } from './CourierRig';
 import { ART_UNIT, addArt } from './GameArt';
@@ -30,6 +31,7 @@ const FLAME_FRAME_SECONDS = 0.045;
 
 /** Rates per second for exponential smoothing. */
 const CLIMB_RESPONSE = 11;
+const SADDLE_RESPONSE = 16;
 const TAKE_OFF_RESPONSE = 24;
 const LAND_RESPONSE = 30;
 const FLAME_IGNITE_RESPONSE = 34;
@@ -39,6 +41,8 @@ export interface CourierMotion {
   readonly bounds: Readonly<VerticalFlightBounds>;
   readonly elapsedSeconds: number;
   readonly positionY: number;
+  /** Sitting on a mount instead of running or hanging from the pack. */
+  readonly riding?: boolean;
   readonly scrollSpeed: number;
   readonly thrusting: boolean;
   readonly velocityY: number;
@@ -68,7 +72,9 @@ export class PrototypePlayerPresentation {
   private hitSeconds = -1;
   private landing = 0;
   private lastVelocityY = 0;
+  private saddle = 0;
   private seconds = 0;
+  private steps = 0;
   private stride = 0;
 
   constructor(scene: Scene, x = 0, y = 0) {
@@ -81,6 +87,10 @@ export class PrototypePlayerPresentation {
 
   isGrounded(): boolean {
     return this.hitSeconds < 0 && this.airShare < 0.5;
+  }
+
+  getStepCount(): number {
+    return this.steps;
   }
 
   setPosition(x: number, y: number): void {
@@ -98,9 +108,10 @@ export class PrototypePlayerPresentation {
   /** Advances the animation from the current flight state; a frozen run passes zero seconds. */
   animate(motion: Readonly<CourierMotion>): void {
     const { bounds, elapsedSeconds, positionY, scrollSpeed, thrusting, velocityY } = motion;
+    const riding = motion.riding ?? false;
     if (!Number.isFinite(elapsedSeconds) || elapsedSeconds <= 0) return;
     this.seconds += elapsedSeconds;
-    const grounded = !thrusting && positionY >= bounds.floorY - GROUND_TOLERANCE;
+    const grounded = !riding && !thrusting && positionY >= bounds.floorY - GROUND_TOLERANCE;
     if (grounded && this.lastVelocityY > LANDING_SPEED) this.landing = 1;
     this.lastVelocityY = velocityY;
     this.landing = Math.max(0, this.landing - elapsedSeconds / LANDING_SECONDS);
@@ -110,6 +121,7 @@ export class PrototypePlayerPresentation {
       grounded ? LAND_RESPONSE : TAKE_OFF_RESPONSE,
       elapsedSeconds,
     );
+    this.saddle = approach(this.saddle, riding ? 1 : 0, SADDLE_RESPONSE, elapsedSeconds);
     this.climb = approach(
       this.climb,
       grounded ? 0 : clampUnit(-velocityY / FULL_CLIMB_SPEED),
@@ -122,7 +134,10 @@ export class PrototypePlayerPresentation {
       thrusting ? FLAME_IGNITE_RESPONSE : FLAME_FADE_RESPONSE,
       elapsedSeconds,
     );
-    this.stride = (this.stride + resolveStrideRate(scrollSpeed) * elapsedSeconds) % 1;
+    const stride = this.stride + resolveStrideRate(scrollSpeed) * elapsedSeconds;
+    // Two footfalls per stride, counted so sound can follow the drawn feet.
+    if (Math.floor(stride * 2) !== Math.floor(this.stride * 2)) this.steps += 1;
+    this.stride = stride % 1;
     this.pose();
   }
 
@@ -140,7 +155,15 @@ export class PrototypePlayerPresentation {
     this.hitSeconds = -1;
     this.landing = 0;
     this.lastVelocityY = 0;
+    this.saddle = 0;
+    this.setGuarded(false);
     this.pose();
+  }
+
+  /** She flickers while hits are ignored. */
+  setGuarded(guarded: boolean): void {
+    const dimmed = guarded && Math.floor(this.seconds * 14) % 2 === 1;
+    this.container.setAlpha(dimmed ? 0.45 : 1);
   }
 
   destroy(): void {
@@ -149,6 +172,12 @@ export class PrototypePlayerPresentation {
 
   private resolvePose(): Readonly<CourierPose> {
     if (this.hitSeconds >= 0) return resolveHitPose(this.hitSeconds);
+    if (this.saddle < 0.01) return this.resolveFreePose();
+    const ride = resolveRidePose(this.climb, this.seconds);
+    return this.saddle > 0.99 ? ride : mixCourierPose(this.resolveFreePose(), ride, this.saddle);
+  }
+
+  private resolveFreePose(): Readonly<CourierPose> {
     if (this.airShare < 0.01) return resolveRunPose(this.stride);
     const flight = resolveFlightPose(this.climb, this.seconds);
     if (this.airShare > 0.99) return flight;

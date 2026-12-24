@@ -13,5 +13,5 @@ export const PROTOTYPE_DELIVERY_TUNING = Object.freeze({
   pickupSafeBefore: 90,
   pickupSafeAfter: 60,
   dropSafeBefore: 480,
-  dropSafeAfter: 120,
+  dropSafeAfter: 160,
 });

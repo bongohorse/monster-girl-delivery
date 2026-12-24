@@ -1,90 +1,122 @@
-import { midiToFrequency, readScoreStep, STEPS_PER_BAR } from './MusicScore';
+import soundSprite from './soundSprite.json';
 
-export type SoundCue =
-  | 'coin'
-  | 'death'
-  | 'delivered'
-  | 'graze'
-  | 'missed'
-  | 'pickup'
-  | 'record'
-  | 'speed-up'
-  | 'start'
-  | 'tap'
-  | 'warning';
+export type SoundCue = Exclude<keyof typeof soundSprite.effects, SoundLoop>;
+type SoundLoop = 'beam' | 'hum' | 'jet';
 
-/** `calm` keeps the theme muffled behind menus and results; `run` opens it up. */
+/** `calm` keeps the theme muffled behind menus and results; `run` opens it up and adds the groove. */
 export type MusicMood = 'calm' | 'run';
 
-const LOOKAHEAD_SECONDS = 0.2;
-const BASE_BEATS_PER_MINUTE = 134;
-const BEATS_PER_MINUTE_PER_TIER = 5;
-const MUSIC_GAIN = 0.3;
-const EFFECTS_GAIN = 0.55;
-const THRUST_GAIN = 0.05;
-const COIN_STREAK_SECONDS = 0.7;
-const COIN_SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+const AUDIO_PATH = 'assets/audio';
+const SOUND_FILES = ['effects', 'music-groove', 'music-melody'] as const;
+type SoundFile = (typeof SOUND_FILES)[number];
 
-interface Tone {
-  readonly at?: number;
-  readonly duration: number;
-  readonly from: number;
-  readonly gain: number;
-  readonly to?: number;
-  readonly type: OscillatorType;
+const MASTER_GAIN = 0.85;
+const EFFECTS_GAIN = 0.8;
+const GROOVE_GAIN = 0.44;
+const MELODY_GAIN = { calm: 0.62, run: 0.4 } as const;
+const MUSIC_CUTOFF = { calm: 850, run: 18_000 } as const;
+/** The theme speeds up slightly with every tier; both stems always share one rate. */
+const RATE_PER_TIER = 0.012;
+const MAXIMUM_RATE = 1.09;
+
+const LOOP_GAINS: Readonly<Record<SoundLoop, number>> = { beam: 0.5, hum: 0.55, jet: 0.62 };
+const CUE_GAINS: Partial<Readonly<Record<SoundCue, number>>> = {
+  coin: 0.62,
+  gate: 0.7,
+  ignite: 0.75,
+  land: 0.8,
+  step: 0.5,
+};
+
+const COIN_STREAK_SECONDS = 0.7;
+const COIN_SPACING_SECONDS = 0.035;
+/** Semitones above the first coin: a pentatonic run that rewards long chains. */
+const COIN_LADDER = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24] as const;
+
+interface MusicStem {
+  readonly gain: GainNode;
+  readonly source: AudioBufferSourceNode;
 }
 
 interface Graph {
   readonly context: AudioContext;
   readonly effects: GainNode;
+  readonly loops: Map<SoundLoop, GainNode>;
   readonly master: GainNode;
-  readonly music: GainNode;
   readonly musicFilter: BiquadFilterNode;
-  readonly noise: AudioBuffer;
-  readonly thrust: GainNode;
+  effectsBuffer: AudioBuffer | null;
+  groove: MusicStem | null;
+  melody: MusicStem | null;
 }
 
-const createBrowserAudioContext = (): AudioContext | null =>
-  typeof window === 'undefined' || typeof window.AudioContext !== 'function'
-    ? null
-    : new window.AudioContext({ latencyHint: 'interactive' });
+export interface AudioEnvironment {
+  readonly createContext: () => AudioContext | null;
+  readonly fetchFile: (url: string) => Promise<ArrayBuffer>;
+}
+
+const browserEnvironment: AudioEnvironment = {
+  createContext: () =>
+    typeof window === 'undefined' || typeof window.AudioContext !== 'function'
+      ? null
+      : new window.AudioContext({ latencyHint: 'interactive' }),
+  fetchFile: async (url) => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Sound file ${url} answered ${response.status}.`);
+    return response.arrayBuffer();
+  },
+};
 
 /**
- * Application-level audio boundary. Every sound is synthesized, so the game ships no audio files.
- * Nothing here feeds gameplay: a browser without audio, or a muted player, runs the same game.
+ * Application-level audio boundary. It plays the files rendered by `scripts/audio` and feeds
+ * nothing back: a browser without audio, a failed download or a muted player runs the same game.
  */
 export class AudioService {
+  private coinStreak = 0;
+  private files: Map<SoundFile, Promise<ArrayBuffer>> | null = null;
   private graph: Graph | null = null;
+  private lastCoinTime = Number.NEGATIVE_INFINITY;
+  private readonly loopLevels = new Map<SoundLoop, number>();
+  private mood: MusicMood = 'calm';
   private muted = false;
   private paused = false;
-  private mood: MusicMood = 'calm';
   private tier = 0;
-  private nextStep = 0;
-  private nextStepTime = 0;
-  private coinStreak = 0;
-  private lastCoinTime = Number.NEGATIVE_INFINITY;
-  private thrusting = false;
 
-  constructor(private readonly createContext = createBrowserAudioContext) {}
+  constructor(private readonly environment: AudioEnvironment = browserEnvironment) {}
+
+  /** Starts the downloads. Playback still waits for the first gesture. */
+  preload(): void {
+    if (this.files) return;
+    this.files = new Map(
+      SOUND_FILES.map((name) => {
+        const file = this.environment.fetchFile(`${AUDIO_PATH}/${name}.mp3`);
+        // `connect` handles the failure; this only keeps it from surfacing as unhandled before.
+        file.catch(() => undefined);
+        return [name, file];
+      }),
+    );
+  }
 
   /** Browsers only start audio inside a user gesture, so call this from one. Safe to repeat. */
   readonly unlock = (): void => {
     if (!this.graph) {
       try {
-        const context = this.createContext();
+        const context = this.environment.createContext();
         if (!context) return;
         this.graph = this.buildGraph(context);
       } catch {
         // Audio is optional: a device that refuses a context keeps the silent game.
         return;
       }
+      this.preload();
+      void this.connect(this.graph);
     }
     if (!this.paused) this.resumeContext();
   };
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    this.applyMaster();
+    const graph = this.graph;
+    graph?.master.gain.setTargetAtTime(muted ? 0 : MASTER_GAIN, graph.context.currentTime, 0.02);
   }
 
   setPaused(paused: boolean): void {
@@ -95,266 +127,166 @@ export class AudioService {
   }
 
   setMood(mood: MusicMood, tier = 0): void {
-    if (mood === 'run' && this.mood !== 'run') this.nextStep = 0;
     this.mood = mood;
     this.tier = tier;
-    const graph = this.graph;
-    graph?.musicFilter.frequency.setTargetAtTime(
-      mood === 'run' ? 9_000 : 620,
-      graph.context.currentTime,
-      0.12,
-    );
+    this.applyMood(0.12);
   }
 
   setThrust(active: boolean): void {
-    if (this.thrusting === active) return;
-    this.thrusting = active;
-    this.graph?.thrust.gain.setTargetAtTime(
-      active ? THRUST_GAIN : 0,
-      this.graph.context.currentTime,
-      active ? 0.03 : 0.08,
-    );
+    if (active && !this.loopLevels.get('jet')) this.play('ignite');
+    this.setLoop('jet', active ? 1 : 0, active ? 0.02 : 0.07);
   }
 
-  /** Schedules the next slice of music; call once per rendered frame. */
-  update(): void {
-    const graph = this.graph;
-    if (!graph || this.muted || this.paused || graph.context.state !== 'running') return;
-    const now = graph.context.currentTime;
-    if (this.nextStepTime < now) this.nextStepTime = now + 0.04;
-    const beatsPerMinute =
-      BASE_BEATS_PER_MINUTE + (this.mood === 'run' ? this.tier * BEATS_PER_MINUTE_PER_TIER : -20);
-    const stepSeconds = 240 / beatsPerMinute / STEPS_PER_BAR;
-    while (this.nextStepTime < now + LOOKAHEAD_SECONDS) {
-      this.scheduleStep(graph, this.nextStep, this.nextStepTime, stepSeconds);
-      this.nextStep += 1;
-      this.nextStepTime += stepSeconds;
-    }
+  /** Electric hum of the nearest Zapper, from 0 (none) to 1 (right beside the courier). */
+  setHum(level: number): void {
+    this.setLoop('hum', Math.max(0, Math.min(1, level)), 0.06);
+  }
+
+  setBeam(active: boolean): void {
+    this.setLoop('beam', active ? 1 : 0, 0.04);
   }
 
   play(cue: SoundCue): void {
     const graph = this.graph;
-    if (!graph || this.muted || this.paused) return;
-    switch (cue) {
-      case 'coin': {
-        const now = graph.context.currentTime;
-        this.coinStreak = now - this.lastCoinTime < COIN_STREAK_SECONDS ? this.coinStreak + 1 : 0;
-        this.lastCoinTime = now;
-        const step = COIN_SCALE[Math.min(this.coinStreak, COIN_SCALE.length - 1)] ?? 0;
-        const frequency = midiToFrequency(81 + step);
-        this.tone({ type: 'square', from: frequency, duration: 0.05, gain: 0.1 });
-        this.tone({ type: 'square', from: frequency * 1.5, duration: 0.11, gain: 0.09, at: 0.045 });
-        break;
-      }
-      case 'graze':
-        this.noise(0.16, 2_200, 6_500, 0.32);
-        this.tone({ type: 'triangle', from: 880, to: 1_760, duration: 0.14, gain: 0.2 });
-        break;
-      case 'pickup':
-        this.melody('square', [67, 72, 76], 0.07, 0.14);
-        break;
-      case 'delivered':
-        this.melody('square', [72, 76, 79, 84], 0.09, 0.17);
-        this.melody('triangle', [60, 64, 67, 72], 0.09, 0.3);
-        this.tone({
-          type: 'triangle',
-          from: midiToFrequency(88),
-          duration: 0.5,
-          gain: 0.2,
-          at: 0.36,
-        });
-        break;
-      case 'missed':
-        this.melody('triangle', [67, 63, 60], 0.13, 0.26);
-        break;
-      case 'death':
-        this.noise(0.5, 1_800, 90, 0.7);
-        this.tone({ type: 'sawtooth', from: 330, to: 55, duration: 0.55, gain: 0.26 });
-        break;
-      case 'record':
-        this.melody('square', [72, 72, 72, 76, 79, 84], 0.1, 0.18);
-        break;
-      case 'speed-up':
-        this.tone({ type: 'sawtooth', from: 220, to: 880, duration: 0.35, gain: 0.12 });
-        this.melody('square', [76, 81], 0.12, 0.12);
-        break;
-      case 'start':
-        this.noise(0.4, 300, 3_200, 0.36);
-        this.melody('square', [60, 67, 72], 0.06, 0.13);
-        break;
-      case 'tap':
-        this.tone({ type: 'triangle', from: 660, duration: 0.05, gain: 0.2 });
-        break;
-      case 'warning':
-        this.melody('square', [83, 83], 0.12, 0.1);
-        break;
+    if (!graph?.effectsBuffer || this.muted || this.paused) return;
+    const now = graph.context.currentTime;
+    let rate = 1;
+    if (cue === 'coin') {
+      if (now - this.lastCoinTime < COIN_SPACING_SECONDS) return;
+      this.coinStreak = now - this.lastCoinTime < COIN_STREAK_SECONDS ? this.coinStreak + 1 : 0;
+      this.lastCoinTime = now;
+      // The top of the ladder keeps alternating, so an endless chain never turns into one tone.
+      const top = COIN_LADDER.length - 1;
+      const rung = this.coinStreak <= top ? this.coinStreak : top - (this.coinStreak % 2);
+      rate = 2 ** ((COIN_LADDER[rung] ?? 0) / 12);
     }
+    const { duration, start } = soundSprite.effects[cue];
+    const source = graph.context.createBufferSource();
+    source.buffer = graph.effectsBuffer;
+    source.playbackRate.value = rate;
+    const gain = graph.context.createGain();
+    gain.gain.value = CUE_GAINS[cue] ?? 1;
+    source.connect(gain).connect(graph.effects);
+    source.start(now, start, duration);
   }
 
   destroy(): void {
     void this.graph?.context.close().catch(() => undefined);
     this.graph = null;
-    this.thrusting = false;
+    this.loopLevels.clear();
   }
 
   private resumeContext(): void {
     void this.graph?.context.resume().catch(() => undefined);
   }
 
-  private applyMaster(): void {
+  private setLoop(loop: SoundLoop, level: number, seconds: number): void {
+    if ((this.loopLevels.get(loop) ?? 0) === level) return;
+    this.loopLevels.set(loop, level);
     const graph = this.graph;
-    graph?.master.gain.setTargetAtTime(this.muted ? 0 : 0.9, graph.context.currentTime, 0.02);
+    graph?.loops
+      .get(loop)
+      ?.gain.setTargetAtTime(LOOP_GAINS[loop] * level, graph.context.currentTime, seconds);
+  }
+
+  private applyMood(seconds: number): void {
+    const graph = this.graph;
+    if (!graph) return;
+    const now = graph.context.currentTime;
+    const running = this.mood === 'run';
+    graph.musicFilter.frequency.setTargetAtTime(MUSIC_CUTOFF[this.mood], now, seconds);
+    graph.groove?.gain.gain.setTargetAtTime(running ? GROOVE_GAIN : 0, now, seconds);
+    graph.melody?.gain.gain.setTargetAtTime(MELODY_GAIN[this.mood], now, seconds);
+    const rate = running ? Math.min(MAXIMUM_RATE, 1 + this.tier * RATE_PER_TIER) : 1;
+    for (const stem of [graph.groove, graph.melody]) {
+      stem?.source.playbackRate.setValueAtTime(rate, now);
+    }
   }
 
   private buildGraph(context: AudioContext): Graph {
     const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -10;
+    limiter.ratio.value = 8;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.12;
     limiter.connect(context.destination);
     const master = context.createGain();
-    master.gain.value = this.muted ? 0 : 0.9;
+    master.gain.value = this.muted ? 0 : MASTER_GAIN;
     master.connect(limiter);
-
     const effects = context.createGain();
     effects.gain.value = EFFECTS_GAIN;
     effects.connect(master);
     const musicFilter = context.createBiquadFilter();
     musicFilter.type = 'lowpass';
-    musicFilter.frequency.value = this.mood === 'run' ? 9_000 : 620;
-    const music = context.createGain();
-    music.gain.value = MUSIC_GAIN;
-    music.connect(musicFilter).connect(master);
-
-    const noise = context.createBuffer(1, context.sampleRate, context.sampleRate);
-    const samples = noise.getChannelData(0);
-    // A tiny fixed generator: presentation noise must not touch the gameplay random stream.
-    let seed = 0x2f6e2b1;
-    for (let index = 0; index < samples.length; index += 1) {
-      seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) | 0;
-      samples[index] = seed / 0x8000_0000;
-    }
-
-    const thrust = context.createGain();
-    thrust.gain.value = this.thrusting ? THRUST_GAIN : 0;
-    thrust.connect(master);
-    const thrustFilter = context.createBiquadFilter();
-    thrustFilter.type = 'bandpass';
-    thrustFilter.frequency.value = 520;
-    thrustFilter.Q.value = 0.6;
-    thrustFilter.connect(thrust);
-    const thrustNoise = context.createBufferSource();
-    thrustNoise.buffer = noise;
-    thrustNoise.loop = true;
-    thrustNoise.connect(thrustFilter);
-    thrustNoise.start();
-
-    return { context, effects, master, music, musicFilter, noise, thrust };
+    musicFilter.frequency.value = MUSIC_CUTOFF[this.mood];
+    musicFilter.connect(master);
+    return {
+      context,
+      effects,
+      effectsBuffer: null,
+      groove: null,
+      loops: new Map(),
+      master,
+      melody: null,
+      musicFilter,
+    };
   }
 
-  private scheduleStep(graph: Graph, step: number, at: number, stepSeconds: number): void {
-    const note = readScoreStep(step);
-    if (note.bass !== null) {
-      this.voice(graph, graph.music, 'triangle', note.bass, at, stepSeconds * 1.7, 0.5);
+  /** Decodes the downloads into the running graph. Effects come first, because they are needed first. */
+  private async connect(graph: Graph): Promise<void> {
+    const decode = async (name: SoundFile): Promise<AudioBuffer | null> => {
+      try {
+        const file = await this.files?.get(name);
+        // Decoding detaches its input, and a recreated graph may need the download again.
+        return file ? await graph.context.decodeAudioData(file.slice(0)) : null;
+      } catch {
+        return null;
+      }
+    };
+    const effects = await decode('effects');
+    if (this.graph !== graph) return;
+    if (effects) {
+      graph.effectsBuffer = effects;
+      for (const loop of ['beam', 'hum', 'jet'] as const) {
+        const { duration, start } = soundSprite.effects[loop];
+        const gain = graph.context.createGain();
+        gain.gain.value = LOOP_GAINS[loop] * (this.loopLevels.get(loop) ?? 0);
+        gain.connect(graph.effects);
+        this.startLoop(graph, effects, gain, start, duration, graph.context.currentTime);
+        graph.loops.set(loop, gain);
+      }
     }
-    this.voice(graph, graph.music, 'square', note.arpeggio, at, stepSeconds * 0.8, 0.05);
-    if (note.lead !== null) {
-      this.voice(graph, graph.music, 'square', note.lead, at, stepSeconds * 1.8, 0.15);
-    }
-    if (note.kick) this.drum(graph, at);
-    if (note.snare) this.noiseVoice(graph, graph.music, at, 0.12, 1_800, 1_200, 0.32);
-    if (note.hat) this.noiseVoice(graph, graph.music, at, 0.04, 8_000, 8_000, 0.18);
+    const [groove, melody] = await Promise.all([decode('music-groove'), decode('music-melody')]);
+    if (this.graph !== graph) return;
+    // One shared start time keeps the stems sample-aligned for the whole session.
+    const at = graph.context.currentTime + 0.05;
+    const createStem = (buffer: AudioBuffer): MusicStem => {
+      const gain = graph.context.createGain();
+      gain.gain.value = 0;
+      gain.connect(graph.musicFilter);
+      const { duration, start } = soundSprite.music;
+      return { gain, source: this.startLoop(graph, buffer, gain, start, duration, at) };
+    };
+    if (groove) graph.groove = createStem(groove);
+    if (melody) graph.melody = createStem(melody);
+    this.applyMood(0.3);
   }
 
-  private voice(
+  private startLoop(
     graph: Graph,
+    buffer: AudioBuffer,
     output: AudioNode,
-    type: OscillatorType,
-    note: number,
-    at: number,
+    start: number,
     duration: number,
-    gain: number,
-  ): void {
-    const frequency = midiToFrequency(note);
-    this.oscillate(graph, output, { type, from: frequency, duration, gain }, at);
-  }
-
-  private drum(graph: Graph, at: number): void {
-    const kick: Tone = { type: 'sine', from: 150, to: 42, duration: 0.14, gain: 0.8 };
-    this.oscillate(graph, graph.music, kick, at);
-  }
-
-  private tone(tone: Tone): void {
-    const graph = this.graph;
-    if (graph)
-      this.oscillate(graph, graph.effects, tone, graph.context.currentTime + (tone.at ?? 0));
-  }
-
-  private melody(
-    type: OscillatorType,
-    notes: ReadonlyArray<number>,
-    spacing: number,
-    gain: number,
-  ): void {
-    notes.forEach((note, index) => {
-      this.tone({
-        type,
-        from: midiToFrequency(note),
-        duration: spacing * 1.6,
-        gain,
-        at: index * spacing,
-      });
-    });
-  }
-
-  private oscillate(graph: Graph, output: AudioNode, tone: Tone, at: number): void {
-    const oscillator = graph.context.createOscillator();
-    oscillator.type = tone.type;
-    oscillator.frequency.setValueAtTime(tone.from, at);
-    if (tone.to !== undefined) {
-      oscillator.frequency.exponentialRampToValueAtTime(tone.to, at + tone.duration);
-    }
-    this.playThroughEnvelope(graph, oscillator, output, at, tone.duration, tone.gain);
-  }
-
-  private noise(duration: number, from: number, to: number, gain: number): void {
-    const graph = this.graph;
-    if (!graph) return;
-    this.noiseVoice(graph, graph.effects, graph.context.currentTime, duration, from, to, gain);
-  }
-
-  private noiseVoice(
-    graph: Graph,
-    output: AudioNode,
     at: number,
-    duration: number,
-    from: number,
-    to: number,
-    gain: number,
-  ): void {
+  ): AudioBufferSourceNode {
     const source = graph.context.createBufferSource();
-    source.buffer = graph.noise;
+    source.buffer = buffer;
     source.loop = true;
-    const filter = graph.context.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(from, at);
-    filter.frequency.exponentialRampToValueAtTime(to, at + duration);
-    source.connect(filter);
-    this.playThroughEnvelope(graph, source, output, at, duration, gain, filter);
-  }
-
-  private playThroughEnvelope(
-    graph: Graph,
-    source: AudioScheduledSourceNode,
-    output: AudioNode,
-    at: number,
-    duration: number,
-    gain: number,
-    tail: AudioNode = source,
-  ): void {
-    const envelope = graph.context.createGain();
-    envelope.gain.setValueAtTime(0.0001, at);
-    envelope.gain.linearRampToValueAtTime(gain, at + 0.004);
-    envelope.gain.exponentialRampToValueAtTime(0.0001, at + duration);
-    tail.connect(envelope).connect(output);
-    source.start(at);
-    source.stop(at + duration + 0.02);
+    source.loopStart = start;
+    source.loopEnd = start + duration;
+    source.connect(output);
+    source.start(at, start);
+    return source;
   }
 }

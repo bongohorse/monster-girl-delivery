@@ -1,4 +1,5 @@
 import { Input, Scale, Scene, Scenes } from 'phaser';
+import { readHazardSoundscape } from '../../audio/HazardSoundscape';
 import type { AppServices } from '../../core/AppServices';
 import type { LifecycleListener } from '../../core/LifecycleService';
 import { PhaserLifecycleAdapter } from '../../core/PhaserLifecycleAdapter';
@@ -32,6 +33,7 @@ import {
   resolveTumble,
   type TumblePose,
 } from '../../entities/CourierTumble';
+import { DragonMountPresentation } from '../../entities/DragonMountPresentation';
 import { FirstDeliveryPresentation } from '../../entities/FirstDeliveryPresentation';
 import { GeneratedCollectiblePresentation } from '../../entities/GeneratedCollectiblePresentation';
 import { GeneratedHazardPresentation } from '../../entities/GeneratedHazardPresentation';
@@ -94,6 +96,11 @@ import {
 } from '../../hazards/TimedZapperSimulation';
 import { PhaserInputAdapter } from '../../input/PhaserInputAdapter';
 import {
+  DRAGON_LANTERN_HALF_SIZE,
+  getDragonLantern,
+  isShieldedByDragon,
+} from '../../systems/DragonMount';
+import {
   createPrototypePlayerHitbox,
   createPrototypeZapperCollisionWorkCounters,
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
@@ -149,13 +156,6 @@ const revealedDeliveryCount = (
   const progress = Math.min(1, aftermath.elapsedSeconds / DELIVERY_RESULT_REVEAL_SECONDS);
   return Math.floor(result.deliveryCount * progress * progress);
 };
-const countShownWarnings = (state: Readonly<TelegraphedHazardSimulationState>): number =>
-  state.instances.reduce((count, { laserLifecycle, lifecycle }) => {
-    const announcing = laserLifecycle
-      ? laserLifecycle.phase === 'telegraph'
-      : lifecycle.phase === 'warning';
-    return announcing ? count + 1 : count;
-  }, 0);
 const selectNewRunSeed = (currentSeed: number | undefined): number => {
   const entropy = new Uint32Array(1);
   globalThis.crypto.getRandomValues(entropy);
@@ -244,6 +244,7 @@ export class Foundation extends Scene {
   private collectibleScheduledPatternCount = -1;
   private nextCollectiblePruneDistance: number | null = null;
   private generatedCollectiblePresentation?: GeneratedCollectiblePresentation;
+  private dragonMountPresentation?: DragonMountPresentation;
   private firstDeliveryPresentation?: FirstDeliveryPresentation;
   private deliveryRoute?: Readonly<ParcelDeliveryRoute>;
   private deliveryRouteIndex = 0;
@@ -264,6 +265,7 @@ export class Foundation extends Scene {
   private aftermathSeconds = 0;
   /** Presentation clock of residents and other scenery. */
   private scenerySeconds = 0;
+  private renderedScenerySeconds = 0;
   private telegraphedHazardState: Readonly<TelegraphedHazardSimulationState> =
     createTelegraphedHazardSimulationState();
   private timedZapperState: Readonly<TimedZapperSimulationState> =
@@ -371,6 +373,7 @@ export class Foundation extends Scene {
     this.streetLifePresentation = new StreetLifePresentation(this);
     this.generatedCollectiblePresentation = new GeneratedCollectiblePresentation(this);
     this.firstDeliveryPresentation = new FirstDeliveryPresentation(this);
+    this.dragonMountPresentation = new DragonMountPresentation(this);
     this.generatedHazardPresentation = new GeneratedHazardPresentation(this);
     const initialProjection = getPrototypeVerticalProjection(viewport);
     this.playerPresentation = new PrototypePlayerPresentation(
@@ -615,6 +618,7 @@ export class Foundation extends Scene {
           deliveryRoute: this.deliveryRoute,
           flightBounds,
           flightTuning: activeFlightTuning,
+          mountsEnabled: true,
           hazards: getCollisionHazardsForTimedZapperSimulation(
             this.timedZapperState,
             telegraphedCollisionHazards,
@@ -1689,6 +1693,7 @@ export class Foundation extends Scene {
     this.directorPerformancePresetId = null;
     this.directorPanel?.reset();
     this.retainedGeneratedTelegraphedHazards = Object.freeze([]);
+    this.dragonMountPresentation?.reset();
     this.directorManualHazards = Object.freeze([]);
     this.directorHazardSerial = 0;
     this.directorSpikeGeneration = createRunGenerationState(seed);
@@ -1854,6 +1859,7 @@ export class Foundation extends Scene {
       motion,
       playerScreenX,
       projection,
+      this.runState.mount?.riding ? courierScreenY : null,
     );
     if (this.deliveryRoute) {
       this.firstDeliveryPresentation?.render(
@@ -1868,6 +1874,7 @@ export class Foundation extends Scene {
     }
     this.playerPresentation?.setPosition(playerScreenX, courierScreenY);
     this.playerPresentation?.setRotation(tumble?.rotation ?? 0);
+    this.renderDragonMount(motion, playerScreenX, courierScreenY, viewport.width, projection);
     if (!this.awaitingStart) {
       this.showcase?.update({
         courierGrounded: this.playerPresentation?.isGrounded() ?? false,
@@ -1880,7 +1887,14 @@ export class Foundation extends Scene {
         streetY: getStreetTop(viewport.height),
         thrustHeld: this.services.input.isThrustHeld() && !this.services.lifecycle.isPaused(),
         tierIndex,
-        warningCount: countShownWarnings(this.telegraphedHazardState),
+        soundscape: readHazardSoundscape(
+          activeHazards,
+          this.telegraphedHazardState,
+          motion.distance,
+          this.runState.flight.positionY,
+          motion.simulationSeconds ?? 0,
+        ),
+        stepCount: this.playerPresentation?.getStepCount() ?? 0,
       });
     }
     this.directorDebugOverlay?.render({
@@ -1923,6 +1937,39 @@ export class Foundation extends Scene {
     };
   }
 
+  private renderDragonMount(
+    motion: Readonly<RunMotionState>,
+    courierX: number,
+    courierY: number,
+    viewportWidth: number,
+    projection: ReturnType<typeof getPrototypeVerticalProjection>,
+  ): void {
+    const { mount, phase } = this.runState;
+    const riding = phase === 'running' && (mount?.riding ?? false);
+    const lantern = getDragonLantern(
+      motion.distance,
+      PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
+      courierX + DRAGON_LANTERN_HALF_SIZE * 2,
+    );
+    const lit = !this.awaitingStart && !riding && lantern.index > (mount?.takenLanternIndex ?? -1);
+    this.dragonMountPresentation?.render({
+      courierX,
+      courierY,
+      elapsedSeconds: this.scenerySeconds - this.renderedScenerySeconds,
+      lantern: lit ? lantern : null,
+      projection,
+      riding,
+      runDistance: motion.distance,
+      viewportWidth,
+    });
+    this.renderedScenerySeconds = this.scenerySeconds;
+    this.playerPresentation?.setGuarded(
+      phase === 'running' &&
+        !riding &&
+        isShieldedByDragon(mount, this.runState.motion.simulationSeconds ?? 0),
+    );
+  }
+
   private animateCourier(elapsedSeconds: number): void {
     this.scenerySeconds += elapsedSeconds;
     if (this.runState.phase === 'dead') {
@@ -1935,6 +1982,7 @@ export class Foundation extends Scene {
       bounds: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
       elapsedSeconds,
       positionY,
+      riding: this.runState.mount?.riding ?? false,
       scrollSpeed: this.awaitingStart
         ? TITLE_DRIFT_SPEED
         : (this.hazardStream?.schedulingWindow.scrollSpeed ?? 0),
@@ -1991,6 +2039,8 @@ export class Foundation extends Scene {
     this.generatedCollectiblePresentation = undefined;
     this.firstDeliveryPresentation?.destroy();
     this.firstDeliveryPresentation = undefined;
+    this.dragonMountPresentation?.destroy();
+    this.dragonMountPresentation = undefined;
     this.deliveryRoute = undefined;
     this.generatedHazardPresentation?.destroy();
     this.generatedHazardPresentation = undefined;

@@ -19,6 +19,8 @@ export const GAME_TEXT = Object.freeze({
   graze: 'Knapp!',
   handoff: 'Geliefert!',
   missedHandoff: 'Verpasst!',
+  mounted: 'Laternendrache!',
+  mountLost: 'Gerettet!',
   newRecord: 'Neuer Rekord!',
   parcelPickup: 'Paket an Bord!',
   pause: 'Pause',

@@ -117,6 +117,23 @@ export const resolveFlightPose = (climb: number, seconds: number): CourierPose =
   };
 };
 
+/** In the saddle: thighs forward, shins down, both hands at the neck of the mount. */
+export const resolveRidePose = (climb: number, seconds: number): CourierPose => {
+  const sway = Math.sin(seconds * 7);
+  return {
+    bobY: -4 + sway * 5,
+    farArm: (-46 - climb * 10 + sway * 3) * DEGREE,
+    farKnee: (74 + sway * 4) * DEGREE,
+    farThigh: -74 * DEGREE,
+    head: (-climb * 6 + sway * 1.5) * DEGREE,
+    nearArm: (-38 - climb * 12 - sway * 3) * DEGREE,
+    nearKnee: (66 - sway * 4) * DEGREE,
+    nearThigh: -62 * DEGREE,
+    tail: (climb * 18 + sway * 8) * DEGREE,
+    torso: (6 + climb * 5) * DEGREE,
+  };
+};
+
 /** Knocked out: everything trails behind the tumbling body. */
 export const resolveHitPose = (seconds: number): CourierPose => {
   const shake = Math.sin(seconds * 26) * Math.max(0, 1 - seconds * 1.4);

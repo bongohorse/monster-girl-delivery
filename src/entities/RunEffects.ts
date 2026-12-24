@@ -202,6 +202,20 @@ export class RunEffects {
     this.popup(text, x + 50, y - 62, UI_COLORS.bad, 26);
   }
 
+  mounted(x: number, y: number, text: string): void {
+    this.bursts.explode(34, x, y);
+    this.twinkles.explode(20, x, y);
+    this.ring(x, y, 0x7dffc8, 2.6);
+    this.popup(text, x + 120, y - 78, UI_COLORS.gold, 34);
+  }
+
+  mountLost(x: number, y: number, text: string): void {
+    this.bursts.explode(38, x, y);
+    this.ring(x, y, 0xffffff, 2.2);
+    this.popup(text, x + 60, y - 70, UI_COLORS.bad, 28);
+    this.scene.cameras.main.shake(180, 0.004);
+  }
+
   death(x: number, y: number): void {
     this.stopTrail();
     this.bursts.explode(46, x, y);

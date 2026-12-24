@@ -1,6 +1,13 @@
 import type { FlightTuningValues } from '../config/FlightTuningConfig';
 import type { RunMotionValues } from '../config/RunMotionConfig';
 import type { LogicalCollectibleSpawnInstance } from '../generation/GeneratedCollectibles';
+import {
+  type DragonMountRunState,
+  EMPTY_DRAGON_MOUNT_RUN_STATE,
+  isShieldedByDragon,
+  PROTOTYPE_DRAGON_MOUNT_TUNING,
+  stepDragonMount,
+} from './DragonMount';
 import type { LogicalHazard, PrototypeZapperCollisionWorkCounters } from './HazardCollision';
 import {
   createParcelDeliveryRunState,
@@ -41,6 +48,7 @@ export interface PrototypeRunState {
   delivery?: Readonly<ParcelDeliveryRunState>;
   flight: VerticalFlightState;
   motion: RunMotionState;
+  mount?: Readonly<DragonMountRunState>;
   phase: PrototypeRunPhase;
   graze?: Readonly<PrototypeGrazeRunState>;
   finalResult?: Readonly<PrototypeRunResultSnapshot>;
@@ -54,6 +62,8 @@ export interface PrototypeRunStepContext {
   flightBounds: Readonly<VerticalFlightBounds>;
   flightTuning: Readonly<FlightTuningValues>;
   hazards: ReadonlyArray<Readonly<LogicalHazard>>;
+  /** Lanterns of the PROTOTYPE dragon mount appear only in runs that ask for them. */
+  mountsEnabled?: boolean;
   resultTotals?: Readonly<PrototypeRunResultTotals>;
   runMotionTuning: Readonly<RunMotionValues>;
   thrustHeld: boolean;
@@ -136,6 +146,19 @@ export const stepPrototypeRun = (
     state.graze || grazeResult.state.count > 0 || grazeResult.state.pendingOccurrenceIds.length > 0
       ? grazeResult.state
       : undefined;
+  const shielded = isShieldedByDragon(state.mount, state.motion.simulationSeconds ?? 0);
+  const fatal = grazeResult.lethalCollision && !shielded;
+  const mount = context.mountsEnabled
+    ? stepDragonMount(
+        state.mount ?? EMPTY_DRAGON_MOUNT_RUN_STATE,
+        grazeResult.lethalCollision,
+        state.motion,
+        flightTrajectory,
+        context.flightBounds,
+        elapsedSeconds,
+        context.runMotionTuning,
+      )
+    : state.mount;
   const collectibleResult = evaluatePrototypeCollectibleStep(
     state.collectibles ?? EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
     state.motion,
@@ -143,10 +166,11 @@ export const stepPrototypeRun = (
     elapsedSeconds,
     context.runMotionTuning,
     context.collectibles ?? [],
-    hazardCandidates,
-    grazeResult.resolvedLethalHazards,
+    shielded ? [] : hazardCandidates,
+    shielded ? [] : grazeResult.resolvedLethalHazards,
     context.zapperCollisionWorkCounters,
     context.broadphaseWorkCounters,
+    state.mount?.riding ? PROTOTYPE_DRAGON_MOUNT_TUNING.coinReach : undefined,
   );
   const collectibles =
     state.collectibles ||
@@ -156,7 +180,7 @@ export const stepPrototypeRun = (
       ? collectibleResult
       : undefined;
   const delivery =
-    context.deliveryRoute && !grazeResult.lethalCollision
+    context.deliveryRoute && !fatal
       ? stepParcelDelivery(
           state.delivery ?? createParcelDeliveryRunState(),
           context.deliveryRoute,
@@ -167,7 +191,7 @@ export const stepPrototypeRun = (
         )
       : state.delivery;
 
-  if (!grazeResult.lethalCollision) {
+  if (!fatal) {
     return {
       enteredDead: false,
       state: {
@@ -177,6 +201,7 @@ export const stepPrototypeRun = (
         ...(graze ? { graze } : {}),
         ...(collectibles ? { collectibles } : {}),
         ...(delivery ? { delivery } : {}),
+        ...(mount ? { mount } : {}),
       },
     };
   }
@@ -199,6 +224,7 @@ export const stepPrototypeRun = (
       ...(graze ? { graze } : {}),
       ...(collectibles ? { collectibles } : {}),
       ...(delivery ? { delivery } : {}),
+      ...(mount ? { mount } : {}),
       finalResult: createPrototypeRunResultSnapshot(motion.distance, finalTotals),
     },
   };

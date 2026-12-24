@@ -1,7 +1,9 @@
-import type { CollectiblePathIntent, HazardPattern } from './HazardPattern';
+import type { CollectiblePath, CollectiblePathIntent, HazardPattern } from './HazardPattern';
 import type { LogicalHazardSpawnInstance } from './PatternSpawnScheduler';
 
 export const PROTOTYPE_COLLECTIBLE_VALUE = 1;
+/** One gem sits in the middle of every daring coin line and pays for the detour. */
+export const PROTOTYPE_GEM_VALUE = 10;
 export const PROTOTYPE_COLLECTIBLE_RETAIN_BEHIND_DISTANCE = 160;
 
 export interface LogicalCollectibleSpawnInstance {
@@ -30,6 +32,11 @@ export const getNextGeneratedCollectiblePruneDistance = (
   const first = state[0];
   return first === undefined ? null : first.runDistance + retainBehindDistance;
 };
+
+const resolveCollectibleValue = (path: Readonly<CollectiblePath>, pointIndex: number): number =>
+  path.intent === 'risk-reward' && pointIndex === Math.floor(path.points.length / 2)
+    ? PROTOTYPE_GEM_VALUE
+    : PROTOTYPE_COLLECTIBLE_VALUE;
 
 const materializeCurrentPatternOccurrences = (
   hazardSpawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>,
@@ -73,7 +80,7 @@ const materializeCurrentPatternOccurrences = (
             patternId: pattern.id,
             patternStartDistance: start,
             runDistance,
-            value: PROTOTYPE_COLLECTIBLE_VALUE,
+            value: resolveCollectibleValue(path, pathPointIndex),
             y: point.y,
           }),
         );

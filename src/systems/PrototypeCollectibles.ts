@@ -46,13 +46,14 @@ const getHazardInterval = (
 
 const createCollectibleHitbox = (
   collectible: Readonly<LogicalCollectibleSpawnInstance>,
+  halfSize: number,
 ): Readonly<LogicalHazard> =>
   Object.freeze({
     hitbox: Object.freeze({
-      left: collectible.runDistance - PROTOTYPE_COLLECTIBLE_HALF_SIZE,
-      right: collectible.runDistance + PROTOTYPE_COLLECTIBLE_HALF_SIZE,
-      top: collectible.y - PROTOTYPE_COLLECTIBLE_HALF_SIZE,
-      bottom: collectible.y + PROTOTYPE_COLLECTIBLE_HALF_SIZE,
+      left: collectible.runDistance - halfSize,
+      right: collectible.runDistance + halfSize,
+      top: collectible.y - halfSize,
+      bottom: collectible.y + halfSize,
     }),
   });
 
@@ -240,14 +241,14 @@ const getFirstCollectibleContactSeconds = (
   initialDistance: number,
   scrollSpeed: number,
   trajectory: Readonly<VerticalFlightTrajectory>,
-  collectible: Readonly<LogicalCollectibleSpawnInstance>,
+  pickup: Readonly<LogicalHazard>,
   elapsedSeconds: number,
 ): number | null =>
   getFirstPlayerContactSeconds(
     initialDistance,
     scrollSpeed,
     trajectory,
-    createCollectibleHitbox(collectible).hitbox,
+    pickup.hitbox,
     elapsedSeconds,
   );
 
@@ -317,6 +318,8 @@ export const evaluatePrototypeCollectibleStep = (
   resolvedLethalHazards: ReadonlyArray<Readonly<LogicalHazard>> | null = null,
   workCounters?: PrototypeZapperCollisionWorkCounters,
   broadphaseWorkCounters?: PrototypeBroadphaseWorkCounters,
+  /** Widened while a mount pulls coins in. */
+  pickupHalfSize = PROTOTYPE_COLLECTIBLE_HALF_SIZE,
 ): Readonly<PrototypeCollectibleRunState> => {
   if (elapsedSeconds === 0) {
     return state;
@@ -330,13 +333,9 @@ export const evaluatePrototypeCollectibleStep = (
   const minimumPlayerDistance = Math.min(initialRunState.distance, finalDistance);
   const maximumPlayerDistance = Math.max(initialRunState.distance, finalDistance);
   const minimumCandidateRunDistance =
-    minimumPlayerDistance -
-    PROTOTYPE_PLAYER_COLLISION_EXTENTS.left -
-    PROTOTYPE_COLLECTIBLE_HALF_SIZE;
+    minimumPlayerDistance - PROTOTYPE_PLAYER_COLLISION_EXTENTS.left - pickupHalfSize;
   const maximumCandidateRunDistance =
-    maximumPlayerDistance +
-    PROTOTYPE_PLAYER_COLLISION_EXTENTS.right +
-    PROTOTYPE_COLLECTIBLE_HALF_SIZE;
+    maximumPlayerDistance + PROTOTYPE_PLAYER_COLLISION_EXTENTS.right + pickupHalfSize;
   const firstCandidateIndex = findFirstCollectibleAtOrAfterRunDistance(
     collectibles,
     minimumCandidateRunDistance,
@@ -369,7 +368,7 @@ export const evaluatePrototypeCollectibleStep = (
       continue;
     }
 
-    const pickupHazard = createCollectibleHitbox(collectible);
+    const pickupHazard = createCollectibleHitbox(collectible, pickupHalfSize);
     if (broadphaseWorkCounters) {
       broadphaseWorkCounters.collectibleCollisionEvaluationCount += 1;
     }
@@ -392,7 +391,7 @@ export const evaluatePrototypeCollectibleStep = (
       initialRunState.distance,
       runMotionTuning.baseScrollSpeed,
       trajectory,
-      collectible,
+      pickupHazard,
       elapsedSeconds,
     );
     if (contactSeconds === null) {

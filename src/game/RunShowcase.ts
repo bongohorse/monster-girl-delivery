@@ -1,6 +1,8 @@
 import type { Scene } from 'phaser';
-import type { AudioService } from '../audio/AudioService';
+import type { AudioService, SoundCue } from '../audio/AudioService';
+import { type HazardSoundscape, SILENT_SOUNDSCAPE } from '../audio/HazardSoundscape';
 import type { ViewportSnapshot } from '../core/ViewportService';
+import { resolveDistrictStretch } from '../entities/DistrictPlan';
 import { RunEffects } from '../entities/RunEffects';
 import type { SaveManager } from '../persistence/SaveManager';
 import type { ParcelDeliveryRoute } from '../systems/ParcelDelivery';
@@ -33,9 +35,21 @@ export interface RunShowcaseFrame {
   readonly streetY: number;
   readonly thrustHeld: boolean;
   readonly tierIndex: number;
-  /** Identities of hazards whose telegraph is currently announcing danger. */
-  readonly warningCount: number;
+  readonly soundscape: Readonly<HazardSoundscape>;
+  /** Footfalls of the running courier so far. */
+  readonly stepCount: number;
 }
+
+/** A growing count of one hazard moment plays its cue once. */
+const HAZARD_CUES: ReadonlyArray<
+  readonly [moment: Exclude<keyof HazardSoundscape, 'humLevel'>, cue: SoundCue]
+> = [
+  ['warnings', 'warning'],
+  ['locks', 'lock'],
+  ['launches', 'launch'],
+  ['charges', 'charge'],
+  ['beams', 'discharge'],
+];
 
 /**
  * Everything around the run that the player sees or hears: HUD, title, results, pause, effects and
@@ -52,7 +66,11 @@ export class RunShowcase {
   private observed: Readonly<PrototypeRunState> | null = null;
   private scrollSpeed = Number.POSITIVE_INFINITY;
   private viewport: Readonly<ViewportSnapshot> | null = null;
-  private warningCount = 0;
+  private grounded = true;
+  private soundscape: Readonly<HazardSoundscape> = SILENT_SOUNDSCAPE;
+  private stepCount = 0;
+  private gateDistance = 0;
+  private countedDeliveries = 0;
 
   constructor(
     scene: Scene,
@@ -72,6 +90,7 @@ export class RunShowcase {
       },
     });
     const { muted } = services.save.getSnapshot();
+    services.audio.preload();
     services.audio.setMuted(muted);
     this.hud.setMuted(muted);
     if (typeof window !== 'undefined') {
@@ -94,7 +113,10 @@ export class RunShowcase {
     this.newRecord = false;
     this.observed = null;
     this.scrollSpeed = Number.POSITIVE_INFINITY;
-    this.warningCount = 0;
+    this.soundscape = SILENT_SOUNDSCAPE;
+    this.grounded = true;
+    this.gateDistance = resolveDistrictStretch(0).end;
+    this.countedDeliveries = 0;
     this.hud.setRunning(true);
     this.services.audio.setMood('run', 0);
     this.services.audio.play('start');
@@ -111,8 +133,9 @@ export class RunShowcase {
       x: courierX,
       y: courierY,
     });
-    this.services.audio.setThrust(running && frame.thrustHeld);
-    this.services.audio.update();
+    this.services.audio.setThrust(moving && frame.thrustHeld);
+    this.playGround(moving && courierGrounded, frame.stepCount);
+    this.playHazards(running ? frame.soundscape : SILENT_SOUNDSCAPE);
     if (!running) return;
 
     if (this.observed) {
@@ -121,8 +144,6 @@ export class RunShowcase {
       }
     }
     this.observed = runState;
-    if (frame.warningCount > this.warningCount) this.services.audio.play('warning');
-    this.warningCount = frame.warningCount;
     if (frame.scrollSpeed > this.scrollSpeed) {
       this.services.audio.setMood('run', frame.tierIndex);
       this.services.audio.play('speed-up');
@@ -131,6 +152,10 @@ export class RunShowcase {
       }
     }
     this.scrollSpeed = frame.scrollSpeed;
+    if (runState.motion.distance >= this.gateDistance) {
+      this.gateDistance = resolveDistrictStretch(runState.motion.distance).end;
+      this.services.audio.play('gate');
+    }
 
     const { delivery, motion } = runState;
     const carrying = delivery?.phase === 'carrying';
@@ -166,6 +191,8 @@ export class RunShowcase {
     retryReady: boolean,
   ): void {
     this.hud.setRunning(false);
+    if (revealedDeliveries > this.countedDeliveries) this.services.audio.play('count');
+    this.countedDeliveries = revealedDeliveries;
     this.resultPanel.show({
       newRecord: this.newRecord,
       previousBest: this.bestBeforeRun,
@@ -212,11 +239,28 @@ export class RunShowcase {
     if (!muted) this.services.audio.play('tap');
   };
 
+  private playGround(grounded: boolean, stepCount: number): void {
+    if (grounded && !this.grounded) this.services.audio.play('land');
+    else if (grounded && stepCount !== this.stepCount) this.services.audio.play('step');
+    this.grounded = grounded;
+    this.stepCount = stepCount;
+  }
+
+  private playHazards(soundscape: Readonly<HazardSoundscape>): void {
+    const { audio } = this.services;
+    for (const [moment, cue] of HAZARD_CUES) {
+      if (soundscape[moment] > this.soundscape[moment]) audio.play(cue);
+    }
+    audio.setHum(soundscape.humLevel);
+    audio.setBeam(soundscape.beams > 0);
+    this.soundscape = soundscape;
+  }
+
   private celebrate(event: RunEvent, x: number, y: number): void {
     const { audio } = this.services;
     switch (event.kind) {
       case 'coins':
-        audio.play('coin');
+        audio.play(event.gems > 0 ? 'gem' : 'coin');
         this.effects.coins(x, y);
         break;
       case 'graze':
@@ -235,6 +279,14 @@ export class RunShowcase {
         this.effects.delivered(x, y, `${GAME_TEXT.handoff} +${bonus}`);
         break;
       }
+      case 'mounted':
+        audio.play('mount');
+        this.effects.mounted(x, y, GAME_TEXT.mounted);
+        break;
+      case 'mount-lost':
+        audio.play('shield');
+        this.effects.mountLost(x, y, GAME_TEXT.mountLost);
+        break;
       case 'missed':
         audio.play('missed');
         this.effects.missed(x, y, GAME_TEXT.missedHandoff);

@@ -17,6 +17,7 @@
   "homepage": "https://bongohorse.github.io/monster-girl-delivery/",
   "scripts": {
     "art:build": "bun scripts/art/build.ts",
+    "audio:build": "bun scripts/audio/build.ts",
     "assets:prepare": "bun scripts/assets/cli.ts prepare",
     "assets:validate": "bun scripts/assets/cli.ts validate",
     "assets:preview": "bun scripts/assets/cli.ts preview",

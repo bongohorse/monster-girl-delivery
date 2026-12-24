@@ -6,11 +6,12 @@ import {
 import {
   getLogicalCollectibleSpawnIdentity,
   type LogicalCollectibleSpawnInstance,
+  PROTOTYPE_COLLECTIBLE_VALUE,
 } from '../generation/GeneratedCollectibles';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
 import { ART_ATLAS_KEY, ART_UNIT, COIN_FRAMES } from './GameArt';
 
-/** Bonus coins on the daring line are gems, so their worth reads before the risk is taken. */
+/** The precious pickup of a daring line looks different, so its worth reads before the risk. */
 const GEM_FRAME = 'gem';
 const COIN_SCALE = ART_UNIT * 0.92;
 const GEM_SCALE = ART_UNIT * 0.95;
@@ -18,6 +19,8 @@ const GEM_SCALE = ART_UNIT * 0.95;
 const SPIN_DISTANCE_PER_FRAME = 30;
 /** Neighbours turn slightly later, which sends a glint through every formation. */
 const SPIN_WAVE_DISTANCE = 96;
+/** Coins lean towards a riding courier from here on; the pickup itself stays with the run. */
+const MAGNET_VISIBLE_REACH = 210;
 const COIN_DEPTH = -40;
 
 /**
@@ -41,6 +44,8 @@ export class GeneratedCollectiblePresentation {
     runState: Readonly<RunMotionState>,
     playerScreenX: number,
     verticalProjection: PrototypeVerticalOffsetOrProjection = 0,
+    /** Screen height of a courier who currently pulls coins in. */
+    magnetScreenY: number | null = null,
   ): void {
     if (this.destroyed) return;
 
@@ -63,7 +68,15 @@ export class GeneratedCollectiblePresentation {
       const image = this.pool[index];
       if (!image) return;
       image.x = playerScreenX + spawn.runDistance - distance;
-      if (spawn.intent === 'risk-reward') {
+      image.y = offsetY + spawn.y * scaleY;
+      if (magnetScreenY !== null) {
+        const pullX = playerScreenX - image.x;
+        const pullY = magnetScreenY - image.y;
+        const pull = Math.max(0, 1 - Math.hypot(pullX, pullY) / MAGNET_VISIBLE_REACH) ** 2;
+        image.x += pullX * pull;
+        image.y += pullY * pull;
+      }
+      if (spawn.value > PROTOTYPE_COLLECTIBLE_VALUE) {
         image.setRotation(Math.sin((distance + spawn.runDistance) / 90) * 0.14);
         return;
       }
@@ -88,7 +101,7 @@ export class GeneratedCollectiblePresentation {
   private assignSprites(
     spawns: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>>,
     consumedCollectibleIds: ReadonlyArray<string>,
-    offsetY: number,
+    _offsetY: number,
     scaleY: number,
   ): void {
     const consumed = new Set(consumedCollectibleIds);
@@ -96,14 +109,13 @@ export class GeneratedCollectiblePresentation {
       (spawn) => !consumed.has(getLogicalCollectibleSpawnIdentity(spawn)),
     );
     this.presented.forEach((spawn, index) => {
-      const risky = spawn.intent === 'risk-reward';
+      const precious = spawn.value > PROTOTYPE_COLLECTIBLE_VALUE;
       const image = this.pool[index] ?? this.createSprite();
       image
-        .setFrame(risky ? GEM_FRAME : COIN_FRAMES[0])
-        .setScale((risky ? GEM_SCALE : COIN_SCALE) * scaleY)
+        .setFrame(precious ? GEM_FRAME : COIN_FRAMES[0])
+        .setScale((precious ? GEM_SCALE : COIN_SCALE) * scaleY)
         .setRotation(0)
         .setVisible(true);
-      image.y = offsetY + spawn.y * scaleY;
     });
     for (let index = this.presented.length; index < this.pool.length; index += 1) {
       this.pool[index]?.setVisible(false);
