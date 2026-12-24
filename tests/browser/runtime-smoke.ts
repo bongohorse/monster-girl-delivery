@@ -96,6 +96,9 @@ const waitFor = async (
       throw new Error(message);
     }
     await delay(16);
+    // CI runs Chrome on virtual time, where timers race ahead of the renderer and five seconds can
+    // pass within a handful of frames. One frame per poll gives the game the 60 fps it is built for.
+    if (game?.loop.running) game.loop.tick();
   }
   lastWait.elapsedMs = performance.now() - startedAt;
   lastWait.completed = true;

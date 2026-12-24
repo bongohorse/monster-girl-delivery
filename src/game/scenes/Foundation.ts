@@ -152,9 +152,9 @@ const DELIVERY_RESULT_REVEAL_SECONDS = 0.45;
 const TITLE_DRIFT_SPEED = 190;
 /** PROTOTYPE count before a paused run continues: 3, 2, 1. */
 const RESUME_BEATS = 3;
-const RESUME_BEAT_MILLISECONDS = 450;
+const RESUME_BEAT_SECONDS = 0.45;
 /** A stuttering first frame after the return must not swallow a number. */
-const MAXIMUM_RESUME_STEP = 50;
+const MAXIMUM_RESUME_STEP_SECONDS = 0.25;
 const DIRECTOR_BAR_CLEARANCE = 34;
 const revealedDeliveryCount = (
   result: Readonly<PrototypeRunResultSnapshot>,
@@ -442,7 +442,7 @@ export class Foundation extends Scene {
       );
     }
 
-    if (this.services.lifecycle.isPausedBy('user')) this.updateResume(delta);
+    if (this.services.lifecycle.isPausedBy('user')) this.updateResume();
     if (this.awaitingStart) {
       this.titleSeconds += simulationDeltaSeconds;
       if (this.services.lifecycle.isPaused() || !this.services.input.consumePrimaryActionPress()) {
@@ -2035,14 +2035,17 @@ export class Foundation extends Scene {
   };
 
   /** Counts a paused run back in, so nobody drops into a hazard at full speed. */
-  private updateResume(delta: number): void {
+  private updateResume(): void {
     // The press itself is spent, but a finger that stays down gives thrust from the first frame.
     const pressed = this.services.input.consumePrimaryActionPress();
     if (this.resumeBeats === null) {
       if (pressed) this.resumeBeats = RESUME_BEATS;
       return;
     }
-    this.resumeBeats -= Math.min(delta, MAXIMUM_RESUME_STEP) / RESUME_BEAT_MILLISECONDS;
+    // Phaser reports shortened frames after a return, so the count uses the real clock.
+    this.resumeBeats -=
+      Math.min(this.services.time.getFrameSeconds(), MAXIMUM_RESUME_STEP_SECONDS) /
+      RESUME_BEAT_SECONDS;
     if (this.resumeBeats > 0) this.showcase?.countIn(this.resumeBeats);
     else this.services.lifecycle.resume('user');
   }
