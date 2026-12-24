@@ -288,8 +288,9 @@ export class ResultPanel {
   }
 }
 
-/** Dims the frozen run and offers to continue. */
+/** Dims the frozen run and offers to continue; the run comes back into view while it is counted in. */
 export class PausePanel {
+  private readonly count: GameObjects.Text;
   private readonly prompt: ActionPrompt;
   private readonly shade: GameObjects.Rectangle;
   private readonly title: GameObjects.Text;
@@ -307,9 +308,22 @@ export class PausePanel {
       .setVisible(false);
     this.prompt = new ActionPrompt(scene, 130, 'button-play');
     this.prompt.container.setDepth(PANEL_DEPTH);
+    this.count = createGameText(scene, 120, UI_COLORS.gold)
+      .setOrigin(0.5)
+      .setDepth(PANEL_DEPTH)
+      .setVisible(false);
+  }
+
+  /** `beats` falls from 3 to 0; every whole beat shows one number that pops up and settles. */
+  countIn(beats: number): void {
+    const number = Math.ceil(beats);
+    if (!this.count.visible) this.setVisible(false);
+    if (this.count.text !== String(number)) this.count.setText(String(number));
+    this.count.setScale(1 + 0.45 * (beats - (number - 1)) ** 3).setVisible(true);
   }
 
   setVisible(visible: boolean): void {
+    this.count.setVisible(false);
     this.shade.setVisible(visible);
     this.title.setVisible(visible);
     if (visible) this.prompt.show();
@@ -318,17 +332,20 @@ export class PausePanel {
 
   setResolution(resolution: number): void {
     this.title.setResolution(resolution);
+    this.count.setResolution(resolution);
     this.prompt.setResolution(resolution);
   }
 
   layout(viewport: Readonly<ViewportSnapshot>): void {
     const center = getSafeCenter(viewport);
+    this.count.setPosition(center.x, center.y);
     this.shade.setSize(viewport.width, viewport.height);
     this.title.setPosition(center.x, center.y - 44);
     this.prompt.container.setPosition(center.x, center.y + 34);
   }
 
   destroy(): void {
+    this.count.destroy();
     this.prompt.destroy();
     this.shade.destroy();
     this.title.destroy();

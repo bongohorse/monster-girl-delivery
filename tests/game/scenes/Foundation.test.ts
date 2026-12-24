@@ -561,7 +561,7 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(getFlightState(foundation).velocityY).toBeLessThan(0);
   });
 
-  it('freezes a user pause until the pause button or a fresh press resumes it', () => {
+  it('freezes a user pause and counts the run back in after the button or a fresh press', () => {
     const { foundation, services, showcase } = createFoundationHarness();
     const connect = Reflect.get(foundation, 'handleLifecycleChange') as LifecycleListener;
     const togglePause = Reflect.get(foundation, 'handlePauseToggle') as () => void;
@@ -572,19 +572,45 @@ describe('Foundation scene gameplay orchestration', () => {
     for (let frame = 0; frame < 10; frame += 1) foundation.update(0, 50);
     expect(getRunState(foundation)).toBe(paused);
     expect(showcase.setPaused).toHaveBeenLastCalledWith(true);
+    expect(showcase.countIn).not.toHaveBeenCalled();
 
     togglePause();
+    for (let frame = 0; frame < 20; frame += 1) foundation.update(0, 50);
+    expect(getRunState(foundation)).toBe(paused);
+    const numbers = showcase.countIn.mock.calls.map(([beats]) => Math.ceil(beats));
+    expect([...new Set(numbers)]).toEqual([3, 2, 1]);
+    for (let frame = 0; frame < 10; frame += 1) foundation.update(0, 50);
     expect(services.lifecycle.isPaused()).toBe(false);
     expect(showcase.setPaused).toHaveBeenLastCalledWith(false);
 
     togglePause();
+    const pausedAgain = getRunState(foundation);
     services.input.pressPointer(1, 'touch');
-    foundation.update(0, 50);
+    for (let frame = 0; frame < 40; frame += 1) foundation.update(0, 50);
     expect(services.lifecycle.isPaused()).toBe(false);
-    // The first frame after a resume never carries paused time into the run.
+    expect(getRunMotionState(foundation).distance).toBeGreaterThan(pausedAgain.motion.distance);
+    // The finger that asked to continue is still down and lifts the courier.
+    expect(getFlightState(foundation).velocityY).toBeLessThan(0);
+  });
+
+  it('returns to the pause when the count is interrupted', () => {
+    const { foundation, services, showcase } = createFoundationHarness();
+    services.lifecycle.setListener(
+      Reflect.get(foundation, 'handleLifecycleChange') as LifecycleListener,
+    );
+    const togglePause = Reflect.get(foundation, 'handlePauseToggle') as () => void;
+
+    togglePause();
+    togglePause();
     foundation.update(0, 50);
-    foundation.update(0, 50);
-    expect(getRunMotionState(foundation).distance).toBeGreaterThan(paused.motion.distance);
+    services.lifecycle.pause('hidden');
+    services.lifecycle.resume('hidden');
+    showcase.countIn.mockClear();
+    for (let frame = 0; frame < 60; frame += 1) foundation.update(0, 50);
+
+    expect(showcase.countIn).not.toHaveBeenCalled();
+    expect(services.lifecycle.isPausedBy('user')).toBe(true);
+    expect(showcase.setPaused).toHaveBeenLastCalledWith(true);
   });
 
   it.each(['hidden', 'blur'] as const)(
