@@ -3,6 +3,12 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
+// The first launch on a fresh CI runner reads Chrome from a cold disk and can take well over 10 s.
+const STARTUP_LIMIT_MS = 40_000;
+const PAGE_LIMIT_MS = 15_000;
+// Backstop for a hung process; it must outlast both limits so their own errors are reported.
+const WATCHDOG_MS = STARTUP_LIMIT_MS + PAGE_LIMIT_MS + 5_000;
+
 // Use real elapsed time: virtual-time budgets can outrun Phaser's GPU/animation-frame boot.
 export async function browserDom(
   chrome: string,
@@ -65,14 +71,14 @@ export async function browserDom(
   const watchdog = setTimeout(() => {
     recordProcess('watchdog');
     child.kill('SIGKILL');
-  }, 30000);
+  }, WATCHDOG_MS);
   let socket: WebSocket | undefined;
   try {
     const started = Date.now();
     let port: number | undefined;
     while (!port) {
       if (processError) throw processError;
-      if (child.exitCode !== null || Date.now() - started > 10000)
+      if (child.exitCode !== null || Date.now() - started > STARTUP_LIMIT_MS)
         throw new Error(`Chrome startup failed: ${stderr}`);
       try {
         portContents = await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8');
@@ -140,7 +146,7 @@ export async function browserDom(
     phase = 'navigation';
     navigation = await command('Page.navigate', { url }, sessionId);
     phase = 'page-condition';
-    const deadline = Date.now() + 15000;
+    const deadline = Date.now() + PAGE_LIMIT_MS;
     let stdout = '';
     while (Date.now() < deadline) {
       const evaluation = await command(
