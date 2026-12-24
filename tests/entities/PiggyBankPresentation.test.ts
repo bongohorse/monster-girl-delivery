@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { COIN_FRAMES } from '../../src/entities/GameArt';
 import {
   isBankCoinDrawn,
   type PiggyBankFrame,
@@ -74,15 +75,31 @@ describe('PiggyBankPresentation', () => {
       362,
     );
     const countShown = () => objects.filter(({ visible }) => visible).length;
-    presentation.render(createFrame({ state: { bank, burst, coins: [] } }));
+    const state = { bank, burst, coins: [] };
+    // At first some more of them shoot out towards the viewer; those are decoration.
+    presentation.render(createFrame({ state, simulationSeconds: 20.1 }));
     expect(shown('piggy-bank')).toHaveLength(0);
+    expect(countShown()).toBeGreaterThan(burst.coins.length);
+    const later = { runDistance: bank.runDistance + bank.speed * 0.9, simulationSeconds: 21 };
+    presentation.render(createFrame({ ...later, state }));
     expect(countShown()).toBe(burst.coins.length);
 
     const collected = burst.collected.map((_, index) => index < 40);
     presentation.render(
-      createFrame({ state: { bank, burst: { ...burst, collected }, coins: [] } }),
+      createFrame({ ...later, state: { ...state, burst: { ...burst, collected } } }),
     );
     expect(countShown()).toBe(burst.coins.length - 40);
+
+    // At rest every coin stands upright and shows its face, never its edge or a lying disc.
+    const resting = { runDistance: bank.runDistance + 1_000, simulationSeconds: 40 };
+    presentation.render(createFrame({ ...resting, state }));
+    const coins = objects.filter(({ texture, visible }) => visible && texture !== 'gem');
+    expect(coins.length).toBeGreaterThan(60);
+    for (const entry of coins) {
+      expect(entry.texture).toBe(COIN_FRAMES[0]);
+      expect(entry.rotation).toBeCloseTo(0);
+      expect(entry.scaleY).toBe(entry.scaleX);
+    }
 
     presentation.render(createFrame({ state: undefined }));
     expect(countShown()).toBe(0);

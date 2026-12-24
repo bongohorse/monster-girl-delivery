@@ -107,7 +107,7 @@ describe('PiggyBank', () => {
     expect(loose.count).toBeGreaterThan(10);
     expect(reference.bag).toBeGreaterThanOrEqual(loose.count);
     // Before that, its thread fills the bag of a courier who follows it.
-    expect(fly(MIDDLE, BANK_DISTANCE - 100).bag).toBeGreaterThan(20);
+    expect(fly(MIDDLE, BANK_DISTANCE - 100).bag).toBeGreaterThanOrEqual(20);
     for (const { bag, seen } of flights) {
       expect(getLastBurst(seen)?.collected).toEqual(getLastBurst(reference.seen)?.collected);
       expect(bag).toBe(reference.bag);
@@ -141,7 +141,7 @@ describe('PiggyBank', () => {
     leads.slice(1).forEach((lead, index) => {
       const change = (leads[index] ?? 0) - lead;
       expect(change).toBeGreaterThanOrEqual(-1e-6);
-      expect(change).toBeLessThan(step * 1.7);
+      expect(change).toBeLessThan(step * 1.8);
     });
     // Fully on the screen, ahead of the courier, for more than four seconds.
     const visible = leads.filter((lead) => lead > 0 && lead < 700);

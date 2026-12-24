@@ -15,6 +15,52 @@ export const shadeFoot = (raster: Raster, height: number): Raster => {
   return { ...raster, data: next };
 };
 
+/** Takes out light that changes along a wide painting; darker towards the top or bottom stays. */
+export const evenLight = (raster: Raster): Raster => {
+  const { data, height, width } = raster;
+  const columns = 14;
+  const rows = 6;
+  const light = new Float64Array(columns * rows);
+  const count = new Float64Array(columns * rows);
+  const row = (y: number): number => Math.min(rows - 1, Math.floor((y / height) * rows));
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const cell = row(y) * columns + Math.min(columns - 1, Math.floor((x / width) * columns));
+      const at = (y * width + x) * 4;
+      light[cell] =
+        (light[cell] ?? 0) + (data[at] ?? 0) + (data[at + 1] ?? 0) + (data[at + 2] ?? 0);
+      count[cell] = (count[cell] ?? 0) + 1;
+    }
+  }
+  const factors = light.map((sum, cell) => {
+    const start = Math.floor(cell / columns) * columns;
+    const whole = light.slice(start, start + columns).reduce((total, part) => total + part, 0);
+    return whole / columns / Math.max(1, sum);
+  });
+  const factorAt = (column: number, line: number): number =>
+    factors[
+      Math.max(0, Math.min(rows - 1, line)) * columns + Math.max(0, Math.min(columns - 1, column))
+    ] ?? 1;
+  const next = Buffer.from(data);
+  for (let y = 0; y < height; y += 1) {
+    const line = (y / height) * rows - 0.5;
+    const down = line - Math.floor(line);
+    for (let x = 0; x < width; x += 1) {
+      const column = (x / width) * columns - 0.5;
+      const across = column - Math.floor(column);
+      const mix = (at: number): number =>
+        factorAt(Math.floor(column), at) * (1 - across) +
+        factorAt(Math.floor(column) + 1, at) * across;
+      const factor = mix(Math.floor(line)) * (1 - down) + mix(Math.floor(line) + 1) * down;
+      const at = (y * width + x) * 4;
+      for (let c = 0; c < 3; c += 1) {
+        next[at + c] = Math.min(255, Math.round((data[at + c] ?? 0) * factor));
+      }
+    }
+  }
+  return { ...raster, data: next };
+};
+
 /** Mirrors the overlap of both ends into each other, so the strip repeats without a seam. */
 export const closeSeam = ({ data, height, width }: Raster, overlap: number): Raster => {
   const nextWidth = width - overlap;

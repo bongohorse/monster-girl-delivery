@@ -18,6 +18,8 @@ const pitch = Math.atan2(EYE.height, EYE.distance) + Math.asin(-middle / reach);
 /** Distance of the picture plane: chosen so that the feet line is drawn at its own size. */
 const focus = Math.sqrt(reach ** 2 - middle ** 2);
 const horizon = focus * Math.tan(pitch) + middle;
+/** Everything on the street shrinks towards this height above the feet line. */
+export const STREET_HORIZON = horizon;
 
 /** Camera for a picture that shows exactly the street, from its back edge to `STREET_BOTTOM`. */
 export const STREET_CAMERA = Object.freeze({

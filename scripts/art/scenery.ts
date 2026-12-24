@@ -18,7 +18,15 @@ import {
   tintRaster,
   trimRaster,
 } from './raster';
-import { closeSeam, cropRows, joinRasters, mirrorRaster, raiseStrip, shadeFoot } from './strips';
+import {
+  closeSeam,
+  cropRows,
+  evenLight,
+  joinRasters,
+  mirrorRaster,
+  raiseStrip,
+  shadeFoot,
+} from './strips';
 
 /** Everything the districts show behind and below the play plane, from their paintings. */
 
@@ -125,7 +133,9 @@ const createSky = async (district: District): Promise<Raster> => {
     Math.round(SKY_HEIGHT * pixels),
     Math.round(sky.height * SKY_TOPS[district]),
   );
-  return closeSeam(strip, Math.round(sky.width * SKY_SEAM));
+  // One lit corner on a wall would come back with every repeat.
+  const even = district === 'castle' ? evenLight(strip) : strip;
+  return closeSeam(even, Math.round(sky.width * SKY_SEAM));
 };
 
 const createStrip = async (

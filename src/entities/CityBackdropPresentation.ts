@@ -12,6 +12,7 @@ import {
   WATER_DEPTH,
 } from './DistrictScenery';
 import { DISTRICTS, type District } from './GameArt';
+import { PlaceGatePresentation } from './PlaceGatePresentation';
 import { mixColor, StreetFloorPresentation } from './StreetFloorPresentation';
 import type { StreetLights } from './StreetLights';
 import { STREET_BOTTOM } from './StreetProjection';
@@ -25,6 +26,7 @@ const NOWHERE = 100_000;
 export class CityBackdropPresentation {
   private readonly fills: ReadonlyArray<GameObjects.Rectangle>;
   private readonly floor: StreetFloorPresentation;
+  private readonly gate: PlaceGatePresentation;
   private readonly water: WaterPresentation;
   private firstDistrict = 0;
   /** The district she is in, and the next one once it comes into view. */
@@ -40,6 +42,7 @@ export class CityBackdropPresentation {
     );
     this.water = new WaterPresentation(scene, WATER_DEPTH);
     this.floor = new StreetFloorPresentation(scene);
+    this.gate = new PlaceGatePresentation(scene);
   }
 
   /** Runs begin in this district; its streets are built anew. */
@@ -87,6 +90,9 @@ export class CityBackdropPresentation {
       if (view) scenery.render(view, streetLights);
     });
 
+    if (changes) this.gate.render(next, border, playerScreenX, viewport, streetLights);
+    else this.gate.hide();
+
     const share = changes ? Math.max(0, Math.min(1, (width - border) / width)) : 0;
     const here = DISTRICT_LOOKS[district];
     const there = DISTRICT_LOOKS[next];
@@ -125,6 +131,7 @@ export class CityBackdropPresentation {
     for (const fill of this.fills) fill.destroy();
     this.water.destroy();
     this.floor.destroy();
+    this.gate.destroy();
   }
 
   private clear(): void {

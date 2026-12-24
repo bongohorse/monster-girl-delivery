@@ -140,6 +140,8 @@ export const createDisplayScene = (
   const createWorld = (x: number, y: number, width: number, height: number) => {
     const world = create('world3D', x, y, 'world3D', width, height, undefined, [], {
       addLight: () => chain,
+      addMesh: (px: number, _y: number, _z: number, geometry: string, key = geometry) =>
+        addSurface(px, 0, 0, key),
       addPlane: (px: number, _y: number, _z: number, w: number, d: number, key: string) =>
         addSurface(px, w, d, key),
       addQuad: (px: number, _y: number, _z: number, w: number, h: number, key: string) =>

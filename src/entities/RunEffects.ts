@@ -13,6 +13,7 @@ const DUST_TINTS = [0xd9cdf2, 0xb7a6dc] as const;
 const SPRAY_TINTS = [0xe6f3ff, 0x9cc8ff] as const;
 const FIREBALL_TINTS = [0xfff1b0, 0xffb545, 0xff6b2c, 0x8a6fb8];
 const DEBRIS_TINTS = [0x3a2a5c, 0x6a4f96, 0xffa52e, 0xff5a2a];
+const BLAZE_TINT = 0xff9a4c;
 const FIRE_SPEED = 720;
 /** Half the opening angle of the dragon's breath, in degrees. */
 const FIRE_SPREAD = 8;
@@ -226,7 +227,6 @@ export class RunEffects {
     });
     this.blaze = addArt(scene, 'glow', EFFECT_DEPTH - 2)
       .setBlendMode('ADD')
-      .setTint(0xff9a4c)
       .setVisible(false);
     this.rings = [0, 1].map(() => addArt(scene, 'ring', EFFECT_DEPTH).setVisible(false));
     this.grazeMark = addArt(scene, 'icon-graze', EFFECT_DEPTH + 1).setVisible(false);
@@ -323,10 +323,13 @@ export class RunEffects {
   }
 
   jackpot(x: number, y: number): void {
-    this.shards.explode(26, x, y);
-    this.twinkles.explode(26, x, y);
-    this.ring(x, y, 0xffd84a, 2.4);
-    this.scene.cameras.main.shake(140, 0.004);
+    this.shards.explode(60, x, y);
+    this.twinkles.explode(48, x, y);
+    this.bursts.explode(40, x, y);
+    this.ring(x, y, 0xfff0a8, 9, 420, 0.55);
+    this.ring(x, y, 0xffd84a, 4);
+    this.flare(x, y, 0xffd24a, 15);
+    this.scene.cameras.main.shake(300, 0.009);
   }
 
   mounted(x: number, y: number): void {
@@ -338,26 +341,32 @@ export class RunEffects {
   /** A shock wave runs out from the courier and every hazard on the screen bursts. */
   blast(x: number, y: number, points: ReadonlyArray<ScreenPoint>): void {
     this.ring(x, y, 0xffc46b, 13, 460, 0.45);
-    this.scene.tweens.killTweensOf(this.blaze);
-    this.blaze
-      .setPosition(x, y)
-      .setAlpha(0.85)
-      .setScale(ART_UNIT * 2)
-      .setVisible(true);
-    this.scene.tweens.add({
-      targets: this.blaze,
-      alpha: 0,
-      scale: ART_UNIT * 22,
-      duration: 420,
-      ease: 'Quad.easeOut',
-      onComplete: () => this.blaze.setVisible(false),
-    });
+    this.flare(x, y, BLAZE_TINT, 22);
     for (const point of points) {
       this.fireballs.explode(8, point.x, point.y);
       this.bursts.explode(12, point.x, point.y);
       this.debris.explode(8, point.x, point.y);
     }
     this.scene.cameras.main.shake(260, 0.007);
+  }
+
+  /** A flash that opens up and fades. */
+  private flare(x: number, y: number, tint: number, size: number): void {
+    this.scene.tweens.killTweensOf(this.blaze);
+    this.blaze
+      .setPosition(x, y)
+      .setTint(tint)
+      .setAlpha(0.85)
+      .setScale(ART_UNIT * 2)
+      .setVisible(true);
+    this.scene.tweens.add({
+      targets: this.blaze,
+      alpha: 0,
+      scale: ART_UNIT * size,
+      duration: 420,
+      ease: 'Quad.easeOut',
+      onComplete: () => this.blaze.setVisible(false),
+    });
   }
 
   mountLost(x: number, y: number): void {

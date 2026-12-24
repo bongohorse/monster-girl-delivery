@@ -15,16 +15,17 @@ import type { VerticalFlightTrajectory } from './VerticalFlightSimulation';
  * street and come to rest, so she sees the whole shower first and then sweeps through it.
  */
 export const PROTOTYPE_COIN_BURST_TUNING = Object.freeze({
-  coins: 90,
+  coins: 170,
   gravity: 1_150,
   /** Speed over the ground beyond the run itself: the lead is the same however fast the run is. */
-  forward: Object.freeze({ least: 110, most: 440 }),
-  upward: Object.freeze({ least: 40, most: 560 }),
+  forward: Object.freeze({ least: 90, most: 480 }),
+  upward: Object.freeze({ least: 40, most: 620 }),
   /** The coins start scattered around the bank by at most this much. */
-  scatter: Object.freeze({ x: 18, y: 15 }),
-  /** Speed kept by a bounce, upwards and along the street. */
-  bounce: 0.47,
-  slide: 0.62,
+  scatter: Object.freeze({ x: 24, y: 20 }),
+  /** Speed kept by a bounce. Every coin has its own, so they never hop in rows. */
+  bounce: Object.freeze({ least: 0.55, most: 0.73 }),
+  /** The same along the street. */
+  slide: 0.54,
   /** Below this upward speed a coin stays on the street. */
   restingSpeed: 90,
   /** The heap first bursts into view before the bag draws it in. */
@@ -69,6 +70,7 @@ const createHops = (
   velocityX: number,
   velocityY: number,
   streetY: number,
+  bounce: number,
 ): ReadonlyArray<Readonly<CoinHop>> => {
   const hops: CoinHop[] = [];
   let hop: CoinHop = { runDistance, startSeconds: 0, velocityX, velocityY, y };
@@ -79,7 +81,7 @@ const createHops = (
       (-hop.velocityY +
         Math.sqrt(hop.velocityY ** 2 + 2 * gravity * Math.max(0, streetY - hop.y))) /
       gravity;
-    const rebound = (hop.velocityY + gravity * airSeconds) * TUNING.bounce;
+    const rebound = (hop.velocityY + gravity * airSeconds) * bounce;
     const rests = rebound < TUNING.restingSpeed;
     hop = {
       runDistance: hop.runDistance + hop.velocityX * airSeconds,
@@ -93,18 +95,21 @@ const createHops = (
   return Object.freeze(hops);
 };
 
-/** Run units behind a bank `height` above the floor until the furthest possible coin is overtaken. */
+/**
+ * Run units behind a bank `height` above the floor until the furthest possible coin is overtaken. It
+ * may still be hopping then: no coin ever gets further than the place where it comes to rest.
+ */
 export const getCoinBurstLength = (scrollSpeed: number, height: number): number => {
-  const { forward, scatter, streetOffset, upward } = TUNING;
+  const { bounce, forward, scatter, streetOffset, upward } = TUNING;
   const hops = createHops(
     scatter.x,
     -height - scatter.y,
     scrollSpeed + forward.most,
     -upward.most,
     streetOffset,
+    bounce.most,
   );
-  const last = hops[hops.length - 1] as Readonly<CoinHop>;
-  return Math.max(last.runDistance, last.startSeconds * scrollSpeed);
+  return (hops[hops.length - 1] as Readonly<CoinHop>).runDistance;
 };
 
 /** The same bank always bursts the same way. */
@@ -120,7 +125,7 @@ export const createCoinBurst = (
     return step.value / 0x1_0000_0000;
   };
   const coins = Array.from({ length: TUNING.coins }, (_, index): Readonly<LooseCoin> => {
-    const { forward, scatter, upward } = TUNING;
+    const { bounce, forward, scatter, upward } = TUNING;
     const velocityX = source.scrollSpeed + between(forward, draw());
     const velocityY = -between(upward, draw());
     return Object.freeze({
@@ -130,6 +135,7 @@ export const createCoinBurst = (
         velocityX,
         velocityY,
         floorY + TUNING.streetOffset,
+        between(bounce, draw()),
       ),
       value: index === 0 ? PROTOTYPE_GEM_VALUE : PROTOTYPE_COLLECTIBLE_VALUE,
     });

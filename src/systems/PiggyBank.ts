@@ -29,7 +29,7 @@ export const PROTOTYPE_PIGGY_BANK_TUNING = Object.freeze({
   firstWave: 2,
   waveInterval: 6,
   /** It waits this far before the calm stretch, so a fast run is through before the next parcel. */
-  beforeCalm: 600,
+  beforeCalm: 1_470,
   /** Lead over the courier when it appears, beyond the right edge, and while it draws its thread. */
   farLead: 950,
   lead: 560,
