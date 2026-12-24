@@ -7,6 +7,7 @@ import {
   evaluateFlightTrajectoryPosition,
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
 } from './HazardCollision';
+import { PROTOTYPE_COLLECTIBLE_HALF_SIZE } from './PrototypeCollectibles';
 import type { RunMotionState } from './RunMotionSimulation';
 import type { VerticalFlightTrajectory } from './VerticalFlightSimulation';
 
@@ -34,6 +35,19 @@ export const PROTOTYPE_COIN_BURST_TUNING = Object.freeze({
   streetOffset: 16,
 });
 
+/**
+ * PROTOTYPE giant coins of a super piggy bank, approved by the Director (2026-12-24). They fly less
+ * far than the furthest small coin, so a super bank needs no more room in the run than any other.
+ */
+export const PROTOTYPE_SUPER_COIN_TUNING = Object.freeze({
+  coins: 14,
+  forward: Object.freeze({ least: 70, most: 400 }),
+  /** Half its height; it is caught that much earlier and rests that much higher than a small coin. */
+  radius: 42,
+  upward: Object.freeze({ least: 280, most: 620 }),
+  value: 25,
+});
+
 interface CoinHop {
   readonly runDistance: number;
   readonly startSeconds: number;
@@ -42,9 +56,12 @@ interface CoinHop {
   readonly y: number;
 }
 
+export type LooseCoinKind = 'coin' | 'gem' | 'super';
+
 export interface LooseCoin {
   /** From the burst to the last bounce; the last entry is the place where it rests. */
   readonly hops: ReadonlyArray<Readonly<CoinHop>>;
+  readonly kind: LooseCoinKind;
   readonly value: number;
 }
 
@@ -56,6 +73,14 @@ export interface CoinBurst {
 }
 
 const TUNING = PROTOTYPE_COIN_BURST_TUNING;
+const SUPER = PROTOTYPE_SUPER_COIN_TUNING;
+/** How much larger a super coin is than a small one, to every side. */
+const SUPER_EXTRA_RADIUS = SUPER.radius - PROTOTYPE_COLLECTIBLE_HALF_SIZE;
+const VALUES: Readonly<Record<LooseCoinKind, number>> = {
+  coin: PROTOTYPE_COLLECTIBLE_VALUE,
+  gem: PROTOTYPE_GEM_VALUE,
+  super: SUPER.value,
+};
 /** Pickup is decided on a fixed clock that starts with the burst, never per rendered frame. */
 const TICKS_PER_SECOND = 120;
 
@@ -112,11 +137,12 @@ export const getCoinBurstLength = (scrollSpeed: number, height: number): number 
   return (hops[hops.length - 1] as Readonly<CoinHop>).runDistance;
 };
 
-/** The same bank always bursts the same way. */
+/** The same bank always bursts the same way; the coins of a super bank come on top. */
 export const createCoinBurst = (
   seed: number,
   source: Readonly<{ runDistance: number; scrollSpeed: number; startSeconds: number; y: number }>,
   floorY: number,
+  isSuper = false,
 ): Readonly<CoinBurst> => {
   let state = (seed + 1) >>> 0;
   const draw = (): number => {
@@ -124,8 +150,10 @@ export const createCoinBurst = (
     state = step.state;
     return step.value / 0x1_0000_0000;
   };
-  const coins = Array.from({ length: TUNING.coins }, (_, index): Readonly<LooseCoin> => {
-    const { bounce, forward, scatter, upward } = TUNING;
+  const streetY = floorY + TUNING.streetOffset;
+  const createCoin = (kind: LooseCoinKind): Readonly<LooseCoin> => {
+    const { bounce, scatter } = TUNING;
+    const { forward, upward } = kind === 'super' ? SUPER : TUNING;
     const velocityX = source.scrollSpeed + between(forward, draw());
     const velocityY = -between(upward, draw());
     return Object.freeze({
@@ -134,12 +162,17 @@ export const createCoinBurst = (
         source.y + (draw() * 2 - 1) * scatter.y,
         velocityX,
         velocityY,
-        floorY + TUNING.streetOffset,
+        kind === 'super' ? streetY - SUPER_EXTRA_RADIUS : streetY,
         between(bounce, draw()),
       ),
-      value: index === 0 ? PROTOTYPE_GEM_VALUE : PROTOTYPE_COLLECTIBLE_VALUE,
+      kind,
+      value: VALUES[kind],
     });
-  });
+  };
+  const coins = [
+    ...Array.from({ length: TUNING.coins }, (_, index) => createCoin(index === 0 ? 'gem' : 'coin')),
+    ...Array.from({ length: isSuper ? SUPER.coins : 0 }, () => createCoin('super')),
+  ];
   return Object.freeze({
     coins: Object.freeze(coins),
     collected: Object.freeze(coins.map(() => false)),
@@ -195,7 +228,11 @@ export const stepCoinBurst = (
     burst.coins.forEach((coin, index) => {
       if ((collected ?? burst.collected)[index]) return;
       const { runDistance, y } = getLooseCoinPlace(coin, burstSeconds);
-      if (Math.abs(runDistance - courierDistance) >= reachX || Math.abs(y - courierY) >= reachY) {
+      const extra = coin.kind === 'super' ? SUPER_EXTRA_RADIUS : 0;
+      if (
+        Math.abs(runDistance - courierDistance) >= reachX + extra ||
+        Math.abs(y - courierY) >= reachY + extra
+      ) {
         return;
       }
       collected ??= [...burst.collected];
@@ -211,15 +248,17 @@ export const stepCoinBurst = (
 export const countCollectedCoins = (
   previous: Readonly<CoinBurst> | null | undefined,
   next: Readonly<CoinBurst> | null | undefined,
-): Readonly<{ count: number; value: number }> => {
+): Readonly<{ count: number; superCount: number; value: number }> => {
   let count = 0;
+  let superCount = 0;
   let value = 0;
   if (next && previous !== next) {
     next.coins.forEach((coin, index) => {
       if (!next.collected[index] || previous?.collected[index]) return;
       count += 1;
+      if (coin.kind === 'super') superCount += 1;
       value += coin.value;
     });
   }
-  return { count, value };
+  return { count, superCount, value };
 };

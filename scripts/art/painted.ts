@@ -88,10 +88,13 @@ const COIN_THICKNESS = 0.16;
 const RIM_GOLD = [232, 142, 30] as const;
 
 /** Plain gold in the shape of the face, brightest at half height where a round rim faces the light. */
-const createCoinRim = (face: Raster): Raster => {
+const createCoinRim = (face: Raster, notches: number): Raster => {
   const data = Buffer.from(face.data);
   for (let y = 0; y < face.height; y += 1) {
-    const light = 0.62 + 0.38 * Math.sin((Math.PI * (y + 0.5)) / face.height);
+    // Seen from the edge, the notches move closer together towards the top and the bottom.
+    const around = Math.asin(((y + 0.5) / face.height) * 2 - 1) / Math.PI;
+    const notch = notches > 0 && Math.cos(around * notches * Math.PI * 2) > 0.35 ? 0.74 : 1;
+    const light = (0.62 + 0.38 * Math.sin((Math.PI * (y + 0.5)) / face.height)) * notch;
     for (let x = 0; x < face.width; x += 1) {
       const at = (y * face.width + x) * 4;
       RIM_GOLD.forEach((value, channel) => {
@@ -103,9 +106,16 @@ const createCoinRim = (face: Raster): Raster => {
 };
 
 /** The face narrows, the rim comes into view, and the other face opens up on the far side. */
-const createCoinTurns = async (height: number, pixelsPerUnit: number) => {
+const createCoinTurns = async (
+  name: string,
+  height: number,
+  pixelsPerUnit: number,
+  angles: ReadonlyArray<number> = COIN_ANGLES,
+  { notches, outline } = { notches: 0, outline: 0.8 },
+) => {
   const face = await loadSprite('pickups/coin', height, pixelsPerUnit);
-  const size = face.height + 4;
+  const margin = Math.ceil(outline) + 1;
+  const size = face.height + margin * 2;
   const place = (raster: Raster, left: number): Raster => {
     const data = Buffer.alloc(size * size * 4);
     for (let y = 0; y < raster.height; y += 1) {
@@ -114,7 +124,7 @@ const createCoinTurns = async (height: number, pixelsPerUnit: number) => {
         if (column < 0 || column >= size) continue;
         raster.data.copy(
           data,
-          ((y + 2) * size + column) * 4,
+          ((y + margin) * size + column) * 4,
           (y * raster.width + x) * 4,
           (y * raster.width + x + 1) * 4,
         );
@@ -123,14 +133,14 @@ const createCoinTurns = async (height: number, pixelsPerUnit: number) => {
     return { data, height: size, width: size };
   };
   return Promise.all(
-    COIN_ANGLES.map(async (degrees, index) => {
+    angles.map(async (degrees, index) => {
       const angle = (degrees * Math.PI) / 180;
       const share = Math.max(0.04, Math.abs(Math.cos(angle)));
       const thickness = Math.sin(angle) * size * COIN_THICKNESS;
       const side = degrees > 90 ? -1 : 1;
       const turned = await resizeRaster(face, 1, share);
       const left = (size - turned.width) / 2;
-      const rim = createCoinRim(turned);
+      const rim = createCoinRim(turned, notches);
       let coin = place(rim, left + (side * thickness) / 2);
       for (let step = 1; step <= Math.ceil(thickness); step += 1) {
         const shift = Math.max(-thickness / 2, thickness / 2 - step);
@@ -140,10 +150,10 @@ const createCoinTurns = async (height: number, pixelsPerUnit: number) => {
       const light = 1 - Math.sin(angle) * (degrees > 90 ? 0.02 : 0.2);
       const lit = tintRaster(turned, [light, light, light]);
       return {
-        name: `coin-${index}`,
+        name: `${name}-${index}`,
         raster: outlineRaster(
           share > 0.05 ? overRaster(coin, place(lit, left - (side * thickness) / 2)) : coin,
-          0.8,
+          outline,
           INK,
         ),
       };
@@ -239,6 +249,7 @@ export const createPaintedSprites = async (
       sprite('parcel-alive', 'pickups/parcel-alive', 44),
       createGoldenPig(48, pixelsPerUnit).then((raster) => ({ name: 'piggy-bank', raster })),
       sprite('piggy-wing', 'pickups/piggy-wing', 30),
+      sprite('super-piggy-wing', 'pickups/piggy-wing', 67),
       sprite('doorstep', 'pickups/doorstep', 56),
       sprite('dragon-lantern', 'dragon/lantern', 88),
       sprite('dragon-head', 'dragon/head', 74),
@@ -247,7 +258,12 @@ export const createPaintedSprites = async (
       sprite('dragon-tail', 'dragon/tail', 28, { x: 0.7, y: 0.5 }),
     ]),
     createWarnings(56, pixelsPerUnit),
-    createCoinTurns(28, pixelsPerUnit),
+    createCoinTurns('coin', 28, pixelsPerUnit),
+    // Up to the edge; the game mirrors these for the other half of the turn.
+    createCoinTurns('super-coin', 84, pixelsPerUnit, COIN_ANGLES.slice(0, 7), {
+      notches: 26,
+      outline: 3,
+    }),
     ...RESIDENTS.map((name) =>
       loadPoses(name, RESIDENT_POSES, RESIDENT_HEIGHTS[name], pixelsPerUnit),
     ),

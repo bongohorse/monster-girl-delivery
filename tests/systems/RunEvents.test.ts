@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_GEM_VALUE } from '../../src/generation/GeneratedCollectibles';
-import { createCoinBurst } from '../../src/systems/CoinBurst';
+import { createCoinBurst, PROTOTYPE_SUPER_COIN_TUNING } from '../../src/systems/CoinBurst';
 import { EMPTY_DRAGON_MOUNT_RUN_STATE } from '../../src/systems/DragonMount';
 import type { ParcelDeliveryRunState } from '../../src/systems/ParcelDelivery';
 import { EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE } from '../../src/systems/PrototypeCollectibles';
@@ -44,7 +44,7 @@ describe('readRunEvents', () => {
   });
 
   it('announces a piggy bank once and its break once', () => {
-    const bank = { index: 0, runDistance: 9_000, speed: 400, y: 195 };
+    const bank = { index: 0, isSuper: false, runDistance: 9_000, speed: 400, y: 195 };
     const burst = createCoinBurst(
       0,
       { runDistance: 9_000, scrollSpeed: 400, startSeconds: 20, y: 195 },
@@ -52,9 +52,43 @@ describe('readRunEvents', () => {
     );
     const arrived = { piggyBank: { bank, burst: null, coins: [] } };
     const broken = { piggyBank: { ...arrived.piggyBank, burst } };
-    expect(readRunEvents({}, arrived)).toEqual([{ kind: 'piggy-arrived' }]);
-    expect(readRunEvents(arrived, broken)).toEqual([{ kind: 'piggy-broken' }]);
+    expect(readRunEvents({}, arrived)).toEqual([{ kind: 'piggy-arrived', isSuper: false }]);
+    expect(readRunEvents(arrived, broken)).toEqual([{ kind: 'piggy-broken', isSuper: false }]);
     expect(readRunEvents(broken, { ...broken, piggyBank: { ...broken.piggyBank } })).toEqual([]);
+  });
+
+  it('tells giant coins from gems and small coins', () => {
+    const bank = { index: 0, isSuper: true, runDistance: 9_000, speed: 400, y: 195 };
+    const burst = createCoinBurst(
+      0,
+      { runDistance: 9_000, scrollSpeed: 400, startSeconds: 20, y: 195 },
+      362,
+      true,
+    );
+    const supers = burst.coins.flatMap(({ kind }, index) => (kind === 'super' ? [index] : []));
+    const before = {
+      collectibles: EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
+      piggyBank: { bank, burst, coins: [] },
+    };
+    // The gem comes first, then a small coin, then two giants.
+    const taken = [0, 1, ...supers.slice(0, 2)];
+    const value = taken.reduce((sum, index) => sum + (burst.coins[index]?.value ?? 0), 0);
+    const after = {
+      collectibles: {
+        ...EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
+        collectedCount: taken.length,
+        collectedValue: value,
+      },
+      piggyBank: {
+        bank,
+        burst: { ...burst, collected: burst.collected.map((_, index) => taken.includes(index)) },
+        coins: [],
+      },
+    };
+    expect(readRunEvents(before, after)).toEqual([
+      { kind: 'super-coins', count: 2, value: 2 * PROTOTYPE_SUPER_COIN_TUNING.value },
+      { kind: 'coins', count: 2, gems: 1 },
+    ]);
   });
 
   it('only mourns a parcel that was aboard', () => {

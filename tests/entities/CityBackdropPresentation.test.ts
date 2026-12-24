@@ -173,29 +173,43 @@ describe('CityBackdropPresentation', () => {
     expect(backdrop.isWaterAt(PLAYER_X)).toBe(false);
   });
 
-  it('lets her fly through a gate at the border, and never hides a danger ahead behind it', () => {
-    const { objects, render } = createBackdrop();
+  it('lets her fly through a gate whose front pillar opens where a danger passes behind it', () => {
+    const { backdrop, objects, render } = createBackdrop();
     /** Pictures of both halves of the gate, from the back to the front. */
     const readGate = (distance: number) => {
       render(distance);
       return objects
-        .filter(({ kind, visible, width }) => kind === 'world3D' && visible && width < PHONE.width)
+        .filter(({ kind, visible, width }) => {
+          return (kind === 'world3D' || kind === 'shader') && visible && width < PHONE.width;
+        })
+        .filter(({ width }) => width > 1)
         .sort((first, second) => first.depth - second.depth);
     };
     expect(readGate(BORDER - 3_000)).toHaveLength(0);
+    backdrop.openGate(() => {
+      throw new Error('Nothing to open.');
+    });
 
-    for (const ahead of [500, 300, 200]) {
+    for (const ahead of [500, 200, 0]) {
       const [back, front] = readGate(BORDER - ahead);
-      expect(back?.depth).toBeLessThan(front?.depth ?? 0);
-      // Hazards, their lights and coins are drawn from -50 up.
-      expect(front?.depth).toBeLessThan(-50);
+      // Hazards are drawn from -50 up, the courier at 0, parcels at 20, warnings at 30.
+      expect(back?.depth).toBeLessThan(-52);
+      expect(front?.depth).toBeGreaterThan(20);
+      expect(front?.depth).toBeLessThan(30);
+      const { width = 0, x = 0 } = front ?? {};
+      const mine = { x: x + width / 2, y: 200 };
+      const far = { x: x + width + 300, y: 200 };
+      backdrop.openGate(() => [
+        { from: far, radius: 40, to: far },
+        { from: mine, radius: 40, to: mine },
+      ]);
+      const { 'uLines[0]': lines, 'uRadii[0]': radii } = front?.uniforms?.() ?? {};
+      expect((lines as number[]).slice(0, 4)).toEqual([mine.x, 200, mine.x, 200]);
+      expect((radii as number[]).slice(0, 2)).toEqual([40, 0]);
     }
-    const [back, front] = readGate(BORDER);
-    expect(back?.depth).toBeLessThan(-50);
-    expect(front?.depth).toBeGreaterThan(0);
-    for (const half of [back, front]) {
-      expect(half?.x).toBeLessThan(PLAYER_X);
-      expect((half?.x ?? 0) + (half?.width ?? 0)).toBeGreaterThan(PLAYER_X - 40);
+    for (const half of readGate(BORDER)) {
+      expect(half.x).toBeLessThan(PLAYER_X);
+      expect(half.x + half.width).toBeGreaterThan(PLAYER_X - 40);
     }
     expect(readGate(BORDER + 1_500)).toHaveLength(0);
   });

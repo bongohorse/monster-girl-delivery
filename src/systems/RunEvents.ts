@@ -2,6 +2,7 @@ import {
   PROTOTYPE_COLLECTIBLE_VALUE,
   PROTOTYPE_GEM_VALUE,
 } from '../generation/GeneratedCollectibles';
+import { countCollectedCoins, PROTOTYPE_SUPER_COIN_TUNING } from './CoinBurst';
 import type { PrototypeRunState } from './PrototypeRunSimulation';
 
 export type RunEvent =
@@ -13,8 +14,9 @@ export type RunEvent =
   | { readonly kind: 'mounted' }
   | { readonly kind: 'mount-lost' }
   | { readonly kind: 'pickup' }
-  | { readonly kind: 'piggy-arrived' }
-  | { readonly kind: 'piggy-broken' };
+  | { readonly kind: 'piggy-arrived'; readonly isSuper: boolean }
+  | { readonly kind: 'piggy-broken'; readonly isSuper: boolean }
+  | { readonly kind: 'super-coins'; readonly count: number; readonly value: number };
 
 type ObservedRunState = Pick<
   PrototypeRunState,
@@ -42,11 +44,18 @@ export const readRunEvents = (
   }
 
   const events: RunEvent[] = [];
+  const { superCount } = countCollectedCoins(previous.piggyBank?.burst, next.piggyBank?.burst);
+  const superValue = superCount * PROTOTYPE_SUPER_COIN_TUNING.value;
+  if (superCount > 0) events.push({ kind: 'super-coins', count: superCount, value: superValue });
   const coins =
-    (next.collectibles?.collectedCount ?? 0) - (previous.collectibles?.collectedCount ?? 0);
+    (next.collectibles?.collectedCount ?? 0) -
+    (previous.collectibles?.collectedCount ?? 0) -
+    superCount;
   if (coins > 0) {
     const value =
-      (next.collectibles?.collectedValue ?? 0) - (previous.collectibles?.collectedValue ?? 0);
+      (next.collectibles?.collectedValue ?? 0) -
+      (previous.collectibles?.collectedValue ?? 0) -
+      superValue;
     const surplus = value - coins * PROTOTYPE_COLLECTIBLE_VALUE;
     const gems = Math.round(surplus / (PROTOTYPE_GEM_VALUE - PROTOTYPE_COLLECTIBLE_VALUE));
     events.push({ kind: 'coins', count: coins, gems });
@@ -59,9 +68,10 @@ export const readRunEvents = (
   if (rides !== rode) events.push({ kind: rides ? 'mounted' : 'mount-lost' });
 
   if (next.piggyBank?.bank) {
-    if (!previous.piggyBank?.bank) events.push({ kind: 'piggy-arrived' });
+    const { isSuper } = next.piggyBank.bank;
+    if (!previous.piggyBank?.bank) events.push({ kind: 'piggy-arrived', isSuper });
     if (next.piggyBank.burst && !previous.piggyBank?.burst) {
-      events.push({ kind: 'piggy-broken' });
+      events.push({ kind: 'piggy-broken', isSuper });
     }
   }
 

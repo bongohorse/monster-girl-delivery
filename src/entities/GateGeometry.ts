@@ -1,9 +1,9 @@
+import { add, cross, dot, type Point, subtract, unit } from './Points';
+
 /**
  * A gate of cut stones across the street, seen by a real camera. Lengths are logical units: x runs
  * with the street, y counts up from it, z points to the viewer with the feet line at 0.
  */
-
-type Point = readonly [x: number, y: number, z: number];
 
 /** Triangles in the form `World3D.createGeometry` takes them. */
 export interface GateShape {
@@ -54,22 +54,6 @@ const FACES = [
   [1, 3, 7, 5],
 ] as const;
 
-const add = (a: Point, b: Point, share = 1): Point => [
-  a[0] + b[0] * share,
-  a[1] + b[1] * share,
-  a[2] + b[2] * share,
-];
-const subtract = (a: Point, b: Point): Point => add(a, b, -1);
-const dot = (a: Point, b: Point): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: Point, b: Point): Point => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
-const unit = (a: Point): Point => {
-  const length = Math.hypot(...a) || 1;
-  return [a[0] / length, a[1] / length, a[2] / length];
-};
 const middleOf = (points: ReadonlyArray<Point>): Point =>
   points.reduce<Point>((sum, point) => add(sum, point, 1 / points.length), [0, 0, 0]);
 

@@ -4,15 +4,18 @@ import {
   getCoinBurstLength,
   getLooseCoinPlace,
   PROTOTYPE_COIN_BURST_TUNING,
+  PROTOTYPE_SUPER_COIN_TUNING,
 } from '../../src/systems/CoinBurst';
+import { PROTOTYPE_COLLECTIBLE_HALF_SIZE } from '../../src/systems/PrototypeCollectibles';
 
 const SOURCE = Object.freeze({ runDistance: 9_000, scrollSpeed: 400, startSeconds: 20, y: 195 });
 const FLOOR = 362;
 const STREET = FLOOR + PROTOTYPE_COIN_BURST_TUNING.streetOffset;
 const burst = createCoinBurst(3, SOURCE, FLOOR);
+/** Super bursts hold the same small coins and the giants, so every rule below covers both. */
 const bursts = [0, 1, 2, 3, 4, 5].flatMap((bank) =>
   [350, 480, 600].map((scrollSpeed) => ({
-    coins: createCoinBurst(bank, { ...SOURCE, scrollSpeed }, FLOOR).coins,
+    coins: createCoinBurst(bank, { ...SOURCE, scrollSpeed }, FLOOR, true).coins,
     scrollSpeed,
   })),
 );
@@ -21,6 +24,22 @@ describe('CoinBurst', () => {
   it('bursts the same way for the same bank and differently for the next', () => {
     expect(createCoinBurst(3, SOURCE, FLOOR)).toEqual(burst);
     expect(createCoinBurst(4, SOURCE, FLOOR).coins).not.toEqual(burst.coins);
+  });
+
+  it('throws giant coins on top of the same small ones', () => {
+    const { coins } = createCoinBurst(3, SOURCE, FLOOR, true);
+    const giants = coins.filter(({ kind }) => kind === 'super');
+    expect(coins.slice(0, burst.coins.length)).toEqual(burst.coins);
+    expect(giants).toHaveLength(PROTOTYPE_SUPER_COIN_TUNING.coins);
+    expect(burst.coins.some(({ kind }) => kind === 'super')).toBe(false);
+    for (const giant of giants) {
+      expect(giant.value).toBe(PROTOTYPE_SUPER_COIN_TUNING.value);
+      // Its lower edge rests where the lower edge of a small coin does.
+      const { y } = getLooseCoinPlace(giant, 60);
+      expect(y + PROTOTYPE_SUPER_COIN_TUNING.radius).toBeCloseTo(
+        STREET + PROTOTYPE_COLLECTIBLE_HALF_SIZE,
+      );
+    }
   });
 
   it('bounces ahead of her, never through the street, and comes to rest', () => {

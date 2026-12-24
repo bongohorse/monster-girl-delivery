@@ -821,4 +821,60 @@ export const renderEffects = (): ReadonlyArray<SoundEffect> => [
       start: 0,
     });
   }),
+  // A giant coin rings like a small bell: a deep strike with its own shimmer above it.
+  create(
+    'super-coin',
+    1.1,
+    0.18,
+    (track) => {
+      noise(track, {
+        attack: 0.0005,
+        decay: 0.01,
+        duration: 0.04,
+        filter: { from: 3_600, kind: 'high' },
+        gain: 0.4,
+        start: 0,
+      });
+      ping(track, 0, 60, 0.7, 0.26);
+      ping(track, 0.004, 72, 0.6, 0.24);
+      ping(track, 0.05, 79, 0.42, 0.18);
+      ping(track, 0.1, 84, 0.38, 0.17);
+      ping(track, 0.16, 91, 0.26, 0.14);
+    },
+    { room: 0.4 },
+  ),
+  // The same pig, only huge, and something sparkles inside.
+  create(
+    'super-oink',
+    1.1,
+    0.19,
+    (track) => {
+      [0, 0.3].forEach((start, index) => {
+        addVoice(track, {
+          attack: 0.018,
+          duration: 0.22,
+          filter: { fall: 0.2, from: 900, kind: 'band', resonance: 3, to: 420 },
+          from: 128 + index * 20,
+          gain: 1.1,
+          release: 0.05,
+          start,
+          to: 82 + index * 20,
+          vibrato: { cents: 170, rate: 31 },
+          wave: 'saw',
+        });
+        noise(track, {
+          attack: 0.014,
+          duration: 0.19,
+          filter: { from: 640, kind: 'band', resonance: 2 },
+          gain: 0.45,
+          release: 0.05,
+          start,
+        });
+      });
+      [79, 84, 88, 91, 96].forEach((midi, index) => {
+        ping(track, 0.52 + index * 0.06, midi, 0.36, 0.14);
+      });
+    },
+    { room: 0.35 },
+  ),
 ];
