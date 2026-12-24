@@ -1875,7 +1875,6 @@ export class Foundation extends Scene {
         playerScreenX,
         viewport.width,
         projection,
-        this.runState.phase === 'running' ? courierScreenY : undefined,
       );
     }
     this.playerPresentation?.setPosition(playerScreenX, courierScreenY);
@@ -1986,6 +1985,7 @@ export class Foundation extends Scene {
     const { positionY, velocityY } = this.runState.flight;
     this.playerPresentation?.animate({
       bounds: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
+      carrying: this.runState.delivery?.phase === 'carrying',
       deliveries: this.runState.delivery?.completedCount ?? 0,
       elapsedSeconds,
       positionY,

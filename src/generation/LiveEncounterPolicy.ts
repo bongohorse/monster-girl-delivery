@@ -65,6 +65,8 @@ export interface LiveEncounterPolicyConfig {
   readonly difficulty: Readonly<DifficultyConfig>;
   readonly pacing: Readonly<PacingConfig>;
   readonly readability: Readonly<EncounterReadabilityBudgetConfig>;
+  /** Free flight after every encounter. Time, not distance, so a faster run keeps its air. */
+  readonly restSeconds: number;
   readonly variety: Readonly<EncounterVarietyPolicy>;
 }
 
@@ -73,6 +75,7 @@ export const PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG: Readonly<LiveEncounterPolic
     difficulty: PROTOTYPE_DIFFICULTY_CONFIG,
     pacing: PROTOTYPE_PACING_CONFIG,
     readability: PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG,
+    restSeconds: 0.6,
     variety: PROTOTYPE_ENCOUNTER_VARIETY_POLICY,
   });
 

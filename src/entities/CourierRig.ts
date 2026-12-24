@@ -38,6 +38,8 @@ const JOINTS = {
   nearHip: { x: 650 - HIP.x, y: 788 - HIP.y },
   tail: { x: 352 - HIP.x, y: 706 - HIP.y },
 } as const;
+/** Center of a parcel held in both hands: in front of the chest, clear of face and legs. */
+const CARGO = { x: 1_000 - HIP.x, y: 690 - HIP.y } as const;
 /** Hip to knee, straight down in the painting. */
 const THIGH_LENGTH = 187;
 /** Knee to sole. */
@@ -139,6 +141,14 @@ export const resolveFlightPose = (climb: number, seconds: number): CourierPose =
   };
 };
 
+/** Both arms reach around a parcel in front of the chest; legs, head and tail keep moving. */
+export const carryParcel = (pose: Readonly<CourierPose>, share: number): CourierPose => ({
+  ...pose,
+  // The loose swing of the arms becomes a slight give of the load.
+  farArm: mix(pose.farArm, -6 * DEGREE + pose.farArm * 0.08, share),
+  nearArm: mix(pose.nearArm, -88 * DEGREE + pose.nearArm * 0.08, share),
+});
+
 /** In the saddle: thighs forward, shins down, both hands at the neck of the mount. */
 export const resolveRidePose = (climb: number, seconds: number): CourierPose => {
   const sway = Math.sin(seconds * 7);
@@ -181,6 +191,22 @@ export interface CourierPartTransform {
   readonly y: number;
 }
 
+/** Turns a point of the upper body around the hip together with the torso. */
+const leanWithTorso = (joint: Readonly<{ x: number; y: number }>, pose: Readonly<CourierPose>) => {
+  const cos = Math.cos(pose.torso);
+  const sin = Math.sin(pose.torso);
+  return {
+    x: joint.x * cos - joint.y * sin,
+    y: joint.x * sin + joint.y * cos + pose.bobY,
+  };
+};
+
+/** Where the carried parcel sits, relative to the hip center in painting pixels. */
+export const layoutCourierCargo = (pose: Readonly<CourierPose>) => ({
+  rotation: pose.torso,
+  ...leanWithTorso(CARGO, pose),
+});
+
 const kneeOf = (hip: Readonly<{ x: number; y: number }>, thigh: number) => ({
   x: hip.x - Math.sin(thigh) * THIGH_LENGTH,
   y: hip.y + Math.cos(thigh) * THIGH_LENGTH,
@@ -190,8 +216,6 @@ const kneeOf = (hip: Readonly<{ x: number; y: number }>, thigh: number) => ({
 export const layoutCourierRig = (
   pose: Readonly<CourierPose>,
 ): ReadonlyArray<CourierPartTransform> => {
-  const cos = Math.cos(pose.torso);
-  const sin = Math.sin(pose.torso);
   const attach = (
     name: CourierPartName,
     joint: Readonly<{ x: number; y: number }>,
@@ -199,8 +223,7 @@ export const layoutCourierRig = (
   ): CourierPartTransform => ({
     name,
     rotation: pose.torso + rotation,
-    x: joint.x * cos - joint.y * sin,
-    y: joint.x * sin + joint.y * cos + pose.bobY,
+    ...leanWithTorso(joint, pose),
   });
   const nearHip = { x: JOINTS.nearHip.x, y: JOINTS.nearHip.y + pose.bobY };
   const farHip = { x: JOINTS.farHip.x, y: JOINTS.farHip.y + pose.bobY };

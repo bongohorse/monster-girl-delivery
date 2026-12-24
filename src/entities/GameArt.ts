@@ -37,16 +37,20 @@ export const DISTRICT_LAYER_SCALES: Readonly<Record<DistrictLayer, number>> = {
 export const districtLayerKey = (district: District, layer: DistrictLayer): string =>
   `mgd-${district}-${layer}`;
 
-/** One turn; the face stays visible longest, so a formation always reads as coins. */
+/** Half a revolution, over the edge to the other face; both faces carry the same stamp. */
 export const COIN_FRAMES = [
-  'coin-0',
-  'coin-0',
   'coin-0',
   'coin-1',
   'coin-2',
   'coin-3',
   'coin-4',
   'coin-5',
+  'coin-6',
+  'coin-7',
+  'coin-8',
+  'coin-9',
+  'coin-10',
+  'coin-11',
 ] as const;
 
 export const RESIDENTS = ['slime', 'gorgon'] as const;

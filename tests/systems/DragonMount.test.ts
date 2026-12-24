@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PROTOTYPE_DELIVERY_TUNING } from '../../src/config/DeliveryTuning';
-import { FIRST_DELIVERY_PROTECTED_INTERVALS } from '../../src/generation/FirstDeliveryRoute';
+import { PROTOTYPE_WAVE_TUNING } from '../../src/config/DeliveryTuning';
 import type { LogicalCollectibleSpawnInstance } from '../../src/generation/GeneratedCollectibles';
+import { calculatePacing } from '../../src/pacing/PacingSystem';
 import {
   DRAGON_LANTERN_HALF_SIZE,
   EMPTY_DRAGON_MOUNT_RUN_STATE,
@@ -70,16 +70,21 @@ const LONG_WALL: Readonly<LogicalHazard> = Object.freeze({
 });
 
 describe('dragon lanterns', () => {
-  it('hang inside the protected stretch behind every third customer', () => {
-    const handoff = FIRST_DELIVERY_PROTECTED_INTERVALS[1];
-    expect(LANTERN.runDistance - DRAGON_LANTERN_HALF_SIZE).toBeGreaterThan(handoff?.start ?? 0);
-    expect(LANTERN.runDistance + DRAGON_LANTERN_HALF_SIZE).toBeLessThan(handoff?.end ?? 0);
+  it('hang inside the calm stretch of every third wave', () => {
+    let lantern = LANTERN;
+    for (let index = 0; index < 20; index += 1) {
+      const calm = calculatePacing(lantern.runDistance);
+      expect(calm.intensity).toBe('breather');
+      expect(lantern.runDistance - DRAGON_LANTERN_HALF_SIZE).toBeGreaterThan(
+        calm.phaseStartDistance,
+      );
+      expect(lantern.runDistance + DRAGON_LANTERN_HALF_SIZE).toBeLessThan(calm.phaseEndDistance);
 
-    const next = getDragonLantern(LANTERN.runDistance + 1, BOUNDS);
-    expect(next.index).toBe(1);
-    expect(next.runDistance - LANTERN.runDistance).toBe(
-      PROTOTYPE_DELIVERY_TUNING.routeRepeatDistance * 3,
-    );
+      const next = getDragonLantern(lantern.runDistance + 1, BOUNDS);
+      expect(next.index).toBe(index + 1);
+      expect(next.runDistance - lantern.runDistance).toBe(PROTOTYPE_WAVE_TUNING.distance * 3);
+      lantern = next;
+    }
   });
 
   it('keeps a passed lantern current for as long as the caller can still see it', () => {

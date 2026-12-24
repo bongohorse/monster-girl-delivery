@@ -138,20 +138,25 @@ describe('AudioService', () => {
     );
   });
 
-  it('raises the pitch along a coin chain and starts over after a pause', async () => {
+  it('climbs one octave along a coin line, starts over and never stays on the top note', async () => {
     const { audio, context, takeCues } = await createUnlockedDevice();
     takeCues();
-    const collect = (): number => {
-      context.currentTime += 0.1;
+    const collect = (seconds = 0.12): number => {
+      context.currentTime += seconds;
       audio.play('coin');
       return takeCues()[0]?.playbackRate.value ?? 0;
     };
-    const rates = Array.from({ length: 30 }, collect);
+    const rates = Array.from({ length: 30 }, () => collect());
     expect(rates[0]).toBe(1);
-    expect(rates.slice(1, 11).every((rate, index) => rate > (rates[index] ?? 0))).toBe(true);
-    expect(Math.max(...rates)).toBe(4);
-    context.currentTime += 2;
-    expect(collect()).toBe(1);
+    expect(Math.max(...rates)).toBe(2);
+    rates.slice(1).forEach((rate, index) => {
+      const previous = rates[index] ?? 0;
+      expect(rate).toBe(previous === 2 ? 1 : Math.max(rate, previous));
+      expect(rate).not.toBe(previous);
+    });
+    // The rest between two coin lines is long enough to begin again at the bottom.
+    collect();
+    expect(collect(0.5)).toBe(1);
   });
 
   it('fires the ignition once per burst of thrust', async () => {

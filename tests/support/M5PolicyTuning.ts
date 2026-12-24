@@ -132,4 +132,5 @@ export const M5_POLICY_CONFIG: Readonly<LiveEncounterPolicyConfig> = Object.free
   ...PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
   difficulty: M5_DIFFICULTY_CONFIG,
   pacing: M5_PACING_CONFIG,
+  restSeconds: 0,
 });

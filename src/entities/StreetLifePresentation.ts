@@ -5,8 +5,10 @@ import { decorHash as hash } from './DecorHash';
 import { ART_UNIT, ArtPool, RESIDENTS, residentFrame } from './GameArt';
 
 const DEPTH = -60;
-/** One resident lives somewhere inside each block of this length. */
-const BLOCK_LENGTH = 430;
+/** One resident per block of more than three screens: a rare sight that never crowds the street. */
+const BLOCK_LENGTH = 3_600;
+/** Kept free at the end of a block, so two neighbours never share one view for long. */
+const BLOCK_GAP = 1_200;
 const SCALE = 0.86;
 /** Behind the play plane: darker and cooler than waiting customers. */
 const TINT = 0xd9d0ee;
@@ -46,14 +48,12 @@ export class StreetLifePresentation {
       block <= Math.floor(right / BLOCK_LENGTH);
       block += 1
     ) {
-      const roll = hash(block * 3 + 1);
-      if (roll < 0.28) continue;
-      const strolls = roll > 0.55;
+      const strolls = hash(block * 3 + 1) > 0.4;
       const direction = hash(block * 3 + 2) > 0.5 ? 1 : -1;
       const phase = hash(block * 3 + 3) * 20;
       const offset = strolls ? Math.sin((seconds + phase) * 0.25) * 90 : 0;
       const forward = Math.cos((seconds + phase) * 0.25) >= 0 ? 1 : -1;
-      const at = block * BLOCK_LENGTH + hash(block * 3 + 4) * (BLOCK_LENGTH - 120) + offset;
+      const at = block * BLOCK_LENGTH + hash(block * 3 + 4) * (BLOCK_LENGTH - BLOCK_GAP) + offset;
       if (at < left || at > right) continue;
       const near = Math.abs(at - distance) < CHEER_DISTANCE;
       const step = seconds * (strolls ? 9 : 3) + phase;

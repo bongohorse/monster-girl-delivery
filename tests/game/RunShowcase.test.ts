@@ -70,6 +70,21 @@ const latest = <T>(type: new (...args: never[]) => T): T => {
 beforeEach(() => vi.clearAllMocks());
 
 describe('RunShowcase', () => {
+  it('mentions the next parcel only once it is close', () => {
+    const { showcase } = createShowcase();
+    const hud = latest(RunHud);
+    const pickup = createFirstDeliveryRoute(BOUNDS).pickup.runDistance;
+    const flyAt = (distance: number) => {
+      const frame = createFrame();
+      showcase.update({ ...frame, runState: { ...frame.runState, motion: { distance } } });
+    };
+    showcase.beginRun(false);
+    flyAt(500);
+    expect(hud.update).toHaveBeenLastCalledWith(expect.objectContaining({ distanceToStop: null }));
+    flyAt(pickup - 800);
+    expect(hud.update).toHaveBeenLastCalledWith(expect.objectContaining({ distanceToStop: 800 }));
+  });
+
   it('announces the speed-up when the run gets faster, not when the tier is reached', () => {
     const { audio, showcase } = createShowcase();
     const effects = latest(RunEffects);

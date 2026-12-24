@@ -19,7 +19,6 @@ const BUBBLE_OFFSET = { x: 46, y: -50 } as const;
 const OFFSCREEN_MARGIN = 90;
 const EDGE_CUE_INSET = 44;
 const EDGE_CUE_SCALE = 0.48;
-const CARGO_OFFSET = { x: -8, y: 42 } as const;
 
 type StopMood = 'waiting' | 'happy' | 'sad';
 
@@ -98,10 +97,12 @@ class CustomerStop {
   }
 }
 
-/** Draws the planned route; the authoritative contact and rewards live in the run. */
+/**
+ * Draws the planned route; the authoritative contact and rewards live in the run. The parcel aboard
+ * belongs to the courier, who holds it herself.
+ */
 export class FirstDeliveryPresentation {
   private readonly arrow: GameObjects.Image;
-  private readonly cargo: GameObjects.Image;
   private readonly current: CustomerStop;
   private readonly departing: CustomerStop;
   private readonly edgeBubble: GameObjects.Image;
@@ -120,8 +121,6 @@ export class FirstDeliveryPresentation {
     this.current = new CustomerStop(scene);
     this.parcelGlow = add('glow', DELIVERY_DEPTH - 1).setTint(0xffd24a);
     this.parcel = add('parcel', DELIVERY_DEPTH);
-    // The parcel aboard hangs below the courier; behind her, so she stays the clearest shape.
-    this.cargo = add('parcel', -1).setScale(ART_UNIT * 0.72);
     this.edgeBubble = add('bubble', DELIVERY_DEPTH).setRotation(-Math.PI / 2);
     this.edgeCue = add(residentFrame(0, 'wave'), DELIVERY_DEPTH + 1).setScale(
       ART_UNIT * EDGE_CUE_SCALE,
@@ -136,7 +135,6 @@ export class FirstDeliveryPresentation {
     playerScreenX: number,
     viewportWidth: number,
     projection: Readonly<PrototypeVerticalProjection>,
-    courierScreenY?: number,
   ): void {
     this.followRoute(route, delivery, runDistance);
     const beat = runDistance / 55;
@@ -190,14 +188,6 @@ export class FirstDeliveryPresentation {
       .setAlpha(0.65 + Math.sin(beat * 2) * 0.2);
     this.arrow.setVisible(parcelVisible).setPosition(parcelX, parcelY - 46 + bob * 1.8);
 
-    this.cargo
-      .setVisible(carrying && courierScreenY !== undefined)
-      .setPosition(
-        playerScreenX + CARGO_OFFSET.x + Math.sin(beat * 0.7) * 2,
-        (courierScreenY ?? 0) + CARGO_OFFSET.y * projection.scaleY,
-      )
-      .setRotation(Math.sin(beat * 0.7) * 0.12);
-
     const distanceToDrop = route.recipient.runDistance - runDistance;
     const announcing =
       carrying &&
@@ -215,7 +205,6 @@ export class FirstDeliveryPresentation {
 
   destroy(): void {
     this.arrow.destroy();
-    this.cargo.destroy();
     this.current.destroy();
     this.departing.destroy();
     this.edgeBubble.destroy();

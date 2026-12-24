@@ -3,7 +3,7 @@
 **Document status:** Living product/game specification  
 **Project status:** Pre-Production  
 **Current phase:** M5 complete; Product Gate A decided; Art Gate evidence pending before M6 production work  
-**Current version:** `0.5` (`package.json`: `0.5.2`)
+**Current version:** `0.5` (`package.json`: `0.5.3`)
 
 **Human role:** Game Director / Product Owner  
 **Coding-agent role:** Implementation / Engineering
@@ -378,9 +378,11 @@ The recent-history variety policy retains the last four accepted variety-family 
 
 M4 active readability policy reserves each pending/active encounter's profile pressure and readability costs across explicit relative simulation-time windows, with separate warning-channel and lethal-window concurrency. The default **PROTOTYPE** hard budget allows six combined pressure units, six combined readability units, two simultaneous warnings, two simultaneous lethal windows, and at most 32 tracked encounters. Higher requested pressure cannot raise those caps; a breather may request zero. Over-budget candidates are deferred with structured metric/time evidence and do not change occupancy. Half-open windows permit exact handoffs, expiry releases budget only through TimeService-normalized delta, and zero delta leaves state unchanged. The bounded serializable state has no Phaser, physical viewport, wall-clock, GPU, or audio-mixing input; live interval construction and combined encounter scheduling landed in #120.
 
-### PROTOTYPE — Endless delivery waves and live AUTO vocabulary
+### PROTOTYPE — Endless waves and live AUTO vocabulary
 
-The live run repeats one **delivery wave** of 5,400 logical units: pressure, pickup, more pressure, then a calm handoff. The pacing cycle spans two waves (10,800 units), so its breathers land on the handoff approach. Each difficulty tier starts shortly before such an approach, so the run gets faster while the screen is calm. Encounters are admitted at least 900 units ahead, beyond the right edge of the widest stage, so nothing appears in view. `PROTOTYPE_DELIVERY_TUNING`, the default pacing phases and the default difficulty tiers are tuned as one set.
+The live run repeats one **wave** of 5,400 logical units: pressure builds up and ends in a hazard-free calm stretch. The pacing cycle spans two waves (10,800 units); the second one climbs higher. Every encounter is followed by 0.6 s of free flight, measured in time, so a faster run keeps its air. Each difficulty tier starts shortly before a calm stretch, so the run gets faster while the screen is calm. Encounters are admitted at least 900 units ahead, beyond the right edge of the widest stage, so nothing appears in view. `PROTOTYPE_WAVE_TUNING`, the default pacing phases and the default difficulty tiers are tuned as one set.
+
+A **delivery** is a rare event inside these waves. The first parcel waits in the second wave, about 20 seconds into a run, and three waves without any parcel follow each handoff. Handoffs always fall into a calm stretch. The courier carries the parcel in front of her with both hands.
 
 The live AUTO catalog in `EndlessEncounterCatalog` replaces the M5 single-decision segments. It holds authored segments with Zappers, spikes, screen lasers and Missiles, plus five coin shapes with a single hazard, under three authoring rules: the floor and ceiling lanes are attacked like every other lane, so resting there is never safe; every segment asks for a movement decision; coins trace the intended arc. All segments remain subject to the existing fairness, difficulty, pacing, readability, transition, reachability and seeded scheduling authorities. A live Missile uses a shorter lifecycle than the Director baseline, 1.2 s scan, 0.5 s lock and 1.9 s flight, so it fits between two breathers. It commits to one height, so route checks skip its target range and rely on warning and lock instead.
 
@@ -389,7 +391,7 @@ Five M5 pressure patterns and the M6 spike trial stay live beside it. The other 
 ### PROTOTYPE — gems and the lantern dragon
 
 - **Gems** sit in the middle of the optional risky coin lines and count as ten coins. They reward leaving the safe line and are never required.
-- **The lantern dragon** answers the backlog experiments "Monster mounts" and "extra hit". A dragon lantern hangs shortly behind every third customer; flying through it calls the dragon. Riding keeps the one-button controls and the same collision body, draws in nearby coins and absorbs one lethal hit. Losing the dragon grants 1.6 s of protection to find a safe line again. The lantern is optional, and fairness checks assume a courier without a dragon.
+- **The lantern dragon** answers the backlog experiments "Monster mounts" and "extra hit". A dragon lantern hangs in the calm stretch of every third wave, starting with the first; flying through it calls the dragon. Riding keeps the one-button controls and the same collision body, draws in nearby coins and absorbs one lethal hit. Losing the dragon grants 1.6 s of protection to find a safe line again. The lantern is optional, and fairness checks assume a courier without a dragon.
 
 Values live in `PROTOTYPE_DRAGON_MOUNT_TUNING` and `PROTOTYPE_GEM_VALUE`. Neither the mount roster nor permanent upgrades are decided.
 
@@ -647,7 +649,7 @@ Current phase:
 - **M5 — Complete Arcade Loop & Skill Layer: complete; parent #197 closed**
 - **Product Gate A: release-core decision recorded above; Issue #486**
 - **Art Gate: representative device, rendering, and pipeline evidence pending; Issue #487**
-- **Current version: `0.5` (`package.json`: `0.5.2`); M6 production work awaits Art Gate evidence**
+- **Current version: `0.5` (`package.json`: `0.5.3`); M6 production work awaits Art Gate evidence**
 - Latest completed milestone report: [`docs/milestones/M5-complete-arcade-loop-skill-layer.md`](docs/milestones/M5-complete-arcade-loop-skill-layer.md)
 
 Completed milestone history and evidence live under [`docs/milestones/`](docs/milestones/).
@@ -719,3 +721,4 @@ Backlog / reference idea
 - Director found 0.5.1 better in feel, sound, pacing and fun, but still too generic to look at, and chose image AI for the figures. Selected from the first rounds: courier D, slime E, gorgon D, mines A and B, with coin, gem, parcels, zapper head and house style. [`docs/ART_DIRECTION.md`](docs/ART_DIRECTION.md) records the scope.
 - Director set English as the default language and asked for as little text as possible.
 - Director approved the painted old town for release (0.5.2). Street, sky, dragon, laser and warning sign follow in the same style.
+- Director played 0.5.2, called the gameplay already quite good and asked for more air between the sections, far fewer parcels and passers-by, a parcel carried in front of the courier, a coin that turns all the way round and a coin sound that never sticks to its highest note. Whether parcels stay in the game is **open**; until then they are rare.

@@ -1,4 +1,4 @@
-import { PROTOTYPE_DELIVERY_TUNING } from '../config/DeliveryTuning';
+import { PROTOTYPE_WAVE_TUNING } from '../config/DeliveryTuning';
 import type { RunMotionValues } from '../config/RunMotionConfig';
 import { type LogicalHitbox, PROTOTYPE_PLAYER_COLLISION_EXTENTS } from './HazardCollision';
 import { getFirstPlayerContactSeconds } from './PrototypeCollectibles';
@@ -11,9 +11,9 @@ import type { VerticalFlightBounds, VerticalFlightTrajectory } from './VerticalF
  * never asks the player to learn a second set of controls.
  */
 export const PROTOTYPE_DRAGON_MOUNT_TUNING = Object.freeze({
-  /** Every n-th delivery wave ends with a lantern, starting with the first one. */
+  /** Every n-th wave ends with a lantern, starting with the first one. */
   lanternWaveInterval: 3,
-  /** Behind the customer, still inside the protected handoff stretch. */
+  /** Behind the point where a customer may wait, still inside the calm stretch. */
   lanternBehindCustomer: 124,
   /** Time to leave the hazard that has just been absorbed. */
   guardSeconds: 1.6,
@@ -43,12 +43,10 @@ export const EMPTY_DRAGON_MOUNT_RUN_STATE: Readonly<DragonMountRunState> = Objec
   takenLanternIndex: -1,
 });
 
-const { firstPickupDistance, pickupToDropDistance, routeRepeatDistance } =
-  PROTOTYPE_DELIVERY_TUNING;
 const FIRST_LANTERN_DISTANCE =
-  firstPickupDistance + pickupToDropDistance + PROTOTYPE_DRAGON_MOUNT_TUNING.lanternBehindCustomer;
+  PROTOTYPE_WAVE_TUNING.calmDistance + PROTOTYPE_DRAGON_MOUNT_TUNING.lanternBehindCustomer;
 const LANTERN_REPEAT_DISTANCE =
-  routeRepeatDistance * PROTOTYPE_DRAGON_MOUNT_TUNING.lanternWaveInterval;
+  PROTOTYPE_WAVE_TUNING.distance * PROTOTYPE_DRAGON_MOUNT_TUNING.lanternWaveInterval;
 
 /** The lantern at `runDistance` or the next one after it, keeping passed ones for `retainBehind`. */
 export const getDragonLantern = (

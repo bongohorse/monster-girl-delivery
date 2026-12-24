@@ -16,8 +16,8 @@ const GEM_FRAME = 'gem';
 const COIN_SCALE = ART_UNIT * 0.92;
 const GEM_SCALE = ART_UNIT * 0.95;
 /** Coins turn with travelled distance, so they hold still whenever the run does. */
-const SPIN_DISTANCE_PER_FRAME = 30;
-/** Neighbours turn slightly later, which sends a glint through every formation. */
+const SPIN_DISTANCE_PER_FRAME = 18;
+/** Neighbours turn slightly ahead, so a whole formation never shows its thin edges at once. */
 const SPIN_WAVE_DISTANCE = 96;
 /** Coins lean towards a riding courier from here on; the pickup itself stays with the run. */
 const MAGNET_VISIBLE_REACH = 210;

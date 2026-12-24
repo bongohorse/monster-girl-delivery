@@ -68,10 +68,32 @@ const loadPoses = async (
 
 const outlineFigure = async (raster: Raster): Promise<Raster> => outlineRaster(raster, 0.8, INK);
 
-/** It never turns to a thin edge: a whole formation of coins must always read as coins. */
-const COIN_TURNS = [1, 0.92, 0.76, 0.58, 0.76, 0.92] as const;
+/**
+ * Half a revolution: both faces carry the same stamp, so the second half would repeat the first.
+ * `COIN_FRAMES` in the game plays these in order. The coin lingers on its face and whips over the
+ * edge, so a formation keeps its shape while every coin turns all the way round.
+ */
+const COIN_ANGLES = [0, 8, 17, 28, 44, 66, 90, 114, 136, 152, 163, 172] as const;
+/** Thickness of the coin compared with its height. */
+const COIN_THICKNESS = 0.16;
+const RIM_GOLD = [232, 142, 30] as const;
 
-/** One turn of the coin: the painted face narrows in front of its own darker edge. */
+/** Plain gold in the shape of the face, brightest at half height where a round rim faces the light. */
+const createCoinRim = (face: Raster): Raster => {
+  const data = Buffer.from(face.data);
+  for (let y = 0; y < face.height; y += 1) {
+    const light = 0.62 + 0.38 * Math.sin((Math.PI * (y + 0.5)) / face.height);
+    for (let x = 0; x < face.width; x += 1) {
+      const at = (y * face.width + x) * 4;
+      RIM_GOLD.forEach((value, channel) => {
+        data[at + channel] = Math.round(value * light);
+      });
+    }
+  }
+  return { ...face, data };
+};
+
+/** The face narrows, the rim comes into view, and the other face opens up on the far side. */
 const createCoinTurns = async (height: number, pixelsPerUnit: number) => {
   const face = await loadSprite('pickups/coin', height, pixelsPerUnit);
   const size = face.height + 4;
@@ -92,19 +114,29 @@ const createCoinTurns = async (height: number, pixelsPerUnit: number) => {
     return { data, height: size, width: size };
   };
   return Promise.all(
-    COIN_TURNS.map(async (share, index) => {
-      const side = index > 3 ? -1 : 1;
+    COIN_ANGLES.map(async (degrees, index) => {
+      const angle = (degrees * Math.PI) / 180;
+      const share = Math.max(0.04, Math.abs(Math.cos(angle)));
+      const thickness = Math.sin(angle) * size * COIN_THICKNESS;
+      const side = degrees > 90 ? -1 : 1;
       const turned = await resizeRaster(face, 1, share);
-      const thickness = Math.sqrt(1 - share * share) * size * 0.13;
       const left = (size - turned.width) / 2;
-      const edge = tintRaster(turned, [0.62, 0.45, 0.32]);
-      let coin = place(edge, left + (side * thickness) / 2);
+      const rim = createCoinRim(turned);
+      let coin = place(rim, left + (side * thickness) / 2);
       for (let step = 1; step <= Math.ceil(thickness); step += 1) {
-        coin = overRaster(coin, place(edge, left + side * (thickness / 2 - step)));
+        const shift = Math.max(-thickness / 2, thickness / 2 - step);
+        coin = overRaster(coin, place(rim, left + side * shift));
       }
+      // The face catches the light while it opens and loses it while it turns away.
+      const light = 1 - Math.sin(angle) * (degrees > 90 ? 0.02 : 0.2);
+      const lit = tintRaster(turned, [light, light, light]);
       return {
         name: `coin-${index}`,
-        raster: overRaster(coin, place(turned, left - (side * thickness) / 2)),
+        raster: outlineRaster(
+          share > 0.05 ? overRaster(coin, place(lit, left - (side * thickness) / 2)) : coin,
+          0.8,
+          INK,
+        ),
       };
     }),
   );

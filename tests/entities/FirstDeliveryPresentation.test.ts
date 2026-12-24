@@ -38,25 +38,19 @@ const createPresentation = () => {
     activeRoute: Readonly<ParcelDeliveryRoute>,
     delivery: Readonly<ParcelDeliveryRunState> | undefined,
     runDistance: number,
-    courierScreenY?: number,
   ) =>
-    presentation.render(
-      activeRoute,
-      delivery,
-      runDistance,
-      PLAYER_X,
-      WIDTH,
-      { offsetY: 0, scaleY: 1 },
-      courierScreenY,
-    );
+    presentation.render(activeRoute, delivery, runDistance, PLAYER_X, WIDTH, {
+      offsetY: 0,
+      scaleY: 1,
+    });
   return { ...display, presentation, render };
 };
 
 describe('delivery presentation', () => {
   it('sends the next customer in the queue after a missed handoff', () => {
     const { render, shown } = createPresentation();
-    render(route, carrying, DROP - 20, 200);
-    render(nextRoute, { ...carrying, phase: 'missed' }, DROP + 80, 200);
+    render(route, carrying, DROP - 20);
+    render(nextRoute, { ...carrying, phase: 'missed' }, DROP + 80);
     render(
       nextRoute,
       { ...carrying, routeId: nextRoute.id },
@@ -72,20 +66,18 @@ describe('delivery presentation', () => {
     expect(parcel?.x).toBeCloseTo(PLAYER_X + 200);
     expect(Math.abs((parcel?.y ?? 0) - route.pickup.y)).toBeLessThanOrEqual(4);
 
-    render(route, carrying, PICKUP, 210);
-    // The one remaining parcel now hangs below the courier.
-    expect(shown('parcel')).toHaveLength(1);
-    expect(shown('parcel')[0]?.y).toBeGreaterThan(210);
-    expect(shown('parcel')[0]?.x).toBeLessThan(PLAYER_X);
+    // From here on the courier holds it herself.
+    render(route, carrying, PICKUP);
+    expect(shown('parcel')).toHaveLength(0);
   });
 
   it('announces the customer at the screen edge only within the cue lead distance', () => {
     const { render, shown } = createPresentation();
     const customer = residentFrame(0, 'wave');
-    render(route, carrying, DROP - LEAD - 1, 200);
+    render(route, carrying, DROP - LEAD - 1);
     expect(shown(customer)).toHaveLength(0);
 
-    render(route, carrying, DROP - LEAD, 200);
+    render(route, carrying, DROP - LEAD);
     expect(shown(customer)).toHaveLength(1);
     expect(shown(customer)[0]?.x).toBeLessThan(WIDTH);
     expect(shown(customer)[0]?.y).toBe(route.recipient.y);
@@ -93,7 +85,7 @@ describe('delivery presentation', () => {
 
   it('shows the waiting customer at the drop and replaces the edge cue', () => {
     const { render, shown } = createPresentation();
-    render(route, carrying, DROP - 300, 200);
+    render(route, carrying, DROP - 300);
     const customers = shown(residentFrame(0, 'wave'));
     expect(customers).toHaveLength(1);
     expect(customers[0]?.x).toBeCloseTo(PLAYER_X + 300);
@@ -101,8 +93,8 @@ describe('delivery presentation', () => {
 
   it('keeps a happy customer on stage after the next route is planned', () => {
     const { render, shown } = createPresentation();
-    render(route, carrying, DROP - 20, 200);
-    render(nextRoute, { ...carrying, phase: 'delivered', completedCount: 1 }, DROP + 10, 200);
+    render(route, carrying, DROP - 20);
+    render(nextRoute, { ...carrying, phase: 'delivered', completedCount: 1 }, DROP + 10);
 
     expect(shown(residentFrame(0, 'happy'))).toHaveLength(1);
     expect(shown('heart')).toHaveLength(1);
@@ -111,8 +103,8 @@ describe('delivery presentation', () => {
 
   it('shows no heart when the parcel was not handed over', () => {
     const { render, shown } = createPresentation();
-    render(route, carrying, DROP - 20, 200);
-    render(nextRoute, { ...carrying, phase: 'missed' }, DROP + 80, 200);
+    render(route, carrying, DROP - 20);
+    render(nextRoute, { ...carrying, phase: 'missed' }, DROP + 80);
 
     const [customer] = shown(residentFrame(0, 'walk'));
     expect(customer?.alpha).toBeLessThan(1);
@@ -121,11 +113,11 @@ describe('delivery presentation', () => {
 
   it('starts again with the first customer after a retry', () => {
     const { render, shown } = createPresentation();
-    render(route, carrying, DROP - 20, 200);
-    render(nextRoute, { ...carrying, phase: 'delivered', completedCount: 1 }, DROP + 10, 200);
+    render(route, carrying, DROP - 20);
+    render(nextRoute, { ...carrying, phase: 'delivered', completedCount: 1 }, DROP + 10);
     render(route, undefined, 0);
     expect(shown(residentFrame(0, 'wave'))).toHaveLength(0);
-    render(route, carrying, DROP - 300, 200);
+    render(route, carrying, DROP - 300);
     expect(shown(residentFrame(0, 'wave'))).toHaveLength(1);
   });
 });

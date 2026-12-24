@@ -1,6 +1,7 @@
 import type { Scene } from 'phaser';
 import type { AudioService, SoundCue } from '../audio/AudioService';
 import { type HazardSoundscape, SILENT_SOUNDSCAPE } from '../audio/HazardSoundscape';
+import { PROTOTYPE_DELIVERY_TUNING } from '../config/DeliveryTuning';
 import type { ViewportSnapshot } from '../core/ViewportService';
 import { resolveDistrictStretch } from '../entities/DistrictPlan';
 import type { District } from '../entities/GameArt';
@@ -169,13 +170,16 @@ export class RunShowcase {
     const carrying = delivery?.phase === 'carrying';
     const deliveries = delivery?.completedCount ?? 0;
     const stop = carrying ? deliveryRoute?.recipient : deliveryRoute?.pickup;
+    const distanceToStop = stop ? stop.runDistance - motion.distance : null;
+    const announced =
+      carrying || (distanceToStop ?? 0) <= PROTOTYPE_DELIVERY_TUNING.pickupCueLeadDistance;
     this.hud.update({
       bestDistance: this.bestBeforeRun,
       carrying,
       coins: (runState.collectibles?.earnedReward ?? 0) + calculateDeliveryReward(deliveries),
       customerIndex: deliveryRoute?.customerIndex ?? 0,
       deliveries,
-      distanceToStop: stop ? stop.runDistance - motion.distance : null,
+      distanceToStop: announced ? distanceToStop : null,
       runDistance: motion.distance,
     });
   }
