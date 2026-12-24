@@ -90,7 +90,8 @@ async function observePages(mount: string, versionId: string | null) {
       game.style.cssText = 'position:absolute;left:-10000px;width:1280px;height:720px';
       game.src = mount;
       document.body.append(game);
-      await wait(() => game.contentDocument?.documentElement.dataset.mgdBootPhase === 'ready');
+      // While the frame is still loading, its document has no root element yet.
+      await wait(() => game.contentDocument?.documentElement?.dataset.mgdBootPhase === 'ready');
       assert(game.contentDocument?.querySelector('canvas'), 'Composed game did not boot');
       assert(
         !game.contentWindow?.navigator.serviceWorker.controller,
