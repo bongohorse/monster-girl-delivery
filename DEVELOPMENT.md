@@ -180,23 +180,27 @@ Detailed evidence selection for gameplay-authority PRs—including independent o
 
 ## 8. CI
 
-Pull-request validation follows the repository's configured GitHub Actions workflows. The normal core sequence is:
+One workflow, [`ci.yml`](.github/workflows/ci.yml), owns pull requests and `main`. Its first job runs [`scripts/ci-scope.ts`](scripts/ci-scope.ts), which reads the complete diff and starts only the jobs the change needs:
 
-```text
-install
-→ Biome CI
-→ typecheck
-→ Vitest
-→ production build
-```
+| Job | Runs when | Does |
+|---|---|---|
+| `validate` | anything but documentation changed | Biome, types, release version format, Vitest |
+| `web` | the shipped game or its browser checks changed | builds `dist`, verifies it, starts it and the runtime fixture in real Chrome |
+| `android` | PR touches the Android project, its tooling, Vite config or dependencies | tests and assembles the app ([details](docs/ANDROID_DISTRIBUTION.md#canonical-build)) |
+| `assets` | PR touches image tooling, recipes or dependencies | asset previews on Linux and Windows ([details](docs/ASSET_WORKFLOW.md#ci-and-packaged-loader-evidence)) |
+| `CI passed` | every PR | fails if any needed job failed; the only check `main` requires |
+| `deploy` | the shipped game changed on `main` | publishes the tested package to GitHub Pages |
+| `release` | the `package.json` version changed on `main` | publishes the signed APK |
 
-Additional path-filtered or manual evidence workflows are not part of every PR by default. In particular, the browser-runtime smoke runs for browser/runtime-relevant paths, while coverage and stability audits remain targeted diagnostics under [`docs/TEST_QUALITY.md`](docs/TEST_QUALITY.md).
+`deploy` and `release` wait for `validate` and `web`. A documentation-only PR runs just the scope job and `CI passed`; merging it starts nothing. A new push cancels the PR's running check, while runs on `main` finish one after another.
 
-`main` may additionally deploy the validated game package to GitHub Pages. The Pages workflow builds `dist`, checks it and starts it in a real Chromium. PRs upload a reviewable `pages-preview-<sha>` artifact and evidence without publishing.
+A manual run of `CI` checks a branch, and on `main` publishes the web game again. Test APKs, coverage and the stability audit are separate manual workflows; choose them with [`docs/TEST_QUALITY.md`](docs/TEST_QUALITY.md). PRs that change the game also upload a reviewable `pages-preview-<sha>` artifact.
+
+A new kind of file belongs in `scripts/ci-scope.ts` and its test. Unknown files run `validate` only.
 
 ## 9. Dependencies
 
-Renovate owns routine dependency-update PRs.
+Renovate owns routine dependency-update PRs. It updates web and Android dependencies in separate PRs on Mondays.
 
 Rules:
 

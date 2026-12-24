@@ -19,5 +19,14 @@
     "noUncheckedSideEffectImports": true,
     "resolveJsonModule": true
   },
-  "include": ["src", "tests", "scripts/art", "scripts/assets", "scripts/audio", "vitest.config.ts"]
+  "include": [
+    "src",
+    "tests",
+    "scripts/art",
+    "scripts/assets",
+    "scripts/audio",
+    "scripts/browser",
+    "scripts/ci-scope.ts",
+    "vitest.config.ts"
+  ]
 }
