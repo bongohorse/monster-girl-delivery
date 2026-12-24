@@ -114,7 +114,7 @@ A skill, example, reference document, comment, historical report, or old discuss
 | Source | Owns |
 |---|---|
 | `MASTER_SPEC.md` | Durable product/game decisions and decision states |
-| `docs/ROADMAP.md` | Approved milestone sequence and milestone-level scope |
+| `docs/ROADMAP_NEU.md` | Approved milestone sequence and milestone-level scope from 0.6 on; wins over `docs/ROADMAP.md`, which keeps history, versions and gates |
 | Current GitHub Issue / PR | Focused live implementation scope |
 | `ARCHITECTURE.md` | Technical ownership and architecture boundaries |
 | `DEVELOPMENT.md` | Commands, validation, development/PR workflow, milestone closeout process |
@@ -383,7 +383,7 @@ Do not hardcode assumptions from an old milestone into new work.
 To determine current scope:
 
 1. check [`docs/README.md`](docs/README.md) for the current milestone pointer;
-2. check [`docs/ROADMAP.md`](docs/ROADMAP.md) for sequencing;
+2. check [`docs/ROADMAP_NEU.md`](docs/ROADMAP_NEU.md) for sequencing;
 3. inspect the current milestone parent Issue and the assigned child Issue;
 4. use completed reports in `docs/milestones/` only for historical facts and inherited capabilities.
 
