@@ -1,8 +1,9 @@
 import type { GameObjects, Scene } from 'phaser';
+import { publicAssetUrl } from '../core/PublicAsset';
 import { ART_ATLAS_KEY, ART_UNIT } from '../entities/GameArt';
 
 export const GAME_FONT_KEY = 'MGD Display';
-export const GAME_FONT_URL = 'assets/fonts/lilita-one.ttf';
+export const GAME_FONT_URL = publicAssetUrl('fonts/lilita-one.ttf');
 
 export const UI_COLORS = Object.freeze({
   gold: '#ffd84a',
