@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { COIN_FRAMES } from '../../src/entities/GameArt';
 import { GeneratedCollectiblePresentation } from '../../src/entities/GeneratedCollectiblePresentation';
 import {
   getLogicalCollectibleSpawnIdentity,
@@ -58,6 +59,23 @@ describe('GeneratedCollectiblePresentation', () => {
     expect(objects).toHaveLength(1);
     expect(objects[0]?.x).toBe(430);
     expect(objects[0]?.texture).not.toBe(texture);
+  });
+
+  it('spins a coin all the way over its edge, one step at a time', () => {
+    const { objects, scene } = createDisplayScene();
+    const presentation = new GeneratedCollectiblePresentation(scene);
+    const spawns = [createSpawn('safe', 5_000)];
+    const frames: string[] = [];
+    for (let distance = 100; distance < 1_000; distance += 6) {
+      presentation.sync(spawns, [], { distance }, 200);
+      const texture = objects[0]?.texture ?? '';
+      if (texture !== frames[frames.length - 1]) frames.push(texture);
+    }
+    expect(new Set(frames)).toEqual(new Set(COIN_FRAMES));
+    frames.slice(1).forEach((frame, index) => {
+      const previous = (COIN_FRAMES as ReadonlyArray<string>).indexOf(frames[index] ?? '');
+      expect(frame).toBe(COIN_FRAMES[(previous + 1) % COIN_FRAMES.length]);
+    });
   });
 
   it('lets nearby coins lean towards a riding courier without moving distant ones', () => {
