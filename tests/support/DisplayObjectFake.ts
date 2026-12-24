@@ -130,6 +130,7 @@ export const createDisplayScene = (
   };
   const scene = {
     add: {
+      bitmapText: (x: number, y: number) => create('text', x, y, 'text'),
       container: (x = 0, y = 0, children: ReadonlyArray<unknown> = []) =>
         create('container', x, y, 'container', 0, 0, undefined, children),
       graphics: () => create('graphics', 0, 0, 'graphics'),
@@ -159,6 +160,8 @@ export const createDisplayScene = (
         shake: () => undefined,
       }),
     },
+    // Fonts of ready-made digits count as drawn: tests describe the text, not its pixels.
+    textures: { exists: () => true },
     tweens: { add: () => undefined, killTweensOf: () => undefined },
   } as unknown as Scene;
   return {
