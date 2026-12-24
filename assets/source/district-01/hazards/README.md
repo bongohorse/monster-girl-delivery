@@ -8,19 +8,17 @@ the trial direction, not approval of the final sprite or the full M6 art style.
 - `molten-spike-A-gpt-image.png` is the unmodified source artwork generated with
   the built-in GPT Image Generation tool. No SVG or hand-drawn reconstruction is
   part of this asset.
-- `assets/metadata/molten-spike-trial.json` is the active, versioned recipe.
-  Run `bun run assets:prepare --id molten-spike-trial` to inspect an isolated
-  candidate and `bun run assets:build` to regenerate the complete active runtime
-  set. See [the shared workflow](../../../../docs/ASSET_WORKFLOW.md) for identity,
-  preview and build rules. Supported game/test/build entrypoints prepare the
-  runtime set automatically; generated files are ignored.
+- `assets/metadata/molten-spike-trial.json` is its versioned recipe. Run
+  `bun run assets:prepare --id molten-spike-trial` to inspect an isolated
+  candidate. See [the shared workflow](../../../../docs/ASSET_WORKFLOW.md) for
+  identity and preview rules.
+- Since the 2026-12-24 redraw the game shows the drawn `spike-mine` from
+  `scripts/art/props.ts` instead. The recipe state is `prepared`, so this image is
+  no longer built into the game.
 - The shared processor crops the source at alpha > 24, uses nearest-neighbor
   sampling to fit inside 224 × 224, and centers the result on the transparent
-  256 × 256 canvas. Vite imports the generated runtime image through
-  `src/generated/assets.ts`; `Preloader` retains the `molten-spike-trial` texture
-  key. The game still renders the image at 72 × 72 logical units over a 48 × 48
-  static collision box, with the existing horizontal flip. Collision never
-  reads the artwork or recipe.
+  256 × 256 canvas. The 48 × 48 static collision box never reads the artwork or
+  recipe.
 
 Sharp and the former Pillow export do not promise identical encoded bytes or
 sampling pixels. The managed candidate retains the same canvas, crop threshold,

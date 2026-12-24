@@ -4,7 +4,7 @@ import type { LogicalHazardSpawnInstance } from './PatternSpawnScheduler';
 export const PROTOTYPE_COLLECTIBLE_VALUE = 1;
 /** One gem sits in the middle of every daring coin line and pays for the detour. */
 export const PROTOTYPE_GEM_VALUE = 10;
-export const PROTOTYPE_COLLECTIBLE_RETAIN_BEHIND_DISTANCE = 160;
+export const PROTOTYPE_COLLECTIBLE_RETAIN_BEHIND_DISTANCE = 340;
 
 export interface LogicalCollectibleSpawnInstance {
   readonly intent: CollectiblePathIntent;

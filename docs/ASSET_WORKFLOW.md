@@ -14,7 +14,7 @@ Static-image preparation and comparison previews remain isolated. Task 3 adds th
 | CI triggers, bounded previews, Linux/Windows processing and packaged loader | Implemented; per-head CI provides platform evidence |
 | Physical Android update/restart and final art/device acceptance | Pending Director/device evidence |
 
-Gate B/C remain partial. A valid candidate is neither runtime integration nor visual acceptance. Spike and Missile have managed output, and the game loads the Missile; their sources are retained and duplicate legacy Public images are removed. No audio, animation, atlas, gallery or new artwork is introduced.
+Gate B/C remain partial. A valid candidate is neither runtime integration nor visual acceptance. The Missile has managed output that the game loads, and the Spike recipe is `prepared` only; their sources are retained and duplicate legacy Public images are removed. No audio, animation, atlas, gallery or new artwork is introduced.
 
 ## Prepare and inspect
 

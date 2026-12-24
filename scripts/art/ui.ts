@@ -6,7 +6,6 @@ import {
   heartPath,
   INK,
   inked,
-  inkedCircle,
   inkedRect,
   line,
   type Paint,
@@ -365,19 +364,6 @@ const lantern = sprite('dragon-lantern', 76, 92, (paint) =>
     path('M-17 -6Q-15 -19 -5 -20Q-12 -14 -12 -3Z', white, { opacity: 0.6 }),
   ].join(''),
 );
-const shield = sprite('mount-ring', 120, 120, (paint) =>
-  circle(
-    0,
-    0,
-    58,
-    paint.radial([
-      [0, '#ffe08a', 0],
-      [0.74, '#ffe08a', 0.05],
-      [0.92, '#ffd65a', 0.6],
-      [1, '#ffffff', 0],
-    ]),
-  ),
-);
 
 export const UI_SPRITES: ReadonlyArray<Sprite> = [
   pauseButton,
@@ -395,8 +381,6 @@ export const UI_SPRITES: ReadonlyArray<Sprite> = [
   dragonTail,
   dragonHead,
   lantern,
-  shield,
-  sprite('dot', 12, 12, () => inkedCircle(0, 0, 4, white, 1.6)),
 ];
 
 /** Drawn large on the title only, so it ships outside the atlas. */

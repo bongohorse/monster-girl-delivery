@@ -3,7 +3,11 @@ import { PROTOTYPE_DELIVERY_TUNING } from '../../src/config/DeliveryTuning';
 import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import { PROTOTYPE_DIFFICULTY_CONFIG } from '../../src/difficulty/DifficultySystem';
-import { PROTOTYPE_LOGICAL_FLIGHT_BOUNDS } from '../../src/game/PrototypeFlightLayout';
+import {
+  getPrototypePlayerX,
+  PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
+} from '../../src/game/PrototypeFlightLayout';
+import { resolveStageSize } from '../../src/game/Stage';
 import { ENDLESS_ENCOUNTER_SEGMENTS } from '../../src/generation/EndlessEncounterCatalog';
 import { FIRST_DELIVERY_PROTECTED_INTERVALS } from '../../src/generation/FirstDeliveryRoute';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
@@ -11,9 +15,12 @@ import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
   type GeneratedHazardStreamContext,
+  type GeneratedHazardStreamState,
+  PROTOTYPE_MINIMUM_ADMISSION_DISTANCE,
 } from '../../src/generation/GeneratedHazardStream';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/LiveEncounterPolicy';
 import { PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG } from '../../src/generation/M6MoltenSpikeTrial';
+import { getLogicalHazardSpawnIdentity } from '../../src/generation/PatternSpawnScheduler';
 import { validatePattern } from '../../src/generation/PatternValidator';
 import { calculatePacing, PROTOTYPE_PACING_CONFIG } from '../../src/pacing/PacingSystem';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
@@ -28,6 +35,33 @@ import {
 } from '../support/LiveRunBotHarness';
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
+
+const createWaveContext = (
+  onAccepted: (patternId: string) => void = () => {},
+): GeneratedHazardStreamContext => ({
+  baseFlightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+  catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
+  policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
+  protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
+  observeEncounter: ({ kind, schedule }) => {
+    if (kind === 'accepted' && schedule?.status === 'accepted') onAccepted(schedule.patternId);
+  },
+  reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+});
+
+const WAVE_STEP = 60;
+
+const advanceWave = (
+  stream: Readonly<GeneratedHazardStreamState>,
+  context: Readonly<GeneratedHazardStreamContext>,
+): Readonly<GeneratedHazardStreamState> =>
+  advanceGeneratedHazardStream(
+    stream,
+    stream.runDistance + WAVE_STEP,
+    context,
+    PROTOTYPE_RUN_MOTION_DEFAULTS,
+    WAVE_STEP / stream.schedulingWindow.scrollSpeed,
+  );
 
 describe('Endless encounter vocabulary', () => {
   it.each(ENDLESS_ENCOUNTER_SEGMENTS)('$id is fair under the default constraints', (pattern) => {
@@ -64,15 +98,51 @@ describe('Endless delivery waves', () => {
     }
   });
 
-  it('spends most of the run asking for decisions and speeds up only while the screen is calm', () => {
+  it('spends most of the run asking for decisions', () => {
     const total = PROTOTYPE_PACING_CONFIG.phases.reduce((sum, p) => sum + p.distanceLength, 0);
     const recovery = PROTOTYPE_PACING_CONFIG.phases
       .filter((phase) => phase.intensity === 'breather')
       .reduce((sum, phase) => sum + phase.distanceLength, 0);
     expect(total).toBe(PROTOTYPE_DELIVERY_TUNING.routeRepeatDistance * 2);
     expect(recovery / total).toBeLessThan(0.2);
-    for (const tier of PROTOTYPE_DIFFICULTY_CONFIG.tiers.slice(1)) {
-      expect(calculatePacing(tier.startDistance).intensity).toBe('breather');
+  });
+
+  it('speeds up only while the screen is calm', () => {
+    const context = createWaveContext();
+    for (const seed of SEEDS) {
+      let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
+      while (stream.policy?.difficulty.nextTierStartDistance !== null) {
+        const { scrollSpeed } = stream.schedulingWindow;
+        stream = advanceWave(stream, context);
+        if (stream.schedulingWindow.scrollSpeed === scrollSpeed) continue;
+        const ahead = stream.spawns.filter(({ hitbox }) => hitbox.right > stream.runDistance);
+        const nearest = Math.min(...ahead.map(({ hitbox }) => hitbox.left));
+        expect(nearest - stream.runDistance).toBeGreaterThanOrEqual(
+          PROTOTYPE_MINIMUM_ADMISSION_DISTANCE,
+        );
+      }
+    }
+  });
+
+  it('admits every encounter beyond the right edge of the widest phone', () => {
+    const context = createWaveContext();
+    // 2.4:1 is wider than any current phone; the courier stands at `getPrototypePlayerX`.
+    const stage = resolveStageSize(1_152, 480);
+    const safeArea = { bottom: 0, left: 0, right: 0, top: 0 };
+    const visibleAhead = stage.width - getPrototypePlayerX({ safeArea, width: stage.width });
+    for (const seed of SEEDS) {
+      let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
+      let known = stream.spawns.length;
+      while (stream.runDistance < 20_000) {
+        const before = new Set(stream.spawns.map(getLogicalHazardSpawnIdentity));
+        stream = advanceWave(stream, context);
+        for (const spawn of stream.spawns) {
+          if (before.has(getLogicalHazardSpawnIdentity(spawn))) continue;
+          known += 1;
+          expect(spawn.hitbox.left - stream.runDistance).toBeGreaterThan(visibleAhead);
+        }
+      }
+      expect(known).toBeGreaterThan(20);
     }
   });
 
@@ -82,34 +152,18 @@ describe('Endless delivery waves', () => {
     timeout: 30_000,
   }, () => {
     const used = new Set<string>();
-    const context: GeneratedHazardStreamContext = {
-      baseFlightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-      catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
-      policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-      protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
-      observeEncounter: ({ kind, schedule }) => {
-        if (kind === 'accepted' && schedule?.status === 'accepted') used.add(schedule.patternId);
-      },
-      reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
-    };
-    const step = 60;
+    const context = createWaveContext((patternId) => used.add(patternId));
     const waveLength = PROTOTYPE_DELIVERY_TUNING.routeRepeatDistance;
-    for (const seed of SEEDS) {
+    // The double laser is a rare highlight, so the vocabulary needs more runs than the rest.
+    for (const seed of [...SEEDS, 7, 8, 9, 10]) {
       let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
       for (let wave = 1; wave <= 12; wave += 1) {
         const before = stream.scheduledPatternCount;
         while (stream.runDistance < wave * waveLength) {
-          stream = advanceGeneratedHazardStream(
-            stream,
-            stream.runDistance + step,
-            context,
-            PROTOTYPE_RUN_MOTION_DEFAULTS,
-            step / stream.schedulingWindow.scrollSpeed,
-          );
+          stream = advanceWave(stream, context);
         }
-        // The top speeds cross a wave in about seven seconds, so three encounters fill it.
-        const expected = (stream.policy?.difficulty.scrollSpeedMultiplier ?? 1) < 1.9 ? 4 : 3;
-        expect(stream.scheduledPatternCount - before).toBeGreaterThanOrEqual(expected);
+        // Long segments fill a wave alone; the play styles below bound the quiet time itself.
+        expect(stream.scheduledPatternCount - before).toBeGreaterThanOrEqual(3);
       }
       expect(stream.policy?.difficulty.tierIndex).toBe(
         PROTOTYPE_DIFFICULTY_CONFIG.tiers.length - 1,
@@ -152,7 +206,7 @@ describe('Endless play styles', () => {
       for (const report of survivors) {
         expect(report.deliveries).toBeGreaterThanOrEqual(1);
         expect(report.encounterCount).toBeGreaterThanOrEqual(18);
-        expect(report.longestQuietSeconds).toBeLessThan(7);
+        expect(report.longestQuietSeconds).toBeLessThan(5);
       }
     },
   );

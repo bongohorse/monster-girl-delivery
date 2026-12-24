@@ -145,7 +145,8 @@ const DIRECTOR_LAST_PERFORMANCE_EVIDENCE_STORAGE_KEY = 'mgd:last-performance-evi
 const DIRECTOR_LAST_MEMORY_EVIDENCE_STORAGE_KEY = 'mgd:last-memory-evidence';
 /** Lets the crash read before the result card covers it; retry timing is unaffected. */
 const RESULT_DELAY_SECONDS = 0.6;
-const DELIVERY_RESULT_REVEAL_SECONDS = 0.5;
+/** Counts the deliveries one by one once the card is open. */
+const DELIVERY_RESULT_REVEAL_SECONDS = 0.45;
 const TITLE_DRIFT_SPEED = 190;
 const DIRECTOR_BAR_CLEARANCE = 34;
 const revealedDeliveryCount = (
@@ -153,7 +154,8 @@ const revealedDeliveryCount = (
   aftermath: Readonly<PrototypeDeathRetryState>,
 ): number => {
   if (aftermath.phase === 'retry-ready') return result.deliveryCount;
-  const progress = Math.min(1, aftermath.elapsedSeconds / DELIVERY_RESULT_REVEAL_SECONDS);
+  const shownSeconds = Math.max(0, aftermath.elapsedSeconds - RESULT_DELAY_SECONDS);
+  const progress = Math.min(1, shownSeconds / DELIVERY_RESULT_REVEAL_SECONDS);
   return Math.floor(result.deliveryCount * progress * progress);
 };
 const selectNewRunSeed = (currentSeed: number | undefined): number => {
@@ -384,6 +386,8 @@ export class Foundation extends Scene {
     this.cameras.main.setBackgroundColor(0x121426);
     this.showcase = new RunShowcase(this, this.services, this.handlePauseToggle);
     this.services.lifecycle.setListener(this.handleLifecycleChange);
+    // A page opened in portrait is already paused, before anything listened.
+    this.services.audio.setPaused(this.services.lifecycle.isPaused());
     this.resultShown = false;
     this.titleSeconds = 0;
     this.assistedRun = false;
@@ -1639,7 +1643,9 @@ export class Foundation extends Scene {
       this.hazardStream?.schedulingWindow.scrollSpeed ??
         this.services.runMotion.getSnapshot().baseScrollSpeed,
     );
-    const forcedDeath = stepPrototypeRun(this.runState, 0, {
+    // Without the dragon, which would absorb the forced hit.
+    const { mount: _mount, ...unprotectedRun } = this.runState;
+    const forcedDeath = stepPrototypeRun(unprotectedRun, 0, {
       collectibles: this.collectibleSpawns,
       flightBounds: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
       flightTuning,

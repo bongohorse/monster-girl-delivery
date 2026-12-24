@@ -163,7 +163,7 @@ gravity          = 1300 px/s²
 thrust           = 3000 px/s² upward
 maxFallVelocity  = 740 px/s
 maxRiseVelocity  = 600 px/s upward
-baseScrollSpeed  = 320 px/s, rising in nine steps to 2.19x
+baseScrollSpeed  = 320 px/s, rising in nine steps to 2.31x
 ```
 
 These values are prototype tuning and must remain configurable where the current Director tooling supports them. A soft fall against a stronger jetpack makes short taps carry the courier; the run starts calm and becomes clearly fast within the first two minutes.
@@ -380,7 +380,7 @@ M4 active readability policy reserves each pending/active encounter's profile pr
 
 ### PROTOTYPE — Endless delivery waves and live AUTO vocabulary
 
-The live run repeats one **delivery wave** of 5,400 logical units: pressure, pickup, more pressure, then a calm handoff. The pacing cycle spans two waves (10,800 units), so its breathers land on the handoff approach, and difficulty tiers change only inside those breathers. `PROTOTYPE_DELIVERY_TUNING`, the default pacing phases and the default difficulty tiers are tuned as one set.
+The live run repeats one **delivery wave** of 5,400 logical units: pressure, pickup, more pressure, then a calm handoff. The pacing cycle spans two waves (10,800 units), so its breathers land on the handoff approach. Each difficulty tier starts shortly before such an approach, so the run gets faster while the screen is calm. Encounters are admitted at least 900 units ahead, beyond the right edge of the widest stage, so nothing appears in view. `PROTOTYPE_DELIVERY_TUNING`, the default pacing phases and the default difficulty tiers are tuned as one set.
 
 The live AUTO catalog in `EndlessEncounterCatalog` replaces the M5 single-decision segments. It holds authored segments with Zappers, spikes, screen lasers and Missiles, plus five coin shapes with a single hazard, under three authoring rules: the floor and ceiling lanes are attacked like every other lane, so resting there is never safe; every segment asks for a movement decision; coins trace the intended arc. All segments remain subject to the existing fairness, difficulty, pacing, readability, transition, reachability and seeded scheduling authorities. A live Missile uses a shorter lifecycle than the Director baseline, 1.2 s scan, 0.5 s lock and 1.9 s flight, so it fits between two breathers. It commits to one height, so route checks skip its target range and rely on warning and lock instead.
 

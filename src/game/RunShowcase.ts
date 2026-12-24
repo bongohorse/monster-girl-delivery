@@ -126,15 +126,17 @@ export class RunShowcase {
     const { courierGrounded, courierX, courierY, deliveryRoute, runState, streetY } = frame;
     const running = runState.phase === 'running';
     const moving = running && !frame.frozen;
+    const landed = moving && courierGrounded && !this.grounded;
+    if (moving) this.playSteps(courierGrounded, landed, frame.stepCount);
     this.effects.follow({
       grounded: moving && courierGrounded,
+      landed,
       streetY,
       thrusting: moving && frame.thrustHeld,
       x: courierX,
       y: courierY,
     });
     this.services.audio.setThrust(moving && frame.thrustHeld);
-    this.playGround(moving && courierGrounded, frame.stepCount);
     this.playHazards(running ? frame.soundscape : SILENT_SOUNDSCAPE);
     if (!running) return;
 
@@ -239,8 +241,8 @@ export class RunShowcase {
     if (!muted) this.services.audio.play('tap');
   };
 
-  private playGround(grounded: boolean, stepCount: number): void {
-    if (grounded && !this.grounded) this.services.audio.play('land');
+  private playSteps(grounded: boolean, landed: boolean, stepCount: number): void {
+    if (landed) this.services.audio.play('land');
     else if (grounded && stepCount !== this.stepCount) this.services.audio.play('step');
     this.grounded = grounded;
     this.stepCount = stepCount;

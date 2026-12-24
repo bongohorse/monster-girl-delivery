@@ -152,7 +152,9 @@ export const createDisplayScene = (
       zone: (x: number, y: number, width: number, height: number) =>
         create('zone', x, y, 'zone', width, height),
     },
-    cameras: { main: camera },
+    cameras: {
+      main: Object.assign(camera, { flash: () => undefined, shake: () => undefined }),
+    },
     tweens: { add: () => undefined, killTweensOf: () => undefined },
   } as unknown as Scene;
   return {

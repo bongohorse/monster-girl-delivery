@@ -144,12 +144,12 @@ describe('DirectorDebugOverlay geometry', () => {
 
     expect(lineByKind.get('flight-ceiling')).toMatchObject({ x1: 0, x2: 400, y1: 214, y2: 214 });
     expect(lineByKind.get('flight-floor')).toMatchObject({ x1: 0, x2: 400, y1: 548, y2: 548 });
-    expect(lineByKind.get('despawn-boundary')).toMatchObject({ x1: -60, x2: -60 });
+    expect(lineByKind.get('despawn-boundary')).toMatchObject({ x1: -240, x2: -240 });
     expect(lineByKind.get('despawn-indicator')).toMatchObject({ x1: 1, x2: 1, y1: 0, y2: 800 });
     expect(geometry.labels).toEqual([
       {
         color: DIRECTOR_DEBUG_COLORS.despawnBoundary,
-        text: 'DESPAWN ← 60px',
+        text: 'DESPAWN ← 240px',
         x: 4,
         y: 4,
       },

@@ -546,6 +546,9 @@ export const evaluatePrototypeGrazeStep = (
   }
   if (lethalCollision) {
     pending.clear();
+    // A courier who survives the hit under a dragon flies out through the same outer zone. That is
+    // no near miss.
+    for (const occurrenceId of lethalOccurrenceIds) consumed.add(occurrenceId);
   }
 
   if (

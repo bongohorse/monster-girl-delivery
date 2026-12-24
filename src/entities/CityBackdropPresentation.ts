@@ -5,6 +5,7 @@ import { resolveDistrictStretch } from './DistrictPlan';
 import {
   ART_GATE_KEY,
   ART_GATE_UNIT,
+  DISTRICT_LAYER_SCALES,
   DISTRICT_LAYERS,
   type District,
   type DistrictLayer,
@@ -15,16 +16,14 @@ interface LayerSpec {
   readonly depth: number;
   /** Share of the run speed; street and ceiling move with the world. */
   readonly parallax: number;
-  /** Texture pixels per logical unit, as rendered by the art build. */
-  readonly pixels: number;
 }
 
 const LAYER_SPECS: Readonly<Record<DistrictLayer, LayerSpec>> = {
-  ceiling: { depth: -70, parallax: 1, pixels: 2.25 },
-  far: { depth: -100, parallax: 0.07, pixels: 1.25 },
-  floor: { depth: -70, parallax: 1, pixels: 2.25 },
-  mid: { depth: -99, parallax: 0.22, pixels: 1.5 },
-  near: { depth: -98, parallax: 0.5, pixels: 2 },
+  ceiling: { depth: -70, parallax: 1 },
+  far: { depth: -100, parallax: 0.07 },
+  floor: { depth: -70, parallax: 1 },
+  mid: { depth: -99, parallax: 0.22 },
+  near: { depth: -98, parallax: 0.5 },
 };
 /** Distant scenery starts higher than the corridor, so it also shows between ceiling parts. */
 const FAR_RISE = 40;
@@ -52,7 +51,8 @@ class DistrictScenery {
   constructor(scene: Scene, district: District) {
     this.district = district;
     this.layers = DISTRICT_LAYERS.map((name) => {
-      const { depth, pixels } = LAYER_SPECS[name];
+      const { depth } = LAYER_SPECS[name];
+      const pixels = DISTRICT_LAYER_SCALES[name];
       return {
         image: scene.add
           .tileSprite(0, 0, 1, 1, districtLayerKey(district, name))
@@ -81,7 +81,8 @@ class DistrictScenery {
     for (const { image, name } of this.layers) {
       image.setVisible(visible);
       if (!visible) continue;
-      const { parallax, pixels } = LAYER_SPECS[name];
+      const { parallax } = LAYER_SPECS[name];
+      const pixels = DISTRICT_LAYER_SCALES[name];
       const { width: textureWidth, height: textureHeight } = image.frame;
       image.setPosition(
         left,
@@ -121,7 +122,7 @@ class DistrictScenery {
 
   private floorHeight(): number {
     const floor = this.layers.find(({ name }) => name === 'floor');
-    return (floor?.image.frame.height ?? 0) / LAYER_SPECS.floor.pixels;
+    return (floor?.image.frame.height ?? 0) / DISTRICT_LAYER_SCALES.floor;
   }
 }
 

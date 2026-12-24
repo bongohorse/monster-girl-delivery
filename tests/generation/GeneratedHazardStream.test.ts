@@ -5,6 +5,7 @@ import {
   createGeneratedHazardStream,
   PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
   PROTOTYPE_LIVE_RUN_SEED,
+  PROTOTYPE_MINIMUM_ADMISSION_DISTANCE,
   planGeneratedHazardMotion,
   resolveGeneratedHazardMotionRunDistance,
   resolveHazardSafeSpeedChange,
@@ -347,8 +348,19 @@ describe('generated hazard stream', () => {
       TEST_RUN_MOTION,
     );
     expect(boundaryEncounter.spawns[0]?.approachTiming).toMatchObject({
-      distanceToImpact: 700,
+      distanceToImpact: PROTOTYPE_MINIMUM_ADMISSION_DISTANCE,
       meetsMinimumReactionTime: true,
+      timeToImpactSeconds: PROTOTYPE_MINIMUM_ADMISSION_DISTANCE / 350,
+    });
+
+    // Faster runs need more room than the widest screen, so the reaction time decides.
+    const fastEncounter = createGeneratedHazardStream(
+      'collision-boundary-timing',
+      { catalog: [ZERO_OFFSET_PATTERN] },
+      { baseScrollSpeed: 600 },
+    );
+    expect(fastEncounter.spawns[0]?.approachTiming).toMatchObject({
+      distanceToImpact: 1_200,
       timeToImpactSeconds: 2,
     });
   });

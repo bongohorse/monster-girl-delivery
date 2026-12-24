@@ -1,3 +1,4 @@
+import { RESIDENTS } from '../../src/entities/GameArt';
 import {
   circle,
   ellipse,
@@ -13,7 +14,6 @@ import {
 } from './svg';
 
 /** Chibi monster residents: customers up close, smaller and darker as passers-by in the street. */
-export const RESIDENTS = ['slime', 'harpy', 'neko', 'mushroom', 'ghost', 'gorgon'] as const;
 export type Resident = (typeof RESIDENTS)[number];
 export const RESIDENT_MOODS = ['wave', 'happy', 'walk'] as const;
 type Mood = (typeof RESIDENT_MOODS)[number];

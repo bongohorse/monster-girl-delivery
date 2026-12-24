@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { COURIER_TEXTURE_SCALE } from '../../src/entities/CourierRig';
+import { ART_ATLAS_SCALE, ART_GATE_SCALE } from '../../src/entities/GameArt';
 import { createCourierParts } from './courier';
 import { createDistrictLayers, GATE } from './districts';
 import { PEOPLE_SPRITES } from './people';
@@ -24,8 +25,6 @@ import { LOGO_SPRITE, ROTATE_PHONE_SPRITE, UI_SPRITES } from './ui';
 const OUTPUT = 'public/assets/art';
 const ATLAS_SIZE = 2_048;
 const ATLAS_GAP = 3;
-/** Atlas pixels per logical unit: sharp on a 1,200 pixel high phone panel. */
-export const ATLAS_SCALE = 2.5;
 const ATLAS_QUALITY = 88;
 const LAYER_QUALITY = 80;
 const HERO_HEIGHT = 720;
@@ -60,7 +59,7 @@ const packShelves = (entries: ReadonlyArray<AtlasEntry>) => {
 const buildAtlas = async (): Promise<void> => {
   const sprites: ReadonlyArray<Sprite> = [...PROP_SPRITES, ...PEOPLE_SPRITES, ...UI_SPRITES];
   const drawn = await Promise.all(
-    sprites.map(async ({ name, svg }) => ({ name, raster: await renderSvg(svg, ATLAS_SCALE) })),
+    sprites.map(async ({ name, svg }) => ({ name, raster: await renderSvg(svg, ART_ATLAS_SCALE) })),
   );
   const courier = (await createCourierParts(COURIER_TEXTURE_SCALE)).map(
     ({ name, pivot, raster }) => ({
@@ -92,7 +91,7 @@ const buildAtlas = async (): Promise<void> => {
   );
   await writeFile(
     `${OUTPUT}/sprites.json`,
-    `${JSON.stringify({ frames, meta: { image: 'sprites.webp', scale: String(ATLAS_SCALE), size: { w: ATLAS_SIZE, h: ATLAS_SIZE } } }, null, 2)}\n`,
+    `${JSON.stringify({ frames, meta: { image: 'sprites.webp', scale: String(ART_ATLAS_SCALE), size: { w: ATLAS_SIZE, h: ATLAS_SIZE } } }, null, 2)}\n`,
   );
   const used = Math.max(...placed.map(({ raster, y }) => y + raster.height));
   process.stdout.write(`atlas: ${placed.length} frames, ${used}/${ATLAS_SIZE} rows used\n`);
@@ -108,9 +107,9 @@ const buildDistricts = () =>
 const buildTitleArt = async (): Promise<void> => {
   const hero = trimRaster(await loadRaster('assets/source/courier/pose-b.png'));
   await encodeWebp(await resizeRaster(hero, HERO_HEIGHT / hero.height), 86, `${OUTPUT}/hero.webp`);
-  await encodeWebp(await renderSvg(LOGO_SPRITE.svg, ATLAS_SCALE), 90, `${OUTPUT}/logo.webp`);
+  await encodeWebp(await renderSvg(LOGO_SPRITE.svg, ART_ATLAS_SCALE), 90, `${OUTPUT}/logo.webp`);
   await encodeWebp(await renderSvg(ROTATE_PHONE_SPRITE.svg, 2), 90, `${OUTPUT}/rotate-phone.webp`);
-  await encodeWebp(await renderSvg(GATE.svg, 2.25), LAYER_QUALITY, `${OUTPUT}/gate.webp`);
+  await encodeWebp(await renderSvg(GATE.svg, ART_GATE_SCALE), LAYER_QUALITY, `${OUTPUT}/gate.webp`);
 };
 
 await mkdir(OUTPUT, { recursive: true });

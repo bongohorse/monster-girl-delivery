@@ -58,7 +58,7 @@ export const PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG: Readonly<GeneratedHazardS
   Object.freeze({
     maxCandidateAttempts: PROTOTYPE_MAX_PATTERN_CANDIDATE_ATTEMPTS,
     reactionTime: PROTOTYPE_HAZARD_REACTION_TIME_CONSTRAINT,
-    retainBehindDistance: 160,
+    retainBehindDistance: 340,
   });
 
 /** Initial prototype live seed exposed by development-only Director diagnostics/restart tooling. */
@@ -256,13 +256,20 @@ const getRequestedRunMotion = (
     ? runMotion
     : scaleLiveEncounterRunMotion(runMotion, runDistance, context.policy);
 
+/**
+ * Content is admitted at least this far ahead, whatever the reaction time asks for. It lies beyond
+ * the right edge of the widest stage, so nothing ever appears in view. It is a constant on purpose:
+ * the viewport of a device must not change which run a seed produces.
+ */
+export const PROTOTYPE_MINIMUM_ADMISSION_DISTANCE = 900;
+
 const getPatternSchedulingBoundary = (
   runDistance: number,
   schedulingWindow: Readonly<HazardReactionWindow>,
 ): number => {
   const boundary =
     runDistance +
-    schedulingWindow.minimumReactionDistance +
+    Math.max(PROTOTYPE_MINIMUM_ADMISSION_DISTANCE, schedulingWindow.minimumReactionDistance) +
     PROTOTYPE_PLAYER_COLLISION_EXTENTS.right;
 
   if (!Number.isFinite(boundary)) {

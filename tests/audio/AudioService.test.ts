@@ -125,6 +125,19 @@ describe('AudioService', () => {
     expect(takeCues()).toHaveLength(1);
   });
 
+  it('still plays the cue of the very tap that unlocked it, once the effects are ready', async () => {
+    const { audio, takeCues } = createDevice();
+    audio.unlock();
+    audio.play('start');
+    expect(takeCues()).toHaveLength(0);
+    await settle();
+    expect(takeCues()[0]?.start).toHaveBeenCalledWith(
+      expect.any(Number),
+      soundSprite.effects.start.start,
+      soundSprite.effects.start.duration,
+    );
+  });
+
   it('raises the pitch along a coin chain and starts over after a pause', async () => {
     const { audio, context, takeCues } = await createUnlockedDevice();
     takeCues();

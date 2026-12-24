@@ -126,6 +126,18 @@ describe('RunShowcase', () => {
     expect(cues.filter((cue) => cue === 'land')).toHaveLength(1);
   });
 
+  it('does not land again when a pause on the street ends', () => {
+    const { audio, showcase } = createShowcase();
+    showcase.beginRun(false);
+    showcase.update(createFrame({ courierGrounded: true }));
+    showcase.update(createFrame({ courierGrounded: true, frozen: true }));
+    showcase.update(createFrame({ courierGrounded: true }));
+    expect(audio.play).not.toHaveBeenCalledWith('land');
+    expect(latest(RunEffects).follow).not.toHaveBeenCalledWith(
+      expect.objectContaining({ landed: true }),
+    );
+  });
+
   it('celebrates a gem louder than coins and announces the dragon', () => {
     const { audio, showcase } = createShowcase();
     const effects = latest(RunEffects);

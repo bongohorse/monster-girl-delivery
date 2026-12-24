@@ -149,6 +149,16 @@ describe('riding the dragon', () => {
     expect(state).toMatchObject({ phase: 'running', delivery, mount: { riding: false } });
   });
 
+  it.each(SCHEDULES)('never counts the hazard that hit her as a near miss at $name', (schedule) => {
+    const spike = {
+      grazeOccurrenceId: 'spike',
+      hitbox: { left: 60, right: 100, top: 175, bottom: 215 },
+    };
+    const passed = run(startAt(0, { mount: RIDING }), 0.7, schedule, context({ hazards: [spike] }));
+    expect(passed).toMatchObject({ phase: 'running', mount: { riding: false } });
+    expect(passed.graze?.count ?? 0).toBe(0);
+  });
+
   it('pulls in coins that would otherwise be missed', () => {
     const coin: Readonly<LogicalCollectibleSpawnInstance> = {
       intent: 'safe-guide',

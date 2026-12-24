@@ -3832,7 +3832,7 @@
       "usage": {
         "state": "disabled",
         "revision": "6980d65d021e6873a12c5553cc8147fad2cd02dd",
-        "reason": "Das Spiel zeigt seit der Neuzeichnung die gezeichnete Mine spike-mine aus dem Bildatlas; Hitbox und Platzierung sind unverändert. Der Preloader lädt diesen Export nicht mehr. Rezept und Quelle bleiben als Referenz der Bildpipeline.",
+        "reason": "Das Spiel zeigt seit der Neuzeichnung die gezeichnete Mine spike-mine aus dem Bildatlas; Hitbox und Platzierung sind unverändert. Der Preloader lädt diesen Export nicht mehr. Das Rezept steht auf prepared. Rezept und Quelle bleiben als Referenz der Bildpipeline.",
         "evidence": [
           {
             "id": "recipe",

@@ -3,20 +3,30 @@ import type { GameObjects, Scene } from 'phaser';
 /** Shipped artwork below `public/assets/art`, rendered by `scripts/art/build.ts`. */
 export const ART_ATLAS_KEY = 'mgd-art';
 const ART_PATH = 'assets/art';
-/** Atlas pixels per logical unit; the build script draws the sprites with the same number. */
-const ART_ATLAS_SCALE = 2.5;
+/** Atlas pixels per logical unit: sharp on a 1,200 pixel high phone panel. The build uses it too. */
+export const ART_ATLAS_SCALE = 2.5;
 /** Scale that shows an atlas sprite at its designed size in logical units. */
 export const ART_UNIT = 1 / ART_ATLAS_SCALE;
 
 export const ART_LOGO_KEY = 'mgd-logo';
 export const ART_HERO_KEY = 'mgd-hero';
 export const ART_GATE_KEY = 'mgd-gate';
-export const ART_GATE_UNIT = 1 / 2.25;
+export const ART_GATE_SCALE = 2.25;
+export const ART_GATE_UNIT = 1 / ART_GATE_SCALE;
 
 export const DISTRICTS = ['oldtown', 'metro', 'depot', 'rooftops'] as const;
 export type District = (typeof DISTRICTS)[number];
 export type DistrictLayer = 'ceiling' | 'far' | 'floor' | 'mid' | 'near';
 export const DISTRICT_LAYERS = ['far', 'mid', 'near', 'floor', 'ceiling'] as const;
+
+/** Texture pixels per logical unit: distant layers are soft anyway and may be smaller. */
+export const DISTRICT_LAYER_SCALES: Readonly<Record<DistrictLayer, number>> = {
+  ceiling: 2.25,
+  far: 1.25,
+  floor: 2.25,
+  mid: 1.5,
+  near: 2,
+};
 
 export const districtLayerKey = (district: District, layer: DistrictLayer): string =>
   `mgd-${district}-${layer}`;
@@ -33,7 +43,7 @@ export const COIN_FRAMES = [
   'coin-5',
 ] as const;
 
-const RESIDENTS = ['slime', 'harpy', 'neko', 'mushroom', 'ghost', 'gorgon'] as const;
+export const RESIDENTS = ['slime', 'harpy', 'neko', 'mushroom', 'ghost', 'gorgon'] as const;
 export type ResidentMood = 'happy' | 'walk' | 'wave';
 
 /** Cycles through the residents, so any non-negative index names one. */
@@ -68,7 +78,6 @@ export class ArtPool {
   constructor(
     private readonly scene: Scene,
     private readonly depth: number,
-    private readonly blendMode?: number,
   ) {}
 
   begin(): void {
@@ -79,7 +88,6 @@ export class ArtPool {
     let image = this.images[this.used];
     if (!image) {
       image = addArt(this.scene, frame, this.depth);
-      if (this.blendMode !== undefined) image.setBlendMode(this.blendMode);
       this.images.push(image);
     }
     this.used += 1;

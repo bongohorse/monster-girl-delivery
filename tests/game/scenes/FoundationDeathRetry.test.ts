@@ -16,6 +16,7 @@ import {
   stepTelegraphedHazardSimulation,
   type TelegraphedHazardSimulationState,
 } from '../../../src/hazards/TelegraphedHazardSimulation';
+import { EMPTY_DRAGON_MOUNT_RUN_STATE } from '../../../src/systems/DragonMount';
 import {
   enterPrototypeFailState,
   PROTOTYPE_FAIL_STATE_DURATION_SECONDS,
@@ -158,7 +159,7 @@ describe('Foundation M5 death-to-retry flow', () => {
       collectedValue: 2,
       earnedReward: 2,
       grazeCount: 0,
-      deliveryCount: 1,
+      deliveryCount: 4,
     });
     Reflect.set(foundation, 'runState', {
       phase: 'dead',
@@ -170,14 +171,15 @@ describe('Foundation M5 death-to-retry flow', () => {
 
     for (let frame = 1; frame < FRAMES_UNTIL_RETRY; frame += 1) foundation.update(0, 50);
     expect(getDeathRetryState(foundation).phase).toBe('fail-state');
-    expect(showcase.showResult).toHaveBeenLastCalledWith(result, 1, false);
+    const counted = showcase.showResult.mock.calls.map(([, shown]) => shown);
+    expect(counted).toEqual([0, 1, 2, 3]);
     expect(getRunState(foundation).finalResult).toBe(result);
 
     Reflect.set(foundation, 'deathRetryState', enterPrototypeFailState(result));
     services.input.pressPointer(1, 'touch');
     foundation.update(0, 0);
     expect(getDeathRetryState(foundation).phase).toBe('retry-ready');
-    expect(showcase.showResult).toHaveBeenLastCalledWith(result, 1, true);
+    expect(showcase.showResult).toHaveBeenLastCalledWith(result, 4, true);
     expect(getRunState(foundation).finalResult).toBe(result);
 
     services.input.releasePointer(1);
@@ -473,6 +475,17 @@ describe('Foundation M5 death-to-retry flow', () => {
     expect(showcase.beginRun).toHaveBeenCalledExactlyOnceWith(true);
     foundation.update(0, 50);
     expect(getRunState(foundation).motion.distance).toBeGreaterThan(0);
+  });
+
+  it('ends the run from the Director panel even while the dragon protects her', () => {
+    const { foundation, showcase } = createHarness();
+    Reflect.set(foundation, 'runState', {
+      ...getRunState(foundation),
+      mount: { ...EMPTY_DRAGON_MOUNT_RUN_STATE, riding: true },
+    });
+    (Reflect.get(foundation, 'handleDirectorDeath') as () => void)();
+    expect(getRunState(foundation).phase).toBe('dead');
+    expect(showcase.endRun).toHaveBeenCalledOnce();
   });
 
   it.each(['directorGodModeEnabled', 'directorAutoHazardsEnabled'])(

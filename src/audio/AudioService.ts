@@ -79,6 +79,8 @@ export class AudioService {
   private mood: MusicMood = 'calm';
   private muted = false;
   private paused = false;
+  /** The latest cue asked for while the effects were still decoding. */
+  private pendingCue: SoundCue | null = null;
   private tier = 0;
 
   constructor(private readonly environment: AudioEnvironment = browserEnvironment) {}
@@ -148,7 +150,12 @@ export class AudioService {
 
   play(cue: SoundCue): void {
     const graph = this.graph;
-    if (!graph?.effectsBuffer || this.muted || this.paused) return;
+    if (!graph || this.muted || this.paused) return;
+    if (!graph.effectsBuffer) {
+      // The tap that unlocks the sound also starts the run, so its cue would always be lost.
+      this.pendingCue = cue;
+      return;
+    }
     const now = graph.context.currentTime;
     let rate = 1;
     if (cue === 'coin') {
@@ -255,6 +262,8 @@ export class AudioService {
         this.startLoop(graph, effects, gain, start, duration, graph.context.currentTime);
         graph.loops.set(loop, gain);
       }
+      if (this.pendingCue) this.play(this.pendingCue);
+      this.pendingCue = null;
     }
     const [groove, melody] = await Promise.all([decode('music-groove'), decode('music-melody')]);
     if (this.graph !== graph) return;

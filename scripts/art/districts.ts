@@ -1,4 +1,9 @@
 import {
+  DISTRICT_LAYER_SCALES,
+  type District,
+  type DistrictLayer as LayerName,
+} from '../../src/entities/GameArt';
+import {
   circle,
   createRandom,
   ellipse,
@@ -18,24 +23,17 @@ import {
  * cooler, darker and softer than hazards and coins and carries no black contour, so the play plane
  * always reads first.
  */
-export const DISTRICT_NAMES = ['oldtown', 'metro', 'depot', 'rooftops'] as const;
-export type DistrictName = (typeof DISTRICT_NAMES)[number];
-export type DistrictLayerName = 'ceiling' | 'far' | 'floor' | 'mid' | 'near';
 
 export interface DistrictLayer {
-  readonly district: DistrictName;
+  readonly district: District;
   readonly height: number;
-  readonly layer: DistrictLayerName;
+  readonly layer: LayerName;
   /** Texture pixels per logical unit; distance is allowed to be softer. */
   readonly scale: number;
   readonly svg: string;
   readonly width: number;
 }
 
-const FAR_SCALE = 1.25;
-const MID_SCALE = 1.5;
-const NEAR_SCALE = 2;
-const PLANE_SCALE = 2.25;
 /** Scenery behind the corridor, from its top edge to the street. */
 const WALL_HEIGHT = 390;
 const FAR_HEIGHT = 430;
@@ -43,11 +41,10 @@ const FLOOR_HEIGHT = 72;
 const CEILING_HEIGHT = 44;
 
 const createLayer = (
-  district: DistrictName,
-  layer: DistrictLayerName,
+  district: District,
+  layer: LayerName,
   width: number,
   height: number,
-  scale: number,
   draw: (paint: Paint) => Readonly<{ backdrop?: string; tiled: string }>,
 ): DistrictLayer => {
   const paint = new Paint();
@@ -57,7 +54,7 @@ const createLayer = (
     district,
     height,
     layer,
-    scale,
+    scale: DISTRICT_LAYER_SCALES[layer],
     svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${paint.render()}${backdrop}${wrapped}</svg>`,
     width,
   };
@@ -214,7 +211,7 @@ const streetLamp = (paint: Paint, x: number, base: number, metal: string, light:
   ].join('');
 
 const oldTown = (): ReadonlyArray<DistrictLayer> => [
-  createLayer('oldtown', 'far', 1_200, FAR_HEIGHT, FAR_SCALE, (paint) => {
+  createLayer('oldtown', 'far', 1_200, FAR_HEIGHT, (paint) => {
     const random = createRandom(11);
     const stars = Array.from({ length: 90 }, () =>
       circle(
@@ -285,7 +282,7 @@ const oldTown = (): ReadonlyArray<DistrictLayer> => [
       ].join(''),
     };
   }),
-  createLayer('oldtown', 'mid', 1_180, WALL_HEIGHT, MID_SCALE, (paint) => {
+  createLayer('oldtown', 'mid', 1_180, WALL_HEIGHT, (paint) => {
     const random = createRandom(27);
     const walls = ['#5a5796', '#4f5a9c', '#64548f', '#4c5f94'];
     let x = 0;
@@ -316,7 +313,7 @@ const oldTown = (): ReadonlyArray<DistrictLayer> => [
     }
     return { tiled: houses.join('') };
   }),
-  createLayer('oldtown', 'near', 1_400, WALL_HEIGHT, NEAR_SCALE, (paint) => {
+  createLayer('oldtown', 'near', 1_400, WALL_HEIGHT, (paint) => {
     const shop = (x: number, width: number, stripe: string, sign: string): string => {
       const top = WALL_HEIGHT - 122;
       const stripes = Array.from({ length: Math.round(width / 18) }, (_, index) =>
@@ -404,7 +401,7 @@ const oldTown = (): ReadonlyArray<DistrictLayer> => [
       ].join(''),
     };
   }),
-  createLayer('oldtown', 'floor', 640, FLOOR_HEIGHT, PLANE_SCALE, (paint) => {
+  createLayer('oldtown', 'floor', 640, FLOOR_HEIGHT, (paint) => {
     const random = createRandom(5);
     const stones: string[] = [];
     for (let row = 0; row < 3; row += 1) {
@@ -453,7 +450,7 @@ const oldTown = (): ReadonlyArray<DistrictLayer> => [
       ].join(''),
     };
   }),
-  createLayer('oldtown', 'ceiling', 720, CEILING_HEIGHT, PLANE_SCALE, (paint) => {
+  createLayer('oldtown', 'ceiling', 720, CEILING_HEIGHT, (paint) => {
     const bulbs = Array.from({ length: 12 }, (_, index) => {
       const t = (index % 6) / 6 + 1 / 12;
       const x = Math.floor(index / 6) * 360 + t * 360;
@@ -482,7 +479,7 @@ const oldTown = (): ReadonlyArray<DistrictLayer> => [
 /* ------------------------------------------------------------------ metro */
 
 const metro = (): ReadonlyArray<DistrictLayer> => [
-  createLayer('metro', 'far', 1_200, FAR_HEIGHT, FAR_SCALE, (paint) => {
+  createLayer('metro', 'far', 1_200, FAR_HEIGHT, (paint) => {
     const cars = Array.from({ length: 3 }, (_, car) => {
       const x = 60 + car * 372;
       return [
@@ -549,7 +546,7 @@ const metro = (): ReadonlyArray<DistrictLayer> => [
       ].join(''),
     };
   }),
-  createLayer('metro', 'mid', 1_200, WALL_HEIGHT, MID_SCALE, (paint) => {
+  createLayer('metro', 'mid', 1_200, WALL_HEIGHT, (paint) => {
     const tile = (x: number, y: number, w: number, h: number): string => {
       const rows: string[] = [];
       for (let ty = 0; ty < h; ty += 14) rows.push(`M${x} ${y + ty}H${x + w}`);
@@ -625,7 +622,7 @@ const metro = (): ReadonlyArray<DistrictLayer> => [
       ].join(''),
     };
   }),
-  createLayer('metro', 'near', 1_300, WALL_HEIGHT, NEAR_SCALE, (paint) => {
+  createLayer('metro', 'near', 1_300, WALL_HEIGHT, (paint) => {
     const pillar = (x: number): string =>
       [
         rect(
@@ -690,7 +687,7 @@ const metro = (): ReadonlyArray<DistrictLayer> => [
       ].join(''),
     };
   }),
-  createLayer('metro', 'floor', 600, FLOOR_HEIGHT, PLANE_SCALE, (paint) => ({
+  createLayer('metro', 'floor', 600, FLOOR_HEIGHT, (paint) => ({
     backdrop: rect(0, 0, 600, FLOOR_HEIGHT, '#1b3f4d'),
     tiled: [
       ...Array.from({ length: 10 }, (_, i) =>
@@ -723,7 +720,7 @@ const metro = (): ReadonlyArray<DistrictLayer> => [
       rect(0, 12, 600, 4.4, '#0e2731'),
     ].join(''),
   })),
-  createLayer('metro', 'ceiling', 600, CEILING_HEIGHT, PLANE_SCALE, (paint) => ({
+  createLayer('metro', 'ceiling', 600, CEILING_HEIGHT, (paint) => ({
     tiled: [
       rect(0, 0, 600, 14, '#123039') + rect(0, 12, 600, 4, '#2d6871'),
       ...[0, 1].map(
@@ -741,7 +738,7 @@ const metro = (): ReadonlyArray<DistrictLayer> => [
 /* ------------------------------------------------------------------ parcel depot */
 
 const depot = (): ReadonlyArray<DistrictLayer> => [
-  createLayer('depot', 'far', 1_200, FAR_HEIGHT, FAR_SCALE, (paint) => ({
+  createLayer('depot', 'far', 1_200, FAR_HEIGHT, (paint) => ({
     backdrop: rect(
       0,
       0,
@@ -793,7 +790,7 @@ const depot = (): ReadonlyArray<DistrictLayer> => [
       rect(0, 392, 1_200, 40, '#18203f'),
     ].join(''),
   })),
-  createLayer('depot', 'mid', 1_200, WALL_HEIGHT, MID_SCALE, (paint) => {
+  createLayer('depot', 'mid', 1_200, WALL_HEIGHT, (paint) => {
     const random = createRandom(64);
     const colors = ['#7a6a86', '#86708a', '#6d6d94', '#8b7a80', '#5f6f98'];
     const box = (x: number, base: number, w: number, h: number): string => {
@@ -837,7 +834,7 @@ const depot = (): ReadonlyArray<DistrictLayer> => [
     };
     return { tiled: [shelf(20, 250), shelf(310, 250), shelf(640, 230), shelf(910, 250)].join('') };
   }),
-  createLayer('depot', 'near', 1_300, WALL_HEIGHT, NEAR_SCALE, (paint) => {
+  createLayer('depot', 'near', 1_300, WALL_HEIGHT, (paint) => {
     const conveyor = (x: number, w: number): string =>
       [
         ...Array.from({ length: Math.floor(w / 74) }, (_, i) => {
@@ -895,7 +892,7 @@ const depot = (): ReadonlyArray<DistrictLayer> => [
       ),
     };
   }),
-  createLayer('depot', 'floor', 600, FLOOR_HEIGHT, PLANE_SCALE, (paint) => ({
+  createLayer('depot', 'floor', 600, FLOOR_HEIGHT, (paint) => ({
     backdrop: rect(0, 0, 600, FLOOR_HEIGHT, '#232d58'),
     tiled: [
       ...Array.from({ length: 4 }, (_, i) =>
@@ -924,7 +921,7 @@ const depot = (): ReadonlyArray<DistrictLayer> => [
       rect(0, 12, 600, 4.4, '#141a3c'),
     ].join(''),
   })),
-  createLayer('depot', 'ceiling', 600, CEILING_HEIGHT, PLANE_SCALE, (paint) => ({
+  createLayer('depot', 'ceiling', 600, CEILING_HEIGHT, (paint) => ({
     tiled: [
       rect(0, 0, 600, 12, '#1b2547') +
         rect(0, 24, 600, 6, '#5e78c0', 1) +
@@ -945,7 +942,7 @@ const depot = (): ReadonlyArray<DistrictLayer> => [
 /* ------------------------------------------------------------------ rooftops at dawn */
 
 const rooftops = (): ReadonlyArray<DistrictLayer> => [
-  createLayer('rooftops', 'far', 1_200, FAR_HEIGHT, FAR_SCALE, (paint) => {
+  createLayer('rooftops', 'far', 1_200, FAR_HEIGHT, (paint) => {
     const random = createRandom(9);
     const towers = (
       base: number,
@@ -1014,7 +1011,7 @@ const rooftops = (): ReadonlyArray<DistrictLayer> => [
       ].join(''),
     };
   }),
-  createLayer('rooftops', 'mid', 1_200, WALL_HEIGHT, MID_SCALE, (paint) => {
+  createLayer('rooftops', 'mid', 1_200, WALL_HEIGHT, (paint) => {
     const roof = (x: number, w: number, y: number, wall: string, cap: string): string => {
       const parts = [
         rect(
@@ -1086,7 +1083,7 @@ const rooftops = (): ReadonlyArray<DistrictLayer> => [
       ].join(''),
     };
   }),
-  createLayer('rooftops', 'near', 1_400, WALL_HEIGHT, NEAR_SCALE, (paint) => {
+  createLayer('rooftops', 'near', 1_400, WALL_HEIGHT, (paint) => {
     const chimney = (x: number, h: number): string =>
       rect(
         x - 17,
@@ -1151,7 +1148,7 @@ const rooftops = (): ReadonlyArray<DistrictLayer> => [
       ].join(''),
     };
   }),
-  createLayer('rooftops', 'floor', 640, FLOOR_HEIGHT, PLANE_SCALE, (paint) => ({
+  createLayer('rooftops', 'floor', 640, FLOOR_HEIGHT, (paint) => ({
     backdrop: rect(0, 0, 640, FLOOR_HEIGHT, '#3a3870'),
     tiled: [
       ...Array.from({ length: 3 }, (_, row) =>
@@ -1186,7 +1183,7 @@ const rooftops = (): ReadonlyArray<DistrictLayer> => [
       rect(0, 12, 640, 4.4, '#272350'),
     ].join(''),
   })),
-  createLayer('rooftops', 'ceiling', 720, CEILING_HEIGHT, PLANE_SCALE, () => ({
+  createLayer('rooftops', 'ceiling', 720, CEILING_HEIGHT, () => ({
     tiled: [
       rect(0, 0, 720, 6, '#33336a'),
       line('M0 6Q180 34 360 6Q540 34 720 6', '#33336a', 2),

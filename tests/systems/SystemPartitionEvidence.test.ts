@@ -566,7 +566,7 @@ describe('system frame partition evidence', () => {
       });
 
       const seed = 'm4-cross-partition-generation-seed';
-      const totalDuration = 5; // remains inside the first LOW beat and retains its accepted spawn
+      const totalDuration = 4.4; // the look-ahead still ends inside the first LOW beat
       const runMotion = TEST_RUN_MOTION;
 
       const runPolicyStream = (schedule: FrameSchedule) => {

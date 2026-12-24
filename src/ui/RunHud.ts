@@ -47,6 +47,7 @@ export class RunHud {
   private readonly stopPill: GameObjects.NineSlice;
   private readonly stopText: GameObjects.Text;
   private shownDistance = Number.NEGATIVE_INFINITY;
+  private shownBeaten = false;
   private shownStopDistance = Number.NEGATIVE_INFINITY;
   private shown: Partial<RunHudState> = {};
 
@@ -100,8 +101,12 @@ export class RunHud {
       this.shownDistance = state.runDistance;
       this.distance.setText(formatMeters(state.runDistance));
       const beaten = state.bestDistance > 0 && state.runDistance > state.bestDistance;
-      this.distance.setColor(beaten ? UI_COLORS.gold : UI_COLORS.white);
-      if (beaten) this.best.setText(GAME_TEXT.newRecord);
+      // Both calls redraw their text, so they only run when the record falls or a new run starts.
+      if (beaten !== this.shownBeaten) {
+        this.shownBeaten = beaten;
+        this.distance.setColor(beaten ? UI_COLORS.gold : UI_COLORS.white);
+        if (beaten) this.best.setText(GAME_TEXT.newRecord);
+      }
     }
     if (state.bestDistance !== this.shown.bestDistance) {
       this.best.setText(

@@ -14,6 +14,8 @@ const GROUND_EFFECT_HEIGHT = 150;
 
 export interface CourierTrail {
   readonly grounded: boolean;
+  /** True only in the frame that touches the street after a flight. */
+  readonly landed: boolean;
   readonly streetY: number;
   readonly thrusting: boolean;
   readonly x: number;
@@ -27,6 +29,7 @@ export class RunEffects {
   private readonly bursts: Emitter;
   private readonly confetti: Emitter;
   private readonly dust: Emitter;
+  private readonly dustBursts: Emitter;
   private readonly exhaust: Emitter;
   private readonly exhaustFloor: GameObjects.Particles.ParticleBounds;
   private readonly hearts: Emitter;
@@ -37,7 +40,6 @@ export class RunEffects {
   private readonly splash: Emitter;
   private readonly streaks: Emitter;
   private readonly twinkles: Emitter;
-  private grounded = true;
   private nextPopup = 0;
   private nextRing = 0;
 
@@ -52,7 +54,8 @@ export class RunEffects {
         .setDepth(depth);
     const size = (start: number, end: number) => ({ start: ART_UNIT * start, end: ART_UNIT * end });
 
-    this.shadow = addArt(scene, 'shadow', -3);
+    // Hidden until the first `follow` places it below the courier.
+    this.shadow = addArt(scene, 'shadow', -3).setVisible(false);
     this.exhaust = emitter('spark', -2, {
       alpha: { start: 1, end: 0 },
       bounce: 0.4,
@@ -82,6 +85,15 @@ export class RunEffects {
       lifespan: { min: 240, max: 440 },
       scale: size(0.25, 0.85),
       speedX: { min: -420, max: 80 },
+      speedY: { min: -90, max: -10 },
+      tint: DUST_TINTS,
+    });
+    // Bursts need their own emitter: `explode` permanently ends the flow of a streaming one.
+    this.dustBursts = emitter('puff', -2, {
+      alpha: { start: 0.6, end: 0 },
+      lifespan: { min: 260, max: 480 },
+      scale: size(0.25, 0.9),
+      speedX: { min: -420, max: 120 },
       speedY: { min: -90, max: -10 },
       tint: DUST_TINTS,
     });
@@ -151,7 +163,7 @@ export class RunEffects {
   }
 
   /** Continuous effects that follow the courier: jet, stirred dust, footfall and shadow. */
-  follow({ grounded, streetY, thrusting, x, y }: Readonly<CourierTrail>): void {
+  follow({ grounded, landed, streetY, thrusting, x, y }: Readonly<CourierTrail>): void {
     const jetX = x + NOZZLE.x;
     this.exhaust.setPosition(jetX, y + NOZZLE.y);
     this.exhaustFloor.bounds.height = streetY + 6 - this.exhaustFloor.bounds.y;
@@ -162,10 +174,10 @@ export class RunEffects {
     this.toggle(this.smoke, thrusting);
     this.toggle(this.splash, thrusting && streetY - y < GROUND_EFFECT_HEIGHT);
     this.toggle(this.dust, grounded);
-    if (grounded && !this.grounded) this.splash.explode(7, x - 6, streetY + 3);
-    this.grounded = grounded;
+    if (landed) this.dustBursts.explode(7, x - 6, streetY + 3);
     const height = Math.max(0, streetY - 28 - y);
     this.shadow
+      .setVisible(true)
       .setPosition(x - 2, streetY + 5)
       .setScale(ART_UNIT * Math.max(0.35, 0.95 - height / 520), ART_UNIT * 0.8)
       .setAlpha(Math.max(0.2, 0.9 - height / 420));
@@ -219,7 +231,7 @@ export class RunEffects {
   death(x: number, y: number): void {
     this.stopTrail();
     this.bursts.explode(46, x, y);
-    this.splash.explode(16, x, y);
+    this.dustBursts.explode(16, x, y);
     this.ring(x, y, 0xffffff, 2.4);
     this.scene.cameras.main.shake(320, 0.006);
     this.scene.cameras.main.flash(110, 255, 235, 220, false);
@@ -237,6 +249,7 @@ export class RunEffects {
       this.bursts,
       this.confetti,
       this.dust,
+      this.dustBursts,
       this.exhaust,
       this.hearts,
       this.smoke,
