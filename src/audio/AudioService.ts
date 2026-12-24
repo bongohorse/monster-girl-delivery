@@ -1,3 +1,4 @@
+import { publicAssetUrl } from '../core/PublicAsset';
 import soundSprite from './soundSprite.json';
 
 export type SoundCue = Exclude<keyof typeof soundSprite.effects, SoundLoop>;
@@ -6,7 +7,6 @@ type SoundLoop = 'beam' | 'hum' | 'jet';
 /** `calm` keeps the theme muffled behind menus and results; `run` opens it up and adds the groove. */
 export type MusicMood = 'calm' | 'run';
 
-const AUDIO_PATH = 'assets/audio';
 const SOUND_FILES = ['effects', 'music-groove', 'music-melody'] as const;
 type SoundFile = (typeof SOUND_FILES)[number];
 
@@ -91,7 +91,7 @@ export class AudioService {
     if (this.files) return;
     this.files = new Map(
       SOUND_FILES.map((name) => {
-        const file = this.environment.fetchFile(`${AUDIO_PATH}/${name}.mp3`);
+        const file = this.environment.fetchFile(publicAssetUrl(`audio/${name}.mp3`));
         // `connect` handles the failure; this only keeps it from surfacing as unhandled before.
         file.catch(() => undefined);
         return [name, file];

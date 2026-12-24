@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { createAssetRevision } from '../scripts/assets/AssetRevision.ts';
 
 const readGitCommit = () => {
   const ciCommit = process.env.GITHUB_SHA?.trim();
@@ -17,5 +18,6 @@ const readGitCommit = () => {
 };
 
 export const createBuildDefines = () => ({
+  __MGD_ASSET_REVISION__: JSON.stringify(createAssetRevision()),
   __MGD_BUILD_COMMIT__: JSON.stringify(readGitCommit()),
 });

@@ -1,8 +1,8 @@
 import type { GameObjects, Scene } from 'phaser';
+import { publicAssetUrl } from '../core/PublicAsset';
 
 /** Shipped artwork below `public/assets/art`, rendered by `scripts/art/build.ts`. */
 export const ART_ATLAS_KEY = 'mgd-art';
-const ART_PATH = 'assets/art';
 /** Atlas pixels per logical unit: sharp on a 1,200 pixel high phone panel. The build uses it too. */
 export const ART_ATLAS_SCALE = 2.5;
 /** Scale that shows an atlas sprite at its designed size in logical units. */
@@ -66,19 +66,21 @@ export const residentFrame = (index: number, _mood: ResidentMood): string =>
 /** Two mines share one hitbox and one danger; the face only varies the picture. */
 export const MINES = ['spike-mine', 'spike-mine-jaw'] as const;
 
+const art = (file: string): string => publicAssetUrl(`art/${file}`);
+
 /** Loaded before the loading screen appears, because it shows them. */
 export const loadTitleArt = (scene: Scene): void => {
-  scene.load.image(ART_HERO_KEY, `${ART_PATH}/hero.webp`);
-  scene.load.image(ART_LOGO_KEY, `${ART_PATH}/logo.webp`);
+  scene.load.image(ART_HERO_KEY, art('hero.webp'));
+  scene.load.image(ART_LOGO_KEY, art('logo.webp'));
 };
 
 export const loadGameArt = (scene: Scene): void => {
-  scene.load.atlas(ART_ATLAS_KEY, `${ART_PATH}/sprites.webp`, `${ART_PATH}/sprites.json`);
-  scene.load.atlas(SCENERY_ATLAS_KEY, `${ART_PATH}/scenery.webp`, `${ART_PATH}/scenery.json`);
-  scene.load.image(ART_GATE_KEY, `${ART_PATH}/gate.webp`);
+  scene.load.atlas(ART_ATLAS_KEY, art('sprites.webp'), art('sprites.json'));
+  scene.load.atlas(SCENERY_ATLAS_KEY, art('scenery.webp'), art('scenery.json'));
+  scene.load.image(ART_GATE_KEY, art('gate.webp'));
   for (const district of DISTRICTS) {
     for (const layer of DISTRICT_LAYERS) {
-      scene.load.image(districtLayerKey(district, layer), `${ART_PATH}/${district}-${layer}.webp`);
+      scene.load.image(districtLayerKey(district, layer), art(`${district}-${layer}.webp`));
     }
   }
 };
