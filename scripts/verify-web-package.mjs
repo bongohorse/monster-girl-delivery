@@ -24,14 +24,18 @@ for (const script of scripts) {
 }
 
 const manifest = JSON.parse(readAsset('./manifest.webmanifest').toString('utf8'));
+assert.equal(manifest.name, 'Monster Girl Delivery');
 assert.equal(manifest.short_name, 'MGD');
 for (const key of ['id', 'start_url', 'scope']) assert.equal(manifest[key], './', key);
 assert.equal(manifest.display, 'fullscreen');
+assert.equal(manifest.display_override[0], 'fullscreen');
 assert(manifest.display_override.includes('standalone'), 'Missing standalone fallback');
 assert.equal(manifest.orientation, 'landscape');
+assert.equal(manifest.prefer_related_applications, false);
 for (const size of [192, 512]) {
   const icon = manifest.icons.find((candidate) => candidate.sizes === `${size}x${size}`);
   assert(icon, `Missing ${size}px install icon`);
+  assert.equal(icon.type, 'image/png');
   const bytes = readAsset(icon.src);
   assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'Invalid PNG');
   assert.equal(bytes.readUInt32BE(16), size, 'Wrong PNG width');

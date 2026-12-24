@@ -1,31 +1,75 @@
 name: CI
 
+# One pipeline: "scope" decides what a change needs, every other job runs only when it is needed.
+# "CI passed" is the only check main requires, so jobs can be renamed or skipped freely.
+
 on:
   pull_request:
   push:
     branches:
       - main
+    # Documentation alone starts nothing on main. Pull requests need the run to report "CI passed".
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'LICENSE'
+      - '.github/ISSUE_TEMPLATE/**'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-jobs:
-  validate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+# A new push replaces the running check of a pull request. Runs on main publish, so they finish in order.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
 
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.scope.outputs.code }}
+      web: ${{ steps.scope.outputs.web }}
+      publish: ${{ steps.scope.outputs.publish }}
+      android: ${{ steps.scope.outputs.android }}
+      assets: ${{ steps.scope.outputs.assets }}
+      release: ${{ steps.scope.outputs.release }}
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
+      - name: Check out complete history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
 
-      - name: Install dependencies
+      - name: Decide which checks this change needs
+        id: scope
+        shell: bash
+        run: bun scripts/ci-scope.ts | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+
+  validate:
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install locked dependencies
         run: bun install --frozen-lockfile
 
       - name: Check formatting and lint
@@ -34,57 +78,162 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
 
+      - name: Check that the version can become an Android release
+        run: node scripts/android-release-version.mjs "v$(node -p "require('./package.json').version")"
+
       - name: Test
         run: bun run test
 
-      - name: Build
-        run: bun run build
-
-      - name: Prepare asset preview evidence
-        run: bun scripts/assets/ci-previews.ts
-
-      - name: Upload asset previews
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: asset-previews-linux-${{ github.sha }}
-          path: reports/assets/ci-previews/
-          if-no-files-found: error
-          retention-days: 14
-
-  assets-windows:
-    runs-on: windows-latest
+  web:
+    needs: scope
+    if: needs.scope.outputs.web == 'true'
+    runs-on: ubuntu-latest
     timeout-minutes: 10
-
+    env:
+      MGD_CHROME_PATH: /usr/bin/google-chrome
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
 
       - name: Install locked dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build complete runtime assets
-        run: bun run assets:build
-
-      - name: Prepare and validate asset previews
-        run: bun scripts/assets/ci-previews.ts
-
       - name: Build production web app
         run: bun run build
 
       - name: Verify production package
         run: |
+          node scripts/verify-web-package.mjs dist
+          bun scripts/assets/check-package.ts dist
+
+      - name: Start the production package in real Chrome
+        run: bun scripts/assets/package-smoke.ts dist
+
+      - name: Play through input, pause and resize in real Chrome
+        run: bun scripts/browser/runtime-smoke.ts
+
+      - name: Upload browser evidence of a failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-failure-${{ github.sha }}
+          path: reports/browser-runtime-smoke/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload reviewable web package
+        if: github.event_name == 'pull_request' && needs.scope.outputs.publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pages-preview-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.scope.outputs.publish == 'true'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: dist
+
+  assets:
+    needs: scope
+    if: github.event_name == 'pull_request' && needs.scope.outputs.assets == 'true'
+    strategy:
+      matrix:
+        os: [ubuntu, windows]
+    runs-on: ${{ matrix.os }}-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Prepare and validate asset previews
+        run: bun scripts/assets/ci-previews.ts
+
+      - name: Build and verify the production package on Windows
+        if: matrix.os == 'windows'
+        run: |
+          bun run build
           bun scripts/verify-web-package.mjs dist
           bun scripts/assets/check-package.ts dist
 
-      - name: Upload Windows asset evidence
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - name: Upload asset previews
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: asset-previews-windows-${{ github.sha }}
+          name: asset-previews-${{ matrix.os }}-${{ github.sha }}
           path: reports/assets/ci-previews/
           if-no-files-found: error
           retention-days: 14
+
+  android:
+    needs: scope
+    if: github.event_name == 'pull_request' && needs.scope.outputs.android == 'true'
+    uses: ./.github/workflows/android-ci.yml
+
+  passed:
+    name: CI passed
+    needs: [scope, validate, web, assets, android]
+    # A skipped job counts as passed on GitHub, so this one must run even after a failure or a cancel.
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every needed check
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+
+  deploy:
+    needs: [scope, validate, web]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.scope.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Require Actions publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          BUILD_TYPE="$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq '.build_type')"
+          if [ "$BUILD_TYPE" != workflow ]; then
+            echo '::error::Set Settings → Pages → Source to GitHub Actions. Branch/Jekyll publishing must be disabled.'
+            exit 1
+          fi
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - name: Deploy GitHub Pages artifact
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  release:
+    needs: [scope, validate, web]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.scope.outputs.release == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/android-release.yml
+    secrets: inherit

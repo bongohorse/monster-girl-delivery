@@ -1,16 +1,28 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"],
-  "dependencyDashboard": true,
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigestsToSemver"],
+  "dependencyDashboard": { "enabled": true },
   "labels": ["dependencies"],
   "rangeStrategy": "auto",
-  "rebaseWhen": "behind-base-branch",
+  "schedule": ["* * * * 1"],
+  "updateNotScheduled": false,
+  "rebaseWhen": "conflicted",
   "prConcurrentLimit": 5,
   "prHourlyLimit": 2,
   "packageRules": [
     {
       "matchUpdateTypes": ["patch", "minor"],
-      "groupName": "non-major dependencies"
+      "groupName": "web dependencies"
+    },
+    {
+      "matchManagers": ["gradle", "gradle-wrapper"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "Android dependencies"
+    },
+    {
+      "matchPackageNames": ["@capacitor/**"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "Android dependencies"
     },
     {
       "matchManagers": ["github-actions"],

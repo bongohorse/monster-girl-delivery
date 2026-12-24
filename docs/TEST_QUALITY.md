@@ -58,7 +58,7 @@ Use the smallest evidence set that can actually support the claim.
 | Fixed-seed/replay evidence | Gameplay randomness/generation changes or a randomized failure is investigated | deterministic logic contains no seeded behavior |
 | Coverage audit | The task is explicitly auditing blind spots, a critical area is poorly understood after structural change, or review needs to locate unexercised source paths | every PR, or to satisfy an arbitrary percentage |
 | Mutation/fault-injection audit | The task claims to prove that critical tests detect plausible regressions, or review identifies credible test/implementation coupling that ordinary behavioral evidence does not resolve | every feature/fix PR, or to chase a mutation score |
-| Browser runtime smoke | Browser/Phaser/DOM/canvas/input/resize/lifecycle integration changes, including paths covered by the browser-smoke workflow; manually dispatch it when an integration-relevant change falls outside those path filters | pure simulation/generation/math logic changes |
+| Browser runtime smoke | Browser/Phaser/DOM/canvas/input/resize/lifecycle integration changes, and every change to the shipped game; CI's `web` job runs it | pure simulation/generation/math logic changes |
 | Test-order/isolation stability audit | Investigating flakes/global-state coupling, changing Vitest isolation/pool behavior, or changing shared test infrastructure in a way that could create order dependence | every normal PR |
 | Performance/work-counter/device profiling | The PR makes a performance/work-cost claim or changes a hot path whose acceptance requires cost evidence | a behavior-only mutation survives while output remains equivalent |
 | Manual/real-device evidence | Acceptance concerns game feel, visual quality, real touch ergonomics, browser chrome/safe areas, real device lifecycle, thermal/GPU behavior, or other hardware-dependent outcomes | deterministic Node or headless-browser behavior is already sufficient |
@@ -111,7 +111,7 @@ There is no repository-wide target mutation score.
 
 Node/Vitest is the deterministic authority for pure gameplay rules. The browser smoke owns integration that only a browser can establish, not simulation truth.
 
-The browser-smoke workflow should be green when its path filters apply. Manually dispatch it when a change has browser-integration risk that the path filter does not capture.
+CI's `web` job runs the browser smoke for every change to the shipped game. Run `CI` by hand on a branch when another change has browser-integration risk. Locally: `MGD_CHROME_PATH=/path/to/chrome bun scripts/browser/runtime-smoke.ts`.
 
 Headless browser success does not establish:
 
@@ -189,7 +189,7 @@ Normal PR CI remains:
 1. Biome;
 2. TypeScript;
 3. Vitest;
-4. production build.
+4. production build and browser smoke when the shipped game changed.
 
 Coverage is available separately through the manually triggered **Coverage audit** GitHub Actions workflow. It uses the locked dependency graph, runs coverage on the pinned Bun version, and uploads the full `coverage/` directory as an artifact.
 
