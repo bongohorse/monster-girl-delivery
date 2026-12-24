@@ -3,6 +3,7 @@ package com.bongohorse.monstergirldelivery;
 import android.os.Bundle;
 import android.webkit.URLUtil;
 
+import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -20,6 +21,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(EvidenceExportPlugin.class);
         super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
         installEvidenceDownloadHandler();
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override

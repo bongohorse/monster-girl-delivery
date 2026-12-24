@@ -4,7 +4,7 @@ MGD keeps Phaser/Vite TypeScript as the gameplay authority and uses Capacitor on
 
 ## Identity
 
-- Capacitor: `8.7.2`
+- Capacitor: `9.2.1`
 - Android Gradle Plugin: `9.5.3`
 - Gradle wrapper: `9.9.4`
 - app name: `MGD`
@@ -19,7 +19,7 @@ The appended user-agent marker makes Capacitor/WebView captures distinguishable 
 
 ## Local workflow
 
-Capacitor 8 requires current Android tooling. The official environment guide requires Android Studio plus an Android SDK; this project targets API 36 and supports API 24+ through Capacitor's generated Android configuration.
+Capacitor 9 requires Node 24 or newer and current Android tooling. The official environment guide requires Android Studio plus an Android SDK; this project compiles against and targets API 37 and supports API 26+ (Android 8) through Capacitor's generated Android configuration.
 
 - `bun install`
 - `bun run android:sync` builds Vite and syncs `dist/` into Android.
