@@ -468,13 +468,72 @@ const createSky = async (): Promise<Raster> => {
 
 /** Drop of the garland; both rope ends sit at the same height, so it repeats without a seam. */
 const GARLAND_HEIGHT = 53;
-/** Paper lanterns stay darker than coins. */
-const GARLAND_LIGHT: Point3 = [0.64, 0.56, 0.78];
+/** Reach of the light around a lantern, and the room it needs below the garland. */
+const LANTERN_GLOW = { alpha: 0.62, color: [255, 158, 66], reach: 13 } as const;
+/** The middle of the paper, where the flame stands, is nearly white. */
+const LANTERN_FLAME = [255, 240, 186] as const;
+
+/** Soft copy of a mask; three passes of a box come close to a round blur. The strip repeats. */
+const blurStrip = (mask: Float32Array, width: number, height: number, radius: number) => {
+  const size = radius * 2 + 1;
+  let from = mask;
+  for (let pass = 0; pass < 3; pass += 1) {
+    const rows = new Float32Array(mask.length);
+    const next = new Float32Array(mask.length);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        let sum = 0;
+        for (let d = -radius; d <= radius; d += 1) {
+          sum += from[y * width + ((x + d + width) % width)] ?? 0;
+        }
+        rows[y * width + x] = sum / size;
+      }
+    }
+    for (let x = 0; x < width; x += 1) {
+      for (let y = 0; y < height; y += 1) {
+        let sum = 0;
+        for (let d = Math.max(-radius, -y); d <= Math.min(radius, height - 1 - y); d += 1) {
+          sum += rows[(y + d) * width + x] ?? 0;
+        }
+        next[y * width + x] = sum / size;
+      }
+    }
+    from = next;
+  }
+  return from;
+};
+
+/** The painting shows the lanterns unlit: their paper starts to shine and light falls around them. */
+const lightLanterns = (garland: Raster, pixelsPerUnit: number): Raster => {
+  const { width } = garland;
+  const height = garland.height + Math.round(LANTERN_GLOW.reach * pixelsPerUnit);
+  const strip = Buffer.alloc(width * height * 4);
+  garland.data.copy(strip);
+  const paper = new Float32Array(width * height);
+  for (let i = 0; i < paper.length; i += 1) {
+    const [r = 0, , b = 0, alpha = 0] = strip.subarray(i * 4, i * 4 + 4);
+    if (alpha > 200 && r > 110 && r > b * 1.35) paper[i] = 1;
+  }
+  const flame = blurStrip(paper, width, height, Math.round(1.6 * pixelsPerUnit));
+  const light = blurStrip(paper, width, height, Math.round(3.6 * pixelsPerUnit));
+  const glow = Buffer.alloc(strip.length);
+  for (let i = 0; i < paper.length; i += 1) {
+    const heat = paper[i] === 1 ? Math.min(1, 0.16 + (flame[i] ?? 0) ** 2 * 0.72) : 0;
+    for (let c = 0; c < 3; c += 1) {
+      const color = strip[i * 4 + c] ?? 0;
+      strip[i * 4 + c] = Math.round(color + ((LANTERN_FLAME[c] ?? 0) - color) * heat);
+      glow[i * 4 + c] = LANTERN_GLOW.color[c] ?? 0;
+    }
+    glow[i * 4 + 3] = Math.round(Math.min(1, (light[i] ?? 0) * 2) * LANTERN_GLOW.alpha * 255);
+  }
+  return overRaster({ data: glow, height, width }, { data: strip, height, width });
+};
 
 const createGarland = async (): Promise<Raster> => {
   const garland = trimRaster(await loadPainted('oldtown/garland'));
-  const scale = (GARLAND_HEIGHT * DISTRICT_LAYER_SCALES.ceiling) / garland.height;
-  return tintRaster(await resizeRaster(garland, scale), GARLAND_LIGHT);
+  const pixelsPerUnit = DISTRICT_LAYER_SCALES.ceiling;
+  const scale = (GARLAND_HEIGHT * pixelsPerUnit) / garland.height;
+  return lightLanterns(await resizeRaster(garland, scale), pixelsPerUnit);
 };
 
 /** Tiled strips of the old town, keyed by their layer. */

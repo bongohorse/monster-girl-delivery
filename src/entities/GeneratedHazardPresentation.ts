@@ -13,6 +13,7 @@ import {
   type TelegraphedHazardSimulationState,
 } from '../hazards/TelegraphedHazardSimulation';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
+import { MissileSmoke, type SmokeSource } from './MissileSmoke';
 import { MoltenSpikePresentation } from './MoltenSpikePresentation';
 import { PrototypeHazardPresentation } from './PrototypeHazardPresentation';
 import { PrototypeLaserPresentation } from './PrototypeLaserPresentation';
@@ -23,6 +24,8 @@ import {
 
 interface ActiveHazardPresentation {
   readonly presentation: PrototypeHazardPresentation;
+  /** Where the smoke of its rocket ends so far. */
+  smokeEnd: Readonly<SmokeSource> | null;
 }
 
 /** Synchronizes temporary Phaser graphics to the authoritative logical generated-spawn window. */
@@ -30,11 +33,13 @@ export class GeneratedHazardPresentation {
   private readonly active = new Map<string, ActiveHazardPresentation>();
   private readonly spikeActive = new Map<string, MoltenSpikePresentation>();
   private readonly laserActive = new Map<string, PrototypeLaserPresentation>();
+  private readonly smoke: MissileSmoke;
   private readonly zapperPresentation: PrototypeZapperPresentation;
   private readonly zapperSpawns: LogicalHazardSpawnInstance[] = [];
   private destroyed = false;
 
   constructor(private readonly scene: Scene) {
+    this.smoke = new MissileSmoke(scene);
     this.zapperPresentation = new PrototypeZapperPresentation(scene);
   }
 
@@ -92,7 +97,10 @@ export class GeneratedHazardPresentation {
       let active = this.active.get(identity);
 
       if (!active) {
-        active = { presentation: new PrototypeHazardPresentation(this.scene, spawn) };
+        active = {
+          presentation: new PrototypeHazardPresentation(this.scene, spawn),
+          smokeEnd: null,
+        };
         this.active.set(identity, active);
       }
 
@@ -103,7 +111,17 @@ export class GeneratedHazardPresentation {
         verticalProjection,
         getPrototypeMissileLaunchRelativeLeft(telegraphedHazards, spawn),
       );
+      const nozzle = active.presentation.getMissileNozzle();
+      active.smokeEnd =
+        nozzle === null
+          ? null
+          : this.smoke.trail(
+              active.smokeEnd,
+              { runDistance: runState.distance + nozzle.x - playerScreenX, y: nozzle.y },
+              runState.simulationSeconds ?? 0,
+            );
     }
+    this.smoke.render(runState, playerScreenX);
 
     this.zapperPresentation.render(
       this.zapperSpawns,
@@ -175,6 +193,7 @@ export class GeneratedHazardPresentation {
     this.spikeActive.clear();
     this.laserActive.clear();
     this.zapperSpawns.length = 0;
+    this.smoke.destroy();
     this.zapperPresentation.destroy();
   }
 }

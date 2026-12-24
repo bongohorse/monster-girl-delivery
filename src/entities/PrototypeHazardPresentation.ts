@@ -38,12 +38,20 @@ const WARNING_DEPTH = 30;
 const WARNING_INSET = 10;
 const FLAME_FRAMES = 4;
 
+export interface ScreenPlace {
+  readonly x: number;
+  readonly y: number;
+}
+
 /** Warning sign, rocket and exhaust of one missile. */
 class MissileSprites {
   private readonly flame: GameObjects.Image;
   private readonly glow: GameObjects.Image;
   private readonly rocket: GameObjects.Image;
   private readonly sign: GameObjects.Image;
+
+  /** Where the flame ends, while the rocket flies. */
+  nozzle: Readonly<ScreenPlace> | null = null;
 
   constructor(
     scene: Scene,
@@ -63,6 +71,7 @@ class MissileSprites {
   }
 
   hide(): void {
+    this.nozzle = null;
     for (const image of [this.flame, this.glow, this.rocket, this.sign]) image.setVisible(false);
   }
 
@@ -98,6 +107,7 @@ class MissileSprites {
       .setPosition(x + tail * drawnWidth * 0.5, y)
       .setScale(ART_UNIT * 1.3)
       .setVisible(true);
+    this.nozzle = { x: x + tail * drawnWidth * 0.62, y: y + wobble };
   }
 
   destroy(): void {
@@ -278,6 +288,11 @@ export class PrototypeHazardPresentation {
 
     graphics.setPosition(screenHitbox.left, screenHitbox.top);
     graphics.setScale?.(1, projection.scaleY);
+  }
+
+  /** The end of a flying rocket's flame on the screen; `null` for everything else. */
+  getMissileNozzle(): Readonly<ScreenPlace> | null {
+    return this.missile?.nozzle ?? null;
   }
 
   private drawTelegraphedPhase(phase: TelegraphedHazardPhase): void {

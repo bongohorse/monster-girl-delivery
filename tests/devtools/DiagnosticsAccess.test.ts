@@ -48,6 +48,15 @@ describe('DiagnosticsAccess', () => {
     expect(new DiagnosticsAccess(storage).isEnabled()).toBe(false);
   });
 
+  it('switches at once from a keyboard and remembers it', () => {
+    const storage = createStorage();
+    const access = new DiagnosticsAccess(storage);
+    expect(access.toggle()).toBe(true);
+    expect(new DiagnosticsAccess(storage).isEnabled()).toBe(true);
+    expect(access.toggle()).toBe(false);
+    expect(new DiagnosticsAccess(storage).isEnabled()).toBe(false);
+  });
+
   it('keeps ordinary one-finger input unclaimed and three contacts below activation', () => {
     const access = new DiagnosticsAccess(createStorage());
     access.setEligible(true);

@@ -49,6 +49,7 @@ export class RunEffects {
   private readonly hearts: Emitter;
   private readonly popups: GameObjects.Text[];
   private readonly rings: GameObjects.Image[];
+  private readonly scrapeDust: Emitter;
   private readonly shadow: GameObjects.Image;
   private readonly shards: Emitter;
   private readonly smoke: Emitter;
@@ -120,6 +121,16 @@ export class RunEffects {
       scale: size(0.18, 0.6),
       speedX: { min: -300, max: -190 },
       speedY: { min: -60, max: -15 },
+      tint: DUST_TINTS,
+    });
+    // Kicked up ahead of her and left behind as the street runs on.
+    this.scrapeDust = emitter('puff', 1, {
+      alpha: { start: 0.62, end: 0 },
+      frequency: 22,
+      lifespan: { min: 260, max: 520 },
+      scale: size(0.3, 1.15),
+      speedX: { min: -260, max: 60 },
+      speedY: { min: -120, max: -20 },
       tint: DUST_TINTS,
     });
     this.bursts = emitter('spark', EFFECT_DEPTH, {
@@ -357,6 +368,12 @@ export class RunEffects {
     this.dustBursts.explode(9, x, streetY + 3);
   }
 
+  /** Dust along her way while she rolls and slides. */
+  scrape(active: boolean, x: number, streetY: number): void {
+    this.scrapeDust.setPosition(x + 6, streetY + 2);
+    this.toggle(this.scrapeDust, active);
+  }
+
   knock(x: number, y: number): void {
     this.twinkles.explode(8, x, y);
     this.ring(x, y, 0xffffff, 0.6);
@@ -379,6 +396,7 @@ export class RunEffects {
       this.fireballs,
       this.fireBreath,
       this.hearts,
+      this.scrapeDust,
       this.shards,
       this.smoke,
       this.splash,

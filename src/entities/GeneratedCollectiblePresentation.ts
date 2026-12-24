@@ -15,10 +15,12 @@ import { ART_ATLAS_KEY, ART_UNIT, COIN_FRAMES } from './GameArt';
 const GEM_FRAME = 'gem';
 const COIN_SCALE = ART_UNIT * 0.92;
 const GEM_SCALE = ART_UNIT * 0.95;
-/** Coins turn with travelled distance, so they hold still whenever the run does. */
-const SPIN_DISTANCE_PER_FRAME = 18;
-/** Neighbours turn slightly ahead, so a whole formation never shows its thin edges at once. */
-const SPIN_WAVE_DISTANCE = 96;
+/** One full turn, then the coin shows its face for a moment. Follows the clock of the run. */
+const SPIN = { restSeconds: 0.5, turnSeconds: 0.95 } as const;
+/** The painted frames are half a turn; both sides of a coin look the same. */
+const SPIN_FRAMES = COIN_FRAMES.length * 2;
+/** Way along and across the run after which coins turn in step again: a wave runs through a row. */
+const SPIN_WAVE = { along: 310, across: 170 } as const;
 /** Coins lean towards her from here on; the pickup itself stays with the run. */
 const VISIBLE_PULL = { afoot: 92, riding: 210 } as const;
 /** Run distance in which a collected coin flies the rest of the way into her bag. */
@@ -38,6 +40,22 @@ interface CaughtCoin {
   readonly image: GameObjects.Image;
   readonly startDistance: number;
 }
+
+/** Every coin turns once and rests, each a little later than the one before it. */
+export const resolveCoinFrame = (
+  seconds: number,
+  { runDistance, y }: Readonly<{ runDistance: number; y: number }>,
+): (typeof COIN_FRAMES)[number] => {
+  const cycle = SPIN.turnSeconds + SPIN.restSeconds;
+  const late = runDistance / SPIN_WAVE.along + y / SPIN_WAVE.across;
+  const phase = (((seconds / cycle - late) % 1) + 1) % 1;
+  const turned = Math.min(
+    SPIN_FRAMES - 1,
+    Math.floor((phase * cycle * SPIN_FRAMES) / SPIN.turnSeconds),
+  );
+  const resting = phase * cycle >= SPIN.turnSeconds;
+  return COIN_FRAMES[resting ? 0 : turned % COIN_FRAMES.length] ?? COIN_FRAMES[0];
+};
 
 /**
  * Pooled coin sprites from one shared texture set. The accepted coins are matched to sprites only
@@ -103,8 +121,7 @@ export class GeneratedCollectiblePresentation {
         image.setRotation(Math.sin((distance + spawn.runDistance) / 90) * 0.14);
         return;
       }
-      const turn = distance / SPIN_DISTANCE_PER_FRAME + spawn.runDistance / SPIN_WAVE_DISTANCE;
-      const frame = COIN_FRAMES[Math.floor(turn) % COIN_FRAMES.length] ?? COIN_FRAMES[0];
+      const frame = resolveCoinFrame(runState.simulationSeconds ?? 0, spawn);
       if (image.frame?.name !== frame) image.setFrame(frame);
     });
     this.moveCaughtCoins(distance, playerScreenX, catcher?.screenY ?? null);

@@ -60,6 +60,9 @@ export const mirrorHazardPattern = (pattern: Readonly<HazardPattern>): Readonly<
  */
 export const PROTOTYPE_ENCOUNTER_STRETCH_EXPONENT = 0.45;
 
+/** PROTOTYPE speed, as a multiple of the opening one, beyond which encounters stop getting wider. */
+export const PROTOTYPE_ENCOUNTER_WIDEST_AT_SPEED = 2;
+
 /**
  * PROTOTYPE width of every encounter in a fresh run compared to its authored numbers. They were
  * written for a courier who climbed and fell almost twice as hard.
@@ -70,7 +73,9 @@ export const PROTOTYPE_ENCOUNTER_BASE_STRETCH = 1.2;
 export const getEncounterStretch = (scrollSpeed: number): number => {
   const ratio = scrollSpeed / PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed;
   if (!Number.isFinite(ratio) || ratio <= 1) return PROTOTYPE_ENCOUNTER_BASE_STRETCH;
-  const stretch = PROTOTYPE_ENCOUNTER_BASE_STRETCH * ratio ** PROTOTYPE_ENCOUNTER_STRETCH_EXPONENT;
+  const stretch =
+    PROTOTYPE_ENCOUNTER_BASE_STRETCH *
+    Math.min(ratio, PROTOTYPE_ENCOUNTER_WIDEST_AT_SPEED) ** PROTOTYPE_ENCOUNTER_STRETCH_EXPONENT;
   return Math.round(stretch * 100) / 100;
 };
 
@@ -168,7 +173,7 @@ type Catalog = ReadonlyArray<Readonly<HazardPattern>>;
 
 const stretchedCatalogs = new WeakMap<Catalog, Map<number, Catalog>>();
 
-/** Runs change speed about ten times, always during a calm stretch, so each result is kept. */
+/** Encounters widen about ten times in a run, always during a calm stretch; each result is kept. */
 export const stretchEncounterCatalog = (catalog: Catalog, stretch: number): Catalog => {
   if (stretch === 1) return catalog;
   let results = stretchedCatalogs.get(catalog);

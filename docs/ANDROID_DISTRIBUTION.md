@@ -168,9 +168,11 @@ For representative mobile hardware testing, the production runtime contains a hi
 
 Repeat the same four-finger hold after a collision to disable diagnostics. The toggle completes only once retry is ready, even when the hold started during the death aftermath. The enabled state is stored locally on that device and survives app restarts and in-place updates. During a multi-touch attempt, a small safe-area-aware text indicator shows the live finger count and join/hold timers. Red indicates incomplete or invalid input; green indicates a valid four-finger hold. If the join takes too long, a fifth finger touches the screen, or a finger lifts before the hold completes, release all fingers before retrying.
 
+In a browser with a keyboard, **Shift+D** switches the same diagnostics on and off at any time.
+
 The gesture is intentionally unavailable during live gameplay. A normal one-finger tap still retries the run; multi-touch attempts are claimed by the diagnostics recognizer so they cannot accidentally start a new run.
 
-Production diagnostics may change FPS limits, God mode, hazard generation/spawns, wireframes and simulation freeze for testing. Disabling diagnostics restores safe runtime defaults. Performance evidence records `diagnosticsEnabled` explicitly so diagnostic captures cannot be confused with ordinary production play.
+Production diagnostics may change FPS limits, God mode, hazard generation/spawns, wireframes and simulation freeze for testing. `+1K` moves the run on by 1,000 m to look at a later speed or place; such a run does not count as a personal best. Disabling diagnostics restores safe runtime defaults. Performance evidence records `diagnosticsEnabled` explicitly so diagnostic captures cannot be confused with ordinary production play.
 
 The `MEM` diagnostics control runs a #329 heap-trend and frame-time preset: 60 seconds of active
 wall-clock time at 60 FPS with God mode and AUTO hazards. It also reports simulation duration. After

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FIRST_DELIVERY_PROTECTED_INTERVALS } from '../../src/generation/FirstDeliveryRoute';
 import {
   advanceGeneratedHazardStream,
+  clearHazardStream,
   createGeneratedHazardStream,
   PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
   PROTOTYPE_LIVE_RUN_SEED,
@@ -511,6 +512,33 @@ describe('generated hazard stream', () => {
     expect(advanced.scheduledPatternCount).toBe(initial.scheduledPatternCount);
     expect(advanced.spawns).toBe(initial.spawns);
     expect(Object.isFrozen(advanced.spawns)).toBe(true);
+  });
+
+  it('fills up again behind the place where Director tools have cleared it', () => {
+    const context = {
+      catalog: PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG,
+      policy: M5_POLICY_CONFIG,
+      reachability: TEST_REACHABILITY_CONTEXT,
+    };
+    const running = createGeneratedHazardStream('clear', context, TEST_RUN_MOTION);
+    const ahead = running.runDistance + 10_000;
+    const cleared = clearHazardStream(running, ahead);
+    expect(cleared.spawns).toEqual([]);
+    let refilled = cleared;
+    while (refilled.spawns.length === 0 && refilled.runDistance < ahead + 3_000) {
+      refilled = advanceGeneratedHazardStream(
+        refilled,
+        refilled.runDistance + 10,
+        context,
+        TEST_RUN_MOTION,
+        10 / TEST_RUN_MOTION.baseScrollSpeed,
+      );
+    }
+    expect(refilled.spawns.length).toBeGreaterThan(0);
+    const nearest = Math.min(...refilled.spawns.map(({ hitbox }) => hitbox.left));
+    expect(nearest - refilled.runDistance).toBeGreaterThanOrEqual(
+      refilled.schedulingWindow.minimumReactionDistance,
+    );
   });
 
   it('returns the same state without duplicate spawns at repeated run distance', () => {

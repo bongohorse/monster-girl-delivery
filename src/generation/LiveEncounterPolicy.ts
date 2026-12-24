@@ -74,6 +74,8 @@ export interface LiveEncounterPolicyConfig {
   readonly readability: Readonly<EncounterReadabilityBudgetConfig>;
   /** Free flight after every encounter. Time, not distance, so a faster run keeps its air. */
   readonly restSeconds: number;
+  /** Beyond this speed the rest shrinks: a long run gets denser as well as faster. */
+  readonly fullRestSpeedMultiplier: number;
   readonly variety: Readonly<EncounterVarietyPolicy>;
 }
 
@@ -83,8 +85,17 @@ export const PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG: Readonly<LiveEncounterPolic
     pacing: PROTOTYPE_PACING_CONFIG,
     readability: PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG,
     restSeconds: 0.35,
+    fullRestSpeedMultiplier: 2,
     variety: PROTOTYPE_ENCOUNTER_VARIETY_POLICY,
   });
+
+/** Free seconds after an encounter at the speed of `difficulty`; under half of it at triple speed. */
+export const getEncounterRestSeconds = (
+  config: Readonly<LiveEncounterPolicyConfig>,
+  difficulty: Readonly<DifficultySnapshot>,
+): number =>
+  config.restSeconds *
+  Math.min(1, config.fullRestSpeedMultiplier / difficulty.scrollSpeedMultiplier) ** 2;
 
 export interface LiveEncounterPolicyState {
   readonly difficulty: Readonly<DifficultySnapshot>;

@@ -19,10 +19,15 @@ const BOUNDS = Object.freeze({ ceilingY: 28, floorY: 362 });
 const MIDDLE = (BOUNDS.ceilingY + BOUNDS.floorY) / 2;
 const BANK = createPiggyBank(0, BOUNDS);
 const BANK_DISTANCE = BANK.runDistance;
-const [firstInterval, laterIntervals] = PIGGY_BANK_PROTECTED_INTERVALS;
-if (!firstInterval || !laterIntervals?.repeatDistance) throw new Error('Expected both intervals.');
-const { start, end } = firstInterval;
-const { repeatDistance } = laterIntervals;
+/** The stretch kept free for one bank; from the last speed-up on, one interval repeats. */
+const getProtectedInterval = (index: number) => {
+  const last = PIGGY_BANK_PROTECTED_INTERVALS.length - 1;
+  const interval = PIGGY_BANK_PROTECTED_INTERVALS[Math.min(index, last)];
+  if (!interval) throw new Error('Expected protected intervals.');
+  const shift = Math.max(0, index - last) * (interval.repeatDistance ?? 0);
+  return { end: interval.end + shift, start: interval.start + shift };
+};
+const { start, end } = getProtectedInterval(0);
 /** Far enough behind the bank that nothing of it is left on the screen. */
 const GONE = end + 600;
 
@@ -34,6 +39,7 @@ const fly = (
     schedule = STANDARD_FRAME_SCHEDULES['60hz'] as FrameSchedule,
     from = start - 1_500,
     speed = BANK.speed,
+    gravity = 0,
   } = {},
 ) => {
   let state: PrototypeRunState = {
@@ -48,7 +54,7 @@ const fly = (
     elapsed += delta;
     ({ state } = stepPrototypeRun(state, delta, {
       flightBounds: BOUNDS,
-      flightTuning: { gravity: 0, thrust: 0, maxFallVelocity: 0, maxRiseVelocity: 0 },
+      flightTuning: { gravity, thrust: 0, maxFallVelocity: gravity, maxRiseVelocity: 0 },
       hazards: [],
       piggyBanksEnabled: enabled,
       runMotionTuning: { baseScrollSpeed: speed },
@@ -88,14 +94,20 @@ describe('PiggyBank', () => {
   });
 
   it('puts the coins of the burst into the bag, the same ones at every frame rate', () => {
+    // She comes down on the bank and runs on through the coins it has scattered along the street.
+    const seconds = 1.2;
+    const from = BANK_DISTANCE - seconds * BANK.speed;
+    const gravity = (2 * (MIDDLE - BOUNDS.ceilingY)) / seconds ** 2;
     const flights = Object.values(STANDARD_FRAME_SCHEDULES).map((schedule) =>
-      fly(MIDDLE, GONE, { schedule }),
+      fly(BOUNDS.ceilingY, GONE, { from, gravity, schedule }),
     );
     const reference = flights[0];
     if (!reference) throw new Error('Expected frame schedules.');
     const loose = countCollectedCoins(null, getLastBurst(reference.seen));
     expect(loose.count).toBeGreaterThan(10);
-    expect(reference.bag).toBeGreaterThan(loose.value);
+    expect(reference.bag).toBeGreaterThanOrEqual(loose.count);
+    // Before that, its thread fills the bag of a courier who follows it.
+    expect(fly(MIDDLE, BANK_DISTANCE - 100).bag).toBeGreaterThan(20);
     for (const { bag, seen } of flights) {
       expect(getLastBurst(seen)?.collected).toEqual(getLastBurst(reference.seen)?.collected);
       expect(bag).toBe(reference.bag);
@@ -103,14 +115,7 @@ describe('PiggyBank', () => {
   });
 
   it('shares its calm stretch with no parcel and no dragon lantern', () => {
-    const banks = [
-      firstInterval,
-      ...Array.from({ length: 11 }, (_, index) => ({
-        start: laterIntervals.start + index * repeatDistance,
-        end: laterIntervals.end + index * repeatDistance,
-      })),
-    ];
-    for (const bank of banks) {
+    for (const bank of Array.from({ length: 16 }, (_, index) => getProtectedInterval(index))) {
       expect(getDragonLantern(bank.start - 600, BOUNDS).runDistance).toBeGreaterThan(
         bank.end + 600,
       );
@@ -144,15 +149,9 @@ describe('PiggyBank', () => {
   });
 
   it('keeps hazards away from the thread and from the coins on the street', () => {
-    for (const index of [0, 1, 2, 5]) {
+    for (const index of [0, 1, 2, 4, 5, 8]) {
       const bank = createPiggyBank(index, BOUNDS);
-      const interval =
-        index === 0
-          ? firstInterval
-          : {
-              start: laterIntervals.start + (index - 1) * repeatDistance,
-              end: laterIntervals.end + (index - 1) * repeatDistance,
-            };
+      const interval = getProtectedInterval(index);
       const { seen } = fly(MIDDLE, interval.end, {
         from: interval.start - 1_500,
         speed: bank.speed,

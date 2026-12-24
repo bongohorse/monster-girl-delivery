@@ -178,6 +178,14 @@ describe('Foundation M5 death-to-retry flow', () => {
     Reflect.set(foundation, 'deathRetryState', enterPrototypeFailState(result));
     services.input.pressPointer(1, 'touch');
     foundation.update(0, 0);
+    // The finger that was still flying must not skip her fall.
+    expect(getDeathRetryState(foundation).phase).toBe('fail-state');
+    services.input.releasePointer(1);
+    for (let frame = 0; frame < 12; frame += 1) foundation.update(0, 50);
+    expect(getDeathRetryState(foundation).phase).toBe('fail-state');
+
+    services.input.pressPointer(1, 'touch');
+    foundation.update(0, 0);
     expect(getDeathRetryState(foundation).phase).toBe('retry-ready');
     expect(showcase.showResult).toHaveBeenLastCalledWith(result, 4, true);
     expect(getRunState(foundation).finalResult).toBe(result);

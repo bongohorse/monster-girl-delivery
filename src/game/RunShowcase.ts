@@ -29,6 +29,18 @@ export interface RunShowcaseServices {
   readonly save: SaveManager;
 }
 
+/** What a crashed courier is doing in this frame. */
+export interface CrashMoment {
+  /** How often she has hit the street so far. */
+  readonly impacts: number;
+  /** The falling thing has reached her head. */
+  readonly knocked: boolean;
+  /** Where the picture is by now; the run itself has ended before. */
+  readonly runDistance: number;
+  /** She rolls or slides along the street. */
+  readonly scraping: boolean;
+}
+
 export interface RunShowcaseFrame {
   /** Screen places of the hazards the blast of a dragon has just destroyed. */
   readonly blastPoints: ReadonlyArray<ScreenPoint>;
@@ -38,7 +50,7 @@ export interface RunShowcaseFrame {
   readonly courierX: number;
   readonly courierY: number;
   /** Aftermath of the hit: contacts with the street and the thing that lands on her head. */
-  readonly crash: Readonly<{ impacts: number; knocked: boolean }> | null;
+  readonly crash: Readonly<CrashMoment> | null;
   readonly deliveryRoute: Readonly<ParcelDeliveryRoute> | undefined;
   /** The mouth of a dragon that is breathing fire right now. */
   readonly fire: Readonly<DragonMouth> | null;
@@ -150,6 +162,7 @@ export class RunShowcase {
     this.countedDeliveries = 0;
     this.crashImpacts = 0;
     this.crashKnocked = false;
+    this.effects.scrape(false, 0, 0);
     this.hud.setRunning(true);
     this.services.audio.setMood('run', 0);
     this.services.audio.play('start');
@@ -172,7 +185,17 @@ export class RunShowcase {
     this.services.audio.setThrust(moving && frame.thrusting);
     this.breatheFire(moving ? frame.fire : null);
     this.playHazards(running ? frame.soundscape : SILENT_SOUNDSCAPE);
-    if (frame.crash) this.playCrash(frame.crash, courierX, courierY, streetY);
+    if (frame.crash) {
+      this.playCrash(frame.crash, courierX, courierY, streetY);
+      // The mark stands in the street, so it moves on with it while she slides.
+      this.recordMark.render(
+        this.bestBeforeRun,
+        frame.crash.runDistance,
+        courierX,
+        streetY,
+        this.recordPassed,
+      );
+    }
     if (!running) return;
 
     if (this.observed) {
@@ -329,7 +352,7 @@ export class RunShowcase {
   }
 
   private playCrash(
-    { impacts, knocked }: Readonly<{ impacts: number; knocked: boolean }>,
+    { impacts, knocked, scraping }: Readonly<CrashMoment>,
     courierX: number,
     courierY: number,
     streetY: number,
@@ -344,6 +367,7 @@ export class RunShowcase {
       this.services.haptics.play('bonk');
       this.effects.knock(courierX + RESTING_HEAD.x, courierY + RESTING_HEAD.y - 14);
     }
+    this.effects.scrape(scraping, courierX, streetY);
     this.crashImpacts = impacts;
     this.crashKnocked = knocked;
   }

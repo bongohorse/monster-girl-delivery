@@ -11,19 +11,22 @@ import type { RunMotionState } from './RunMotionSimulation';
 import type { VerticalFlightTrajectory } from './VerticalFlightSimulation';
 
 /**
- * PROTOTYPE flight of the dragon, measured from the Director's reference recording (2026-12-24). It
- * climbs on its own, slowly, and dives while the screen is held: ceiling to street in 0.7 seconds,
- * back up in 1.5. `gravity` pulls it down in a dive, `thrust` is what lifts it when released.
+ * PROTOTYPE flight of the dragon. It climbs on its own and dives while the screen is held: ceiling
+ * to street in 0.7 seconds as in the Director's reference recording, back up in 0.9 because the
+ * recorded climb felt too slow in play. `gravity` pulls it down in a dive, `thrust` lifts it when
+ * released.
  */
 export const PROTOTYPE_DRAGON_FLIGHT_TUNING: Readonly<FlightTuningValues> = Object.freeze({
   gravity: 2_100,
-  thrust: 2_800,
+  thrust: 3_400,
   maxFallVelocity: 620,
-  maxRiseVelocity: 250,
+  maxRiseVelocity: 420,
 });
 
 /** One press is one breath of fire, as long as a dive takes. The next one needs a new press. */
 export const PROTOTYPE_DRAGON_BREATH_SECONDS = 0.7;
+/** Then the dragon has to draw breath, so the fire opens a gap instead of clearing every wave. */
+export const PROTOTYPE_DRAGON_RECHARGE_SECONDS = 1.1;
 
 /** What the fire reaches from the courier's position: ahead of the dragon's mouth, at its height. */
 export const DRAGON_FIRE_EXTENTS: Readonly<PrototypePlayerCollisionExtents> = Object.freeze({
@@ -48,7 +51,10 @@ export const resolveFlightControl = (
     ? { flightTuning: PROTOTYPE_DRAGON_FLIGHT_TUNING, thrustHeld: !held }
     : { flightTuning, thrustHeld: held };
 
-/** Lights the fire with a press and makes the dragon draw breath again when the finger lifts. */
+/**
+ * Lights the fire with a press. Holding on through the recharge lights it as soon as the dragon has
+ * its breath back, but one hold never burns twice.
+ */
 export const stepDragonBreath = (
   mount: Readonly<DragonMountRunState>,
   held: boolean,
@@ -59,12 +65,15 @@ export const stepDragonBreath = (
       ? mount
       : Object.freeze({ ...mount, breathEndsAtSeconds: null });
   }
-  return mount.breathEndsAtSeconds === null
-    ? Object.freeze({
-        ...mount,
-        breathEndsAtSeconds: simulationSeconds + PROTOTYPE_DRAGON_BREATH_SECONDS,
-      })
-    : mount;
+  if (mount.breathEndsAtSeconds !== null || simulationSeconds < mount.breathReadyAtSeconds) {
+    return mount;
+  }
+  const breathEndsAtSeconds = simulationSeconds + PROTOTYPE_DRAGON_BREATH_SECONDS;
+  return Object.freeze({
+    ...mount,
+    breathEndsAtSeconds,
+    breathReadyAtSeconds: breathEndsAtSeconds + PROTOTYPE_DRAGON_RECHARGE_SECONDS,
+  });
 };
 
 export const isDragonBreathingFire = (

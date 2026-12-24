@@ -15,15 +15,16 @@ import type { VerticalFlightBounds, VerticalFlightTrajectory } from './VerticalF
  * pulls coins in from further away. Body size and scoring stay the same.
  */
 export const PROTOTYPE_DRAGON_MOUNT_TUNING = Object.freeze({
-  /** Every n-th wave ends with a lantern, starting with the first one. */
-  lanternWaveInterval: 3,
+  /** A lantern is a rare event: at the end of the fourth wave, then of every eighth after it. */
+  firstLanternWave: 3,
+  lanternWaveInterval: 8,
   /** Behind the point where a customer may wait, still inside the calm stretch. */
   lanternBehindCustomer: 124,
   /** Time to leave the hazard that has just been absorbed. */
   guardSeconds: 1.6,
   /** Pickup reach of coins while riding, instead of `PROTOTYPE_COIN_MAGNET_REACH`. */
   coinReach: 76,
-  /** The dragon only has to brush a parcel to take it along: it is big and climbs slowly. */
+  /** The dragon only has to brush a parcel to take it along: it is big and always on the move. */
   parcelHalfSize: 48,
 });
 
@@ -45,6 +46,8 @@ export interface DragonMountRunState {
   readonly blastDistance: number;
   /** End of the current breath of fire; `null` once the finger has been lifted. */
   readonly breathEndsAtSeconds: number | null;
+  /** The dragon has drawn breath again and the next press lights a new fire. */
+  readonly breathReadyAtSeconds: number;
 }
 
 export const EMPTY_DRAGON_MOUNT_RUN_STATE: Readonly<DragonMountRunState> = Object.freeze({
@@ -53,10 +56,13 @@ export const EMPTY_DRAGON_MOUNT_RUN_STATE: Readonly<DragonMountRunState> = Objec
   takenLanternIndex: -1,
   blastDistance: 0,
   breathEndsAtSeconds: null,
+  breathReadyAtSeconds: 0,
 });
 
 const FIRST_LANTERN_DISTANCE =
-  PROTOTYPE_WAVE_TUNING.calmDistance + PROTOTYPE_DRAGON_MOUNT_TUNING.lanternBehindCustomer;
+  PROTOTYPE_WAVE_TUNING.distance * PROTOTYPE_DRAGON_MOUNT_TUNING.firstLanternWave +
+  PROTOTYPE_WAVE_TUNING.calmDistance +
+  PROTOTYPE_DRAGON_MOUNT_TUNING.lanternBehindCustomer;
 const LANTERN_REPEAT_DISTANCE =
   PROTOTYPE_WAVE_TUNING.distance * PROTOTYPE_DRAGON_MOUNT_TUNING.lanternWaveInterval;
 

@@ -3,7 +3,7 @@
 **Document status:** Living product/game specification  
 **Project status:** Pre-Production  
 **Current phase:** M5 complete; Product Gate A decided; M6 in progress  
-**Current version:** `0.5` (`package.json`: `0.5.12`)
+**Current version:** `0.5` (`package.json`: `0.5.13`)
 
 **Human role:** Game Director / Product Owner  
 **Coding-agent role:** Implementation / Engineering
@@ -163,7 +163,7 @@ gravity          = 780 px/s²
 thrust           = 1850 px/s² upward
 maxFallVelocity  = 580 px/s
 maxRiseVelocity  = 600 px/s upward
-baseScrollSpeed  = 300 px/s, rising in nine steps to 2x
+baseScrollSpeed  = 300 px/s, rising to 2x by 4.7 km and on to 3x by 15.5 km
 ```
 
 These values are prototype tuning and must remain configurable where the current Director tooling supports them. They are measured from the Director's reference recording (2026-12-24): from street to ceiling in about 0.85 seconds and down again in about 0.95, so every tap is a small, readable arc. The run starts calm and becomes clearly fast within the first two minutes. The courier is about 68 px tall and stands at three tenths of the screen width, so the hazards ahead and what she leaves behind both have room.
@@ -381,7 +381,7 @@ M4 active readability policy reserves each pending/active encounter's profile pr
 
 ### PROTOTYPE — Endless waves and live AUTO vocabulary
 
-The live run repeats one **wave** of 5,400 logical units: pressure builds up and ends in a hazard-free calm stretch. The pacing cycle spans two waves (10,800 units); the second one climbs higher. Every encounter is followed by 0.35 s of free flight, measured in time, on top of the free stretch it already ends with, so a faster run keeps its air. Each difficulty tier starts shortly before a calm stretch, so the run gets faster while the screen is calm. Encounters are admitted at least 900 units ahead, beyond the right edge of the widest stage, so nothing appears in view. `PROTOTYPE_WAVE_TUNING`, the default pacing phases and the default difficulty tiers are tuned as one set.
+The live run repeats one **wave** of 5,400 logical units: pressure builds up and ends in a hazard-free calm stretch. The pacing cycle spans two waves (10,800 units); the second one climbs higher. Every encounter is followed by 0.35 s of free flight, measured in time, on top of the free stretch it already ends with, so a faster run keeps its air. Beyond double speed that rest shrinks and encounters stop growing wider, so a long run becomes denser as well as faster and never settles at one speed (Director, 2026-12-24). Each difficulty tier starts shortly before a calm stretch, so the run gets faster while the screen is calm. Encounters are admitted at least 900 units ahead, beyond the right edge of the widest stage, so nothing appears in view. `PROTOTYPE_WAVE_TUNING`, the default pacing phases and the default difficulty tiers are tuned as one set.
 
 A **delivery** is a rare event inside these waves. The first parcel waits in the second wave, about 20 seconds into a run, and three waves without any parcel follow each handoff. Handoffs always fall into a calm stretch. The courier carries the parcel in front of her with both hands.
 
@@ -395,9 +395,10 @@ Five M5 pressure patterns and the M6 spike trial stay live beside it. The other 
 
 - **Gems** sit in the middle of the optional risky coin lines and count as ten coins. They reward leaving the safe line and are never required.
 - **The coin magnet** (#279) works for every courier: coins within 32 logical units of her body count as collected and fly into her bag. The dragon reaches 76. The magnet never moves the courier and needs no upgrade.
-- **The lantern dragon** answers the backlog experiments "Monster mounts" and "extra hit". A dragon lantern hangs in the calm stretch of every third wave, starting with the first; flying through it calls the dragon. Riding keeps the one button but turns it around: the dragon climbs on its own, holding dives, and every press breathes fire for up to 0.7 s. The fire burns Zappers, mines and Missiles ahead of its mouth; only laser beams do not burn. The long body follows the path that was flown and has no collision of its own. The dragon draws in nearby coins, takes along a parcel it only brushes and absorbs one lethal hit. It arrives with a blast that destroys every hazard on the screen, and leaves with another one; the coins stay, and the run continues right behind the blast. Losing the dragon grants 1.6 s of protection to find a safe line again. The lantern is optional, and fairness checks assume a courier without a dragon.
-- **The piggy bank** (#280) is a rare guest in the calm stretch of the third wave, about 45 seconds into a run, and of every sixth wave after it. It never shares a stretch with a lantern or a customer. It is golden, comes in from the right edge and draws a long thread of coins through the air for about three seconds. Then it stays where it is until she touches it: it bursts, and 89 coins and a gem fly ahead, bounce along the street and come to rest, so she sweeps up as many as she can. Missing it costs nothing, and no hazard reaches the thread or the coins on the street.
+- **The lantern dragon** answers the backlog experiments "Monster mounts" and "extra hit". A dragon lantern hangs in the calm stretch of the fourth wave and then of every eighth, about once every four kilometres, because the Director found it far too common; flying through it calls the dragon. Riding keeps the one button but turns it around: the dragon climbs on its own, holding dives, and a press breathes fire for up to 0.7 s. After that the dragon needs 1.1 s to draw breath, so the fire opens a gap instead of clearing the whole ride; its throat glows once it is ready. The fire burns Zappers, mines and Missiles ahead of its mouth; only laser beams do not burn. The long body follows the path that was flown and has no collision of its own. The dragon draws in nearby coins, takes along a parcel it only brushes and absorbs one lethal hit. It arrives with a blast that destroys every hazard on the screen, and leaves with another one; the coins stay, and the run continues right behind the blast. Losing the dragon grants 1.6 s of protection to find a safe line again. The lantern is optional, and fairness checks assume a courier without a dragon.
+- **The piggy bank** (#280) is a rare guest at the end of the third wave, about 45 seconds into a run, and of every sixth wave after it. It never shares a stretch with a lantern, a parcel or a customer. It is golden, comes in from the right edge and draws a long thread of coins through the air for about three seconds. Then it stays where it is until she touches it: it bursts, and 89 coins and a gem fly ahead, bounce along the street and come to rest, so she sweeps up as many as she can. Missing it costs nothing, and no hazard reaches the thread or the coins on the street.
 - **The personal best** stands in the street as a trophy in a beam of light. Flying past it celebrates the record at once instead of only on the result screen.
+- **A crash uses up her speed**: she is thrown up, turns over, bounces, rolls and slides on her back, the further the faster she was. The run is over at the hit; the result waits until the slide is seen, and a new tap from 0.6 s on skips it.
 - **Residents react** (#466): they leap over a running courier, duck below a low one, cheer when she passes higher, and hurry over after a crash. None of this touches the run.
 
 Values live in `PROTOTYPE_DRAGON_MOUNT_TUNING`, `PROTOTYPE_PIGGY_BANK_TUNING` and `PROTOTYPE_GEM_VALUE`. Neither the mount roster nor permanent upgrades are decided.
@@ -656,7 +657,7 @@ Current phase:
 - **M5 — Complete Arcade Loop & Skill Layer: complete; parent #197 closed**
 - **Product Gate A: release-core decision recorded above; Issue #486**
 - **Art Gate: look chosen by the Director (painted anime style, see §23); phone evidence pending; Issue #487**
-- **Current version: `0.5` (`package.json`: `0.5.12`); M6 / `0.6` in progress**
+- **Current version: `0.5` (`package.json`: `0.5.13`); M6 / `0.6` in progress**
 - Latest completed milestone report: [`docs/milestones/M5-complete-arcade-loop-skill-layer.md`](docs/milestones/M5-complete-arcade-loop-skill-layer.md)
 
 Completed milestone history and evidence live under [`docs/milestones/`](docs/milestones/).
@@ -732,3 +733,4 @@ Backlog / reference idea
 - Director played 0.5.2, called the gameplay already quite good and asked for more air between the sections, far fewer parcels and passers-by, a parcel carried in front of the courier, a coin that turns all the way round and a coin sound that never sticks to its highest note. They asked whether parcels should stay at all; the roadmap entry above settles it.
 - Director played 0.5.10 and asked for a slower, somewhat smaller, golden piggy bank, for a dragon that first destroys every hazard on the screen, for far more variety between encounters, and for controls that keep up at high speed. They find the residents hard to recognize and lean towards more chibi proportions, but left them as they are for now.
 - Director supplied a recording of Jetpack Joyride as the reference for pacing, sizes, distances and flight. From it they asked for a dragon that climbs on its own, dives and breathes fire while the screen is held, and for a piggy bank that draws a long thread of coins, waits in its place and bursts into coins that bounce along the street. They also asked for a clearly longer dragon.
+- Director played 0.5.12 up to 25 km and asked for a run that keeps getting faster and harder, a much rarer dragon with less generous fire that climbs faster and moves in stronger waves, piggy bank coins that fly well ahead, a crash that rolls and slides on with her speed, a smoke trail behind the Missiles, lit lanterns, and coins that turn once and then rest, each a little later than its neighbour. For the next release they want far more visual variety: open stretches without houses, a bridge between mountains, a castle, a forest, a lake that mirrors the world and the moon, and a wider street with a 3D look. All six residents enter the game in a chibi version.
