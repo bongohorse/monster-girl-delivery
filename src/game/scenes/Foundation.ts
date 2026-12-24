@@ -150,6 +150,11 @@ const RESULT_DELAY_SECONDS = 0.6;
 /** Counts the deliveries one by one once the card is open. */
 const DELIVERY_RESULT_REVEAL_SECONDS = 0.45;
 const TITLE_DRIFT_SPEED = 190;
+/** PROTOTYPE count before a paused run continues: 3, 2, 1. */
+const RESUME_BEATS = 3;
+const RESUME_BEAT_SECONDS = 0.45;
+/** A stuttering first frame after the return must not swallow a number. */
+const MAXIMUM_RESUME_STEP_SECONDS = 0.25;
 const DIRECTOR_BAR_CLEARANCE = 34;
 const revealedDeliveryCount = (
   result: Readonly<PrototypeRunResultSnapshot>,
@@ -266,6 +271,8 @@ export class Foundation extends Scene {
   private cityBackdropPresentation?: CityBackdropPresentation;
   private streetLifePresentation?: StreetLifePresentation;
   private crashPresentation?: CrashPresentation;
+  /** Beats until a paused run continues, or null while nobody has asked for it. */
+  private resumeBeats: number | null = null;
   /** Seconds since the hit, for the presentation of the crash only. */
   private aftermathSeconds = 0;
   /** Presentation clock of residents and other scenery. */
@@ -435,12 +442,7 @@ export class Foundation extends Scene {
       );
     }
 
-    if (
-      this.services.lifecycle.isPausedBy('user') &&
-      this.services.input.consumePrimaryActionPress()
-    ) {
-      this.services.lifecycle.resume('user');
-    }
+    if (this.services.lifecycle.isPausedBy('user')) this.updateResume();
     if (this.awaitingStart) {
       this.titleSeconds += simulationDeltaSeconds;
       if (this.services.lifecycle.isPaused() || !this.services.input.consumePrimaryActionPress()) {
@@ -2025,9 +2027,28 @@ export class Foundation extends Scene {
 
   private readonly handlePauseToggle = (): void => {
     if (this.awaitingStart || this.runState.phase !== 'running') return;
-    if (this.services.lifecycle.isPausedBy('user')) this.services.lifecycle.resume('user');
-    else this.services.lifecycle.pause('user');
+    if (this.services.lifecycle.isPausedBy('user') && this.resumeBeats === null) {
+      this.resumeBeats = RESUME_BEATS;
+    } else {
+      this.services.lifecycle.pause('user');
+    }
   };
+
+  /** Counts a paused run back in, so nobody drops into a hazard at full speed. */
+  private updateResume(): void {
+    // The press itself is spent, but a finger that stays down gives thrust from the first frame.
+    const pressed = this.services.input.consumePrimaryActionPress();
+    if (this.resumeBeats === null) {
+      if (pressed) this.resumeBeats = RESUME_BEATS;
+      return;
+    }
+    // Phaser reports shortened frames after a return, so the count uses the real clock.
+    this.resumeBeats -=
+      Math.min(this.services.time.getFrameSeconds(), MAXIMUM_RESUME_STEP_SECONDS) /
+      RESUME_BEAT_SECONDS;
+    if (this.resumeBeats > 0) this.showcase?.countIn(this.resumeBeats);
+    else this.services.lifecycle.resume('user');
+  }
 
   /**
    * Runs outside the frame loop, which sleeps in the background. Losing focus or leaving the app
@@ -2041,6 +2062,8 @@ export class Foundation extends Scene {
         return;
       }
     }
+    // Every further interruption ends a count that is already running.
+    this.resumeBeats = null;
     this.services.audio.setPaused(paused);
     this.showcase?.setPaused(running && this.services.lifecycle.isPausedBy('user'));
   };

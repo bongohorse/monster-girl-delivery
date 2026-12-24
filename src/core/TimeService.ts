@@ -25,6 +25,7 @@ export class TimeService {
   private paused = false;
   private discardNextDelta = false;
   private simulationDeltaSeconds = 0;
+  private frameSeconds = 0;
 
   constructor(options: TimeServiceOptions = {}) {
     const maxDeltaSeconds = options.maxDeltaSeconds ?? DEFAULT_MAX_SIMULATION_DELTA_SECONDS;
@@ -42,6 +43,7 @@ export class TimeService {
 
   update(frameDeltaMilliseconds: number): number {
     const effectiveDeltaMilliseconds = this.resolveFrameDeltaMilliseconds(frameDeltaMilliseconds);
+    this.frameSeconds = effectiveDeltaMilliseconds / 1_000;
 
     if (this.paused || this.discardNextDelta) {
       this.simulationDeltaSeconds = 0;
@@ -76,6 +78,11 @@ export class TimeService {
 
   isPaused(): boolean {
     return this.paused;
+  }
+
+  /** Real length of the latest frame, also while paused. For presentation only, never for gameplay. */
+  getFrameSeconds(): number {
+    return this.frameSeconds;
   }
 
   getDeltaSeconds(): number {

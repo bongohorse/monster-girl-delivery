@@ -239,6 +239,11 @@ export class RunShowcase {
     this.hud.setPaused(paused);
   }
 
+  /** A paused run is about to continue; `beats` falls to zero. */
+  countIn(beats: number): void {
+    this.pausePanel.countIn(beats);
+  }
+
   layout(viewport: Readonly<ViewportSnapshot>, resolution: number): void {
     this.viewport = viewport;
     for (const part of [this.hud, this.titlePanel, this.resultPanel, this.pausePanel]) {

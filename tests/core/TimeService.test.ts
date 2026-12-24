@@ -77,6 +77,18 @@ describe('TimeService', () => {
     expect(time.update(500)).toBeCloseTo(0.016);
   });
 
+  it('keeps the real frame length for presentation while the simulation is paused', () => {
+    let nowMilliseconds = 0;
+    const time = new TimeService({ frameClockMilliseconds: () => nowMilliseconds });
+    time.pause();
+    time.update(16);
+    nowMilliseconds += 40;
+
+    // After a return the engine shortens its own deltas; the clock does not.
+    expect(time.update(16)).toBe(0);
+    expect(time.getFrameSeconds()).toBeCloseTo(0.04);
+  });
+
   it('requires a positive finite clamp', () => {
     expect(() => new TimeService({ maxDeltaSeconds: 0 })).toThrow(RangeError);
     expect(() => new TimeService({ maxDeltaSeconds: Number.POSITIVE_INFINITY })).toThrow(
