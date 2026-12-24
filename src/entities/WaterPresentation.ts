@@ -99,8 +99,6 @@ export interface WaterView {
 
 /** On the water, but below everyone who runs on it. */
 const RIPPLE_DEPTH = -62;
-/** Behind every sky. */
-const HIDDEN_DEPTH = -200;
 const MOON_RADIUS = 50;
 /** The moon hangs too high for its mirror image to fit on the screen, so the lake lifts it up. */
 const MOON_DIP = 0.55;
@@ -141,8 +139,6 @@ export class WaterPresentation {
   private readonly streaks: ArtPool;
   private feetY = 0;
   private distance = 0;
-  /** Drawn once below everything else, because compiling its shader takes several frames. */
-  private prepared = false;
   private ripples: Ripple[] = [];
   private seconds = 0;
   private steps = 0;
@@ -154,8 +150,8 @@ export class WaterPresentation {
   private width = 0;
 
   constructor(
-    scene: Scene,
-    private readonly depth: number,
+    private readonly scene: Scene,
+    depth: number,
   ) {
     const side = FIGURE.size * FIGURE.pixels;
     this.figure = scene.textures.addDynamicTexture(FIGURE.key, side, side);
@@ -176,7 +172,7 @@ export class WaterPresentation {
         [districtLayerKey('lake', 'far'), districtLayerKey('lake', 'mid'), FIGURE.key],
       )
       .setOrigin(0, 0)
-      .setDepth(HIDDEN_DEPTH);
+      .setDepth(depth);
     this.streaks = new ArtPool(scene, depth + 0.5);
     this.rings = new ArtPool(scene, RIPPLE_DEPTH);
   }
@@ -198,8 +194,6 @@ export class WaterPresentation {
     const [skyWidth, skyHeight] = measure(sky, 'far');
     const [shoreWidth, shoreHeight] = measure(shore, 'mid');
     this.mirror.setPosition(0, top).setSize(width, height).setVisible(true);
-    if (this.mirror.depth !== this.depth) this.mirror.setDepth(this.depth);
-    this.prepared = true;
     this.uniforms = {
       uBank: PAVEMENT_BACK,
       uEdge: edge,
@@ -272,13 +266,12 @@ export class WaterPresentation {
   }
 
   hide(): void {
-    this.mirror.setVisible(!this.prepared);
-    this.prepared = true;
+    this.mirror.setVisible(false);
   }
 
   destroy(): void {
     this.mirror.destroy();
-    this.figure?.destroy();
+    this.scene.textures.remove(FIGURE.key);
     this.rings.destroy();
     this.streaks.destroy();
   }

@@ -1,5 +1,5 @@
 import type { GameObjects, Scene } from 'phaser';
-import type { ViewportSnapshot } from '../core/ViewportService';
+import type { StageView } from '../core/ViewportService';
 import { getStreetTop } from '../game/Stage';
 import { DISTRICT_LOOKS } from './DistrictLooks';
 import { type District, districtPavementKey, districtWallKey, STREET_WALL_SCALE } from './GameArt';
@@ -91,7 +91,7 @@ export class StreetFloorPresentation {
     distance: number,
     parts: ReadonlyArray<StreetPart>,
     ambient: number,
-    viewport: Readonly<ViewportSnapshot>,
+    viewport: Readonly<StageView>,
   ): void {
     const { height, width } = viewport;
     const reach = (width / getStreetScale(PAVEMENT_BACK) / 2) * 1.02;

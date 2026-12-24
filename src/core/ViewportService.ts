@@ -14,6 +14,9 @@ export interface ViewportSnapshot {
   readonly width: number;
 }
 
+/** What scenery needs to know of the screen. */
+export type StageView = Pick<ViewportSnapshot, 'height' | 'width'>;
+
 const ZERO_SAFE_AREA: Readonly<SafeAreaInsets> = Object.freeze({
   bottom: 0,
   left: 0,

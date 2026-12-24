@@ -8,5 +8,5 @@ export const createCityBackdropFake = () =>
     finish: vi.fn<CityBackdropPresentation['finish']>(),
     isWaterAt: vi.fn<CityBackdropPresentation['isWaterAt']>(() => false),
     render: vi.fn<CityBackdropPresentation['render']>(),
-    startNextRun: vi.fn<CityBackdropPresentation['startNextRun']>(),
+    startIn: vi.fn<CityBackdropPresentation['startIn']>(),
   }) satisfies Record<keyof CityBackdropPresentation, unknown>;

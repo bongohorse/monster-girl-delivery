@@ -37,6 +37,7 @@ import {
 import { CrashPresentation } from '../../entities/CrashPresentation';
 import { DragonMountPresentation } from '../../entities/DragonMountPresentation';
 import { FirstDeliveryPresentation } from '../../entities/FirstDeliveryPresentation';
+import { DISTRICTS } from '../../entities/GameArt';
 import { GeneratedCollectiblePresentation } from '../../entities/GeneratedCollectiblePresentation';
 import { GeneratedHazardPresentation } from '../../entities/GeneratedHazardPresentation';
 import { getBlastPoints, type ScreenPoint } from '../../entities/HazardBlastPoints';
@@ -150,6 +151,7 @@ import {
 import { getLogicalViewportFromBacking } from '../RenderResolution';
 import { RunShowcase } from '../RunShowcase';
 import { getStreetTop } from '../Stage';
+import { StartPlace } from '../StartPlace';
 
 const DIRECTOR_NORMAL_PERFORMANCE_PRESET_ID = 'normal-run-v1';
 const DIRECTOR_MEMORY_EVIDENCE_PRESET_ID = 'allocation-long-run-v1';
@@ -253,6 +255,7 @@ export class Foundation extends Scene {
   private awaitingStart = false;
   private resultShown = false;
   private showcase?: RunShowcase;
+  private startPlace = new StartPlace(DISTRICTS.length);
   private titleSeconds = 0;
   private diagnosticsBadge?: Phaser.GameObjects.Text;
   private diagnosticsAccess?: DiagnosticsAccess;
@@ -409,6 +412,7 @@ export class Foundation extends Scene {
       0,
     );
     this.services.input.releaseAll();
+    this.startPlace = new StartPlace(DISTRICTS.length);
     this.cityBackdropPresentation = new CityBackdropPresentation(this);
     this.streetLifePresentation = new StreetLifePresentation(this);
     this.crashPresentation = new CrashPresentation(this);
@@ -424,7 +428,10 @@ export class Foundation extends Scene {
       projectLogicalYToScreen(this.runState.flight.positionY, initialProjection),
     );
     this.cameras.main.setBackgroundColor(0x121426);
-    this.showcase = new RunShowcase(this, this.services, this.handlePauseToggle);
+    this.showcase = new RunShowcase(this, this.services, {
+      onPauseToggle: this.handlePauseToggle,
+      onPlaceChoice: this.handlePlaceChoice,
+    });
     this.services.lifecycle.setListener(this.handleLifecycleChange);
     // A page opened in portrait is already paused, before anything listened.
     this.services.audio.setPaused(this.services.lifecycle.isPaused());
@@ -1820,7 +1827,8 @@ export class Foundation extends Scene {
     this.aftermathSeconds = 0;
     this.crashPlan = null;
     this.playerPresentation?.reset();
-    this.cityBackdropPresentation?.startNextRun();
+    this.startPlace.startNextRun();
+    this.cityBackdropPresentation?.startIn(this.startPlace.current);
     this.deliveryRouteIndex = 0;
     this.deliveryRoute = createFirstDeliveryRoute(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
     this.deathRetryState = createPrototypeDeathRetryState();
@@ -2204,6 +2212,13 @@ export class Foundation extends Scene {
       velocityY,
     });
   }
+
+  private readonly handlePlaceChoice = (index: number): void => {
+    this.startPlace.choose(index);
+    this.showcase?.setKeptPlace(this.startPlace.pinned);
+    // The title already shows where the run begins; a finished run keeps its place until the retry.
+    if (this.awaitingStart) this.cityBackdropPresentation?.startIn(this.startPlace.current);
+  };
 
   private readonly handlePauseToggle = (): void => {
     if (this.awaitingStart || this.runState.phase !== 'running') return;

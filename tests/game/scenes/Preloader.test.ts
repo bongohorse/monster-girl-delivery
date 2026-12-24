@@ -18,6 +18,7 @@ import { GAME_FONT_KEY } from '../../../src/ui/GameTextStyle';
 import { createDisplayScene } from '../../support/DisplayObjectFake';
 
 vi.mock('phaser', () => ({
+  Core: { Events: { POST_RENDER: 'postrender' } },
   Loader: { Events: { PROGRESS: 'progress' } },
   Scale: { Events: { RESIZE: 'resize' } },
   Scene: class {},
@@ -50,20 +51,23 @@ const createPreloaderHarness = (width = 1_040, height = 480, zoom = 1) => {
   const cameras = { main, resize: vi.fn() };
   const scale = { height, off: vi.fn(), on: vi.fn(), width, zoom };
   const events = { once: vi.fn() };
+  const game = { events: { once: vi.fn() }, loop: { frame: 0 } };
+  const start = vi.fn();
   Object.assign(preloader, {
-    add: Reflect.get(display.scene, 'add'),
+    ...display.scene,
     cameras,
     events,
+    game,
     load,
     scale,
-    scene: { start: vi.fn() },
+    scene: { start },
   });
   preloader.init();
   const [frame, fill] = display.objects.filter(({ kind }) => kind === 'rectangle');
   const emit = (source: ReturnType<typeof vi.fn>, ...args: unknown[]): void => {
     for (const [, handler] of source.mock.calls) handler(...args);
   };
-  return { ...display, cameras, emit, events, fill, frame, load, preloader, scale };
+  return { ...display, cameras, emit, events, fill, frame, game, load, preloader, scale, start };
 };
 
 describe('loading scenes', () => {
@@ -120,6 +124,22 @@ describe('loading scenes', () => {
     const { cameras, frame } = createPreloaderHarness(2_080, 960, 0.5);
     expect(cameras.main.setZoom).toHaveBeenLastCalledWith(2);
     expect(frame?.x).toBeLessThan(1_040);
+  });
+
+  it('draws water and street once behind the loading picture before the game starts', () => {
+    const { emit, game, objects, preloader, shown, start } = createPreloaderHarness();
+    const picture = objects.slice();
+    preloader.create();
+    const [cover, ...scenery] = objects.slice(picture.length);
+    expect(scenery.map(({ kind }) => kind)).toEqual(expect.arrayContaining(['shader', 'world3D']));
+    for (const { depth } of scenery) expect(depth).toBeLessThan(cover?.depth ?? 0);
+    for (const { depth } of picture) expect(depth).toBeGreaterThan(cover?.depth ?? 0);
+    expect(start).not.toHaveBeenCalled();
+
+    emit(game.events.once);
+    expect(start).toHaveBeenCalledExactlyOnceWith('Foundation');
+    expect(scenery.every(({ destroyed, parent }) => destroyed || parent?.destroyed)).toBe(true);
+    expect(shown(ART_HERO_KEY)).toHaveLength(1);
   });
 
   it('removes its listeners exactly once on shutdown', () => {

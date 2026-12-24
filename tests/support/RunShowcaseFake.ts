@@ -10,6 +10,7 @@ export const createRunShowcaseFake = () =>
     destroy: vi.fn<RunShowcase['destroy']>(),
     endRun: vi.fn<RunShowcase['endRun']>(),
     layout: vi.fn<RunShowcase['layout']>(),
+    setKeptPlace: vi.fn<RunShowcase['setKeptPlace']>(),
     setPaused: vi.fn<RunShowcase['setPaused']>(),
     countIn: vi.fn<RunShowcase['countIn']>(),
     showResult: vi.fn<RunShowcase['showResult']>(),

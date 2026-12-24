@@ -1,5 +1,8 @@
-import { type GameObjects, Loader, Scale, Scene, Scenes, type Structs } from 'phaser';
+import { Core, type GameObjects, Loader, Scale, Scene, Scenes, type Structs } from 'phaser';
+import { CityBackdropPresentation } from '../../entities/CityBackdropPresentation';
+import { resolveDistrictStretch } from '../../entities/DistrictPlan';
 import { ART_HERO_KEY, ART_LOGO_KEY, loadGameArt } from '../../entities/GameArt';
+import { StreetLights } from '../../entities/StreetLights';
 import { ASSET_RED_MONSTER_MISSILE } from '../../generated/assets';
 import { GAME_FONT_KEY, GAME_FONT_URL } from '../../ui/GameTextStyle';
 import { createPreloaderLayout } from '../PreloaderLayout';
@@ -7,6 +10,11 @@ import { getLogicalViewportFromBacking } from '../RenderResolution';
 
 const FRAME_COLOR = 0x1a0c22;
 const FILL_COLOR = 0xffb03b;
+const BACKGROUND_COLOR = 0x121426;
+/** Above all scenery, below the loading picture. */
+const COVER_DEPTH = 900;
+/** Together they show every kind of ground, and so every shader of the scenery. */
+const REHEARSAL = ['lake', 'bridge'] as const;
 
 export class Preloader extends Scene {
   private hero?: GameObjects.Image;
@@ -14,6 +22,7 @@ export class Preloader extends Scene {
   private loadingBarFrame?: GameObjects.Rectangle;
   private loadProgress = 0;
   private logo?: GameObjects.Image;
+  private rehearsal?: CityBackdropPresentation;
   private shutdownHandled = false;
 
   constructor() {
@@ -41,7 +50,34 @@ export class Preloader extends Scene {
   }
 
   create() {
-    this.scene.start('Foundation');
+    this.rehearse();
+    this.game.events.once(Core.Events.POST_RENDER, () => {
+      this.rehearsal?.destroy();
+      this.rehearsal = undefined;
+      this.scene.start('Foundation');
+    });
+  }
+
+  /**
+   * Draws the scenery once behind the loading picture. Compiling its shaders takes many frames,
+   * which nobody notices here and everybody would notice during a run.
+   */
+  private rehearse(): void {
+    const viewport = getLogicalViewportFromBacking(
+      this.scale.width,
+      this.scale.height,
+      this.scale.zoom,
+    );
+    this.add
+      .rectangle(0, 0, viewport.width, viewport.height, BACKGROUND_COLOR)
+      .setOrigin(0, 0)
+      .setDepth(COVER_DEPTH);
+    for (const part of [this.hero, this.logo, this.loadingBarFrame, this.loadingBarFill]) {
+      part?.setDepth(COVER_DEPTH + 1);
+    }
+    this.rehearsal = new CityBackdropPresentation(this, REHEARSAL);
+    const border = resolveDistrictStretch(0, 0, REHEARSAL).end;
+    this.rehearsal.render(border, 0, 0, viewport.width / 2, viewport, new StreetLights());
   }
 
   private readonly handleProgress = (progress: number): void => {

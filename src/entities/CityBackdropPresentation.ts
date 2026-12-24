@@ -1,5 +1,5 @@
 import type { GameObjects, Scene } from 'phaser';
-import type { ViewportSnapshot } from '../core/ViewportService';
+import type { StageView } from '../core/ViewportService';
 import { getCorridorTop, getStreetTop, STAGE_HEADROOM } from '../game/Stage';
 import { DISTRICT_LOOKS } from './DistrictLooks';
 import { type DistrictStretch, resolveDistrictStretch } from './DistrictPlan';
@@ -42,9 +42,9 @@ export class CityBackdropPresentation {
     this.floor = new StreetFloorPresentation(scene);
   }
 
-  /** The next run starts one district further, so a retry never looks like a rewind. */
-  startNextRun(): void {
-    this.firstDistrict = (this.firstDistrict + 1) % this.districts.length;
+  /** Runs begin in this district; its streets are built anew. */
+  startIn(firstDistrict: number): void {
+    this.firstDistrict = firstDistrict;
     this.clear();
   }
 
@@ -57,7 +57,7 @@ export class CityBackdropPresentation {
     idleDistance: number,
     seconds: number,
     playerScreenX: number,
-    viewport: Readonly<ViewportSnapshot>,
+    viewport: Readonly<StageView>,
     streetLights: StreetLights,
   ): void {
     const { height, width } = viewport;
@@ -158,7 +158,7 @@ export class CityBackdropPresentation {
     scenes: ReadonlyArray<DistrictScenery>,
     views: ReadonlyArray<SceneryView>,
     seconds: number,
-    { height, width }: Readonly<ViewportSnapshot>,
+    { height, width }: Readonly<StageView>,
   ): void {
     const at = scenes.findIndex(({ district }) => DISTRICT_LOOKS[district].ground === 'water');
     const view = views[at];
@@ -186,7 +186,7 @@ export class CityBackdropPresentation {
   private renderFrame(
     ceilingColor: number,
     floorColor: number,
-    { height, width }: Readonly<ViewportSnapshot>,
+    { height, width }: Readonly<StageView>,
   ): void {
     const ceilingHeight = getCorridorTop(height) - STAGE_HEADROOM + 1;
     const floorTop = getStreetTop(height) - STREET_BOTTOM - 1;

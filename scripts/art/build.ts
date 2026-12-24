@@ -4,6 +4,7 @@ import { COURIER_TEXTURE_SCALE } from '../../src/entities/CourierRig';
 import { ART_ATLAS_SCALE, DISTRICTS, SCENERY_ATLAS_SCALE } from '../../src/entities/GameArt';
 import { createCourierParts, loadCourierPainting } from './courier';
 import { createPaintedSprites, type PaintedEntry } from './painted';
+import { createPlacePictures } from './places';
 import { PROP_SPRITES } from './props';
 import { encodeWebp, placeRasters, renderSvg, resizeRaster, trimRaster } from './raster';
 import { createScenerySprites, createSceneryTextures } from './scenery';
@@ -74,7 +75,10 @@ const writeAtlas = async (
 };
 
 const buildAtlas = async (): Promise<void> => {
-  const painted = await createPaintedSprites(ART_ATLAS_SCALE);
+  const [painted, places] = await Promise.all([
+    createPaintedSprites(ART_ATLAS_SCALE),
+    createPlacePictures(ART_ATLAS_SCALE),
+  ]);
   const sprites: ReadonlyArray<Sprite> = [...PROP_SPRITES, ...UI_SPRITES];
   const drawn = await Promise.all(
     sprites.map(async ({ name, svg }) => ({
@@ -89,7 +93,7 @@ const buildAtlas = async (): Promise<void> => {
       raster,
     }),
   );
-  await writeAtlas('sprites', [...drawn, ...painted, ...courier], ART_ATLAS_SCALE);
+  await writeAtlas('sprites', [...drawn, ...painted, ...places, ...courier], ART_ATLAS_SCALE);
 };
 
 const buildDistrict = async (district: (typeof DISTRICTS)[number]): Promise<void> => {

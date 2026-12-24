@@ -191,7 +191,7 @@ export const createDisplayScene = (
       }),
     },
     // Fonts of ready-made digits count as drawn: tests describe the text, not its pixels.
-    textures: { addDynamicTexture: () => null, exists: () => true },
+    textures: { addDynamicTexture: () => null, exists: () => true, remove: () => undefined },
     tweens: { add: () => undefined, killTweensOf: () => undefined },
   } as unknown as Scene;
   return {

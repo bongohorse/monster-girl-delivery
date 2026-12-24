@@ -157,6 +157,26 @@ afterEach(() => {
 const FRAMES_UNTIL_RETRY = Math.ceil(PROTOTYPE_FAIL_STATE_DURATION_SECONDS / 0.05);
 
 describe('Foundation M5 death-to-retry flow', () => {
+  it('shows a chosen place at once on the title, but after a run only with the retry', () => {
+    const { cityBackdropPresentation, foundation, showcase } = createHarness();
+    const choose = (index: number) => Reflect.get(foundation, 'handlePlaceChoice')(index);
+    const restart = () => Reflect.get(foundation, 'restartRun').call(foundation);
+    Reflect.set(foundation, 'awaitingStart', true);
+    choose(3);
+    expect(showcase.setKeptPlace).toHaveBeenLastCalledWith(3);
+    expect(cityBackdropPresentation.startIn).toHaveBeenLastCalledWith(3);
+
+    Reflect.set(foundation, 'awaitingStart', false);
+    choose(5);
+    expect(cityBackdropPresentation.startIn).toHaveBeenCalledOnce();
+    restart();
+    expect(cityBackdropPresentation.startIn).toHaveBeenLastCalledWith(5);
+    choose(5);
+    expect(showcase.setKeptPlace).toHaveBeenLastCalledWith(null);
+    restart();
+    expect(cityBackdropPresentation.startIn).toHaveBeenLastCalledWith(6);
+  });
+
   it('reveals the same earned delivery coins automatically or immediately on tap, then retries on a fresh tap', () => {
     const { foundation, services, showcase } = createHarness();
     const result = createPrototypeRunResultSnapshot(800, {

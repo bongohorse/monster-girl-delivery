@@ -173,10 +173,10 @@ describe('CityBackdropPresentation', () => {
     expect(backdrop.isWaterAt(PLAYER_X)).toBe(false);
   });
 
-  it('starts the next run in another district', () => {
+  it('starts a run in the chosen district', () => {
     const { backdrop, render, shown } = createBackdrop();
     render(0);
-    backdrop.startNextRun();
+    backdrop.startIn(1);
     render(0);
     expect(shown(districtPavementKey('forest'))).toHaveLength(1);
     expect(shown(districtPavementKey('oldtown'))).toHaveLength(0);
