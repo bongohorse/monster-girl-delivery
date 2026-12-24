@@ -211,6 +211,11 @@ export class RunEffects {
     this.popup(reward, x + 60, y - 74, UI_COLORS.gold, 44);
   }
 
+  recordPassed(x: number, y: number): void {
+    this.confetti.explode(46, x + 20, y - 20);
+    this.ring(x, y, 0xffd84a, 2.2);
+  }
+
   mounted(x: number, y: number): void {
     this.bursts.explode(34, x, y);
     this.twinkles.explode(20, x, y);
@@ -230,6 +235,16 @@ export class RunEffects {
     this.ring(x, y, 0xffffff, 2.4);
     this.scene.cameras.main.shake(320, 0.006);
     this.scene.cameras.main.flash(110, 255, 235, 220, false);
+  }
+
+  /** She meets the street once more. */
+  impact(x: number, streetY: number): void {
+    this.dustBursts.explode(9, x, streetY + 3);
+  }
+
+  knock(x: number, y: number): void {
+    this.twinkles.explode(8, x, y);
+    this.ring(x, y, 0xffffff, 0.6);
   }
 
   speedUp(width: number, height: number): void {

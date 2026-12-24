@@ -2,9 +2,12 @@ import type { Scene } from 'phaser';
 import type { AudioService, SoundCue } from '../audio/AudioService';
 import { type HazardSoundscape, SILENT_SOUNDSCAPE } from '../audio/HazardSoundscape';
 import { PROTOTYPE_DELIVERY_TUNING } from '../config/DeliveryTuning';
+import type { Haptics } from '../core/Haptics';
 import type { ViewportSnapshot } from '../core/ViewportService';
+import { RESTING_HEAD } from '../entities/CourierTumble';
 import { resolveDistrictStretch } from '../entities/DistrictPlan';
 import type { District } from '../entities/GameArt';
+import { RecordMark } from '../entities/RecordMark';
 import { RunEffects } from '../entities/RunEffects';
 import type { SaveManager } from '../persistence/SaveManager';
 import type { ParcelDeliveryRoute } from '../systems/ParcelDelivery';
@@ -20,6 +23,7 @@ import { PausePanel, ResultPanel, TitlePanel } from '../ui/RunPanels';
 
 export interface RunShowcaseServices {
   readonly audio: AudioService;
+  readonly haptics: Haptics;
   readonly save: SaveManager;
 }
 
@@ -27,6 +31,8 @@ export interface RunShowcaseFrame {
   readonly courierGrounded: boolean;
   readonly courierX: number;
   readonly courierY: number;
+  /** Aftermath of the hit: contacts with the street and the thing that lands on her head. */
+  readonly crash: Readonly<{ impacts: number; knocked: boolean }> | null;
   readonly deliveryRoute: Readonly<ParcelDeliveryRoute> | undefined;
   /** Paused or stopped by a Director tool; nothing may keep streaming. */
   readonly frozen: boolean;
@@ -61,10 +67,12 @@ export class RunShowcase {
   private readonly effects: RunEffects;
   private readonly hud: RunHud;
   private readonly pausePanel: PausePanel;
+  private readonly recordMark: RecordMark;
   private readonly resultPanel: ResultPanel;
   private readonly titlePanel: TitlePanel;
   private bestBeforeRun: number;
   private newRecord = false;
+  private recordPassed = false;
   private observed: Readonly<PrototypeRunState> | null = null;
   private scrollSpeed = Number.POSITIVE_INFINITY;
   private viewport: Readonly<ViewportSnapshot> | null = null;
@@ -74,6 +82,8 @@ export class RunShowcase {
   private district: District = 'oldtown';
   private gateDistance = 0;
   private countedDeliveries = 0;
+  private crashImpacts = 0;
+  private crashKnocked = false;
 
   constructor(
     scene: Scene,
@@ -82,6 +92,7 @@ export class RunShowcase {
   ) {
     this.bestBeforeRun = services.save.getSnapshot().bestDistance;
     this.effects = new RunEffects(scene);
+    this.recordMark = new RecordMark(scene);
     this.titlePanel = new TitlePanel(scene);
     this.resultPanel = new ResultPanel(scene);
     this.pausePanel = new PausePanel(scene);
@@ -95,6 +106,7 @@ export class RunShowcase {
     const { muted } = services.save.getSnapshot();
     services.audio.preload();
     services.audio.setMuted(muted);
+    services.haptics.setMuted(muted);
     this.hud.setMuted(muted);
     if (typeof window !== 'undefined') {
       window.addEventListener('pointerdown', services.audio.unlock);
@@ -114,6 +126,8 @@ export class RunShowcase {
     this.resultPanel.hide();
     this.bestBeforeRun = this.services.save.getSnapshot().bestDistance;
     this.newRecord = false;
+    this.recordPassed = false;
+    this.recordMark.hide();
     this.observed = null;
     this.scrollSpeed = Number.POSITIVE_INFINITY;
     this.soundscape = SILENT_SOUNDSCAPE;
@@ -122,6 +136,8 @@ export class RunShowcase {
     this.district = district;
     this.gateDistance = end;
     this.countedDeliveries = 0;
+    this.crashImpacts = 0;
+    this.crashKnocked = false;
     this.hud.setRunning(true);
     this.services.audio.setMood('run', 0);
     this.services.audio.play('start');
@@ -143,6 +159,7 @@ export class RunShowcase {
     });
     this.services.audio.setThrust(moving && frame.thrustHeld);
     this.playHazards(running ? frame.soundscape : SILENT_SOUNDSCAPE);
+    if (frame.crash) this.playCrash(frame.crash, courierX, courierY, streetY);
     if (!running) return;
 
     if (this.observed) {
@@ -151,6 +168,7 @@ export class RunShowcase {
       }
     }
     this.observed = runState;
+    this.showRecord(runState.motion.distance, courierX, courierY, streetY);
     if (frame.scrollSpeed > this.scrollSpeed) {
       this.services.audio.setMood('run', frame.tierIndex);
       this.services.audio.play('speed-up');
@@ -195,6 +213,7 @@ export class RunShowcase {
     this.services.audio.setThrust(false);
     this.services.audio.setMood('calm');
     this.services.audio.play('death');
+    this.services.haptics.play('crash');
   }
 
   showResult(
@@ -237,6 +256,7 @@ export class RunShowcase {
     }
     this.services.audio.destroy();
     this.effects.destroy();
+    this.recordMark.destroy();
     this.hud.destroy();
     this.titlePanel.destroy();
     this.resultPanel.destroy();
@@ -247,15 +267,52 @@ export class RunShowcase {
     const muted = !this.services.save.getSnapshot().muted;
     this.services.save.setMuted(muted);
     this.services.audio.setMuted(muted);
+    this.services.haptics.setMuted(muted);
     this.hud.setMuted(muted);
     if (!muted) this.services.audio.play('tap');
   };
+
+  private showRecord(distance: number, courierX: number, courierY: number, streetY: number): void {
+    const passed = this.recordMark.render(
+      this.bestBeforeRun,
+      distance,
+      courierX,
+      streetY,
+      this.recordPassed,
+    );
+    if (passed && !this.recordPassed) {
+      this.services.audio.play('record');
+      this.services.haptics.play('record');
+      this.effects.recordPassed(courierX, courierY);
+    }
+    this.recordPassed = passed;
+  }
 
   private playSteps(grounded: boolean, landed: boolean, stepCount: number): void {
     if (landed) this.services.audio.play('land');
     else if (grounded && stepCount !== this.stepCount) this.services.audio.play('step');
     this.grounded = grounded;
     this.stepCount = stepCount;
+  }
+
+  private playCrash(
+    { impacts, knocked }: Readonly<{ impacts: number; knocked: boolean }>,
+    courierX: number,
+    courierY: number,
+    streetY: number,
+  ): void {
+    if (impacts > this.crashImpacts) {
+      this.services.audio.play('land');
+      this.services.haptics.play('land');
+      this.effects.impact(courierX, streetY);
+    }
+    if (knocked && !this.crashKnocked) {
+      this.services.audio.play('bonk');
+      this.services.haptics.play('bonk');
+      this.effects.knock(courierX + RESTING_HEAD.x, courierY + RESTING_HEAD.y - 14);
+    }
+    this.crashImpacts = impacts;
+    this.crashKnocked = knocked;
   }
 
   private playHazards(soundscape: Readonly<HazardSoundscape>): void {
@@ -269,7 +326,7 @@ export class RunShowcase {
   }
 
   private celebrate(event: RunEvent, x: number, y: number): void {
-    const { audio } = this.services;
+    const { audio, haptics } = this.services;
     switch (event.kind) {
       case 'coins':
         audio.play(event.gems > 0 ? 'gem' : 'coin');
@@ -277,6 +334,7 @@ export class RunShowcase {
         break;
       case 'graze':
         audio.play('graze');
+        haptics.play('graze');
         this.effects.graze(x, y);
         break;
       case 'pickup':
@@ -288,6 +346,7 @@ export class RunShowcase {
           calculateDeliveryReward(event.completedCount) -
           calculateDeliveryReward(Math.max(0, event.completedCount - 1));
         audio.play('delivered');
+        haptics.play('delivered');
         this.effects.delivered(x, y, `+${formatCount(bonus)}`);
         break;
       }
@@ -297,6 +356,7 @@ export class RunShowcase {
         break;
       case 'mount-lost':
         audio.play('shield');
+        haptics.play('mount-lost');
         this.effects.mountLost(x, y);
         break;
       case 'missed':

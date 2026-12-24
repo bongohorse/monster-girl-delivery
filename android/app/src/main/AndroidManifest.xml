@@ -39,4 +39,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Short vibration on a crash, a delivery and a record. Granted without asking. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 </manifest>

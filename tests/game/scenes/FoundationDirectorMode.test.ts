@@ -89,6 +89,16 @@ vi.mock('../../../src/entities/PrototypePlayerPresentation', async () => {
   };
 });
 
+vi.mock('../../../src/entities/CrashPresentation', () => ({
+  CrashPresentation: class {
+    destroy() {}
+    hide() {}
+    render() {
+      return false;
+    }
+  },
+}));
+
 vi.mock('../../../src/entities/StreetLifePresentation', () => ({
   StreetLifePresentation: class {
     destroy() {}

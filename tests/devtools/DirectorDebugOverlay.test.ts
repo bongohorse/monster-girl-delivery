@@ -137,7 +137,7 @@ describe('DirectorDebugOverlay geometry', () => {
     });
     expect(byKind.get('collectible')).toMatchObject({
       color: DIRECTOR_DEBUG_COLORS.collectible,
-      hitbox: { left: 96, right: 124, top: 272, bottom: 300 },
+      hitbox: { left: 78, right: 142, top: 254, bottom: 318 },
     });
     expect(byKind.get('viewport')?.hitbox).toEqual({ left: 0, right: 400, top: 0, bottom: 800 });
     expect(byKind.get('safe-area')?.hitbox).toEqual({ left: 0, right: 400, top: 0, bottom: 800 });

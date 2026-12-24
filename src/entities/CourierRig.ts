@@ -166,19 +166,45 @@ export const resolveRidePose = (climb: number, seconds: number): CourierPose => 
   };
 };
 
-/** Knocked out: everything trails behind the tumbling body. */
-export const resolveHitPose = (seconds: number): CourierPose => {
-  const shake = Math.sin(seconds * 26) * Math.max(0, 1 - seconds * 1.4);
+/** After the knock on her head she waves once in a while: still alive, thanks for asking. */
+const WAVE = { every: 3.4, first: 1.5, length: 1.5 } as const;
+const waveShare = (restSeconds: number): number => {
+  const time = restSeconds - WAVE.first;
+  if (time < 0) return 0;
+  const phase = (time % WAVE.every) / WAVE.length;
+  return phase >= 1 ? 0 : Math.min(1, Math.sin(phase * Math.PI) * 2.2);
+};
+
+/**
+ * Knocked out: limbs trail behind the tumbling body and settle once she lies on the street with her
+ * back and pack down. `landed` runs from 0 to 1, `restSeconds` counts from the moment she lies still
+ * and `knockSeconds` from the thing that lands on her head (negative before).
+ */
+export const resolveHitPose = (
+  seconds: number,
+  landed = 0,
+  restSeconds = 0,
+  knockSeconds = -1,
+): CourierPose => {
+  const knock = knockSeconds < 0 ? 0 : Math.max(0, 1 - knockSeconds * 2.6);
+  const shake =
+    Math.sin(seconds * 26) * Math.max(0, 1 - seconds * 1.4) + Math.sin(knockSeconds * 34) * knock;
+  // Lying down, 97° point at the street, 180° past her head and 277° at the sky.
+  const nearArm = mix(
+    74,
+    mix(168, 272 + Math.sin(restSeconds * 13) * 22, waveShare(restSeconds)),
+    landed,
+  );
   return {
     bobY: 0,
-    farArm: -62 * DEGREE + shake * 0.2,
-    farKnee: 40 * DEGREE,
+    farArm: mix(-62, -14, landed) * DEGREE + shake * 0.2,
+    farKnee: (40 + landed * 34) * DEGREE,
     farThigh: -72 * DEGREE - shake * 0.2,
     head: 12 * DEGREE + shake * 0.12,
-    nearArm: 74 * DEGREE - shake * 0.2,
-    nearKnee: 74 * DEGREE,
-    nearThigh: -40 * DEGREE + shake * 0.2,
-    tail: -24 * DEGREE,
+    nearArm: nearArm * DEGREE - shake * 0.2,
+    nearKnee: (74 - knock * 52) * DEGREE,
+    nearThigh: (-40 - knock * 34) * DEGREE + shake * 0.2,
+    tail: (mix(-24, -124, landed) + Math.sin(restSeconds * 3.1) * 7 * landed) * DEGREE,
     torso: 0,
   };
 };

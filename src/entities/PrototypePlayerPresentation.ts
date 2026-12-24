@@ -14,6 +14,7 @@ import {
   resolveRidePose,
   resolveRunPose,
 } from './CourierRig';
+import { DROP_DELAY_SECONDS } from './CourierTumble';
 import { ART_UNIT, addArt } from './GameArt';
 
 /** Position anchor to boot soles: exactly the bottom edge of the authoritative flight bounds. */
@@ -23,8 +24,6 @@ const HIP_HEIGHT = 31.2;
 /** Pack nozzle relative to the hip, in logical units. */
 const NOZZLE = { x: -20.4, y: -3.2 } as const;
 const CARGO_SCALE = ART_UNIT * 0.6;
-/** Path of a parcel that slips out of her hands when she is hit, in logical units and seconds. */
-const LOST_CARGO = { gravity: 620, speedX: 95, speedY: -150, turn: 5 } as const;
 const PART_SCALE = 1 / (COURIER_TEXTURE_SCALE * COURIER_DRAWING_SCALE);
 
 const FULL_CLIMB_SPEED = 460;
@@ -43,6 +42,10 @@ const TAKE_OFF_RESPONSE = 24;
 const LAND_RESPONSE = 30;
 const FLAME_IGNITE_RESPONSE = 34;
 const FLAME_FADE_RESPONSE = 13;
+
+/** How far a courier has settled on the street after a hit. */
+type Lying = Readonly<{ landed: number; restSeconds: number }>;
+const STILL_UPRIGHT: Lying = Object.freeze({ landed: 0, restSeconds: 0 });
 
 export interface CourierMotion {
   readonly bounds: Readonly<VerticalFlightBounds>;
@@ -84,6 +87,7 @@ export class PrototypePlayerPresentation {
   private deliveries = 0;
   private flamePower = 0;
   private hitSeconds = -1;
+  private lying = STILL_UPRIGHT;
   private landing = 0;
   private lastVelocityY = 0;
   private saddle = 0;
@@ -172,10 +176,13 @@ export class PrototypePlayerPresentation {
     this.pose();
   }
 
-  /** Seconds since the hit that ended the run. */
-  animateHit(seconds: number): void {
+  /** Seconds since the hit that ended the run, and how far she has settled on the street. */
+  animateHit(seconds: number, lying = STILL_UPRIGHT): void {
     this.hitSeconds = Math.max(0, seconds);
+    this.lying = lying;
     this.flamePower = 0;
+    // From here on the parcel belongs to `CrashPresentation`.
+    this.cargo.setVisible(false);
     this.pose();
   }
 
@@ -187,6 +194,7 @@ export class PrototypePlayerPresentation {
     this.deliveries = 0;
     this.flamePower = 0;
     this.hitSeconds = -1;
+    this.lying = STILL_UPRIGHT;
     this.landing = 0;
     this.lastVelocityY = 0;
     this.saddle = 0;
@@ -206,7 +214,14 @@ export class PrototypePlayerPresentation {
   }
 
   private resolvePose(): Readonly<CourierPose> {
-    if (this.hitSeconds >= 0) return resolveHitPose(this.hitSeconds);
+    if (this.hitSeconds >= 0) {
+      return resolveHitPose(
+        this.hitSeconds,
+        this.lying.landed,
+        this.lying.restSeconds,
+        this.lying.restSeconds - DROP_DELAY_SECONDS,
+      );
+    }
     return this.carry < 0.01
       ? this.resolveMovingPose()
       : carryParcel(this.resolveMovingPose(), this.carry);
@@ -247,16 +262,9 @@ export class PrototypePlayerPresentation {
 
   private poseCargo(pose: Readonly<CourierPose>, hipY: number): void {
     const { rotation, x, y } = layoutCourierCargo(pose);
-    const lost = Math.max(0, this.hitSeconds);
     this.cargo
-      .setPosition(
-        x / COURIER_DRAWING_SCALE + LOST_CARGO.speedX * lost,
-        hipY +
-          y / COURIER_DRAWING_SCALE +
-          LOST_CARGO.speedY * lost +
-          (LOST_CARGO.gravity / 2) * lost * lost,
-      )
-      .setRotation(rotation + LOST_CARGO.turn * lost)
+      .setPosition(x / COURIER_DRAWING_SCALE, hipY + y / COURIER_DRAWING_SCALE)
+      .setRotation(rotation)
       .setScale(CARGO_SCALE * (0.6 + this.carry * 0.4));
   }
 

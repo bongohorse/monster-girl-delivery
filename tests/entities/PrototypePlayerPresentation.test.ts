@@ -111,9 +111,9 @@ describe('courier presentation', () => {
       expect(parcel?.y).toBeLessThan(5);
     }
 
-    const [held] = shown('parcel').map(({ x }) => x);
+    // The tossed parcel is drawn by the crash from here on.
     courier.animateHit(0.5);
-    expect(shown('parcel')[0]?.x).toBeGreaterThan((held ?? 0) + 30);
+    expect(shown('parcel')).toHaveLength(0);
     courier.reset();
     expect(shown('parcel')).toHaveLength(0);
   });

@@ -2,6 +2,7 @@ import type { Scene } from 'phaser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AudioService } from '../../src/audio/AudioService';
 import { SILENT_SOUNDSCAPE } from '../../src/audio/HazardSoundscape';
+import { Haptics } from '../../src/core/Haptics';
 import { ViewportService } from '../../src/core/ViewportService';
 import { RunEffects } from '../../src/entities/RunEffects';
 import { RunShowcase, type RunShowcaseFrame } from '../../src/game/RunShowcase';
@@ -16,6 +17,20 @@ import { RunHud } from '../../src/ui/RunHud';
 import { ResultPanel } from '../../src/ui/RunPanels';
 
 vi.mock('../../src/entities/RunEffects');
+vi.mock('../../src/entities/RecordMark', async (original) => {
+  const { RecordMark } = await original<typeof import('../../src/entities/RecordMark')>();
+  const image = () => {
+    const self = new Proxy({}, { get: () => () => self });
+    return self;
+  };
+  return {
+    RecordMark: class extends RecordMark {
+      constructor() {
+        super({ add: { image } } as unknown as Scene);
+      }
+    },
+  };
+});
 vi.mock('../../src/ui/RunHud');
 vi.mock('../../src/ui/RunPanels');
 
@@ -25,6 +40,7 @@ const createFrame = (overrides: Partial<RunShowcaseFrame> = {}): RunShowcaseFram
   courierGrounded: false,
   courierX: 200,
   courierY: 195,
+  crash: null,
   deliveryRoute: createFirstDeliveryRoute(BOUNDS),
   frozen: false,
   runState: {
@@ -54,7 +70,7 @@ const createShowcase = () => {
   const save = new SaveManager(null);
   const showcase = new RunShowcase(
     {} as Scene,
-    { audio: audio as unknown as AudioService, save },
+    { audio: audio as unknown as AudioService, haptics: new Haptics({}), save },
     vi.fn(),
   );
   showcase.layout(new ViewportService(1_040, 480).getSnapshot(), 1);
@@ -83,6 +99,26 @@ describe('RunShowcase', () => {
     expect(hud.update).toHaveBeenLastCalledWith(expect.objectContaining({ distanceToStop: null }));
     flyAt(pickup - 800);
     expect(hud.update).toHaveBeenLastCalledWith(expect.objectContaining({ distanceToStop: 800 }));
+  });
+
+  it('celebrates the personal best once, in the moment it falls', () => {
+    const { audio, save, showcase } = createShowcase();
+    const effects = latest(RunEffects);
+    const flyAt = (distance: number) => {
+      const frame = createFrame();
+      showcase.update({ ...frame, runState: { ...frame.runState, motion: { distance } } });
+    };
+    showcase.beginRun(false);
+    flyAt(4_000);
+    expect(effects.recordPassed).not.toHaveBeenCalled();
+
+    save.recordRunDistance(4_000);
+    showcase.beginRun(false);
+    flyAt(3_990);
+    expect(effects.recordPassed).not.toHaveBeenCalled();
+    for (const distance of [4_001, 4_300, 9_000]) flyAt(distance);
+    expect(effects.recordPassed).toHaveBeenCalledOnce();
+    expect(audio.play.mock.calls.filter(([cue]) => cue === 'record')).toHaveLength(1);
   });
 
   it('announces the speed-up when the run gets faster, not when the tier is reached', () => {
@@ -127,6 +163,31 @@ describe('RunShowcase', () => {
     showcase.update(createFrame({ runState: { ...runState, phase: 'dead' }, soundscape: beam }));
     expect(audio.setBeam).toHaveBeenLastCalledWith(false);
     expect(audio.setThrust).toHaveBeenLastCalledWith(false);
+  });
+
+  it('plays every contact with the street and the knock on her head once', () => {
+    const { audio, showcase } = createShowcase();
+    const effects = latest(RunEffects);
+    const dead = { ...createFrame().runState, phase: 'dead' as const };
+    const crash = (impacts: number, knocked: boolean) =>
+      showcase.update(createFrame({ crash: { impacts, knocked }, runState: dead }));
+    showcase.beginRun(false);
+    showcase.update(createFrame());
+    audio.play.mockClear();
+    crash(0, false);
+    crash(1, false);
+    crash(1, false);
+    crash(2, false);
+    crash(2, true);
+    crash(2, true);
+    expect(audio.play.mock.calls).toEqual([['land'], ['land'], ['bonk']]);
+    expect(effects.impact).toHaveBeenCalledTimes(2);
+    expect(effects.knock).toHaveBeenCalledOnce();
+
+    showcase.beginRun(false);
+    audio.play.mockClear();
+    crash(1, true);
+    expect(audio.play.mock.calls).toEqual([['land'], ['bonk']]);
   });
 
   it('lets her footsteps follow the drawn run and hides them in the air', () => {
