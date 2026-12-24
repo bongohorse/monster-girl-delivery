@@ -702,7 +702,20 @@ const fillPolicySpawnWindow = (
       selection.constraints,
       policyConfig,
     );
-    nextPatternStartDistance = acceptedSchedule.nextPatternStartDistance;
+    nextPatternStartDistance =
+      acceptedSchedule.nextPatternStartDistance +
+      policyConfig.restSeconds * schedulingWindow.scrollSpeed;
+    // The pilot is free during the rest, so the next encounter may count on a fresh approach.
+    policyState = Object.freeze({
+      ...policyState,
+      exitEnvelope: rebaseLiveEncounterExitEnvelope(
+        policyState,
+        nextPatternStartDistance,
+        schedulingWindow.scrollSpeed,
+        activeReachabilitySource,
+        baseConstraints,
+      ),
+    });
     scheduledPatternCount += 1;
   }
 

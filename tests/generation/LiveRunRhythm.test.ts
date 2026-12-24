@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROTOTYPE_DELIVERY_TUNING } from '../../src/config/DeliveryTuning';
+import { PROTOTYPE_DELIVERY_TUNING, PROTOTYPE_WAVE_TUNING } from '../../src/config/DeliveryTuning';
 import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import { PROTOTYPE_DIFFICULTY_CONFIG } from '../../src/difficulty/DifficultySystem';
@@ -98,13 +98,40 @@ describe('Endless delivery waves', () => {
     }
   });
 
-  it('spends most of the run asking for decisions', () => {
+  it('repeats the same rhythm in every wave and spends most of it asking for decisions', () => {
     const total = PROTOTYPE_PACING_CONFIG.phases.reduce((sum, p) => sum + p.distanceLength, 0);
     const recovery = PROTOTYPE_PACING_CONFIG.phases
       .filter((phase) => phase.intensity === 'breather')
       .reduce((sum, phase) => sum + phase.distanceLength, 0);
-    expect(total).toBe(PROTOTYPE_DELIVERY_TUNING.routeRepeatDistance * 2);
+    expect(total).toBe(PROTOTYPE_WAVE_TUNING.distance * 2);
+    expect(PROTOTYPE_DELIVERY_TUNING.routeRepeatDistance % PROTOTYPE_WAVE_TUNING.distance).toBe(0);
     expect(recovery / total).toBeLessThan(0.2);
+  });
+
+  it('leaves free flight behind every single encounter, however fast the run is', () => {
+    const lengths = new Map(
+      PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG.map(({ id, runLength }) => [id, runLength]),
+    );
+    const { restSeconds } = PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG;
+    expect(restSeconds).toBeGreaterThanOrEqual(0.5);
+    for (const seed of SEEDS) {
+      let freeFrom = 0;
+      let speed = PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed;
+      const context: GeneratedHazardStreamContext = {
+        ...createWaveContext(),
+        observeEncounter: ({ kind, patternStartDistance, schedule }) => {
+          if (kind !== 'accepted' || schedule?.status !== 'accepted') return;
+          expect(patternStartDistance).toBeGreaterThanOrEqual(freeFrom - 1e-6);
+          const end = patternStartDistance + (lengths.get(schedule.patternId) ?? 0);
+          freeFrom = end + restSeconds * speed;
+        },
+      };
+      let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
+      while (stream.runDistance < 45_000) {
+        speed = stream.schedulingWindow.scrollSpeed;
+        stream = advanceWave(stream, context);
+      }
+    }
   });
 
   it('speeds up only while the screen is calm', () => {
@@ -153,7 +180,7 @@ describe('Endless delivery waves', () => {
   }, () => {
     const used = new Set<string>();
     const context = createWaveContext((patternId) => used.add(patternId));
-    const waveLength = PROTOTYPE_DELIVERY_TUNING.routeRepeatDistance;
+    const waveLength = PROTOTYPE_WAVE_TUNING.distance;
     // The double laser is a rare highlight, so the vocabulary needs more runs than the rest.
     for (const seed of [...SEEDS, 7, 8, 9, 10]) {
       let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
@@ -163,8 +190,9 @@ describe('Endless delivery waves', () => {
           stream = advanceWave(stream, context);
         }
         // Long segments fill a wave alone; the play styles below bound the quiet time itself.
-        expect(stream.scheduledPatternCount - before).toBeGreaterThanOrEqual(3);
+        expect(stream.scheduledPatternCount - before).toBeGreaterThanOrEqual(1);
       }
+      expect(stream.scheduledPatternCount).toBeGreaterThanOrEqual(45);
       expect(stream.policy?.difficulty.tierIndex).toBe(
         PROTOTYPE_DIFFICULTY_CONFIG.tiers.length - 1,
       );
@@ -206,7 +234,8 @@ describe('Endless play styles', () => {
       for (const report of survivors) {
         expect(report.deliveries).toBeGreaterThanOrEqual(1);
         expect(report.encounterCount).toBeGreaterThanOrEqual(18);
-        expect(report.longestQuietSeconds).toBeLessThan(5);
+        // The calm stretch at the end of a wave takes about four and a half of these seconds.
+        expect(report.longestQuietSeconds).toBeLessThan(6);
       }
     },
   );

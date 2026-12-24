@@ -51,10 +51,10 @@ const createTier = (definition: DifficultyTierDefinition): Readonly<DifficultyTi
 
 /**
  * PROTOTYPE progression. The run more than doubles its speed within about 100 seconds. Each tier
- * starts shortly before a handoff approach (`DeliveryTuning`), early enough that no encounter behind
- * the approach has been admitted yet. The stream keeps the old speed until the wave has cleared, so
- * the faster speed arrives with the approach and the next wave is built for it; anything announcing
- * it must watch the applied speed.
+ * starts shortly before the calm stretch of a wave (`PROTOTYPE_WAVE_TUNING`), early enough that no
+ * encounter behind it has been admitted yet. The stream keeps the old speed until the wave has
+ * cleared, so the faster speed arrives with the calm and the next wave is built for it; anything
+ * announcing it must watch the applied speed.
  */
 export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.freeze({
   tiers: Object.freeze([
@@ -70,7 +70,7 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
     }),
     createTier({
       id: 'tier-1',
-      startDistance: 3_870,
+      startDistance: 4_200,
       scrollSpeedMultiplier: 1.14,
       minimumReactionTimeSeconds: 1.95,
       minimumReactionSpacing: 96,
@@ -80,7 +80,7 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
     }),
     createTier({
       id: 'tier-2',
-      startDistance: 9_270,
+      startDistance: 9_600,
       scrollSpeedMultiplier: 1.28,
       minimumReactionTimeSeconds: 1.9,
       minimumReactionSpacing: 94,
@@ -90,7 +90,7 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
     }),
     createTier({
       id: 'tier-3',
-      startDistance: 14_670,
+      startDistance: 15_000,
       scrollSpeedMultiplier: 1.44,
       minimumReactionTimeSeconds: 1.85,
       minimumReactionSpacing: 92,
@@ -100,7 +100,7 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
     }),
     createTier({
       id: 'tier-4',
-      startDistance: 20_070,
+      startDistance: 20_400,
       scrollSpeedMultiplier: 1.6,
       minimumReactionTimeSeconds: 1.8,
       minimumReactionSpacing: 90,
@@ -110,7 +110,7 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
     }),
     createTier({
       id: 'tier-5',
-      startDistance: 25_470,
+      startDistance: 25_800,
       scrollSpeedMultiplier: 1.75,
       minimumReactionTimeSeconds: 1.72,
       minimumReactionSpacing: 88,
@@ -120,7 +120,7 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
     }),
     createTier({
       id: 'tier-6',
-      startDistance: 30_870,
+      startDistance: 31_200,
       scrollSpeedMultiplier: 1.9,
       minimumReactionTimeSeconds: 1.65,
       minimumReactionSpacing: 88,
@@ -130,7 +130,7 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
     }),
     createTier({
       id: 'tier-7',
-      startDistance: 36_270,
+      startDistance: 36_600,
       scrollSpeedMultiplier: 2.05,
       minimumReactionTimeSeconds: 1.58,
       minimumReactionSpacing: 88,
@@ -140,7 +140,7 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
     }),
     createTier({
       id: 'tier-8',
-      startDistance: 41_670,
+      startDistance: 42_000,
       scrollSpeedMultiplier: 2.19,
       minimumReactionTimeSeconds: 1.52,
       minimumReactionSpacing: 88,
@@ -150,7 +150,7 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
     }),
     createTier({
       id: 'tier-9',
-      startDistance: 47_070,
+      startDistance: 47_400,
       scrollSpeedMultiplier: 2.31,
       minimumReactionTimeSeconds: 1.45,
       minimumReactionSpacing: 88,

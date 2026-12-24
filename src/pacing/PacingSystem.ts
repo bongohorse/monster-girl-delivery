@@ -41,9 +41,10 @@ const createPhase = (phase: PacingPhaseDefinition): Readonly<PacingPhaseDefiniti
   Object.freeze({ ...phase });
 
 /**
- * PROTOTYPE delivery-wave rhythm. Two 5 400-unit waves form one cycle, matching the route interval
- * in `DeliveryTuning`. Pressure builds toward each handoff, and the only hazard-free phases are the
- * handoff approaches themselves: recovery is a reward for arriving, not empty flying time.
+ * PROTOTYPE wave rhythm. Two 5 400-unit waves form one cycle (`PROTOTYPE_WAVE_TUNING`). Each builds
+ * up and ends in the same hazard-free stretch; the second one climbs higher. The air between single
+ * encounters comes from `restSeconds` in `LiveEncounterPolicy`. An encounter has to fit into its
+ * phase, so every additional phase boundary leaves an unplanned hole.
  */
 export const PROTOTYPE_PACING_CONFIG: Readonly<PacingConfig> = Object.freeze({
   phases: Object.freeze([
@@ -55,39 +56,33 @@ export const PROTOTYPE_PACING_CONFIG: Readonly<PacingConfig> = Object.freeze({
     }),
     createPhase({
       intensity: 'medium',
-      distanceLength: 2_760,
+      distanceLength: 3_090,
       maximumPatternEntries: 2,
       maximumHazardsPer1000Distance: 5,
     }),
     createPhase({
       intensity: 'breather',
-      distanceLength: 600,
+      distanceLength: 750,
       maximumPatternEntries: 1,
       maximumHazardsPer1000Distance: 2,
     }),
     createPhase({
       intensity: 'medium',
-      distanceLength: 1_980,
+      distanceLength: 1_680,
       maximumPatternEntries: 2,
       maximumHazardsPer1000Distance: 5,
     }),
     createPhase({
       intensity: 'high',
-      distanceLength: 2_820,
+      distanceLength: 2_970,
       maximumPatternEntries: 3,
       maximumHazardsPer1000Distance: 6,
     }),
     createPhase({
       intensity: 'breather',
-      distanceLength: 600,
+      distanceLength: 750,
       maximumPatternEntries: 1,
       maximumHazardsPer1000Distance: 2,
-    }),
-    createPhase({
-      intensity: 'peak',
-      distanceLength: 480,
-      maximumPatternEntries: 3,
-      maximumHazardsPer1000Distance: 6,
     }),
   ]),
 });
