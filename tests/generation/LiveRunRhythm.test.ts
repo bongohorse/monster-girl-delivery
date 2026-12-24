@@ -13,8 +13,8 @@ import {
   type GeneratedHazardStreamContext,
 } from '../../src/generation/GeneratedHazardStream';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/LiveEncounterPolicy';
+import { PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG } from '../../src/generation/M6MoltenSpikeTrial';
 import { validatePattern } from '../../src/generation/PatternValidator';
-import { createPrototypeHazardVerticalDomain } from '../../src/generation/PrototypeHazardVerticalDomain';
 import { calculatePacing, PROTOTYPE_PACING_CONFIG } from '../../src/pacing/PacingSystem';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
 import {
@@ -82,11 +82,9 @@ describe('Endless delivery waves', () => {
     timeout: 30_000,
   }, () => {
     const used = new Set<string>();
-    const domain = createPrototypeHazardVerticalDomain(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
     const context: GeneratedHazardStreamContext = {
       baseFlightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-      catalog: domain.catalog,
-      constraints: domain.constraints,
+      catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
       policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
       protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
       observeEncounter: ({ kind, schedule }) => {
@@ -109,7 +107,9 @@ describe('Endless delivery waves', () => {
             step / stream.schedulingWindow.scrollSpeed,
           );
         }
-        expect(stream.scheduledPatternCount - before).toBeGreaterThanOrEqual(4);
+        // The top speeds cross a wave in about seven seconds, so three encounters fill it.
+        const expected = (stream.policy?.difficulty.scrollSpeedMultiplier ?? 1) < 1.9 ? 4 : 3;
+        expect(stream.scheduledPatternCount - before).toBeGreaterThanOrEqual(expected);
       }
       expect(stream.policy?.difficulty.tierIndex).toBe(
         PROTOTYPE_DIFFICULTY_CONFIG.tiers.length - 1,

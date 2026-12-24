@@ -1,9 +1,9 @@
 import type { GameObjects, Scene } from 'phaser';
 import type { ViewportSnapshot } from '../core/ViewportService';
 import {
-  createPrototypeFlightBounds,
   getPrototypePlayerX,
   getPrototypeVerticalProjection,
+  PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
   type PrototypeVerticalProjection,
   projectLogicalYToScreen,
 } from '../game/PrototypeFlightLayout';
@@ -510,7 +510,7 @@ export const createDirectorDebugGeometry = (
     }
   }
 
-  const flightBounds = createPrototypeFlightBounds(frame.viewport);
+  const flightBounds = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
   const ceilingY = projectLogicalYToScreen(flightBounds.ceilingY, projection);
   const floorY = projectLogicalYToScreen(flightBounds.floorY, projection);
   const despawnX = playerScreenX - PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG.retainBehindDistance;

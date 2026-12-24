@@ -4,12 +4,12 @@ import type { LifecycleListener } from '../../../src/core/LifecycleService';
 import { ViewportService } from '../../../src/core/ViewportService';
 import { MemoryEvidenceSampler } from '../../../src/devtools/MemoryEvidenceSampler';
 import {
-  createPrototypeFlightBounds,
   getPrototypeVerticalProjection,
+  PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
   projectLogicalYToScreen,
 } from '../../../src/game/PrototypeFlightLayout';
+import { getCorridorTop } from '../../../src/game/Stage';
 import { Foundation } from '../../../src/game/scenes/Foundation';
-import { createEncounterExitStateEnvelope } from '../../../src/generation/EncounterTransitionValidator';
 import {
   createFirstDeliveryRoute,
   FIRST_DELIVERY_PROTECTED_INTERVALS,
@@ -33,7 +33,6 @@ import {
   PROTOTYPE_TIMED_PULSE_PATTERN,
   PROTOTYPE_ZAPPER_PATTERN,
 } from '../../../src/generation/PrototypeHazardPatternFixtures';
-import { createPrototypeHazardVerticalDomain } from '../../../src/generation/PrototypeHazardVerticalDomain';
 import { createRunGenerationState } from '../../../src/generation/RunGenerationState';
 import { resolveHazardHitboxAtRunDistance } from '../../../src/hazards/HazardArchetype';
 import * as TelegraphedHazardSimulation from '../../../src/hazards/TelegraphedHazardSimulation';
@@ -92,7 +91,7 @@ const createLowPhaseHazardStream = (services: ReturnType<typeof createAppService
   );
   const stream = advanceGeneratedHazardStream(
     initial,
-    900,
+    800,
     context,
     services.runMotion.getSnapshot(),
   );
@@ -190,10 +189,8 @@ afterEach(() => {
 
 describe('Foundation scene gameplay orchestration', () => {
   it('picks up the planned parcel through the live simulation and presents the active route', () => {
-    const { foundation, viewportService } = createFoundationHarness();
-    const route = createFirstDeliveryRoute(
-      createPrototypeFlightBounds(viewportService.getSnapshot()),
-    );
+    const { foundation } = createFoundationHarness();
+    const route = createFirstDeliveryRoute(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
     const presentation = { render: vi.fn(), destroy: vi.fn() };
     Reflect.set(foundation, 'deliveryRoute', route);
     Reflect.set(foundation, 'firstDeliveryPresentation', presentation);
@@ -219,10 +216,8 @@ describe('Foundation scene gameplay orchestration', () => {
   });
 
   it('plans the next spaced parcel after a handoff while retaining the completed count', () => {
-    const { foundation, viewportService } = createFoundationHarness();
-    const route = createFirstDeliveryRoute(
-      createPrototypeFlightBounds(viewportService.getSnapshot()),
-    );
+    const { foundation } = createFoundationHarness();
+    const route = createFirstDeliveryRoute(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
     Reflect.set(foundation, 'deliveryRoute', route);
     Reflect.set(foundation, 'directorAutoHazardsEnabled', false);
     Reflect.set(foundation, 'runState', {
@@ -266,7 +261,7 @@ describe('Foundation scene gameplay orchestration', () => {
   });
 
   it('reuses runtime wrapper caches until their authoritative inputs change', () => {
-    const { foundation, services, viewportService } = createFoundationHarness();
+    const { foundation, services } = createFoundationHarness();
     const callCache = (name: string, ...args: unknown[]): unknown => {
       const method = Reflect.get(foundation, name);
       if (typeof method !== 'function') {
@@ -274,16 +269,6 @@ describe('Foundation scene gameplay orchestration', () => {
       }
       return Reflect.apply(method, foundation, args);
     };
-
-    const initialViewport = viewportService.getSnapshot();
-    const firstBounds = callCache('getCachedFlightBounds', initialViewport);
-    const repeatedBounds = callCache('getCachedFlightBounds', initialViewport);
-    expect(repeatedBounds).toBe(firstBounds);
-    expect(Object.isFrozen(firstBounds)).toBe(true);
-
-    viewportService.resize(401, 800);
-    const resizedBounds = callCache('getCachedFlightBounds', viewportService.getSnapshot());
-    expect(resizedBounds).not.toBe(firstBounds);
 
     const flightTuning = services.flightTuning.getSnapshot();
     const firstContext = callCache('getCachedLiveHazardStreamContext', flightTuning);
@@ -297,16 +282,6 @@ describe('Foundation scene gameplay orchestration', () => {
       services.flightTuning.getSnapshot(),
     );
     expect(tunedContext).not.toBe(firstContext);
-
-    const replacementDomain = createPrototypeHazardVerticalDomain(
-      resizedBounds as ReturnType<typeof createPrototypeFlightBounds>,
-    );
-    Reflect.set(foundation, 'hazardVerticalDomain', replacementDomain);
-    const resizedDomainContext = callCache(
-      'getCachedLiveHazardStreamContext',
-      services.flightTuning.getSnapshot(),
-    );
-    expect(resizedDomainContext).not.toBe(tunedContext);
 
     const firstRunMotion = callCache('getCachedRunMotionTuning', 350);
     expect(callCache('getCachedRunMotionTuning', 350)).toBe(firstRunMotion);
@@ -340,17 +315,18 @@ describe('Foundation scene gameplay orchestration', () => {
   });
 
   it('commits new telegraphs after the frame step and keeps reservation and lifecycle clocks aligned', () => {
-    const { foundation, services, viewportService } = createFoundationHarness();
-    const domain = createPrototypeHazardVerticalDomain(
-      createPrototypeFlightBounds(viewportService.getSnapshot()),
-      [PROTOTYPE_TIMED_PULSE_PATTERN],
-    );
-    Reflect.set(foundation, 'hazardVerticalDomain', domain);
+    const { foundation, services } = createFoundationHarness();
     const context = Object.freeze({
-      ...createTestHazardStreamContext(services, domain.catalog),
-      constraints: domain.constraints,
+      ...createTestHazardStreamContext(services, [PROTOTYPE_TIMED_PULSE_PATTERN]),
       protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
     });
+    // The scene reuses this context while the tuning is unchanged.
+    Reflect.set(foundation, 'cachedHazardStreamContext', context);
+    Reflect.set(
+      foundation,
+      'cachedHazardStreamContextFlightTuning',
+      services.flightTuning.getSnapshot(),
+    );
     let initial = createGeneratedHazardStream(1, context, services.runMotion.getSnapshot());
     let distance = 0;
     let admissionDistance: number | null = null;
@@ -442,7 +418,7 @@ describe('Foundation scene gameplay orchestration', () => {
       services.time.getDeltaSeconds(),
       true,
       services.flightTuning.getSnapshot(),
-      createPrototypeFlightBounds(viewportService.getSnapshot()),
+      PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
     );
     const actual = getFlightState(foundation);
     const expectedRunMotion = stepRunMotion(
@@ -503,7 +479,7 @@ describe('Foundation scene gameplay orchestration', () => {
 
     expect(services.runMotion.getSnapshot()).toEqual({ baseScrollSpeed: 700 });
     expect(getHazardStream(foundation)).toBe(scheduledHazardStream);
-    expect(getHazardStream(foundation).schedulingWindow.scrollSpeed).toBe(350);
+    expect(getHazardStream(foundation).schedulingWindow.scrollSpeed).toBe(320);
     expect(getRunMotionState(foundation)).toEqual({
       distance: scheduledHazardStream.runDistance,
     });
@@ -523,7 +499,7 @@ describe('Foundation scene gameplay orchestration', () => {
   });
 
   it('uses retained policy flight tuning while a Director change waits for accepted hazards', () => {
-    const { foundation, services, viewportService } = createFoundationHarness();
+    const { foundation, services } = createFoundationHarness();
     const { stream } = createLowPhaseHazardStream(services);
     const flight = { positionY: 195, velocityY: 0 };
     Reflect.set(foundation, 'hazardStream', stream);
@@ -537,13 +513,7 @@ describe('Foundation scene gameplay orchestration', () => {
     foundation.update(0, 16);
     expect(getHazardStream(foundation).policy?.flightTuning).toEqual(acceptedTuning);
     expect(getFlightState(foundation)).toEqual(
-      stepVerticalFlight(
-        flight,
-        0.016,
-        false,
-        acceptedTuning,
-        createPrototypeFlightBounds(viewportService.getSnapshot()),
-      ),
+      stepVerticalFlight(flight, 0.016, false, acceptedTuning, PROTOTYPE_LOGICAL_FLIGHT_BOUNDS),
     );
     expect(services.flightTuning.getSnapshot().gravity).toBe(200);
   });
@@ -657,7 +627,7 @@ describe('Foundation scene gameplay orchestration', () => {
       collisionHazard,
       collisionHazard.hitbox.left,
     );
-    const collisionRunDistance = collisionHazard.hitbox.left - 17.5;
+    const collisionRunDistance = collisionHazard.hitbox.left - 16;
     const progressedHazardStream = advanceGeneratedHazardStream(
       scheduledHazardStream,
       collisionRunDistance,
@@ -670,7 +640,7 @@ describe('Foundation scene gameplay orchestration', () => {
     Reflect.set(foundation, 'hazardStream', progressedHazardStream);
     Reflect.set(foundation, 'runState', {
       phase: 'running',
-      motion: { distance: collisionHazard.hitbox.left - 17.5 },
+      motion: { distance: collisionHazard.hitbox.left - 16 },
       flight: {
         positionY: (collisionHitbox.top + collisionHitbox.bottom) / 2,
         velocityY: 0,
@@ -738,7 +708,7 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(cameraResize).toHaveBeenLastCalledWith(800, 600);
     expect(viewportService.getSnapshot().orientation).toBe('landscape');
     expect(getFlightState(foundation)).toEqual({ positionY: 250, velocityY: 120 });
-    expect(playerPresentation.setPosition).toHaveBeenLastCalledWith(200, 460);
+    expect(playerPresentation.setPosition).toHaveBeenLastCalledWith(250, getCorridorTop(750) + 250);
     expect(services.time.getDeltaSeconds()).toBeCloseTo(0.016);
     expect(services.flightTuning.getSnapshot()).toEqual(tuningBefore);
     expect(services.runMotion.getSnapshot()).toEqual(runTuningBefore);
@@ -753,10 +723,10 @@ describe('Foundation scene gameplay orchestration', () => {
 
     expect(getFlightState(foundation)).toEqual({ positionY: 250, velocityY: 120 });
     expect(playerPresentation.setPosition).toHaveBeenLastCalledWith(
-      200,
+      viewportService.getSnapshot().width / 4,
       projectLogicalYToScreen(250, getPrototypeVerticalProjection(viewportService.getSnapshot())),
     );
-    expect(playerPresentation.setScale).toHaveBeenLastCalledWith(1, 300 / 390);
+    expect(playerPresentation.setScale).toHaveBeenLastCalledWith(1, 1);
     expect(services.time.getDeltaSeconds()).toBeCloseTo(0.016);
 
     foundation.update(0, 0);
@@ -764,7 +734,7 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(getRunMotionState(foundation)).toEqual({ distance: 123 });
   });
 
-  it('keeps gameplay in CSS-pixel coordinates while the backing buffer runs at 2x', () => {
+  it('shows the same stage while the backing buffer runs at 2x', () => {
     const {
       cameraResize,
       cameraSetOrigin,
@@ -790,15 +760,15 @@ describe('Foundation scene gameplay orchestration', () => {
 
     expect(cameraResize).toHaveBeenLastCalledWith(1600, 1200);
     expect(cameraSetOrigin).toHaveBeenLastCalledWith(0, 0);
-    expect(cameraSetZoom).toHaveBeenLastCalledWith(2);
+    expect(cameraSetZoom).toHaveBeenLastCalledWith(1.6);
     expect(viewportService.getSnapshot()).toMatchObject({
-      width: 800,
-      height: 600,
+      width: 1_000,
+      height: 750,
       orientation: 'landscape',
     });
     expect(getRunMotionState(foundation)).toEqual({ distance: 123 });
     expect(getFlightState(foundation)).toEqual({ positionY: 250, velocityY: 120 });
-    expect(playerPresentation.setPosition).toHaveBeenLastCalledWith(200, 460);
+    expect(playerPresentation.setPosition).toHaveBeenLastCalledWith(250, getCorridorTop(750) + 250);
   });
 
   it('refreshes left/right safe-area insets across same-size landscape rotation', () => {
@@ -825,9 +795,9 @@ describe('Foundation scene gameplay orchestration', () => {
 
     handleOrientationChange();
     expect(viewportService.getSnapshot()).toMatchObject({
-      width: 400,
-      height: 800,
-      safeArea: { top: 0, right: 0, bottom: 0, left: 44 },
+      width: 1_000,
+      height: 2_000,
+      safeArea: { top: 0, right: 0, bottom: 0, left: 110 },
     });
 
     leftInset = 0;
@@ -835,91 +805,10 @@ describe('Foundation scene gameplay orchestration', () => {
     handleOrientationChange();
 
     expect(viewportService.getSnapshot()).toMatchObject({
-      width: 400,
-      height: 800,
-      safeArea: { top: 0, right: 44, bottom: 0, left: 0 },
+      width: 1_000,
+      height: 2_000,
+      safeArea: { top: 0, right: 110, bottom: 0, left: 0 },
     });
-  });
-
-  it('flies into the added upper room and clamps on shrink without resetting the run', () => {
-    const { foundation, services, playerPresentation } = createFoundationHarness();
-    vi.stubGlobal('document', { getElementById: vi.fn(() => null) });
-    const handleResize = Reflect.get(foundation, 'handleResize') as (size: {
-      width: number;
-      height: number;
-    }) => void;
-    const initialStream = getHazardStream(foundation);
-    handleResize({ width: 1280, height: 720 });
-    expect(getHazardStream(foundation)).toBe(initialStream);
-    services.input.setSpaceHeld(true);
-
-    for (let frame = 0; frame < 110; frame += 1) {
-      foundation.update(0, 50);
-    }
-
-    expect(getRunState(foundation).phase).toBe('running');
-    expect(getFlightState(foundation)).toEqual({ positionY: -302, velocityY: 0 });
-    // The larger drawn courier keeps her horns on screen while the body rests on the ceiling.
-    expect(playerPresentation.setPosition).toHaveBeenLastCalledWith(320, 45);
-    expect(playerPresentation.setScale).toHaveBeenLastCalledWith(1, 1);
-    const motion = getRunMotionState(foundation);
-    const naturallyProgressedStream = getHazardStream(foundation);
-    if (!naturallyProgressedStream.policy) {
-      throw new Error('Expected live encounter policy state before resize.');
-    }
-    // Keep the resize integration test independent of whichever encounter the seeded live stream
-    // happened to accept: inject retained out-of-domain history, then prove resize reconciles only
-    // that history while preserving the run, generation state, spawns, readability, and lifecycle.
-    const stream = Object.freeze({
-      ...naturallyProgressedStream,
-      policy: Object.freeze({
-        ...naturallyProgressedStream.policy,
-        exitEnvelope: createEncounterExitStateEnvelope({
-          runDistance: naturallyProgressedStream.policy.exitEnvelope.runDistance,
-          states: [
-            ...naturallyProgressedStream.policy.exitEnvelope.states,
-            { positionY: -100, velocityY: -100 },
-          ],
-        }),
-      }),
-    });
-    Reflect.set(foundation, 'hazardStream', stream);
-    const telegraphs = getTelegraphedHazardState(foundation);
-    expect(stream.policy.exitEnvelope.states.some((state) => state.positionY < 28)).toBe(true);
-
-    handleResize({ width: 844, height: 390 });
-
-    expect(getFlightState(foundation)).toEqual({ positionY: 28, velocityY: 0 });
-    expect(getRunMotionState(foundation)).toBe(motion);
-    const resizedStream = getHazardStream(foundation);
-    expect(resizedStream).toEqual({
-      ...stream,
-      policy: { ...stream.policy, exitEnvelope: resizedStream.policy?.exitEnvelope },
-    });
-    expect(resizedStream.generationState).toBe(stream.generationState);
-    expect(resizedStream.spawns).toBe(stream.spawns);
-    expect(resizedStream.policy?.readability).toBe(stream.policy?.readability);
-    expect(resizedStream.policy?.pacing).toBe(stream.policy?.pacing);
-    expect(resizedStream.policy?.exitEnvelope.runDistance).toBe(
-      stream.policy?.exitEnvelope.runDistance,
-    );
-    expect(
-      resizedStream.policy?.exitEnvelope.states.every(
-        (state) => state.positionY >= 72 && state.positionY <= 318,
-      ),
-    ).toBe(true);
-    expect(Object.isFrozen(resizedStream)).toBe(true);
-    expect(stream.policy?.exitEnvelope.states.some((state) => state.positionY < 28)).toBe(true);
-    expect(getTelegraphedHazardState(foundation)).toBe(telegraphs);
-    expect(services.time.getDeltaSeconds()).toBe(0.05);
-
-    expect(() => foundation.update(0, 50)).not.toThrow();
-    expect(() => {
-      for (let frame = 0; frame < 100; frame += 1) foundation.update(0, 50);
-    }).not.toThrow();
-    expect(getHazardStream(foundation).scheduledPatternCount).toBeGreaterThan(
-      stream.scheduledPatternCount,
-    );
   });
 
   it('cleans scene-owned integration once while keeping application time reusable', () => {
@@ -974,7 +863,7 @@ describe('Foundation scene gameplay orchestration', () => {
   });
 
   it('samples the exact warning-to-lock target and preserves locked/active hazards across resize', () => {
-    const { foundation, services, viewportService } = createFoundationHarness();
+    const { foundation, services } = createFoundationHarness();
 
     // 1. Establish a real target-lock spawn through the scheduler authority
     const scheduleResult = scheduleNextPattern({
@@ -1055,7 +944,7 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(afterLifecycle.lockedTarget).not.toBeNull();
 
     // Authoritative expected flight at exact boundary delta (0.02s)
-    const flightBounds = createPrototypeFlightBounds(viewportService.getSnapshot());
+    const flightBounds = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
     const stream = Reflect.get(foundation, 'hazardStream') as GeneratedHazardStreamState;
     const activeFlightTuning = stream.policy?.flightTuning ?? services.flightTuning.getSnapshot();
     const expectedBoundaryFlight = stepVerticalFlight(

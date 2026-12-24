@@ -1,4 +1,5 @@
 import type { Game } from 'phaser';
+import { resolveStageSize } from './Stage';
 
 export const DEFAULT_RENDER_SCALE_CAP = 2;
 const MIN_RENDER_SCALE = 1;
@@ -89,17 +90,18 @@ export const createRenderResolutionSnapshot = (
   });
 };
 
+/** Logical stage behind the current backing buffer; `renderScale` is the camera zoom that fills it. */
 export const getLogicalViewportFromBacking = (
   backingWidth: number,
   backingHeight: number,
   scaleZoom: number,
-): Readonly<{ width: number; height: number; renderScale: number }> => {
+): Readonly<{ cssScale: number; height: number; renderScale: number; width: number }> => {
   const zoom = finitePositive(scaleZoom, 1);
-  return Object.freeze({
-    width: finitePositive(backingWidth, 1) * zoom,
-    height: finitePositive(backingHeight, 1) * zoom,
-    renderScale: 1 / zoom,
-  });
+  const stage = resolveStageSize(
+    finitePositive(backingWidth, 1) * zoom,
+    finitePositive(backingHeight, 1) * zoom,
+  );
+  return Object.freeze({ ...stage, renderScale: stage.cssScale / zoom });
 };
 
 export const measureRenderResolution = (
@@ -149,7 +151,7 @@ const materiallyChanged = (
   previous.renderScale !== next.renderScale;
 
 /**
- * Keeps Phaser's backing buffer in physical-ish pixels while the CSS/gameplay viewport stays in CSS pixels.
+ * Keeps Phaser's backing buffer in physical-ish pixels while gameplay stays in logical stage units.
  * The backing scale is presentation-only and must never feed simulation or generation state.
  */
 export const installRenderResolutionController = (

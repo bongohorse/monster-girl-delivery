@@ -1,8 +1,8 @@
 import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import {
-  createPrototypeFlightBounds,
   getPrototypePlayerX,
+  PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
 } from '../../src/game/PrototypeFlightLayout';
 import {
   createFirstDeliveryRoute,
@@ -20,11 +20,12 @@ import {
   planGeneratedHazardMotion,
 } from '../../src/generation/GeneratedHazardStream';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/LiveEncounterPolicy';
+import { PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG } from '../../src/generation/M6MoltenSpikeTrial';
 import {
   getLogicalHazardSpawnIdentity,
   type LogicalHazardSpawnInstance,
 } from '../../src/generation/PatternSpawnScheduler';
-import { createPrototypeHazardVerticalDomain } from '../../src/generation/PrototypeHazardVerticalDomain';
+import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from '../../src/generation/PatternValidator';
 import {
   getHazardSweptHitbox,
   isLaserHazardBehavior,
@@ -97,8 +98,9 @@ const createBotViewport = (width: number, height: number) =>
     height,
     safeArea: Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 }),
   });
-export const PHONE_VIEWPORT = createBotViewport(844, 390);
-export const TABLET_VIEWPORT = createBotViewport(1_280, 800);
+/** Stage of a current phone in landscape and of a tablet, in logical units. */
+export const PHONE_VIEWPORT = createBotViewport(1_040, 480);
+export const TABLET_VIEWPORT = createBotViewport(1_000, 750);
 
 /** Never touches the screen: the run must not reward this. */
 export const idleBot: BotPolicy = () => false;
@@ -236,13 +238,12 @@ export const runLiveBot = (
   maximumSeconds: number,
   viewport = PHONE_VIEWPORT,
 ): Readonly<BotRunReport> => {
-  const bounds = createPrototypeFlightBounds(viewport);
-  const domain = createPrototypeHazardVerticalDomain(bounds);
+  const bounds = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
   const playerScreenX = getPrototypePlayerX(viewport);
   const context: GeneratedHazardStreamContext = {
     baseFlightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-    catalog: domain.catalog,
-    constraints: domain.constraints,
+    catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
+    constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
     policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
     protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
     reachability: {
@@ -383,7 +384,7 @@ export const runLiveBot = (
     collectibles = reconcileGeneratedCollectibles(
       collectibles,
       stream.spawns,
-      domain.catalog,
+      PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
       state.motion.distance,
     );
 

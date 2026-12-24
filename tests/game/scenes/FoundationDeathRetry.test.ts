@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAppServices } from '../../../src/core/AppServices';
 import { ViewportService } from '../../../src/core/ViewportService';
 import { DiagnosticsAccess } from '../../../src/devtools/DiagnosticsAccess';
-import { createPrototypeFlightBounds } from '../../../src/game/PrototypeFlightLayout';
 import { Foundation } from '../../../src/game/scenes/Foundation';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../../src/generation/FlightReachability';
 import {
@@ -11,7 +10,6 @@ import {
   PROTOTYPE_LIVE_RUN_SEED,
 } from '../../../src/generation/GeneratedHazardStream';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../../src/generation/LiveEncounterPolicy';
-import { createPrototypeHazardVerticalDomain } from '../../../src/generation/PrototypeHazardVerticalDomain';
 import * as TelegraphedHazardSimulation from '../../../src/hazards/TelegraphedHazardSimulation';
 import {
   createTelegraphedHazardSimulationState,
@@ -24,6 +22,7 @@ import {
 } from '../../../src/systems/PrototypeDeathRetryFlow';
 import { createPrototypeRunResultSnapshot } from '../../../src/systems/PrototypeRunResult';
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
+import { LIVE_HAZARD_CONTENT } from '../../support/LiveHazardContent';
 import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
 
 vi.mock('phaser', () => ({
@@ -44,8 +43,7 @@ const createHarness = () => {
   const services = createAppServices();
   const foundation = new Foundation(services, false);
   const viewportService = new ViewportService(400, 800);
-  const viewport = viewportService.getSnapshot();
-  const verticalDomain = createPrototypeHazardVerticalDomain(createPrototypeFlightBounds(viewport));
+  const verticalDomain = LIVE_HAZARD_CONTENT;
   const streamContext = Object.freeze({
     catalog: verticalDomain.catalog,
     constraints: verticalDomain.constraints,
@@ -53,9 +51,7 @@ const createHarness = () => {
     reachability: Object.freeze({
       flightState: Object.freeze({
         ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
-        positionY: verticalDomain.mapAuthoredCenterY(
-          PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState.positionY,
-        ),
+        positionY: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState.positionY,
       }),
       flightTuning: services.flightTuning.getSnapshot(),
       playerExtents: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
@@ -88,7 +84,6 @@ const createHarness = () => {
   cameraMain.setZoom.mockReturnValue(cameraMain);
 
   Reflect.set(foundation, 'viewportService', viewportService);
-  Reflect.set(foundation, 'hazardVerticalDomain', verticalDomain);
   Reflect.set(foundation, 'hazardStream', hazardStream);
   Reflect.set(foundation, 'telegraphedHazardState', telegraphedHazardState);
   Reflect.set(foundation, 'showcase', showcase);
@@ -530,14 +525,10 @@ describe('Foundation M5 death-to-retry flow', () => {
       playerPresentation,
       cityBackdropPresentation,
       services,
-      viewportService,
     } = createHarness();
-    const restartRun = (
-      Reflect.get(foundation, 'restartRun') as (
-        viewport: ReturnType<ViewportService['getSnapshot']>,
-        seed: number,
-      ) => void
-    ).bind(foundation);
+    const restartRun = (Reflect.get(foundation, 'restartRun') as (seed: number) => void).bind(
+      foundation,
+    );
     const result = createPrototypeRunResultSnapshot(600, {
       collectedCount: 0,
       collectedValue: 0,
@@ -555,7 +546,7 @@ describe('Foundation M5 death-to-retry flow', () => {
       Reflect.set(foundation, 'deathRetryState', enterPrototypeFailState(result));
       services.input.pressPointer(seed, 'touch');
 
-      restartRun(viewportService.getSnapshot(), seed);
+      restartRun(seed);
 
       expect(getRunState(foundation)).toMatchObject({ phase: 'running', motion: { distance: 0 } });
       expect(getRunState(foundation).finalResult).toBeUndefined();

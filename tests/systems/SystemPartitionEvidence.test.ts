@@ -1,7 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
-import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
@@ -43,6 +40,11 @@ import {
 } from '../../src/systems/VerticalFlightSimulation';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
 import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
+import {
+  TEST_FLIGHT_TUNING,
+  TEST_REACHABILITY_CONTEXT,
+  TEST_RUN_MOTION,
+} from '../support/SimulationTuning';
 
 const SCHEDULE_ENTRIES = Object.entries(STANDARD_FRAME_SCHEDULES);
 const FLOATING_POINT_TOLERANCE = 1e-9;
@@ -170,12 +172,12 @@ const runScriptedTelegraphedSimulation = (
         const initialFlight = runState.flight;
         const initialMotion = runState.motion;
         const resolvePlayerTargetAtDelta = (delta: number) => {
-          const subMotion = stepRunMotion(initialMotion, delta, PROTOTYPE_RUN_MOTION_DEFAULTS);
+          const subMotion = stepRunMotion(initialMotion, delta, TEST_RUN_MOTION);
           const subFlight = stepVerticalFlight(
             initialFlight,
             delta,
             currentThrustHeld,
-            PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+            TEST_FLIGHT_TUNING,
             flightBounds,
           );
           return {
@@ -199,9 +201,9 @@ const runScriptedTelegraphedSimulation = (
 
         const stepResult = stepPrototypeRun(runState, stepDelta, {
           flightBounds,
-          flightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+          flightTuning: TEST_FLIGHT_TUNING,
           hazards: lethalHazards,
-          runMotionTuning: PROTOTYPE_RUN_MOTION_DEFAULTS,
+          runMotionTuning: TEST_RUN_MOTION,
           thrustHeld: currentThrustHeld,
         });
 
@@ -462,7 +464,7 @@ describe('system frame partition evidence', () => {
 
       const seed = 'm3-contiguous-stream-seed';
       const totalDuration = 8.5; // reaches distance 2975 logical distance units at 350 px/s
-      const runMotion = PROTOTYPE_RUN_MOTION_DEFAULTS;
+      const runMotion = TEST_RUN_MOTION;
 
       const runLegacyStream = (schedule: FrameSchedule) => {
         let stream = createGeneratedHazardStream(seed, legacyContext, runMotion);
@@ -559,13 +561,13 @@ describe('system frame partition evidence', () => {
         catalog: Object.freeze([PROTOTYPE_ZAPPER_PATTERN]),
         config: PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
         policy: M5_POLICY_CONFIG,
-        reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+        reachability: TEST_REACHABILITY_CONTEXT,
         constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
       });
 
       const seed = 'm4-cross-partition-generation-seed';
       const totalDuration = 5; // remains inside the first LOW beat and retains its accepted spawn
-      const runMotion = PROTOTYPE_RUN_MOTION_DEFAULTS;
+      const runMotion = TEST_RUN_MOTION;
 
       const runPolicyStream = (schedule: FrameSchedule) => {
         let stream = createGeneratedHazardStream(seed, policyContext, runMotion);
@@ -671,12 +673,12 @@ describe('system frame partition evidence', () => {
         catalog: PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
         config: PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
         policy: M5_POLICY_CONFIG,
-        reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+        reachability: TEST_REACHABILITY_CONTEXT,
         constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
       });
 
       const totalDuration = 9; // crosses the new tier-1 boundary at 3000 logical distance units
-      const runMotion = PROTOTYPE_RUN_MOTION_DEFAULTS;
+      const runMotion = TEST_RUN_MOTION;
 
       const runToFinish = (schedule: FrameSchedule) => {
         let stream = createGeneratedHazardStream('policy-snapshot-seed', context, runMotion);

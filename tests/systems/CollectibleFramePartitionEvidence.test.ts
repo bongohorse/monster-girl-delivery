@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { FlightTuningValues } from '../../src/config/FlightTuningConfig';
-import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import {
   getLogicalCollectibleSpawnIdentity,
   type LogicalCollectibleSpawnInstance,
@@ -12,6 +11,7 @@ import {
   runPartitionedSimulation,
   STANDARD_FRAME_SCHEDULES,
 } from '../support/FramePartitionHarness';
+import { TEST_RUN_MOTION } from '../support/SimulationTuning';
 
 const SCHEDULE_ENTRIES = Object.entries(STANDARD_FRAME_SCHEDULES);
 const FLOATING_POINT_TOLERANCE = 1e-9;
@@ -168,8 +168,7 @@ describe('Gate 5D Collectibles frame-partition contract', () => {
         bottom: 210,
       }),
     });
-    const analyticalLethalOnset =
-      (lethalHazard.hitbox.left - 18) / PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed;
+    const analyticalLethalOnset = (lethalHazard.hitbox.left - 18) / TEST_RUN_MOTION.baseScrollSpeed;
 
     const results = Object.fromEntries(
       SCHEDULE_ENTRIES.map(([name, schedule]) => [

@@ -27,11 +27,15 @@ describe('render resolution policy', () => {
       devicePixelRatio: 3,
       renderScale: 2,
     });
-    expect(getLogicalViewportFromBacking(780, 1688, 0.5)).toEqual({
-      width: 390,
-      height: 844,
-      renderScale: 2,
-    });
+  });
+
+  it('fills the backing buffer with the logical stage', () => {
+    const stage = getLogicalViewportFromBacking(1_920, 960, 0.5);
+
+    // 960 x 480 CSS pixels are narrower than the stage, so the whole width stays visible.
+    expect(stage).toMatchObject({ width: 1_000, height: 500, cssScale: 0.96, renderScale: 1.92 });
+    expect(stage.width * stage.renderScale).toBeCloseTo(1_920, 9);
+    expect(stage.height * stage.renderScale).toBeCloseTo(960, 9);
   });
 
   it('supports a lower presentation cap without changing logical dimensions', () => {

@@ -1,6 +1,6 @@
 import type { GameObjects, Scene } from 'phaser';
 import type { ViewportSnapshot } from '../core/ViewportService';
-import { getStreetTopY } from '../game/CityBackdropLayout';
+import { getStreetTop } from '../game/Stage';
 import {
   BACKDROP_LAYER_SIZES,
   BACKDROP_MOON_KEY,
@@ -91,7 +91,7 @@ export class CityBackdropPresentation {
 
   private layout(viewport: Readonly<ViewportSnapshot>): void {
     this.layoutViewport = viewport;
-    const streetTop = getStreetTopY(viewport);
+    const streetTop = getStreetTop(viewport.height);
     this.sky.setDisplaySize(viewport.width, viewport.height);
     this.stars.setSize(viewport.width, Math.max(1, streetTop * 0.75));
     this.moon.setPosition(viewport.width * 0.72, Math.max(64, streetTop * 0.24));

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
 import {
   evaluateFlightReachability,
   type PatternReachabilityContext,
 } from '../../src/generation/FlightReachability';
+import { TEST_FLIGHT_TUNING } from '../support/SimulationTuning';
 
 const BOUNDS = Object.freeze({ ceilingY: 24, floorY: 366 });
 const PLAYER_EXTENTS = Object.freeze({ left: 18, right: 18, top: 24, bottom: 24 });
@@ -14,7 +14,7 @@ const createContext = (
 ): Readonly<PatternReachabilityContext> => ({
   availableReactionTimeSeconds,
   flightState,
-  flightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+  flightTuning: TEST_FLIGHT_TUNING,
   playerExtents: PLAYER_EXTENTS,
 });
 
@@ -119,7 +119,7 @@ describe('flight reachability', () => {
   it('honors representative maximum rise and fall velocities analytically', () => {
     const extentlessContext = {
       availableReactionTimeSeconds: 0.1,
-      flightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+      flightTuning: TEST_FLIGHT_TUNING,
       playerExtents: { left: 0, right: 0, top: 0, bottom: 0 },
     };
     const maxRise = evaluateFlightReachability(
@@ -134,7 +134,7 @@ describe('flight reachability', () => {
         ...extentlessContext,
         flightState: {
           positionY: 200,
-          velocityY: PROTOTYPE_FLIGHT_TUNING_DEFAULTS.maxFallVelocity,
+          velocityY: TEST_FLIGHT_TUNING.maxFallVelocity,
         },
       },
     );

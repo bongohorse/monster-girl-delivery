@@ -6,7 +6,7 @@ import {
   BACKDROP_PIXEL_SIZE,
   BACKDROP_SKY_KEY,
 } from '../../src/entities/CityBackdropTextures';
-import { getStreetTopY } from '../../src/game/CityBackdropLayout';
+import { getStreetTop } from '../../src/game/Stage';
 import { createDisplayScene } from '../support/DisplayObjectFake';
 
 vi.mock('phaser', () => ({ Textures: { FilterMode: { NEAREST: 1 } } }));
@@ -22,7 +22,7 @@ describe('CityBackdropPresentation', () => {
     const { scene, shown } = createDisplayScene();
     new CityBackdropPresentation(scene).render(0, viewport);
 
-    const streetTop = getStreetTopY(viewport);
+    const streetTop = getStreetTop(viewport.height);
     const street = shown('mgd-street')[0];
     expect(street?.y).toBe(streetTop);
     expect((street?.y ?? 0) + (street?.height ?? 0)).toBeGreaterThanOrEqual(viewport.height);

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import {
   PROTOTYPE_CORRIDOR_PATTERN,
@@ -16,6 +15,7 @@ import {
   runPartitionedSimulation,
   STANDARD_FRAME_SCHEDULES,
 } from '../support/FramePartitionHarness';
+import { TEST_FLIGHT_TUNING } from '../support/SimulationTuning';
 
 const FLIGHT_BOUNDS: Readonly<VerticalFlightBounds> = Object.freeze({
   ceilingY: 28,
@@ -142,16 +142,12 @@ describe('frame partition simulation harness', () => {
 
       const [baseline, ...others] = results;
 
-      expect(baseline.finalState.flight.velocityY).toBe(
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS.maxFallVelocity,
-      );
+      expect(baseline.finalState.flight.velocityY).toBe(TEST_FLIGHT_TUNING.maxFallVelocity);
       expect(baseline.finalState.motion.distance).toBeCloseTo(280.0, 9);
       expect(baseline.finalState.flight.positionY).toBeCloseTo(406.875, 9);
 
       for (const result of others) {
-        expect(result.finalState.flight.velocityY).toBe(
-          PROTOTYPE_FLIGHT_TUNING_DEFAULTS.maxFallVelocity,
-        );
+        expect(result.finalState.flight.velocityY).toBe(TEST_FLIGHT_TUNING.maxFallVelocity);
         expect(
           Math.abs(result.finalState.motion.distance - baseline.finalState.motion.distance),
         ).toBeLessThanOrEqual(FLOATING_POINT_TOLERANCE);
@@ -187,17 +183,13 @@ describe('frame partition simulation harness', () => {
 
       expect(baseline.finalState.phase).toBe('running');
       expect(baseline.totalSimulatedTime).toBe(totalDuration);
-      expect(baseline.finalState.flight.velocityY).toBe(
-        -PROTOTYPE_FLIGHT_TUNING_DEFAULTS.maxRiseVelocity,
-      );
+      expect(baseline.finalState.flight.velocityY).toBe(-TEST_FLIGHT_TUNING.maxRiseVelocity);
       expect(baseline.finalState.motion.distance).toBeCloseTo(280.0, 9);
 
       for (const result of others) {
         expect(result.finalState.phase).toBe('running');
         expect(result.totalSimulatedTime).toBe(totalDuration);
-        expect(result.finalState.flight.velocityY).toBe(
-          -PROTOTYPE_FLIGHT_TUNING_DEFAULTS.maxRiseVelocity,
-        );
+        expect(result.finalState.flight.velocityY).toBe(-TEST_FLIGHT_TUNING.maxRiseVelocity);
         expect(
           Math.abs(result.finalState.motion.distance - baseline.finalState.motion.distance),
         ).toBeLessThanOrEqual(FLOATING_POINT_TOLERANCE);

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ViewportService } from '../../src/core/ViewportService';
 import {
-  createPrototypeFlightBounds,
   getPrototypePlayerX,
+  PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
 } from '../../src/game/PrototypeFlightLayout';
 import {
   PROTOTYPE_PLACEHOLDER_HAZARD,
@@ -92,8 +92,7 @@ describe('hazard collision', () => {
   });
 
   it('does not make the safe flight ceiling or floor lethal', () => {
-    const viewport = new ViewportService(844, 390).getSnapshot();
-    const bounds = createPrototypeFlightBounds(viewport);
+    const bounds = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
     const runState = { distance: 1_200 };
 
     expect(

@@ -1,15 +1,10 @@
-import {
-  type FlightTuningValues,
-  PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-} from '../../src/config/FlightTuningConfig';
-import {
-  PROTOTYPE_RUN_MOTION_DEFAULTS,
-  type RunMotionValues,
-} from '../../src/config/RunMotionConfig';
+import type { FlightTuningValues } from '../../src/config/FlightTuningConfig';
+import type { RunMotionValues } from '../../src/config/RunMotionConfig';
 import type { LogicalCollectibleSpawnInstance } from '../../src/generation/GeneratedCollectibles';
 import type { LogicalHazard } from '../../src/systems/HazardCollision';
 import { type PrototypeRunState, stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
 import type { VerticalFlightBounds } from '../../src/systems/VerticalFlightSimulation';
+import { TEST_FLIGHT_TUNING, TEST_RUN_MOTION } from './SimulationTuning';
 
 export interface FrameSchedule {
   readonly getNextDelta: (elapsedSeconds: number, stepIndex: number) => number;
@@ -95,8 +90,8 @@ export const runPartitionedSimulation = (
     schedule,
     flightBounds,
     collectibles = [],
-    flightTuning = PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-    runMotionTuning = PROTOTYPE_RUN_MOTION_DEFAULTS,
+    flightTuning = TEST_FLIGHT_TUNING,
+    runMotionTuning = TEST_RUN_MOTION,
     hazards = [],
     initialThrustHeld = false,
     inputScript = [],

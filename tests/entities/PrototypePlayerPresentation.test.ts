@@ -8,8 +8,8 @@ import {
   resolveCourierDisplayY,
 } from '../../src/entities/PrototypePlayerPresentation';
 import {
-  createPrototypeFlightBounds,
   getPrototypeVerticalProjection,
+  PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
   projectLogicalYToScreen,
 } from '../../src/game/PrototypeFlightLayout';
 
@@ -175,7 +175,7 @@ describe('PrototypePlayerPresentation', () => {
     expect(image.setTexture).toHaveBeenLastCalledWith(ART_GATE_POSE_A_TEXTURE_KEY);
   });
 
-  it.each([300, 390, 800, 1200])(
+  it.each([480, 700, 1000])(
     'keeps the visible courier of all three poses on screen at height %s, even at floor and ceiling',
     (height) => {
       const image = { setTexture: vi.fn(), setScale: vi.fn(), setDisplayOrigin: vi.fn() };
@@ -186,7 +186,7 @@ describe('PrototypePlayerPresentation', () => {
       const presentation = new PrototypePlayerPresentation(scene);
       const viewport = { height, safeArea: { top: 12, bottom: 18, left: 0, right: 0 } };
       const projection = getPrototypeVerticalProjection(viewport);
-      const bounds = createPrototypeFlightBounds(viewport);
+      const bounds = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
       presentation.setScale(1, projection.scaleY);
       for (const [index, velocity] of [0, -300, 300].entries()) {
         presentation.setFlightVelocity(velocity, 0.13);

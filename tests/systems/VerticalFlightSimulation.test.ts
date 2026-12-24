@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import {
-  FlightTuningConfig,
-  PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-} from '../../src/config/FlightTuningConfig';
+import { FlightTuningConfig } from '../../src/config/FlightTuningConfig';
 import {
   stepVerticalFlight,
   type VerticalFlightBounds,
   type VerticalFlightState,
 } from '../../src/systems/VerticalFlightSimulation';
+import { TEST_FLIGHT_TUNING } from '../support/SimulationTuning';
 
 const AT_REST: Readonly<VerticalFlightState> = Object.freeze({ positionY: 0, velocityY: 0 });
 const UNRESTRICTIVE_BOUNDS: Readonly<VerticalFlightBounds> = Object.freeze({
@@ -27,13 +25,7 @@ const stepInEqualPartitions = (
   const partitionSeconds = elapsedSeconds / partitionCount;
 
   for (let partition = 0; partition < partitionCount; partition += 1) {
-    state = stepVerticalFlight(
-      state,
-      partitionSeconds,
-      thrustHeld,
-      PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-      bounds,
-    );
+    state = stepVerticalFlight(state, partitionSeconds, thrustHeld, TEST_FLIGHT_TUNING, bounds);
   }
 
   return state;
@@ -53,13 +45,7 @@ const expectFlightStateClose = (
 
 describe('stepVerticalFlight', () => {
   it('applies upward thrust and continuous downward gravity while held', () => {
-    const result = stepVerticalFlight(
-      AT_REST,
-      0.1,
-      true,
-      PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-      UNRESTRICTIVE_BOUNDS,
-    );
+    const result = stepVerticalFlight(AT_REST, 0.1, true, TEST_FLIGHT_TUNING, UNRESTRICTIVE_BOUNDS);
 
     expect(result).toEqual({ positionY: -5, velocityY: -100 });
   });
@@ -69,7 +55,7 @@ describe('stepVerticalFlight', () => {
       AT_REST,
       0.1,
       false,
-      PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+      TEST_FLIGHT_TUNING,
       UNRESTRICTIVE_BOUNDS,
     );
 
@@ -78,17 +64,17 @@ describe('stepVerticalFlight', () => {
 
   it('reverses vertical direction promptly after changing thrust intent', () => {
     const risingAfterThrust = stepVerticalFlight(
-      { positionY: 0, velocityY: PROTOTYPE_FLIGHT_TUNING_DEFAULTS.maxFallVelocity },
+      { positionY: 0, velocityY: TEST_FLIGHT_TUNING.maxFallVelocity },
       0.75,
       true,
-      PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+      TEST_FLIGHT_TUNING,
       UNRESTRICTIVE_BOUNDS,
     );
     const fallingAfterRelease = stepVerticalFlight(
-      { positionY: 0, velocityY: -PROTOTYPE_FLIGHT_TUNING_DEFAULTS.maxRiseVelocity },
+      { positionY: 0, velocityY: -TEST_FLIGHT_TUNING.maxRiseVelocity },
       0.36,
       false,
-      PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+      TEST_FLIGHT_TUNING,
       UNRESTRICTIVE_BOUNDS,
     );
 
@@ -97,26 +83,14 @@ describe('stepVerticalFlight', () => {
   });
 
   it('caps upward velocity and integrates the time spent at the rise limit', () => {
-    const result = stepVerticalFlight(
-      AT_REST,
-      1,
-      true,
-      PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-      UNRESTRICTIVE_BOUNDS,
-    );
+    const result = stepVerticalFlight(AT_REST, 1, true, TEST_FLIGHT_TUNING, UNRESTRICTIVE_BOUNDS);
 
     expect(result.velocityY).toBe(-550);
     expect(result.positionY).toBeCloseTo(-398.75, 10);
   });
 
   it('caps downward velocity and integrates the time spent at the fall limit', () => {
-    const result = stepVerticalFlight(
-      AT_REST,
-      1,
-      false,
-      PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-      UNRESTRICTIVE_BOUNDS,
-    );
+    const result = stepVerticalFlight(AT_REST, 1, false, TEST_FLIGHT_TUNING, UNRESTRICTIVE_BOUNDS);
 
     expect(result.velocityY).toBe(700);
     expect(result.positionY).toBeCloseTo(546.875, 10);
@@ -125,13 +99,14 @@ describe('stepVerticalFlight', () => {
   it('does not change position or velocity when elapsed time is zero', () => {
     const initial = { positionY: 120, velocityY: -900 };
 
-    expect(
-      stepVerticalFlight(initial, 0, true, PROTOTYPE_FLIGHT_TUNING_DEFAULTS, UNRESTRICTIVE_BOUNDS),
-    ).toEqual(initial);
+    expect(stepVerticalFlight(initial, 0, true, TEST_FLIGHT_TUNING, UNRESTRICTIVE_BOUNDS)).toEqual(
+      initial,
+    );
   });
 
   it('uses runtime tuning changes on subsequent steps', () => {
     const tuning = new FlightTuningConfig();
+    tuning.update(TEST_FLIGHT_TUNING);
     const first = stepVerticalFlight(
       AT_REST,
       0.1,
@@ -153,7 +128,7 @@ describe('stepVerticalFlight', () => {
       initial,
       1.25,
       true,
-      PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+      TEST_FLIGHT_TUNING,
       UNRESTRICTIVE_BOUNDS,
     );
     let subdivided = initial;
@@ -163,7 +138,7 @@ describe('stepVerticalFlight', () => {
         subdivided,
         1 / 60,
         true,
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+        TEST_FLIGHT_TUNING,
         UNRESTRICTIVE_BOUNDS,
       );
     }
@@ -181,7 +156,7 @@ describe('stepVerticalFlight', () => {
       AT_REST,
       0.2,
       false,
-      PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+      TEST_FLIGHT_TUNING,
       UNRESTRICTIVE_BOUNDS,
     );
 
@@ -202,7 +177,7 @@ describe('stepVerticalFlight', () => {
           AT_REST,
           elapsedSeconds,
           false,
-          PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+          TEST_FLIGHT_TUNING,
           UNRESTRICTIVE_BOUNDS,
         ),
       ).toThrow(RangeError);
@@ -220,7 +195,7 @@ describe('stepVerticalFlight', () => {
         { positionY: bounds.ceilingY, velocityY: 0 },
         0.1,
         true,
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+        TEST_FLIGHT_TUNING,
         bounds,
       );
 
@@ -232,7 +207,7 @@ describe('stepVerticalFlight', () => {
         { positionY: bounds.floorY, velocityY: 0 },
         0.1,
         false,
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+        TEST_FLIGHT_TUNING,
         bounds,
       );
 
@@ -255,13 +230,7 @@ describe('stepVerticalFlight', () => {
     ])(
       'resolves $name overshoot deterministically',
       ({ initial, thrustHeld, expectedPositionY }) => {
-        const result = stepVerticalFlight(
-          initial,
-          0.1,
-          thrustHeld,
-          PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-          bounds,
-        );
+        const result = stepVerticalFlight(initial, 0.1, thrustHeld, TEST_FLIGHT_TUNING, bounds);
 
         expect(result).toEqual({ positionY: expectedPositionY, velocityY: 0 });
       },
@@ -275,7 +244,7 @@ describe('stepVerticalFlight', () => {
         initial,
         0.1,
         initial.thrustHeld,
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+        TEST_FLIGHT_TUNING,
         bounds,
       );
 
@@ -296,26 +265,14 @@ describe('stepVerticalFlight', () => {
         expected: { positionY: 495, velocityY: -100 },
       },
     ])('allows immediate movement away from the $name', ({ initial, thrustHeld, expected }) => {
-      const result = stepVerticalFlight(
-        initial,
-        0.1,
-        thrustHeld,
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-        bounds,
-      );
+      const result = stepVerticalFlight(initial, 0.1, thrustHeld, TEST_FLIGHT_TUNING, bounds);
 
       expect(result).toEqual(expected);
     });
 
     it('resolves ceiling contact inside a coarse step even when free flight returns in bounds', () => {
       const initial = { positionY: 100.01, velocityY: -20 };
-      const coarse = stepVerticalFlight(
-        initial,
-        0.05,
-        false,
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-        bounds,
-      );
+      const coarse = stepVerticalFlight(initial, 0.05, false, TEST_FLIGHT_TUNING, bounds);
       const fine = stepInEqualPartitions(initial, 0.05, 1_000, false, bounds);
 
       expect(coarse.positionY).toBeCloseTo(101.959_374_728_497, 10);
@@ -325,13 +282,7 @@ describe('stepVerticalFlight', () => {
 
     it('resolves floor contact inside a coarse step and processes the remaining time', () => {
       const initial = { positionY: 480, velocityY: 400 };
-      const coarse = stepVerticalFlight(
-        initial,
-        0.1,
-        true,
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-        bounds,
-      );
+      const coarse = stepVerticalFlight(initial, 0.1, true, TEST_FLIGHT_TUNING, bounds);
       const fine = stepInEqualPartitions(initial, 0.1, 100, true, bounds);
 
       expect(coarse.positionY).toBeCloseTo(498.923_048_454_133, 10);
@@ -341,19 +292,13 @@ describe('stepVerticalFlight', () => {
 
     it('keeps release after constrained ceiling contact partition-independent', () => {
       const initial = { positionY: 195, velocityY: 0 };
-      const coarseAtCeiling = stepVerticalFlight(
-        initial,
-        0.8,
-        true,
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-        bounds,
-      );
+      const coarseAtCeiling = stepVerticalFlight(initial, 0.8, true, TEST_FLIGHT_TUNING, bounds);
       const fineAtCeiling = stepInEqualPartitions(initial, 0.8, 160, true, bounds);
       const coarseReleased = stepVerticalFlight(
         coarseAtCeiling,
         0.2,
         false,
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+        TEST_FLIGHT_TUNING,
         bounds,
       );
       const fineReleased = stepInEqualPartitions(fineAtCeiling, 0.2, 40, false, bounds);
@@ -366,21 +311,9 @@ describe('stepVerticalFlight', () => {
 
     it('keeps thrust after constrained floor contact partition-independent', () => {
       const initial = { positionY: 195, velocityY: 0 };
-      const coarseAtFloor = stepVerticalFlight(
-        initial,
-        0.8,
-        false,
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-        bounds,
-      );
+      const coarseAtFloor = stepVerticalFlight(initial, 0.8, false, TEST_FLIGHT_TUNING, bounds);
       const fineAtFloor = stepInEqualPartitions(initial, 0.8, 160, false, bounds);
-      const coarseThrust = stepVerticalFlight(
-        coarseAtFloor,
-        0.2,
-        true,
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-        bounds,
-      );
+      const coarseThrust = stepVerticalFlight(coarseAtFloor, 0.2, true, TEST_FLIGHT_TUNING, bounds);
       const fineThrust = stepInEqualPartitions(fineAtFloor, 0.2, 40, true, bounds);
 
       expect(coarseAtFloor).toEqual({ positionY: bounds.floorY, velocityY: 0 });
@@ -391,13 +324,7 @@ describe('stepVerticalFlight', () => {
 
     it('composes a fall-velocity-cap crossing with later floor contact', () => {
       const initial = { positionY: 450, velocityY: 640 };
-      const coarse = stepVerticalFlight(
-        initial,
-        0.1,
-        false,
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-        bounds,
-      );
+      const coarse = stepVerticalFlight(initial, 0.1, false, TEST_FLIGHT_TUNING, bounds);
       const fine = stepInEqualPartitions(initial, 0.1, 100, false, bounds);
 
       expect(coarse).toEqual({ positionY: bounds.floorY, velocityY: 0 });
@@ -439,7 +366,7 @@ describe('stepVerticalFlight', () => {
           initial,
           elapsedSeconds,
           false,
-          PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+          TEST_FLIGHT_TUNING,
           caseBounds,
         );
         const partitioned = stepInEqualPartitions(
@@ -460,17 +387,11 @@ describe('stepVerticalFlight', () => {
         { positionY: 250, velocityY: 0 },
         0.1,
         false,
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+        TEST_FLIGHT_TUNING,
         bounds,
       );
       const changedBounds = { ceilingY: 300, floorY: 450 };
-      const second = stepVerticalFlight(
-        first,
-        0.1,
-        false,
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-        changedBounds,
-      );
+      const second = stepVerticalFlight(first, 0.1, false, TEST_FLIGHT_TUNING, changedBounds);
 
       expect(first).toEqual({ positionY: 258, velocityY: 160 });
       expect(second).toEqual({ positionY: 324, velocityY: 320 });
@@ -485,19 +406,16 @@ describe('stepVerticalFlight', () => {
       ];
 
       for (const invalid of invalidBounds) {
-        expect(() =>
-          stepVerticalFlight(AT_REST, 0.1, false, PROTOTYPE_FLIGHT_TUNING_DEFAULTS, invalid),
-        ).toThrow(RangeError);
+        expect(() => stepVerticalFlight(AT_REST, 0.1, false, TEST_FLIGHT_TUNING, invalid)).toThrow(
+          RangeError,
+        );
       }
 
       expect(
-        stepVerticalFlight(
-          { positionY: 250, velocityY: 100 },
-          0.1,
-          false,
-          PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-          { ceilingY: 200, floorY: 200 },
-        ),
+        stepVerticalFlight({ positionY: 250, velocityY: 100 }, 0.1, false, TEST_FLIGHT_TUNING, {
+          ceilingY: 200,
+          floorY: 200,
+        }),
       ).toEqual({ positionY: 200, velocityY: 0 });
     });
   });

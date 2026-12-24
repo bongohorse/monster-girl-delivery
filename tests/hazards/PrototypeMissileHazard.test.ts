@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import { PROTOTYPE_MISSILE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
-import { createPrototypeHazardVerticalDomain } from '../../src/generation/PrototypeHazardVerticalDomain';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import { isTargetLockStrikeHazardBehavior } from '../../src/hazards/HazardArchetype';
 import {
@@ -51,15 +50,10 @@ const getLifecycle = (
 };
 
 describe('M5 bait-and-dodge Missile', () => {
-  it('can track the player throughout the whole flight band, including the floor and a tall viewport ceiling', () => {
-    for (const bounds of [
-      { ceilingY: 28, floorY: 362 },
-      { ceilingY: -272, floorY: 362 },
-    ]) {
-      const domain = createPrototypeHazardVerticalDomain(bounds, [PROTOTYPE_MISSILE_PATTERN]);
+  it('can track the player throughout the whole flight band', () => {
+    for (const bounds of [{ ceilingY: 28, floorY: 362 }]) {
       const schedule = scheduleNextPattern({
-        catalog: domain.catalog,
-        constraints: domain.constraints,
+        catalog: [PROTOTYPE_MISSILE_PATTERN],
         patternStartDistance: 0,
         state: createRunGenerationState('full-height-missile'),
       });

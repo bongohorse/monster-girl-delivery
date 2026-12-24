@@ -6,7 +6,6 @@ import {
   PROTOTYPE_CORRIDOR_PATTERN,
   PROTOTYPE_OFFSET_PAIR_PATTERN,
 } from '../../src/generation/PrototypeHazardPatternFixtures';
-import { createPrototypeHazardVerticalDomain } from '../../src/generation/PrototypeHazardVerticalDomain';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
@@ -181,24 +180,5 @@ describe('collectible paths', () => {
     expect(first.catalogIndex).toBe(repeated.catalogIndex);
     expect(first.pattern.id).toBe(repeated.pattern.id);
     expect(first.pattern.collectiblePaths).toEqual(repeated.pattern.collectiblePaths);
-  });
-
-  it('maps collectible guidance with an expanded logical flight domain without changing run distance', () => {
-    const domain = createPrototypeHazardVerticalDomain({ ceilingY: -272, floorY: 362 }, [
-      PROTOTYPE_OFFSET_PAIR_PATTERN,
-    ]);
-    const adapted = domain.catalog[0];
-    const authoredPath = PROTOTYPE_OFFSET_PAIR_PATTERN.collectiblePaths?.[0];
-    const adaptedPath = adapted?.collectiblePaths?.[0];
-
-    expect(adaptedPath?.points.map((point) => point.runDistance)).toEqual(
-      authoredPath?.points.map((point) => point.runDistance),
-    );
-    expect(adaptedPath?.points[0]?.y).toBeCloseTo(domain.mapAuthoredCenterY(195), 10);
-    expect(adaptedPath?.intent).toBe('risk-reward');
-    expect(adapted).toBeDefined();
-    if (adapted !== undefined) {
-      expect(validatePattern(adapted, domain.constraints)).toEqual({ valid: true, issues: [] });
-    }
   });
 });

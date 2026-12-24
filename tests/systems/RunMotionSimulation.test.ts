@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { PROTOTYPE_RUN_MOTION_DEFAULTS, RunMotionConfig } from '../../src/config/RunMotionConfig';
+import { RunMotionConfig } from '../../src/config/RunMotionConfig';
 import { TimeService } from '../../src/core/TimeService';
 import { type RunMotionState, stepRunMotion } from '../../src/systems/RunMotionSimulation';
+import { TEST_RUN_MOTION } from '../support/SimulationTuning';
 
 const RUN_START: Readonly<RunMotionState> = Object.freeze({ distance: 0 });
 const SUBDIVISION_TOLERANCE = 1e-9;
@@ -9,8 +10,8 @@ const SUBDIVISION_TOLERANCE = 1e-9;
 describe('stepRunMotion', () => {
   it('advances distance deterministically at the configured pixels-per-second rate', () => {
     const initial = { distance: 125 };
-    const first = stepRunMotion(initial, 0.5, PROTOTYPE_RUN_MOTION_DEFAULTS);
-    const repeated = stepRunMotion(initial, 0.5, PROTOTYPE_RUN_MOTION_DEFAULTS);
+    const first = stepRunMotion(initial, 0.5, TEST_RUN_MOTION);
+    const repeated = stepRunMotion(initial, 0.5, TEST_RUN_MOTION);
 
     expect(first).toEqual({ distance: 300 });
     expect(repeated).toEqual(first);
@@ -18,7 +19,7 @@ describe('stepRunMotion', () => {
   });
 
   it('does not advance on a zero-delta frame', () => {
-    expect(stepRunMotion(RUN_START, 0, PROTOTYPE_RUN_MOTION_DEFAULTS)).toEqual(RUN_START);
+    expect(stepRunMotion(RUN_START, 0, TEST_RUN_MOTION)).toEqual(RUN_START);
   });
 
   it('does not advance when TimeService supplies a paused delta', () => {
@@ -28,18 +29,16 @@ describe('stepRunMotion', () => {
     const pausedDeltaSeconds = time.update(16);
 
     expect(pausedDeltaSeconds).toBe(0);
-    expect(stepRunMotion(RUN_START, pausedDeltaSeconds, PROTOTYPE_RUN_MOTION_DEFAULTS)).toEqual(
-      RUN_START,
-    );
+    expect(stepRunMotion(RUN_START, pausedDeltaSeconds, TEST_RUN_MOTION)).toEqual(RUN_START);
   });
 
   it('stays consistent across practical timestep subdivisions', () => {
     const initial = { distance: 80 };
-    const singleStep = stepRunMotion(initial, 1.25, PROTOTYPE_RUN_MOTION_DEFAULTS);
+    const singleStep = stepRunMotion(initial, 1.25, TEST_RUN_MOTION);
     let subdivided = initial;
 
     for (let frame = 0; frame < 75; frame += 1) {
-      subdivided = stepRunMotion(subdivided, 1 / 60, PROTOTYPE_RUN_MOTION_DEFAULTS);
+      subdivided = stepRunMotion(subdivided, 1 / 60, TEST_RUN_MOTION);
     }
 
     expect(Math.abs(subdivided.distance - singleStep.distance)).toBeLessThanOrEqual(
@@ -49,6 +48,7 @@ describe('stepRunMotion', () => {
 
   it('uses live configuration changes on subsequent steps without resetting distance', () => {
     const tuning = new RunMotionConfig();
+    tuning.update(TEST_RUN_MOTION);
     const first = stepRunMotion(RUN_START, 0.1, tuning.getSnapshot());
 
     tuning.update({ baseScrollSpeed: 500 });
@@ -67,9 +67,7 @@ describe('stepRunMotion', () => {
     ];
 
     for (const elapsedSeconds of invalidElapsedValues) {
-      expect(() => stepRunMotion(RUN_START, elapsedSeconds, PROTOTYPE_RUN_MOTION_DEFAULTS)).toThrow(
-        RangeError,
-      );
+      expect(() => stepRunMotion(RUN_START, elapsedSeconds, TEST_RUN_MOTION)).toThrow(RangeError);
     }
   });
 });
