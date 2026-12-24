@@ -1,5 +1,10 @@
 apply plugin: 'com.android.application'
 
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def junitVersion = rootProject.ext.junitVersion
+
 def testKeystorePath = System.getenv("MGD_ANDROID_TEST_KEYSTORE_FILE")
 def testKeystorePassword = System.getenv("MGD_ANDROID_TEST_KEYSTORE_PASSWORD")
 def testKeyAlias = System.getenv("MGD_ANDROID_TEST_KEY_ALIAS")
@@ -21,7 +26,6 @@ android {
     defaultConfig {
         applicationId "com.bongohorse.monstergirldelivery"
         minSdkVersion rootProject.ext.minSdkVersion
-        targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode androidVersionCode
         versionName androidVersionName
         aaptOptions {
@@ -56,12 +60,6 @@ android {
     }
 }
 
-repositories {
-    flatDir{
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
-    }
-}
-
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
@@ -69,7 +67,6 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
-    implementation project(':capacitor-cordova-android-plugins')
 }
 
 apply from: 'capacitor.build.gradle'

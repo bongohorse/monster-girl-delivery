@@ -36,7 +36,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
-    "@capacitor/cli": "8.7.2",
+    "@capacitor/cli": "9.2.1",
     "@types/node": "26.6.12",
     "@vitest/coverage-istanbul": "5.1.2",
     "sharp": "0.35.6",
@@ -45,8 +45,8 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
-    "@capacitor/android": "8.7.2",
-    "@capacitor/core": "8.7.2",
+    "@capacitor/android": "9.2.1",
+    "@capacitor/core": "9.2.1",
     "phaser": "4.3.0"
   }
 }
