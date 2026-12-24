@@ -37,7 +37,7 @@ const persistDiagnosticsEnabled = (storage: DiagnosticsStorage | null, enabled: 
   }
 };
 
-/** Owns the one-shot production diagnostics touch sequence on the death screen. */
+/** Owns the switch for production diagnostics and its touch sequence on the death screen. */
 export class DiagnosticsAccess {
   private readonly touches = new Set<number>();
   private eligible = false;
@@ -109,6 +109,11 @@ export class DiagnosticsAccess {
     );
     if (this.holdElapsed < DIAGNOSTICS_HOLD_MILLISECONDS) return null;
     this.phase = 'completed-await-release';
+    return this.toggle();
+  }
+
+  /** Straight switch for a keyboard; touch goes through the hold gesture. */
+  toggle(): boolean {
     this.enabled = !this.enabled;
     persistDiagnosticsEnabled(this.storage, this.enabled);
     return this.enabled;

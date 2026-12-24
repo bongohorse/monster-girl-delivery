@@ -28,6 +28,7 @@ import {
 import {
   createLiveEncounterReadabilityReservation,
   deriveLiveEncounterExitEnvelope,
+  getEncounterRestSeconds,
   PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
 } from '../../src/generation/LiveEncounterPolicy';
 import { LIVE_PROTECTED_INTERVALS } from '../../src/generation/LiveProtectedIntervals';
@@ -39,6 +40,7 @@ import {
 } from '../../src/generation/PatternValidator';
 import { calculatePacing, PROTOTYPE_PACING_CONFIG } from '../../src/pacing/PacingSystem';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
+import { PROTOTYPE_PIGGY_BANK_TUNING } from '../../src/systems/PiggyBank';
 import {
   ceilingBot,
   createSkilledBot,
@@ -129,22 +131,42 @@ describe('Endless delivery waves', () => {
     expect(restSeconds).toBeGreaterThanOrEqual(0.3);
     for (const seed of SEEDS) {
       let freeFrom = 0;
-      let speed = PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed;
       const context: GeneratedHazardStreamContext = {
         ...createWaveContext(),
         observeEncounter: ({ kind, patternStartDistance, schedule }) => {
           if (kind !== 'accepted' || schedule?.status !== 'accepted') return;
           expect(patternStartDistance).toBeGreaterThanOrEqual(freeFrom - 1e-6);
           expect(schedule.nextPatternStartDistance).toBeGreaterThan(patternStartDistance);
-          freeFrom = schedule.nextPatternStartDistance + restSeconds * speed;
+          freeFrom = schedule.nextPatternStartDistance + rest * speed;
         },
       };
+      let speed = PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed;
+      let rest = restSeconds;
       let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
-      while (stream.runDistance < 45_000) {
+      while (stream.runDistance < 170_000) {
         speed = stream.schedulingWindow.scrollSpeed;
+        if (stream.policy) {
+          rest = getEncounterRestSeconds(
+            PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
+            stream.policy.difficulty,
+          );
+        }
         stream = advanceWave(stream, context);
       }
     }
+  });
+
+  it('gets denser as well as faster late in a run, but always leaves some rest', () => {
+    const rests = PROTOTYPE_DIFFICULTY_CONFIG.tiers.map(({ startDistance }) =>
+      getEncounterRestSeconds(
+        PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
+        calculateDifficulty(startDistance),
+      ),
+    );
+    expect(rests[0]).toBe(PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG.restSeconds);
+    expect(rests).toEqual([...rests].sort((first, second) => second - first));
+    expect(rests[rests.length - 1]).toBeLessThan((rests[0] ?? 0) / 2);
+    expect(rests[rests.length - 1]).toBeGreaterThan(0.1);
   });
 
   it('speeds up only while the screen is calm', () => {
@@ -197,24 +219,30 @@ describe('Endless delivery waves', () => {
         profile.varietyFamilyId,
       ]),
     );
+    const { firstWave, waveInterval } = PROTOTYPE_PIGGY_BANK_TUNING;
     const used = new Set<string>();
     let run: string[] = [];
     const context = createWaveContext((patternId) => run.push(families.get(patternId) ?? ''));
+    // The first run goes on into the last tier.
+    const lastTier =
+      PROTOTYPE_DIFFICULTY_CONFIG.tiers[PROTOTYPE_DIFFICULTY_CONFIG.tiers.length - 1];
+    const allWaves = Math.ceil((lastTier?.startDistance ?? 0) / PROTOTYPE_WAVE_TUNING.distance) + 2;
     for (const seed of [...SEEDS, 7, 8, 9, 10]) {
+      const waves = seed === 1 ? allWaves : 12;
       run = [];
       let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
-      for (let wave = 1; wave <= 12; wave += 1) {
+      for (let wave = 1; wave <= waves; wave += 1) {
         const before = stream.scheduledPatternCount;
         while (stream.runDistance < wave * PROTOTYPE_WAVE_TUNING.distance) {
           stream = advanceWave(stream, context);
         }
         // Long segments fill a wave alone; the play styles below bound the quiet time itself.
-        expect(stream.scheduledPatternCount - before).toBeGreaterThanOrEqual(1);
+        // At high speed the whole scene of the piggy bank takes up its wave.
+        const isJackpot = (wave - 1) % waveInterval === firstWave;
+        expect(stream.scheduledPatternCount - before).toBeGreaterThanOrEqual(isJackpot ? 0 : 1);
       }
       expect(stream.scheduledPatternCount).toBeGreaterThanOrEqual(40);
-      expect(stream.policy?.difficulty.tierIndex).toBe(
-        PROTOTYPE_DIFFICULTY_CONFIG.tiers.length - 1,
-      );
+      if (seed === 1) expect(stream.policy?.difficulty.nextTierStartDistance).toBeNull();
       const soonRepeated = run.filter((family, index) =>
         run.slice(Math.max(0, index - 8), index).includes(family),
       );

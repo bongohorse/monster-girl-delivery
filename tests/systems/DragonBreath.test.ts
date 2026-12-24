@@ -6,6 +6,7 @@ import {
   DRAGON_FIRE_EXTENTS,
   isDragonBreathingFire,
   PROTOTYPE_DRAGON_BREATH_SECONDS,
+  PROTOTYPE_DRAGON_RECHARGE_SECONDS,
   resolveFlightControl,
 } from '../../src/systems/DragonBreath';
 import { EMPTY_DRAGON_MOUNT_RUN_STATE } from '../../src/systems/DragonMount';
@@ -106,12 +107,28 @@ describe('dragon fire', () => {
     const breath = PROTOTYPE_DRAGON_BREATH_SECONDS;
     expect(ride(3, released).fireSeconds).toBe(0);
     expect(ride(3, held).fireSeconds).toBeCloseTo(breath, 1);
-    expect(ride(3, (elapsed) => elapsed < 1 || elapsed >= 1.5).fireSeconds).toBeCloseTo(
+    expect(ride(4, (elapsed) => elapsed < 1 || elapsed >= 2).fireSeconds).toBeCloseTo(
       breath * 2,
       1,
     );
     expect(ride(3, held, { mount: EMPTY_DRAGON_MOUNT_RUN_STATE }).fireSeconds).toBe(0);
   });
+
+  it.each(SCHEDULES)(
+    'needs a moment to draw breath, even under fast tapping at $name',
+    (schedule) => {
+      const breath = PROTOTYPE_DRAGON_BREATH_SECONDS;
+      const ready = breath + PROTOTYPE_DRAGON_RECHARGE_SECONDS;
+      // Lets go for a tenth of a second, right after the first breath.
+      const again = (elapsed: number) => elapsed < 0.8 || elapsed >= 0.9;
+      expect(ride(ready - 0.1, again, { schedule }).fireSeconds).toBeCloseTo(breath, 1);
+      // The finger that is already down lights the fire as soon as the dragon is ready.
+      expect(ride(ready + breath + 0.2, again, { schedule }).fireSeconds).toBeCloseTo(
+        breath * 2,
+        1,
+      );
+    },
+  );
 
   it.each(SCHEDULES)(
     'burns a mine in its way before the dragon reaches it at $name',

@@ -19,7 +19,7 @@ const BANK_DEPTH = 17;
 /** The heap spills over the street in front of the courier. */
 const LOOSE_COIN_DEPTH = 2;
 const LOOSE_COIN_SCALE = ART_UNIT * 0.92;
-const LOOSE_COIN_TURNS_PER_SECOND = 22;
+const LOOSE_COIN_FRAMES_PER_SECOND = 17;
 const OFFSCREEN_MARGIN = 40;
 
 /** The thread appears behind the flying bank; everything else is always there. */
@@ -135,7 +135,7 @@ export class PiggyBankPresentation {
       if (!visible) return;
       // A coin that lies still shows the side it fell on.
       const turned = Math.min(burstSeconds, coin.hops[coin.hops.length - 1]?.startSeconds ?? 0);
-      const turn = Math.floor(turned * LOOSE_COIN_TURNS_PER_SECOND) + index * 5;
+      const turn = Math.floor(turned * LOOSE_COIN_FRAMES_PER_SECOND) + index * 5;
       image
         .setFrame(precious ? 'gem' : (COIN_FRAMES[turn % COIN_FRAMES.length] ?? COIN_FRAMES[0]))
         .setPosition(x, projectLogicalYToScreen(place.y, projection));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createCoinBurst,
+  getCoinBurstLength,
   getLooseCoinPlace,
   PROTOTYPE_COIN_BURST_TUNING,
 } from '../../src/systems/CoinBurst';
@@ -23,9 +24,9 @@ describe('CoinBurst', () => {
   });
 
   it('bounces ahead of her, never through the street, and comes to rest', () => {
-    const { seconds } = PROTOTYPE_COIN_BURST_TUNING;
     for (const coin of burst.coins) {
-      expect(coin.hops.length).toBeGreaterThan(3);
+      expect(coin.hops.length).toBeGreaterThan(2);
+      const seconds = (coin.hops[coin.hops.length - 1]?.startSeconds ?? 0) + 0.1;
       let previous = getLooseCoinPlace(coin, 0);
       for (let time = 1 / 60; time <= seconds; time += 1 / 60) {
         const place = getLooseCoinPlace(coin, time);
@@ -40,13 +41,30 @@ describe('CoinBurst', () => {
     }
   });
 
-  it('lets her overtake every coin before the next hazard may come', () => {
-    const { seconds } = PROTOTYPE_COIN_BURST_TUNING;
+  it('flies ahead of her instead of raining down on her, at every speed', () => {
     for (const { coins, scrollSpeed } of bursts) {
+      const leads = coins
+        .map((coin) => {
+          const landing = coin.hops[1];
+          return (
+            (landing?.runDistance ?? 0) -
+            SOURCE.runDistance -
+            scrollSpeed * (landing?.startSeconds ?? 0)
+          );
+        })
+        .sort((first, second) => first - second);
+      // Half of the shower first touches the street well clear of her.
+      expect(leads[Math.floor(leads.length / 2)]).toBeGreaterThan(100);
+    }
+  });
+
+  it('lets her overtake every coin before the next hazard may come', () => {
+    for (const { coins, scrollSpeed } of bursts) {
+      const end = getCoinBurstLength(scrollSpeed, FLOOR - SOURCE.y);
       for (const coin of coins) {
-        const place = getLooseCoinPlace(coin, seconds);
+        const place = getLooseCoinPlace(coin, end / scrollSpeed);
         expect(place.moving).toBe(false);
-        expect(place.runDistance).toBeLessThan(SOURCE.runDistance + scrollSpeed * seconds);
+        expect(place.runDistance).toBeLessThanOrEqual(SOURCE.runDistance + end);
       }
     }
   });

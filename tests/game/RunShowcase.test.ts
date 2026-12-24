@@ -173,7 +173,12 @@ describe('RunShowcase', () => {
     const effects = latest(RunEffects);
     const dead = { ...createFrame().runState, phase: 'dead' as const };
     const crash = (impacts: number, knocked: boolean) =>
-      showcase.update(createFrame({ crash: { impacts, knocked }, runState: dead }));
+      showcase.update(
+        createFrame({
+          crash: { impacts, knocked, runDistance: 500, scraping: false },
+          runState: dead,
+        }),
+      );
     showcase.beginRun(false);
     showcase.update(createFrame());
     audio.play.mockClear();

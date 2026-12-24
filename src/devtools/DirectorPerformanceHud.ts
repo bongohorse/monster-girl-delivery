@@ -36,6 +36,8 @@ export interface DirectorPerformanceHudControls {
   readonly clearHazards?: () => void;
   readonly setSimulationFrozen?: (frozen: boolean) => void;
   readonly triggerDeath?: () => void;
+  /** Moves the run on, to look at a later speed or place without flying there. */
+  readonly skipAhead?: () => void;
   readonly startNormalPerformancePreset?: () => void;
   readonly startZapperPerformancePreset?: () => void;
   readonly startMemoryEvidenceBenchmark?: () => void;
@@ -129,6 +131,7 @@ export class DirectorPerformanceHud {
   private readonly clearButton: HTMLButtonElement;
   private readonly freezeButton: HTMLButtonElement;
   private readonly deathButton: HTMLButtonElement;
+  private readonly skipButton: HTMLButtonElement;
   private readonly resetButton: HTMLButtonElement;
   private readonly evidenceButton: HTMLButtonElement;
   private readonly normalPerformanceButton: HTMLButtonElement;
@@ -254,6 +257,7 @@ export class DirectorPerformanceHud {
       'MEM',
       'Run 60-second no-thrust heap/slow-frame trend; input cancels capture',
     );
+    this.skipButton = this.createButton(ownerDocument, '+1K', 'Skip ahead by 1,000 m');
     this.playgroundControls.append(
       this.godModeButton,
       this.autoHazardsButton,
@@ -268,6 +272,7 @@ export class DirectorPerformanceHud {
       this.normalPerformanceButton,
       this.zapperPerformanceButton,
       this.memoryEvidenceButton,
+      this.skipButton,
     );
     this.setToggleState(this.godModeButton, false);
     this.setToggleState(this.autoHazardsButton, true);
@@ -311,6 +316,7 @@ export class DirectorPerformanceHud {
     this.addControlListeners(this.clearButton, this.handleClearClick);
     this.addControlListeners(this.freezeButton, this.handleFreezeClick);
     this.addControlListeners(this.deathButton, this.handleDeathClick);
+    this.addControlListeners(this.skipButton, this.handleSkipClick);
     this.addControlListeners(this.normalPerformanceButton, this.handleNormalPerformanceClick);
     this.addControlListeners(this.zapperPerformanceButton, this.handleZapperPerformanceClick);
     this.addControlListeners(this.memoryEvidenceButton, this.handleMemoryEvidenceClick);
@@ -402,6 +408,7 @@ export class DirectorPerformanceHud {
     this.removeControlListeners(this.clearButton, this.handleClearClick);
     this.removeControlListeners(this.freezeButton, this.handleFreezeClick);
     this.removeControlListeners(this.deathButton, this.handleDeathClick);
+    this.removeControlListeners(this.skipButton, this.handleSkipClick);
     this.removeControlListeners(this.normalPerformanceButton, this.handleNormalPerformanceClick);
     this.removeControlListeners(this.zapperPerformanceButton, this.handleZapperPerformanceClick);
     this.removeControlListeners(this.memoryEvidenceButton, this.handleMemoryEvidenceClick);
@@ -552,6 +559,12 @@ export class DirectorPerformanceHud {
     this.stopControlEvent(event);
     this.clearAutomatedBenchmark();
     this.controls?.triggerDeath?.();
+  };
+
+  private readonly handleSkipClick = (event: Event): void => {
+    this.stopControlEvent(event);
+    this.clearAutomatedBenchmark();
+    this.controls?.skipAhead?.();
   };
 
   private resetPerformanceMeasurements(): void {

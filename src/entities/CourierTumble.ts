@@ -1,63 +1,141 @@
 const LAUNCH_SPEED = 360;
 const GRAVITY = 1_700;
 const BOUNCE = 0.42;
-const REST_SPEED = 60;
-const STEP_SECONDS = 1 / 120;
+const REST_SPEED = 100;
+/** Share of the run's speed that is left after the hit, and after every touch of the street. */
+const FORWARD_AFTER_HIT = 0.92;
+const FORWARD_AFTER_BOUNCE = 0.84;
+/** She rolls and slides for this long: a little longer the faster she comes down. */
+const GROUND_SECONDS = { least: 0.42, perSpeed: 1 / 1_150 } as const;
+/** Way per turn. A real roll would spin too fast to follow. */
+const DISTANCE_PER_TURN = 215;
+/** Share of the way over the ground that is a slide on her back, without turning. */
+const SLIDE_SHARE = 0.55;
 /** Lying on the back, the hip rests closer to the street than in a standing pose. */
 const REST_DROP = 3;
 const REST_ROTATION = -Math.PI * 0.54;
-/** A high crash leaves time for a second turn. */
-const DOUBLE_TURN_CLEARANCE = 150;
+/** Head down, she is longer than from the hip to the soles. */
+const HEAD_CLEARANCE = 9;
 const FULL_TURN = Math.PI * 2;
-const GLIDE_SECONDS = 0.42;
+/** Arms and legs fly about first, then she curls up. */
+const TUCK_SECONDS = { from: 0.1, length: 0.2 } as const;
+/** Slower than this nothing raises dust any more. */
+const DUST_SPEED = 70;
+
+const clampUnit = (value: number): number => Math.max(0, Math.min(1, value));
+
+interface CrashHop {
+  readonly distance: number;
+  readonly offsetY: number;
+  readonly seconds: number;
+  readonly startSeconds: number;
+  readonly velocityX: number;
+  readonly velocityY: number;
+}
+
+/** Everything about a crash that is known in the moment of the hit. */
+export interface CrashPlan {
+  readonly clearance: number;
+  readonly hops: ReadonlyArray<Readonly<CrashHop>>;
+  /** Roll and slide along the street after the last bounce. */
+  readonly ground: Readonly<{ distance: number; startSeconds: number; velocityX: number }>;
+  readonly groundSeconds: number;
+  readonly rotation: number;
+  /** Way after which she stops turning over. */
+  readonly rollDistance: number;
+}
+
+/**
+ * PROTOTYPE aftermath of a hit: she is thrown up, turns over, bounces, rolls and slides on her back
+ * until her speed is used up, so a fast run ends with a long slide. Presentation only, the run is
+ * already decided. `clearance` is the height above the street.
+ */
+export const planCrash = (clearance: number, scrollSpeed: number): Readonly<CrashPlan> => {
+  const hops: CrashHop[] = [];
+  let distance = 0;
+  let offsetY = 0;
+  let startSeconds = 0;
+  let velocityX = Math.max(0, scrollSpeed) * FORWARD_AFTER_HIT;
+  let velocityY = -LAUNCH_SPEED;
+  while (velocityY < -REST_SPEED) {
+    const seconds =
+      (-velocityY + Math.sqrt(velocityY ** 2 + 2 * GRAVITY * Math.max(0, clearance - offsetY))) /
+      GRAVITY;
+    hops.push({ distance, offsetY, seconds, startSeconds, velocityX, velocityY });
+    distance += velocityX * seconds;
+    startSeconds += seconds;
+    offsetY = clearance;
+    velocityY = -(velocityY + GRAVITY * seconds) * BOUNCE;
+    velocityX *= FORWARD_AFTER_BOUNCE;
+  }
+  const groundSeconds = GROUND_SECONDS.least + velocityX * GROUND_SECONDS.perSpeed;
+  const groundDistance = (velocityX * groundSeconds) / 2;
+  const rollDistance = distance + groundDistance * (1 - SLIDE_SHARE);
+  const turns = Math.max(1, Math.round(rollDistance / DISTANCE_PER_TURN));
+  return {
+    clearance,
+    ground: { distance, startSeconds, velocityX },
+    groundSeconds,
+    hops,
+    rollDistance,
+    rotation: REST_ROTATION + turns * FULL_TURN,
+  };
+};
 
 export interface TumblePose {
+  /** Way she and the picture have travelled since the hit. */
+  readonly distance: number;
   /** Offset of the position anchor from the place of the hit; positive is down. */
   readonly offsetY: number;
   readonly rotation: number;
-  /** Grows from 0 to 1 once she has touched the street. */
+  /** Grows from 0 to 1 when she stops turning and stretches out on her back. */
   readonly landed: number;
   /** How often she has hit the street so far. */
   readonly impacts: number;
   /** Seconds since she came to rest; 0 while she still moves. */
   readonly restSeconds: number;
+  /** She rolls or slides along the street fast enough to raise dust. */
+  readonly scraping: boolean;
+  /** From 0, limbs flying about, to 1, curled up. */
+  readonly tucked: number;
 }
 
-/**
- * PROTOTYPE aftermath of a hit: she is thrown up, turns over, bounces and stays on her back.
- * Presentation only, the run is already decided. `clearance` is the height above the street.
- */
-export const resolveTumble = (seconds: number, clearance: number): Readonly<TumblePose> => {
-  let offset = 0;
-  let speed = -LAUNCH_SPEED;
-  let firstContact = Number.POSITIVE_INFINITY;
-  let impacts = 0;
-  let restTime = Number.POSITIVE_INFINITY;
-  for (let time = 0; time < seconds; time += STEP_SECONDS) {
-    speed += GRAVITY * STEP_SECONDS;
-    offset += speed * STEP_SECONDS;
-    if (offset < clearance) continue;
-    offset = clearance;
-    firstContact = Math.min(firstContact, time);
-    impacts += 1;
-    speed = -speed * BOUNCE;
-    if (Math.abs(speed) < REST_SPEED) {
-      restTime = time;
-      break;
-    }
+export const resolveTumble = (plan: Readonly<CrashPlan>, seconds: number): Readonly<TumblePose> => {
+  const { clearance, ground, groundSeconds, hops, rollDistance, rotation } = plan;
+  const time = Math.max(0, seconds);
+  const slideSeconds = Math.min(groundSeconds, time - ground.startSeconds);
+  let distance = 0;
+  let offsetY = clearance;
+  let impacts = hops.length;
+  if (slideSeconds >= 0) {
+    distance =
+      ground.distance +
+      ground.velocityX * slideSeconds * (1 - slideSeconds / (2 * Math.max(1e-6, groundSeconds)));
+  } else {
+    const index = hops.findIndex((hop) => time < hop.startSeconds + hop.seconds);
+    const hop = hops[Math.max(0, index)] as Readonly<CrashHop>;
+    const air = time - hop.startSeconds;
+    impacts = Math.max(0, index);
+    distance = hop.distance + hop.velocityX * air;
+    offsetY = hop.offsetY + hop.velocityY * air + 0.5 * GRAVITY * air * air;
   }
-  const airSeconds =
-    LAUNCH_SPEED / GRAVITY +
-    Math.sqrt((2 * (clearance + LAUNCH_SPEED ** 2 / (2 * GRAVITY))) / GRAVITY);
-  const turned = Math.min(1, seconds / airSeconds);
-  const landed = Math.max(0, Math.min(1, (seconds - firstContact) * 6));
-  const turns = clearance > DOUBLE_TURN_CLEARANCE ? 2 : 1;
+  // A crash without speed still ends on her back.
+  const rolled = rollDistance > 1 ? clampUnit(distance / rollDistance) : clampUnit(time * 3);
+  const turned = 1 - (1 - rolled) ** 1.2;
+  const landed = clampUnit((rolled - 0.86) / 0.14);
+  const angle = rotation * turned;
+  const upsideDown = (1 - Math.cos(angle)) / 2;
+  const nearStreet = clampUnit(1 - (clearance - offsetY) / 40);
   return {
+    distance,
     impacts,
     landed,
-    offsetY: offset + REST_DROP * landed,
-    restSeconds: Math.max(0, seconds - restTime),
-    rotation: (REST_ROTATION - turns * FULL_TURN) * turned,
+    offsetY: offsetY + REST_DROP * landed - HEAD_CLEARANCE * upsideDown * nearStreet * (1 - landed),
+    restSeconds: Math.max(0, time - ground.startSeconds - groundSeconds),
+    rotation: angle,
+    scraping:
+      slideSeconds >= 0 && ground.velocityX * (1 - slideSeconds / groundSeconds) > DUST_SPEED,
+    tucked: clampUnit((time - TUCK_SECONDS.from) / TUCK_SECONDS.length) * (1 - landed),
   };
 };
 
@@ -105,7 +183,3 @@ export const resolveDrop = (
     y: headTop + (restY - headTop) * hop - Math.sin(hop * Math.PI) * DROP_HOP_HEIGHT,
   };
 };
-
-/** The scenery glides to a halt after the hit instead of freezing in one frame. */
-export const resolveAftermathGlide = (seconds: number, scrollSpeed: number): number =>
-  scrollSpeed * GLIDE_SECONDS * (1 - Math.exp(-Math.max(0, seconds) / GLIDE_SECONDS));

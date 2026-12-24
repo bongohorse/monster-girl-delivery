@@ -70,7 +70,11 @@ const LONG_WALL: Readonly<LogicalHazard> = Object.freeze({
 });
 
 describe('dragon lanterns', () => {
-  it('hang inside the calm stretch of every third wave', () => {
+  it('hang inside the calm stretch of a few waves only', () => {
+    const { firstLanternWave, lanternWaveInterval } = PROTOTYPE_DRAGON_MOUNT_TUNING;
+    expect(Math.floor(LANTERN.runDistance / PROTOTYPE_WAVE_TUNING.distance)).toBe(firstLanternWave);
+    // The dragon stays an event: 4 km of the run between two of them.
+    expect(lanternWaveInterval * PROTOTYPE_WAVE_TUNING.distance).toBeGreaterThan(40_000);
     let lantern = LANTERN;
     for (let index = 0; index < 20; index += 1) {
       const calm = calculatePacing(lantern.runDistance);
@@ -82,7 +86,9 @@ describe('dragon lanterns', () => {
 
       const next = getDragonLantern(lantern.runDistance + 1, BOUNDS);
       expect(next.index).toBe(index + 1);
-      expect(next.runDistance - lantern.runDistance).toBe(PROTOTYPE_WAVE_TUNING.distance * 3);
+      expect(next.runDistance - lantern.runDistance).toBe(
+        PROTOTYPE_WAVE_TUNING.distance * lanternWaveInterval,
+      );
       lantern = next;
     }
   });

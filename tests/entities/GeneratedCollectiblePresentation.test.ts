@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { COIN_FRAMES } from '../../src/entities/GameArt';
-import { GeneratedCollectiblePresentation } from '../../src/entities/GeneratedCollectiblePresentation';
+import {
+  GeneratedCollectiblePresentation,
+  resolveCoinFrame,
+} from '../../src/entities/GeneratedCollectiblePresentation';
 import {
   getLogicalCollectibleSpawnIdentity,
   type LogicalCollectibleSpawnInstance,
@@ -44,38 +47,60 @@ describe('GeneratedCollectiblePresentation', () => {
     expect(presentation.getPresentedCollectibleCount()).toBe(2);
   });
 
-  it('scrolls existing sprites and turns them only with travelled distance', () => {
+  it('scrolls existing sprites and turns them only while the run goes on', () => {
     const { objects, scene } = createDisplayScene();
     const presentation = new GeneratedCollectiblePresentation(scene);
     const spawns = Object.freeze([createSpawn('safe', 500)]);
     const consumed = Object.freeze([]) as ReadonlyArray<string>;
 
-    presentation.sync(spawns, consumed, { distance: 120 }, 200);
-    const texture = objects[0]?.texture;
-    presentation.sync(spawns, consumed, { distance: 120 }, 200);
-    expect(objects[0]?.texture).toBe(texture);
-    presentation.sync(spawns, consumed, { distance: 270 }, 200);
-
+    const frames = new Set<string | undefined>();
+    for (let frame = 0; frame < 10; frame += 1) {
+      presentation.sync(spawns, consumed, { distance: 120, simulationSeconds: 2 }, 200);
+      frames.add(objects[0]?.texture);
+    }
+    expect(frames.size).toBe(1);
+    for (let frame = 0; frame < 90; frame += 1) {
+      const simulationSeconds = 2 + frame / 60;
+      presentation.sync(spawns, consumed, { distance: 270, simulationSeconds }, 200);
+      frames.add(objects[0]?.texture);
+    }
+    expect(frames).toEqual(new Set(COIN_FRAMES));
     expect(objects).toHaveLength(1);
     expect(objects[0]?.x).toBe(430);
-    expect(objects[0]?.texture).not.toBe(texture);
   });
 
-  it('spins a coin all the way over its edge, one step at a time', () => {
-    const { objects, scene } = createDisplayScene();
-    const presentation = new GeneratedCollectiblePresentation(scene);
-    const spawns = [createSpawn('safe', 5_000)];
-    const frames: string[] = [];
-    for (let distance = 100; distance < 1_000; distance += 6) {
-      presentation.sync(spawns, [], { distance }, 200);
-      const texture = objects[0]?.texture ?? '';
-      if (texture !== frames[frames.length - 1]) frames.push(texture);
-    }
-    expect(new Set(frames)).toEqual(new Set(COIN_FRAMES));
+  it('turns a coin once all the way round, step by step, and lets it rest for half a second', () => {
+    const names = COIN_FRAMES as ReadonlyArray<string>;
+    const place = { runDistance: 5_000, y: 195 };
+    const frames = Array.from({ length: 1_000 }, (_, index) =>
+      resolveCoinFrame(index / 100, place),
+    );
+    let still = 0;
+    const rests: number[] = [];
     frames.slice(1).forEach((frame, index) => {
-      const previous = (COIN_FRAMES as ReadonlyArray<string>).indexOf(frames[index] ?? '');
-      expect(frame).toBe(COIN_FRAMES[(previous + 1) % COIN_FRAMES.length]);
+      const previous = names.indexOf(frames[index] ?? '');
+      if (frame === names[previous]) {
+        still += 1;
+        return;
+      }
+      expect(frame).toBe(names[(previous + 1) % names.length]);
+      if (still > 40) rests.push(still / 100);
+      still = 0;
     });
+    expect(rests.length).toBeGreaterThan(3);
+    // The first one had already begun.
+    for (const rest of rests.slice(1)) {
+      expect(rest).toBeGreaterThanOrEqual(0.45);
+      expect(rest).toBeLessThan(0.75);
+    }
+  });
+
+  it('never turns a whole row of coins at the same time', () => {
+    const row = Array.from({ length: 10 }, (_, index) => ({ runDistance: index * 32, y: 195 }));
+    for (let seconds = 0; seconds < 3; seconds += 0.05) {
+      const showing = row.map((place) => resolveCoinFrame(seconds, place));
+      expect(new Set(showing).size).toBeGreaterThan(2);
+    }
   });
 
   it('lets nearby coins lean towards a riding courier without moving distant ones', () => {

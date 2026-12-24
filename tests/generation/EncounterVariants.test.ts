@@ -5,6 +5,7 @@ import {
   getEncounterStretch,
   mirrorHazardPattern,
   PROTOTYPE_ENCOUNTER_BASE_STRETCH,
+  PROTOTYPE_ENCOUNTER_WIDEST_AT_SPEED,
   selectEncounterVariants,
   stretchEncounterCatalog,
 } from '../../src/generation/EncounterVariants';
@@ -41,14 +42,16 @@ describe('mirrored encounters', () => {
 });
 
 describe('stretched encounters', () => {
-  it('opens with its base width and grows with every tier, but less than the speed', () => {
+  it('opens with its base width and grows less than the speed, late in a run no more', () => {
     expect(stretches[0]).toBe(PROTOTYPE_ENCOUNTER_BASE_STRETCH);
     stretches.slice(1).forEach((stretch, index) => {
-      expect(stretch).toBeGreaterThan(stretches[index] ?? 0);
-      expect(stretch).toBeLessThan(
-        PROTOTYPE_ENCOUNTER_BASE_STRETCH *
-          (PROTOTYPE_DIFFICULTY_CONFIG.tiers[index + 1]?.scrollSpeedMultiplier ?? 0),
-      );
+      const speed = PROTOTYPE_DIFFICULTY_CONFIG.tiers[index + 1]?.scrollSpeedMultiplier ?? 0;
+      if (speed <= PROTOTYPE_ENCOUNTER_WIDEST_AT_SPEED) {
+        expect(stretch).toBeGreaterThan(stretches[index] ?? 0);
+      } else {
+        expect(stretch).toBe(stretches[index]);
+      }
+      expect(stretch).toBeLessThan(PROTOTYPE_ENCOUNTER_BASE_STRETCH * speed);
     });
   });
 

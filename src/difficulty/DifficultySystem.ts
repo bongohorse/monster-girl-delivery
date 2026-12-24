@@ -49,12 +49,36 @@ export interface PatternDifficultyEligibility {
 const createTier = (definition: DifficultyTierDefinition): Readonly<DifficultyTierDefinition> =>
   Object.freeze({ ...definition });
 
+/** Long runs keep getting faster: one step every second wave after the opening tiers. */
+const LATE_TIERS = Object.freeze({
+  count: 10,
+  distance: 10_800,
+  firstIndex: 10,
+  firstStartDistance: 58_200,
+  reactionStepSeconds: 0.03,
+  scrollSpeedStep: 0.1,
+});
+
+const createLateTier = (step: number): Readonly<DifficultyTierDefinition> =>
+  createTier({
+    id: `tier-${LATE_TIERS.firstIndex + step}`,
+    startDistance: LATE_TIERS.firstStartDistance + step * LATE_TIERS.distance,
+    scrollSpeedMultiplier: Math.round((2 + (step + 1) * LATE_TIERS.scrollSpeedStep) * 100) / 100,
+    minimumReactionTimeSeconds:
+      Math.round((1.45 - (step + 1) * LATE_TIERS.reactionStepSeconds) * 100) / 100,
+    minimumReactionSpacing: 88,
+    minimumVerticalCorridor: 88,
+    maximumPatternEntries: 5,
+    maximumHazardsPer1000Distance: 7,
+  });
+
 /**
- * PROTOTYPE progression. The run doubles its speed within about 100 seconds. Each tier
- * starts shortly before the calm stretch of a wave (`PROTOTYPE_WAVE_TUNING`), early enough that no
- * encounter behind it has been admitted yet. The stream keeps the old speed until the wave has
- * cleared, so the faster speed arrives with the calm and the next wave is built for it; anything
- * announcing it must watch the applied speed.
+ * PROTOTYPE progression. The run doubles its speed within about 100 seconds and then climbs on in
+ * smaller steps, to three times its opening speed after 15 km. Each tier starts shortly before the
+ * calm stretch of a wave (`PROTOTYPE_WAVE_TUNING`), early enough that no encounter behind it has been
+ * admitted yet. The stream keeps the old speed until the wave has cleared, so the faster speed
+ * arrives with the calm and the next wave is built for it; anything announcing it must watch the
+ * applied speed.
  */
 export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.freeze({
   tiers: Object.freeze([
@@ -158,6 +182,7 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
       maximumPatternEntries: 5,
       maximumHazardsPer1000Distance: 7,
     }),
+    ...Array.from({ length: LATE_TIERS.count }, (_, step) => createLateTier(step)),
   ]),
 });
 

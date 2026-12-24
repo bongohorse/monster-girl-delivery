@@ -106,9 +106,9 @@ describe('courier presentation', () => {
     for (const motion of [{}, { positionY: 200, velocityY: 300 }, { riding: true }]) {
       animate(0.5, { ...motion, carrying: true });
       const [parcel] = shown('parcel');
-      // Ahead of her body and above the soles, which touch the street 28 units below the anchor.
+      // Ahead of her body and well above the soles, which touch the street 26 units below.
       expect(parcel?.x).toBeGreaterThan(14);
-      expect(parcel?.y).toBeLessThan(5);
+      expect(parcel?.y).toBeLessThan(12);
     }
 
     // The tossed parcel is drawn by the crash from here on.

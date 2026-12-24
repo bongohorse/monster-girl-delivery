@@ -48,6 +48,11 @@ const TOE_LENGTH = 84;
 const HEEL_LENGTH = 36;
 /** Hip center above the soles on straight legs, in painting pixels. */
 export const COURIER_LEG_LENGTH = THIGH_LENGTH + SHIN_LENGTH;
+/**
+ * How much lower than in flight the hip hangs while she runs, in painting pixels: until the soles
+ * touch the street, and a little further because she runs on its surface, not on its rear edge.
+ */
+const STREET_CONTACT = 165;
 
 /** Angles in radians; positive turns clockwise on screen. */
 export interface CourierPose {
@@ -113,7 +118,7 @@ export const resolveRunPose = (stride: number): CourierPose => {
   const hop = Math.max(0, Math.sin(phase * 2 + 2.2)) * 20;
   return {
     ...legs,
-    bobY: COURIER_LEG_LENGTH - reach - hop,
+    bobY: STREET_CONTACT + COURIER_LEG_LENGTH - reach - hop,
     farArm: Math.sin(phase) * 34 * DEGREE - 4 * DEGREE,
     head: Math.sin(phase * 2 + 0.8) * 2.4 * DEGREE - 2 * DEGREE,
     nearArm: -Math.sin(phase) * 40 * DEGREE - 12 * DEGREE,
@@ -166,6 +171,13 @@ export const resolveRidePose = (climb: number, seconds: number): CourierPose => 
   };
 };
 
+/** How far she has come after a hit; see `TumblePose`. */
+export interface HitState {
+  readonly landed: number;
+  readonly restSeconds: number;
+  readonly tucked: number;
+}
+
 /** After the knock on her head she waves once in a while: still alive, thanks for asking. */
 const WAVE = { every: 3.4, first: 1.5, length: 1.5 } as const;
 const waveShare = (restSeconds: number): number => {
@@ -175,15 +187,29 @@ const waveShare = (restSeconds: number): number => {
   return phase >= 1 ? 0 : Math.min(1, Math.sin(phase * Math.PI) * 2.2);
 };
 
+/** Curled up for a roll: knees at the chest, hands around the shins, tail along the back. */
+const TUCKED_POSE: Readonly<CourierPose> = Object.freeze({
+  bobY: 0,
+  farArm: -58 * DEGREE,
+  farKnee: 122 * DEGREE,
+  farThigh: -108 * DEGREE,
+  head: 24 * DEGREE,
+  nearArm: -66 * DEGREE,
+  nearKnee: 128 * DEGREE,
+  nearThigh: -100 * DEGREE,
+  tail: -52 * DEGREE,
+  torso: 16 * DEGREE,
+});
+
 /**
- * Knocked out: limbs trail behind the tumbling body and settle once she lies on the street with her
- * back and pack down. `landed` runs from 0 to 1, `restSeconds` counts from the moment she lies still
- * and `knockSeconds` from the thing that lands on her head (negative before).
+ * Knocked out: limbs trail behind the tumbling body, curl up for the roll (`tucked`) and settle once
+ * she lies on the street with her back and pack down. `landed` runs from 0 to 1, `restSeconds` counts
+ * from the moment she lies still and `knockSeconds` from the thing that lands on her head (negative
+ * before).
  */
 export const resolveHitPose = (
   seconds: number,
-  landed = 0,
-  restSeconds = 0,
+  { landed = 0, restSeconds = 0, tucked = 0 }: Readonly<Partial<HitState>> = {},
   knockSeconds = -1,
 ): CourierPose => {
   const knock = knockSeconds < 0 ? 0 : Math.max(0, 1 - knockSeconds * 2.6);
@@ -195,7 +221,7 @@ export const resolveHitPose = (
     mix(168, 272 + Math.sin(restSeconds * 13) * 22, waveShare(restSeconds)),
     landed,
   );
-  return {
+  const pose = {
     bobY: 0,
     farArm: mix(-62, -14, landed) * DEGREE + shake * 0.2,
     farKnee: (40 + landed * 34) * DEGREE,
@@ -207,6 +233,7 @@ export const resolveHitPose = (
     tail: (mix(-24, -124, landed) + Math.sin(restSeconds * 3.1) * 7 * landed) * DEGREE,
     torso: 0,
   };
+  return tucked > 0 ? mixCourierPose(pose, TUCKED_POSE, tucked) : pose;
 };
 
 export interface CourierPartTransform {

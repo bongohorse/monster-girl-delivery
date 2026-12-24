@@ -18,6 +18,7 @@ const motion = { baseScrollSpeed: 350 };
 const policy: LiveEncounterPolicyConfig = {
   ...PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
   // Back-to-back content forces the rejections these diagnostics have to explain.
+  fullRestSpeedMultiplier: 2,
   restSeconds: 0,
   pacing: {
     phases: [

@@ -29,7 +29,8 @@ import {
 import type { PerformanceSnapshot } from '../../devtools/PerformanceSampler';
 import { CityBackdropPresentation } from '../../entities/CityBackdropPresentation';
 import {
-  resolveAftermathGlide,
+  type CrashPlan,
+  planCrash,
   resolveTumble,
   type TumblePose,
 } from '../../entities/CourierTumble';
@@ -60,6 +61,7 @@ import {
 } from '../../generation/GeneratedCollectibles';
 import {
   advanceGeneratedHazardStream,
+  clearHazardStream,
   createGeneratedHazardStream,
   type GeneratedHazardStreamState,
   PROTOTYPE_LIVE_RUN_SEED,
@@ -112,7 +114,6 @@ import {
 import {
   createPrototypePlayerHitbox,
   createPrototypeZapperCollisionWorkCounters,
-  PROTOTYPE_PLAYER_COLLISION_EXTENTS,
   type PrototypeZapperCollisionWorkCounters,
 } from '../../systems/HazardCollision';
 import type { ParcelDeliveryRoute } from '../../systems/ParcelDelivery';
@@ -152,10 +153,14 @@ import { getStreetTop } from '../Stage';
 const DIRECTOR_NORMAL_PERFORMANCE_PRESET_ID = 'normal-run-v1';
 const DIRECTOR_MEMORY_EVIDENCE_PRESET_ID = 'allocation-long-run-v1';
 const DIRECTOR_ZAPPER_OFFSCREEN_PADDING = 24;
+/** 1,000 m in logical run units. */
+const DIRECTOR_SKIP_DISTANCE = 10_000;
 const DIRECTOR_LAST_PERFORMANCE_EVIDENCE_STORAGE_KEY = 'mgd:last-performance-evidence';
 const DIRECTOR_LAST_MEMORY_EVIDENCE_STORAGE_KEY = 'mgd:last-memory-evidence';
-/** Lets the crash read before the result card covers it; retry timing is unaffected. */
-const RESULT_DELAY_SECONDS = 0.6;
+/** Lets her roll and slide out before the result card comes up. */
+const RESULT_DELAY_SECONDS = 1.4;
+/** From here on a press skips the slide and the counting. Earlier ones still belong to the run. */
+const RESULT_SKIP_SECONDS = 0.6;
 /** Counts the deliveries one by one once the card is open. */
 const DELIVERY_RESULT_REVEAL_SECONDS = 0.45;
 const TITLE_DRIFT_SPEED = 190;
@@ -285,6 +290,7 @@ export class Foundation extends Scene {
   private piggyBankPresentation?: PiggyBankPresentation;
   /** Seconds since the hit, for the presentation of the crash only. */
   private aftermathSeconds = 0;
+  private crashPlan: Readonly<CrashPlan> | null = null;
   /** Presentation clock of residents and other scenery. */
   private scenerySeconds = 0;
   private renderedScenerySeconds = 0;
@@ -495,8 +501,7 @@ export class Foundation extends Scene {
       if (
         retrySource !== null &&
         previousRetryPhase === 'fail-state' &&
-        result &&
-        result.deliveryCount > 0 &&
+        this.deathRetryState.elapsedSeconds >= RESULT_SKIP_SECONDS &&
         !lifecyclePaused &&
         !this.diagnosticsAccess?.isGestureClaimed()
       ) {
@@ -856,6 +861,7 @@ export class Foundation extends Scene {
     this.input.on(Input.Events.POINTER_DOWN, this.handleDiagnosticsPointerDown);
     this.input.on(Input.Events.POINTER_UP, this.handleDiagnosticsPointerUp);
     this.input.on(Input.Events.POINTER_UP_OUTSIDE, this.handleDiagnosticsPointerUp);
+    this.input.keyboard?.on('keydown-D', this.handleDiagnosticsKey);
   }
 
   private destroyProductionDiagnosticsInput(): void {
@@ -866,9 +872,16 @@ export class Foundation extends Scene {
     this.input.off(Input.Events.POINTER_DOWN, this.handleDiagnosticsPointerDown);
     this.input.off(Input.Events.POINTER_UP, this.handleDiagnosticsPointerUp);
     this.input.off(Input.Events.POINTER_UP_OUTSIDE, this.handleDiagnosticsPointerUp);
+    this.input.keyboard?.off('keydown-D', this.handleDiagnosticsKey);
     this.diagnosticsAccess.setEligible(false);
     this.destroyDiagnosticsGestureOverlay();
   }
+
+  /** Shift+D opens and closes the diagnostics at any time. */
+  private readonly handleDiagnosticsKey = (event: KeyboardEvent): void => {
+    if (!event.shiftKey || event.repeat || !this.diagnosticsAccess) return;
+    this.handleProductionDiagnosticsToggle(this.diagnosticsAccess.toggle());
+  };
 
   private readonly handleDiagnosticsPointerDown = (pointer: Phaser.Input.Pointer): void => {
     if (!pointer.wasTouch || pointer.button !== 0 || !this.diagnosticsAccess) {
@@ -973,6 +986,7 @@ export class Foundation extends Scene {
         clearHazards: this.clearDirectorHazards,
         setSimulationFrozen: this.handleDirectorFreeze,
         triggerDeath: this.handleDirectorDeath,
+        skipAhead: this.handleDirectorSkip,
         startNormalPerformancePreset: this.startDirectorNormalPerformancePreset,
         startZapperPerformancePreset: this.startDirectorZapperPerformancePreset,
         startMemoryEvidenceBenchmark: this.startDirectorMemoryEvidenceBenchmark,
@@ -1425,16 +1439,7 @@ export class Foundation extends Scene {
     this.directorZapperGroupIndex = 0;
 
     if (this.hazardStream) {
-      const runDistance = this.runState.motion.distance;
-      this.hazardStream = Object.freeze({
-        ...this.hazardStream,
-        runDistance,
-        nextPatternStartDistance:
-          runDistance +
-          this.hazardStream.schedulingWindow.minimumReactionDistance +
-          PROTOTYPE_PLAYER_COLLISION_EXTENTS.right,
-        spawns: Object.freeze([]),
-      });
+      this.hazardStream = clearHazardStream(this.hazardStream, this.runState.motion.distance);
     }
 
     if (this.viewportService) {
@@ -1714,6 +1719,17 @@ export class Foundation extends Scene {
     return Object.freeze([...generated, ...retainedGenerated, ...this.directorManualHazards]);
   }
 
+  private readonly handleDirectorSkip = (): void => {
+    if (this.awaitingStart || this.runState.phase !== 'running') return;
+    const { motion } = this.runState;
+    this.runState = {
+      ...this.runState,
+      motion: { ...motion, distance: motion.distance + DIRECTOR_SKIP_DISTANCE },
+    };
+    this.assistedRun = true;
+    this.clearDirectorHazards();
+  };
+
   private readonly handleDirectorDeath = (): void => {
     if (!this.viewportService || this.awaitingStart || this.runState.phase !== 'running') {
       return;
@@ -1793,6 +1809,7 @@ export class Foundation extends Scene {
     this.directorZapperGroupIndex = 0;
     this.runState = createPrototypeRunState(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
     this.aftermathSeconds = 0;
+    this.crashPlan = null;
     this.playerPresentation?.reset();
     this.cityBackdropPresentation?.startNextRun();
     this.deliveryRouteIndex = 0;
@@ -1917,7 +1934,7 @@ export class Foundation extends Scene {
     const courierScreenY = this.getCourierScreenY(viewport);
 
     const tumble = this.resolveCourierTumble();
-    const motion = this.getPresentedMotion();
+    const motion = this.getPresentedMotion(tumble);
     const idleDistance = this.titleSeconds * TITLE_DRIFT_SPEED;
     this.cityBackdropPresentation?.render(motion.distance, idleDistance, playerScreenX, viewport);
     this.streetLifePresentation?.render(
@@ -2002,7 +2019,14 @@ export class Foundation extends Scene {
         courierGrounded: this.playerPresentation?.isGrounded() ?? false,
         courierX: playerScreenX,
         courierY: courierScreenY,
-        crash: tumble ? { impacts: tumble.impacts, knocked } : null,
+        crash: tumble
+          ? {
+              impacts: tumble.impacts,
+              knocked,
+              runDistance: motion.distance,
+              scraping: tumble.scraping && !this.services.lifecycle.isPaused(),
+            }
+          : null,
         deliveryRoute: this.deliveryRoute,
         frozen: this.services.lifecycle.isPaused() || this.directorSimulationFrozen,
         runState: this.runState,
@@ -2045,21 +2069,22 @@ export class Foundation extends Scene {
 
   private resolveCourierTumble(): Readonly<TumblePose> | null {
     if (this.runState.phase !== 'dead') return null;
-    return resolveTumble(
-      this.aftermathSeconds,
+    this.crashPlan ??= planCrash(
       PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.floorY - this.runState.flight.positionY,
+      this.hazardStream?.schedulingWindow.scrollSpeed ?? 0,
     );
+    return resolveTumble(this.crashPlan, this.aftermathSeconds);
   }
 
-  /** The world the player sees; after a hit it glides on briefly while the run itself is over. */
-  private getPresentedMotion(): Readonly<RunMotionState> {
-    const { motion, phase } = this.runState;
-    if (phase !== 'dead' || this.aftermathSeconds <= 0) return motion;
-    const speed = this.hazardStream?.schedulingWindow.scrollSpeed ?? 0;
-    return {
-      ...motion,
-      distance: motion.distance + resolveAftermathGlide(this.aftermathSeconds, speed),
-    };
+  /** The world the player sees; after a hit it follows her slide while the run itself is over. */
+  private getPresentedMotion(tumble: Readonly<TumblePose> | null): Readonly<RunMotionState> {
+    const { motion } = this.runState;
+    return tumble
+      ? {
+          distance: motion.distance + tumble.distance,
+          simulationSeconds: (motion.simulationSeconds ?? 0) + this.aftermathSeconds,
+        }
+      : motion;
   }
 
   private renderDragonMount(
@@ -2083,6 +2108,7 @@ export class Foundation extends Scene {
       elapsedSeconds: this.scenerySeconds - this.renderedScenerySeconds,
       lantern: lit ? lantern : null,
       projection,
+      breathReady: (motion.simulationSeconds ?? 0) >= (mount?.breathReadyAtSeconds ?? 0),
       riding,
       runDistance: motion.distance,
       viewportWidth,

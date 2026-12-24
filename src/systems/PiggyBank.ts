@@ -1,17 +1,15 @@
 import { PROTOTYPE_WAVE_TUNING } from '../config/DeliveryTuning';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS, type RunMotionValues } from '../config/RunMotionConfig';
 import { calculateDifficulty } from '../difficulty/DifficultySystem';
-import { BEHIND_COURIER_DISTANCE } from '../game/PrototypeFlightLayout';
+import {
+  BEHIND_COURIER_DISTANCE,
+  PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
+} from '../game/PrototypeFlightLayout';
 import {
   type LogicalCollectibleSpawnInstance,
   PROTOTYPE_COLLECTIBLE_VALUE,
 } from '../generation/GeneratedCollectibles';
-import {
-  type CoinBurst,
-  createCoinBurst,
-  PROTOTYPE_COIN_BURST_TUNING,
-  stepCoinBurst,
-} from './CoinBurst';
+import { type CoinBurst, createCoinBurst, getCoinBurstLength, stepCoinBurst } from './CoinBurst';
 import {
   getFirstPlayerContactSeconds,
   PROTOTYPE_COLLECTIBLE_HALF_SIZE,
@@ -27,9 +25,11 @@ import type { VerticalFlightBounds, VerticalFlightTrajectory } from './VerticalF
  * units, so the whole scene follows the run and pauses with it.
  */
 export const PROTOTYPE_PIGGY_BANK_TUNING = Object.freeze({
-  /** Calm stretch of the third wave, then of every sixth: never shared with lantern or customer. */
+  /** End of the third wave, then of every sixth: never shared with lantern, parcel or customer. */
   firstWave: 2,
   waveInterval: 6,
+  /** It waits this far before the calm stretch, so a fast run is through before the next parcel. */
+  beforeCalm: 600,
   /** Lead over the courier when it appears, beyond the right edge, and while it draws its thread. */
   farLead: 950,
   lead: 560,
@@ -75,7 +75,9 @@ export const EMPTY_PIGGY_BANK_RUN_STATE: Readonly<PiggyBankRunState> = Object.fr
 
 const TUNING = PROTOTYPE_PIGGY_BANK_TUNING;
 const FIRST_BANK_DISTANCE =
-  PROTOTYPE_WAVE_TUNING.distance * TUNING.firstWave + PROTOTYPE_WAVE_TUNING.calmDistance;
+  PROTOTYPE_WAVE_TUNING.distance * TUNING.firstWave +
+  PROTOTYPE_WAVE_TUNING.calmDistance -
+  TUNING.beforeCalm;
 const BANK_REPEAT_DISTANCE = PROTOTYPE_WAVE_TUNING.distance * TUNING.waveInterval;
 
 export const createPiggyBank = (
@@ -94,31 +96,43 @@ export const createPiggyBank = (
 };
 
 const { arriveSeconds, threadSeconds } = TUNING;
+const { ceilingY, floorY } = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
+/** Of the waiting bank above the floor. */
+const WAITING_HEIGHT = (floorY - ceilingY) / 2;
 const getThreadStart = ({ runDistance, speed }: Readonly<PiggyBank>): number =>
   runDistance - threadSeconds * speed;
 const getEntersAt = (bank: Readonly<PiggyBank>): number =>
   getThreadStart(bank) - TUNING.lead - arriveSeconds * bank.speed;
 /** The courier has overtaken the last coin of the burst. */
 const getBurstEnd = ({ runDistance, speed }: Readonly<PiggyBank>): number =>
-  runDistance + PROTOTYPE_COIN_BURST_TUNING.seconds * speed;
+  runDistance + getCoinBurstLength(speed, WAITING_HEIGHT);
 
 const createProtectedInterval = (bank: Readonly<PiggyBank>) => ({
   start: getThreadStart(bank) - TUNING.safeBefore,
   end: getBurstEnd(bank) + TUNING.safeAfter,
 });
-const ANY_BOUNDS = { ceilingY: 0, floorY: 0 };
+interface PiggyBankProtectedInterval {
+  readonly end: number;
+  readonly repeatDistance?: number;
+  readonly start: number;
+}
+
+/** One interval per bank while the run still gains speed; the last one stands for all that follow. */
+const createProtectedIntervals = (): ReadonlyArray<Readonly<PiggyBankProtectedInterval>> => {
+  const intervals: Readonly<PiggyBankProtectedInterval>[] = [];
+  for (let index = 0; ; index += 1) {
+    const bank = createPiggyBank(index, PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
+    const interval = createProtectedInterval(bank);
+    if (calculateDifficulty(bank.runDistance).capped) {
+      intervals.push(Object.freeze({ ...interval, repeatDistance: BANK_REPEAT_DISTANCE }));
+      return Object.freeze(intervals);
+    }
+    intervals.push(Object.freeze(interval));
+  }
+};
 
 /** No hazard may reach the flight along the thread or the coins on the street. */
-export const PIGGY_BANK_PROTECTED_INTERVALS: ReadonlyArray<
-  Readonly<{ end: number; repeatDistance?: number; start: number }>
-> = Object.freeze([
-  Object.freeze(createProtectedInterval(createPiggyBank(0, ANY_BOUNDS))),
-  // From the second bank on the run has reached its highest speed.
-  Object.freeze({
-    ...createProtectedInterval(createPiggyBank(1, ANY_BOUNDS)),
-    repeatDistance: BANK_REPEAT_DISTANCE,
-  }),
-]);
+export const PIGGY_BANK_PROTECTED_INTERVALS = createProtectedIntervals();
 
 /** Height of the wave at `runDistance`; it ends level where the bank waits. */
 export const getPiggyBankPathY = (bank: Readonly<PiggyBank>, runDistance: number): number => {

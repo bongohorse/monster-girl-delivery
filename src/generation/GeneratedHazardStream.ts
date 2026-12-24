@@ -29,6 +29,7 @@ import {
   createLiveEncounterTransitionContext,
   deriveLiveEncounterExitEnvelope,
   evaluateLiveEncounterReadability,
+  getEncounterRestSeconds,
   type LiveEncounterPolicyConfig,
   type LiveEncounterPolicyState,
   rebaseLiveEncounterExitEnvelope,
@@ -729,7 +730,7 @@ const fillPolicySpawnWindow = (
     );
     nextPatternStartDistance =
       acceptedSchedule.nextPatternStartDistance +
-      policyConfig.restSeconds * schedulingWindow.scrollSpeed;
+      getEncounterRestSeconds(policyConfig, policyState.difficulty) * schedulingWindow.scrollSpeed;
     // The pilot is free during the rest, so the next encounter may count on a fresh approach.
     policyState = Object.freeze({
       ...policyState,
@@ -756,6 +757,42 @@ const fillPolicySpawnWindow = (
   });
 };
 
+/** Forgets everything that was planned, so the next encounter is free to start at `reopensAt`. */
+const reopenStream = (
+  state: Readonly<GeneratedHazardStreamState>,
+  spawns: GeneratedHazardStreamState['spawns'],
+  reopensAt: number,
+): Readonly<GeneratedHazardStreamState> =>
+  freezeState({
+    ...state,
+    nextPatternStartDistance: reopensAt,
+    policy:
+      state.policy === null
+        ? null
+        : Object.freeze({
+            ...state.policy,
+            exitEnvelope: createEncounterExitStateEnvelope({
+              runDistance: reopensAt,
+              states: state.policy.exitEnvelope.states,
+            }),
+            readability: createEncounterReadabilityBudgetState(),
+          }),
+    spawns,
+  });
+
+/** Empties the stream at `runDistance`; Director tools also use it to move a run ahead. */
+export const clearHazardStream = (
+  state: Readonly<GeneratedHazardStreamState>,
+  runDistance: number,
+): Readonly<GeneratedHazardStreamState> =>
+  reopenStream(
+    { ...state, runDistance },
+    Object.freeze([]),
+    runDistance +
+      state.schedulingWindow.minimumReactionDistance +
+      PROTOTYPE_PLAYER_COLLISION_EXTENTS.right,
+  );
+
 /**
  * Takes hazards out of a running stream. If that leaves nothing ahead, the place of the destroyed
  * encounter is free again: the next one may start `minimumReactionDistance` behind `clearDistance`
@@ -777,19 +814,7 @@ export const removeStreamHazards = (
   ) {
     return freezeState({ ...state, spawns });
   }
-  return freezeState({
-    ...state,
-    nextPatternStartDistance: reopensAt,
-    policy: Object.freeze({
-      ...state.policy,
-      exitEnvelope: createEncounterExitStateEnvelope({
-        runDistance: reopensAt,
-        states: state.policy.exitEnvelope.states,
-      }),
-      readability: createEncounterReadabilityBudgetState(),
-    }),
-    spawns,
-  });
+  return reopenStream(state, spawns, reopensAt);
 };
 
 const fillSpawnWindow = (

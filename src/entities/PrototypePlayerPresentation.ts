@@ -6,6 +6,7 @@ import {
   COURIER_TEXTURE_SCALE,
   type CourierPose,
   carryParcel,
+  type HitState,
   layoutCourierCargo,
   layoutCourierRig,
   mixCourierPose,
@@ -43,9 +44,7 @@ const LAND_RESPONSE = 30;
 const FLAME_IGNITE_RESPONSE = 34;
 const FLAME_FADE_RESPONSE = 13;
 
-/** How far a courier has settled on the street after a hit. */
-type Lying = Readonly<{ landed: number; restSeconds: number }>;
-const STILL_UPRIGHT: Lying = Object.freeze({ landed: 0, restSeconds: 0 });
+const STILL_UPRIGHT: Readonly<HitState> = Object.freeze({ landed: 0, restSeconds: 0, tucked: 0 });
 
 export interface CourierMotion {
   readonly bounds: Readonly<VerticalFlightBounds>;
@@ -217,8 +216,7 @@ export class PrototypePlayerPresentation {
     if (this.hitSeconds >= 0) {
       return resolveHitPose(
         this.hitSeconds,
-        this.lying.landed,
-        this.lying.restSeconds,
+        this.lying,
         this.lying.restSeconds - DROP_DELAY_SECONDS,
       );
     }

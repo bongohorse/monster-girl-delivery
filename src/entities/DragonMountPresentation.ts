@@ -29,13 +29,17 @@ const SEAT_OFFSET_Y = 20;
 /** The body follows the very path she has flown, sampled along the run. */
 const PATH_STEP = 5;
 const PATH_LENGTH = 115;
-const WAVE_HEIGHT = 2.5;
+/** The body swims through the air: a wave that runs from the neck to the tail and grows on its way. */
+const WAVE = { height: 19, links: 4.5, speed: 6.6, step: 0.86 } as const;
+const HEAD_BOB = 7;
 const UNCOIL_SECONDS = 0.42;
 const SCATTER_SECONDS = 1.1;
 const SCATTER_GRAVITY = 1_100;
 const OFFSCREEN_MARGIN = 100;
 
 export interface DragonMountFrame {
+  /** The next press lights a fire; its embers already glow between the teeth. */
+  readonly breathReady?: boolean;
   readonly courierX: number;
   readonly courierY: number;
   readonly elapsedSeconds: number;
@@ -68,6 +72,7 @@ interface ScatteredLink {
  * been simulated; the extra hit and the coin reach belong to `DragonMount`.
  */
 export class DragonMountPresentation {
+  private readonly embers: GameObjects.Image;
   private readonly glow: GameObjects.Image;
   private readonly head: GameObjects.Image;
   private readonly lantern: GameObjects.Image;
@@ -93,6 +98,7 @@ export class DragonMountPresentation {
     ];
     // The collar lies over the neck.
     this.head = addArt(scene, 'dragon-head', DRAGON_DEPTH);
+    this.embers = addArt(scene, 'glow', DRAGON_DEPTH).setTint(0xff7a2a).setBlendMode('ADD');
     this.hideDragon();
   }
 
@@ -104,12 +110,14 @@ export class DragonMountPresentation {
       this.rideSeconds += frame.elapsedSeconds;
       this.recordPath(frame);
       this.renderRide(frame);
+      this.renderEmbers(frame.breathReady ?? false);
       return;
     }
     if (this.riding) {
       this.riding = false;
       this.lossSeconds = 0;
       this.lossOrigins = [...this.links, this.head].map(({ x, y }) => ({ x, y }));
+      this.embers.setVisible(false);
     }
     if (this.lossSeconds >= SCATTER_SECONDS) return;
     this.lossSeconds += frame.elapsedSeconds;
@@ -141,7 +149,9 @@ export class DragonMountPresentation {
   }
 
   destroy(): void {
-    for (const image of [this.glow, this.head, this.lantern, ...this.links]) image.destroy();
+    for (const image of [this.embers, this.glow, this.head, this.lantern, ...this.links]) {
+      image.destroy();
+    }
   }
 
   private renderLantern({
@@ -223,9 +233,10 @@ export class DragonMountPresentation {
         missing = share < 1 ? 0 : missing - length;
         if (share === 1) pathIndex += 1;
       }
-      const wave =
-        Math.sin(this.seconds * 7 - behind * 0.8) * WAVE_HEIGHT * Math.min(1, behind / 2);
-      const linkY = Math.min(this.streetY - BODY_CLEARANCE, y + wave);
+      const height = WAVE.height * Math.min(1, (behind + 0.6) / WAVE.links);
+      const wave = Math.sin(this.seconds * WAVE.speed - behind * WAVE.step) * height;
+      // Low over the street the whole wave moves up instead of being cut off at the bottom.
+      const linkY = Math.min(this.streetY - BODY_CLEARANCE - height, y) + wave;
       link
         .setPosition(x, linkY)
         .setRotation(Math.atan2(aheadY - linkY, aheadX - x))
@@ -248,13 +259,26 @@ export class DragonMountPresentation {
           seatY +
             HEAD_OFFSET.y +
             Math.max(-14, Math.min(26, slope * 26)) +
-            Math.sin(this.seconds * 5) * 1.5,
+            Math.sin(this.seconds * WAVE.speed + WAVE.step * 2) * HEAD_BOB,
         ),
       )
-      .setRotation(Math.max(-0.4, Math.min(0.6, slope * 0.6)) + Math.sin(this.seconds * 3.4) * 0.04)
+      .setRotation(
+        Math.max(-0.4, Math.min(0.6, slope * 0.6)) +
+          Math.cos(this.seconds * WAVE.speed + WAVE.step * 2) * 0.07,
+      )
       .setScale(ART_UNIT * HEAD_SIZE * this.getGrowth(0))
       .setAlpha(1)
       .setVisible(true);
+  }
+
+  private renderEmbers(ready: boolean): void {
+    const mouth = this.getMouth();
+    this.embers.setVisible(ready && mouth !== null);
+    if (!mouth) return;
+    this.embers
+      .setPosition(mouth.x - 8, mouth.y)
+      .setScale(ART_UNIT * (0.62 + Math.sin(this.seconds * 9) * 0.08))
+      .setAlpha(0.85);
   }
 
   /** Links pop up one after the other, from the head to the tail. */
@@ -285,6 +309,6 @@ export class DragonMountPresentation {
   }
 
   private hideDragon(): void {
-    for (const image of [...this.links, this.head]) image.setVisible(false);
+    for (const image of [...this.links, this.head, this.embers]) image.setVisible(false);
   }
 }

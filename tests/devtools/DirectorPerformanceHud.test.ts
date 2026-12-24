@@ -104,6 +104,7 @@ const createHarness = () => {
   const clearHazards = vi.fn();
   const setSimulationFrozen = vi.fn();
   const triggerDeath = vi.fn();
+  const skipAhead = vi.fn();
   const startNormalPerformancePreset = vi.fn();
   const startZapperPerformancePreset = vi.fn();
   const startMemoryEvidenceBenchmark = vi.fn();
@@ -147,6 +148,7 @@ const createHarness = () => {
       clearHazards,
       setSimulationFrozen,
       triggerDeath,
+      skipAhead,
       startNormalPerformancePreset,
       startZapperPerformancePreset,
       startMemoryEvidenceBenchmark,
@@ -184,6 +186,7 @@ const createHarness = () => {
   const normalPerformanceButton = playgroundControls?.children[10];
   const zapperPerformanceButton = playgroundControls?.children[11];
   const memoryEvidenceButton = playgroundControls?.children[12];
+  const skipButton = playgroundControls?.children[13];
 
   if (
     !root ||
@@ -211,7 +214,8 @@ const createHarness = () => {
     !deathButton ||
     !normalPerformanceButton ||
     !zapperPerformanceButton ||
-    !memoryEvidenceButton
+    !memoryEvidenceButton ||
+    !skipButton
   ) {
     throw new Error('Expected the Director HUD structure.');
   }
@@ -249,6 +253,8 @@ const createHarness = () => {
     setGodModeEnabled,
     setSimulationFrozen,
     setWireframesEnabled,
+    skipAhead,
+    skipButton,
     spawnLaser,
     spawnMissile,
     spawnSpike,
@@ -308,7 +314,7 @@ describe('DirectorPerformanceHud', () => {
     expect(fixedControls.children).toHaveLength(5);
     expect(values.children).toHaveLength(5);
     expect(wireframeLabel.children).toHaveLength(2);
-    expect(playgroundControls.children).toHaveLength(13);
+    expect(playgroundControls.children).toHaveLength(14);
   });
 
   it('samples every frame but refreshes formatted values at most every 250 ms', () => {
@@ -493,6 +499,8 @@ describe('DirectorPerformanceHud', () => {
       setAutoHazardsEnabled,
       setGodModeEnabled,
       setSimulationFrozen,
+      skipAhead,
+      skipButton,
       spawnLaser,
       spawnMissile,
       spawnSpike,
@@ -537,6 +545,9 @@ describe('DirectorPerformanceHud', () => {
 
     deathButton.dispatch('click');
     expect(triggerDeath).toHaveBeenCalledOnce();
+
+    skipButton.dispatch('click');
+    expect(skipAhead).toHaveBeenCalledOnce();
   });
 
   it('runs the normal preset at 60 FPS and auto-captures the first full sample window', () => {
