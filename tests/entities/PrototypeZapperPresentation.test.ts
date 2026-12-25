@@ -178,6 +178,22 @@ describe('PrototypeZapperPresentation', () => {
     expect(readNode()).toEqual({ x: start.x, y: 20 + start.y * 0.5 });
   });
 
+  it('spins the ends of a turning Zapper evenly and flickers without a jump', () => {
+    const { presentation, shown } = createZappers();
+    const spawn = createSpawn('rotating', 45, 400, { rotating: true });
+    const read = (simulationSeconds: number) => {
+      presentation.render([spawn], { distance: 0, simulationSeconds }, 100);
+      return { halo: shown('zapper-halo')[0]?.alpha ?? 0, node: shown('zapper-node')[0]?.rotation };
+    };
+    let before = read(0);
+    for (let frame = 1; frame <= 480; frame += 1) {
+      const now = read(frame / 120);
+      expect((now.node ?? 0) - (before.node ?? 0)).toBeCloseTo(1.7 / 120, 6);
+      expect(Math.abs(now.halo - before.halo)).toBeLessThan(0.01);
+      before = now;
+    }
+  });
+
   it('tells a timed Zapper that is off, charging and live apart', () => {
     const timed = createSpawn('timed', 0, 400, { timed: true });
     const { beams, presentation, shown } = createZappers();
