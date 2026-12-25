@@ -258,7 +258,6 @@ describe('encounter variety policy', () => {
 
     const rejected = scheduleNextPattern({
       catalog: fairnessSelection.candidateCatalog,
-      maxCandidateAttempts: 1,
       patternStartDistance: 0,
       state: createRunGenerationState('fairness-before-variety'),
     });
@@ -267,7 +266,6 @@ describe('encounter variety policy', () => {
 
     const fallback = scheduleNextPattern({
       catalog: fairnessSelection.deferredCatalog,
-      maxCandidateAttempts: 1,
       patternStartDistance: 0,
       state: rejected.state,
     });

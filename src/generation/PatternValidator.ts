@@ -4,8 +4,8 @@ import {
   validateCollectiblePaths,
 } from './CollectiblePathValidator';
 import {
-  evaluateFlightReachability,
-  type FlightReachabilityResult,
+  getReachableCenterRange,
+  isAnyCorridorReachable,
   type PatternReachabilityContext,
   PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
   type VerticalCorridor,
@@ -53,7 +53,6 @@ export interface PatternThresholdValidationIssue extends PatternValidationIssueB
 
 export interface PatternReachabilityValidationIssue extends PatternValidationIssueBase {
   readonly code: 'vertical-corridor-unreachable';
-  readonly reachability: Readonly<FlightReachabilityResult>;
 }
 
 export type PatternValidationIssue =
@@ -72,7 +71,7 @@ interface HorizontalEncounterGroup {
   readonly start: number;
 }
 
-export const assertValidPatternValidationConstraints = (
+const assertValidPatternValidationConstraints = (
   constraints: Readonly<PatternValidationConstraints>,
 ): void => {
   if (
@@ -154,6 +153,14 @@ const collectVerticalCorridorIssues = (
     ...new Set(verticallyRelevantEntries.flatMap(({ swept }) => [swept.left, swept.right])),
   ].sort((first, second) => first - second);
   const issues: Array<Readonly<PatternValidationIssue>> = [];
+  const { playerExtents } = reachabilityContext;
+  const reachable = getReachableCenterRange(
+    {
+      ceilingY: constraints.playableTop + playerExtents.top,
+      floorY: constraints.playableBottom - playerExtents.bottom,
+    },
+    reachabilityContext,
+  );
 
   for (let index = 0; index < runBoundaries.length - 1; index += 1) {
     const runStart = runBoundaries[index];
@@ -203,27 +210,10 @@ const collectVerticalCorridorIssues = (
           runEnd,
         }),
       );
-    } else {
-      const reachability = evaluateFlightReachability(
-        eligibleCorridors,
-        {
-          ceilingY: constraints.playableTop + reachabilityContext.playerExtents.top,
-          floorY: constraints.playableBottom - reachabilityContext.playerExtents.bottom,
-        },
-        reachabilityContext,
+    } else if (!isAnyCorridorReachable(eligibleCorridors, reachable, playerExtents)) {
+      issues.push(
+        createIssue({ code: 'vertical-corridor-unreachable', entryIds, runStart, runEnd }),
       );
-
-      if (!reachability.reachable) {
-        issues.push(
-          createIssue({
-            code: 'vertical-corridor-unreachable',
-            entryIds,
-            reachability,
-            runStart,
-            runEnd,
-          }),
-        );
-      }
     }
   }
 

@@ -7,6 +7,7 @@ import {
 } from '../../src/generation/EncounterTransitionValidator';
 import { createHazardPattern } from '../../src/generation/HazardPattern';
 import {
+  getSafeVerticalCorridors,
   PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
   validatePattern,
 } from '../../src/generation/PatternValidator';
@@ -65,22 +66,10 @@ describe('encounter transition validation', () => {
       createContext({ positionY: 300, velocityY: 650 }),
     );
 
-    expect(result).toMatchObject({
+    expect(result).toEqual({
       availableTransitionTimeSeconds: 100 / 350,
-      entryRequirement: {
-        absoluteRunDistance: 1_100,
-        entryIds: ['lower-wall'],
-        localRunDistance: 100,
-        safeCorridors: [{ top: 48, bottom: 180 }],
-      },
       failureReason: 'next-entry-unreachable-from-exit-envelope',
-      reachableExitStateIndex: null,
-      transitionDistance: 100,
       valid: false,
-    });
-    expect(result.stateEvaluations[0]?.reachability).toMatchObject({
-      failureReason: 'safe-corridor-above-reachable-envelope',
-      reachable: false,
     });
   });
 
@@ -98,18 +87,14 @@ describe('encounter transition validation', () => {
       createContext({ positionY: 90, velocityY: -550 }),
     );
 
-    expect(lowToHigh).toMatchObject({
+    expect(lowToHigh).toEqual({
       availableTransitionTimeSeconds: 2,
       failureReason: null,
-      reachableExitStateIndex: 0,
-      transitionDistance: 700,
       valid: true,
     });
-    expect(highToLow).toMatchObject({
+    expect(highToLow).toEqual({
       availableTransitionTimeSeconds: 2,
       failureReason: null,
-      reachableExitStateIndex: 0,
-      transitionDistance: 700,
       valid: true,
     });
   });
@@ -143,12 +128,12 @@ describe('encounter transition validation', () => {
       },
     );
 
-    expect(rising).toMatchObject({ valid: true, reachableExitStateIndex: 0 });
+    expect(rising.valid).toBe(true);
     expect(falling).toMatchObject({
       valid: false,
       failureReason: 'next-entry-unreachable-from-exit-envelope',
     });
-    expect(envelope).toMatchObject({ valid: true, reachableExitStateIndex: 1 });
+    expect(envelope.valid).toBe(true);
   });
 
   it('treats exact safe-corridor edge contact as a reachable transition boundary', () => {
@@ -177,15 +162,7 @@ describe('encounter transition validation', () => {
       scrollSpeed: 100,
     });
 
-    expect(result).toMatchObject({
-      availableTransitionTimeSeconds: 1,
-      reachableExitStateIndex: 0,
-      valid: true,
-    });
-    expect(result.stateEvaluations[0]?.reachability.reachableTargetCenterRange).toEqual({
-      top: 100,
-      bottom: 100,
-    });
+    expect(result).toMatchObject({ availableTransitionTimeSeconds: 1, valid: true });
   });
 
   it('uses conservative swept moving geometry and authored timed geometry at entry', () => {
@@ -202,21 +179,24 @@ describe('encounter transition validation', () => {
       createContext({ positionY: 195, velocityY: 0 }),
     );
 
-    expect(moving.entryRequirement).toMatchObject({
-      entryIds: ['vertical-patrol-1'],
-      localRunDistance: 280,
-      safeCorridors: [{ top: 243, bottom: 342 }],
-    });
-    expect(timed.entryRequirement).toMatchObject({
-      entryIds: ['timed-pulse-1'],
-      localRunDistance: 120,
-      safeCorridors: [
-        { top: 48, bottom: 155 },
-        { top: 219, bottom: 342 },
-      ],
-    });
-    expect(moving.valid).toBe(true);
-    expect(timed.valid).toBe(true);
+    // The entry of each pattern lies 280 and 120 behind its start.
+    expect(moving).toMatchObject({ availableTransitionTimeSeconds: 780 / 350, valid: true });
+    expect(timed).toMatchObject({ availableTransitionTimeSeconds: 620 / 350, valid: true });
+    expect(
+      getSafeVerticalCorridors(
+        PROTOTYPE_VERTICAL_PATROL_PATTERN.entries,
+        PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
+      ),
+    ).toContainEqual({ top: 243, bottom: 342 });
+    expect(
+      getSafeVerticalCorridors(
+        PROTOTYPE_TIMED_PULSE_PATTERN.entries,
+        PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
+      ),
+    ).toEqual([
+      { top: 48, bottom: 155 },
+      { top: 219, bottom: 342 },
+    ]);
   });
 
   it('is deterministic, immutable, serializable, and independent of physical viewport dimensions', () => {
@@ -234,16 +214,9 @@ describe('encounter transition validation', () => {
     expect(replay).toEqual(first);
     expect(JSON.parse(JSON.stringify(first))).toEqual(first);
     expect(Object.isFrozen(first)).toBe(true);
-    expect(Object.isFrozen(first.exitEnvelope)).toBe(true);
-    expect(Object.isFrozen(first.exitEnvelope.states)).toBe(true);
-    expect(first.exitEnvelope.states.every(Object.isFrozen)).toBe(true);
-    expect(Object.isFrozen(first.entryRequirement)).toBe(true);
-    expect(Object.isFrozen(first.entryRequirement?.safeCorridors)).toBe(true);
-    expect(Object.isFrozen(first.stateEvaluations)).toBe(true);
-    expect(first.stateEvaluations.every(Object.isFrozen)).toBe(true);
   });
 
-  it('reports a non-positive logical transition window without invoking flight reachability', () => {
+  it('reports a non-positive logical transition window', () => {
     const result = validateEncounterTransition(
       HIGH_ENTRY_PATTERN,
       900,
@@ -251,11 +224,9 @@ describe('encounter transition validation', () => {
       createContext({ positionY: 200, velocityY: 0 }),
     );
 
-    expect(result).toMatchObject({
+    expect(result).toEqual({
       availableTransitionTimeSeconds: 0,
       failureReason: 'non-positive-transition-window',
-      stateEvaluations: [],
-      transitionDistance: 0,
       valid: false,
     });
   });

@@ -17,19 +17,17 @@ import {
 } from './PatternValidator';
 import type { RunGenerationState } from './RunGenerationState';
 
-/** Prototype retry bound only; later pacing work may replace it with another explicit policy. */
+/** PROTOTYPE retry bound. */
 export const PROTOTYPE_MAX_PATTERN_CANDIDATE_ATTEMPTS = 8;
-const MAX_SUPPORTED_PATTERN_CANDIDATE_ATTEMPTS = 1_024;
 
 export interface PatternSpawnScheduleRequest {
   readonly catalog: ReadonlyArray<Readonly<HazardPattern>>;
   readonly constraints?: Readonly<PatternValidationConstraints>;
-  readonly maxCandidateAttempts?: number;
   /** Absolute logical run distance where the accepted pattern's local span begins. */
   readonly patternStartDistance: number;
   readonly reachability?: Readonly<PatternReachabilityContext>;
   readonly state: Readonly<RunGenerationState>;
-  /** Optional sequence-level fairness input; live stream policy integration remains separate. */
+  /** Where the courier comes from; without it only the encounter itself is checked. */
   readonly transition?: Readonly<EncounterTransitionContext>;
 }
 
@@ -109,19 +107,12 @@ export const getLogicalHazardSpawnIdentity = (
 };
 
 export interface RejectedPatternCandidate {
-  /** One-based position of this candidate within the current scheduling call. */
-  readonly attempt: number;
-  readonly catalogIndex: number;
   readonly issues: ReadonlyArray<Readonly<PatternValidationIssue>>;
   readonly patternId: string;
-  readonly reason: 'pattern' | 'transition';
   readonly transitionValidation: Readonly<EncounterTransitionValidationResult> | null;
 }
 
 interface PatternSpawnScheduleBase {
-  /** Number of generated candidates, including the accepted candidate when present. */
-  readonly attempts: number;
-  readonly patternStartDistance: number;
   readonly rejections: ReadonlyArray<Readonly<RejectedPatternCandidate>>;
   /** State after every attempted candidate has consumed exactly one PRNG step. */
   readonly state: Readonly<RunGenerationState>;
@@ -129,7 +120,6 @@ interface PatternSpawnScheduleBase {
 
 export interface AcceptedPatternSpawnSchedule extends PatternSpawnScheduleBase {
   readonly transitionValidation: Readonly<EncounterTransitionValidationResult> | null;
-  readonly catalogIndex: number;
   readonly nextPatternStartDistance: number;
   readonly patternId: string;
   readonly spawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>;
@@ -142,28 +132,6 @@ export interface ExhaustedPatternSpawnSchedule extends PatternSpawnScheduleBase 
 
 export type PatternSpawnSchedule =
   Readonly<AcceptedPatternSpawnSchedule> | Readonly<ExhaustedPatternSpawnSchedule>;
-
-const assertValidRequest = (patternStartDistance: number, maxCandidateAttempts: number): void => {
-  if (!Number.isFinite(patternStartDistance) || patternStartDistance < 0) {
-    throw new RangeError('patternStartDistance must be a non-negative finite number.');
-  }
-
-  if (
-    !Number.isSafeInteger(maxCandidateAttempts) ||
-    maxCandidateAttempts <= 0 ||
-    maxCandidateAttempts > MAX_SUPPORTED_PATTERN_CANDIDATE_ATTEMPTS
-  ) {
-    throw new RangeError(
-      `maxCandidateAttempts must be a positive integer no greater than ${MAX_SUPPORTED_PATTERN_CANDIDATE_ATTEMPTS}.`,
-    );
-  }
-};
-
-const createRejection = (rejection: RejectedPatternCandidate): Readonly<RejectedPatternCandidate> =>
-  Object.freeze({
-    ...rejection,
-    issues: Object.freeze([...rejection.issues]),
-  });
 
 const mapPatternToAbsoluteSpawns = (
   pattern: Readonly<HazardPattern>,
@@ -216,26 +184,23 @@ export const scheduleNextPattern = (
   request: Readonly<PatternSpawnScheduleRequest>,
 ): Readonly<PatternSpawnSchedule> => {
   const constraints = request.constraints ?? PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS;
-  const maxCandidateAttempts =
-    request.maxCandidateAttempts ?? PROTOTYPE_MAX_PATTERN_CANDIDATE_ATTEMPTS;
-  assertValidRequest(request.patternStartDistance, maxCandidateAttempts);
+  if (!Number.isFinite(request.patternStartDistance) || request.patternStartDistance < 0) {
+    throw new RangeError('patternStartDistance must be a non-negative finite number.');
+  }
 
   let state = request.state;
   const rejections: Array<Readonly<RejectedPatternCandidate>> = [];
 
-  for (let attempt = 1; attempt <= maxCandidateAttempts; attempt += 1) {
+  for (let attempt = 0; attempt < PROTOTYPE_MAX_PATTERN_CANDIDATE_ATTEMPTS; attempt += 1) {
     const candidate = generateNextPattern(state, request.catalog);
     state = candidate.state;
     const validation = validatePattern(candidate.pattern, constraints, request.reachability);
 
     if (!validation.valid) {
       rejections.push(
-        createRejection({
-          attempt,
-          catalogIndex: candidate.catalogIndex,
+        Object.freeze({
           issues: validation.issues,
           patternId: candidate.pattern.id,
-          reason: 'pattern',
           transitionValidation: null,
         }),
       );
@@ -253,12 +218,9 @@ export const scheduleNextPattern = (
 
       if (!transitionValidation.valid) {
         rejections.push(
-          createRejection({
-            attempt,
-            catalogIndex: candidate.catalogIndex,
-            issues: [],
+          Object.freeze({
+            issues: Object.freeze([]),
             patternId: candidate.pattern.id,
-            reason: 'transition',
             transitionValidation,
           }),
         );
@@ -275,10 +237,7 @@ export const scheduleNextPattern = (
     return Object.freeze({
       status: 'accepted',
       transitionValidation,
-      attempts: attempt,
-      catalogIndex: candidate.catalogIndex,
       patternId: candidate.pattern.id,
-      patternStartDistance: request.patternStartDistance,
       nextPatternStartDistance,
       rejections: Object.freeze(rejections),
       spawns: mapPatternToAbsoluteSpawns(candidate.pattern, request.patternStartDistance),
@@ -288,8 +247,6 @@ export const scheduleNextPattern = (
 
   return Object.freeze({
     status: 'exhausted',
-    attempts: maxCandidateAttempts,
-    patternStartDistance: request.patternStartDistance,
     rejections: Object.freeze(rejections),
     state,
   });

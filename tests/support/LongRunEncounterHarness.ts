@@ -13,7 +13,6 @@ import {
   PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
 } from '../../src/generation/LiveEncounterPolicy';
 import { PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG } from '../../src/generation/M6MoltenSpikeTrial';
-import type { RejectedPatternCandidate } from '../../src/generation/PatternSpawnScheduler';
 
 export interface EncounterTraceEntry {
   readonly runDistance: number;
@@ -26,8 +25,6 @@ export interface EncounterTraceEntry {
   readonly patternId?: string;
   readonly reason?: string;
   readonly transitionValidation?: Readonly<EncounterTransitionValidationResult> | null;
-  /** Scheduler rejection path: 'pattern' for geometry/reachability, 'transition' for sequence fairness. */
-  readonly rejectionReason?: RejectedPatternCandidate['reason'];
   /** Distinct pattern-validation issue codes across the rejected candidates. */
   readonly rejectionIssueCodes?: ReadonlyArray<string>;
 }
@@ -117,9 +114,8 @@ export class LongRunEncounterHarness {
           event.kind === 'trajectory-rejected' ||
           event.kind === 'reaction-rejected'
         ) {
-          // If scheduler rejected it, pick the last rejection reason from attempts if any
+          // If scheduler rejected it, pick the last rejection if any
           let tValidation: Readonly<EncounterTransitionValidationResult> | null = null;
-          let rejectionReason: RejectedPatternCandidate['reason'] | undefined;
           let rejectionIssueCodes: ReadonlyArray<string> | undefined;
           let rejectedPatternId: string | undefined;
           if (
@@ -131,7 +127,6 @@ export class LongRunEncounterHarness {
             const rejections = event.schedule.rejections;
             const lastRejection = rejections[rejections.length - 1];
             tValidation = lastRejection?.transitionValidation ?? null;
-            rejectionReason = lastRejection?.reason;
             rejectedPatternId = lastRejection?.patternId;
             const issueCodes = new Set<string>();
             for (const rejection of rejections) {
@@ -152,7 +147,6 @@ export class LongRunEncounterHarness {
                 : rejectedPatternId,
             reason: event.kind,
             transitionValidation: tValidation,
-            rejectionReason,
             rejectionIssueCodes,
           });
         } else if (

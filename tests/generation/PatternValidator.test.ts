@@ -215,13 +215,6 @@ describe('validatePattern', () => {
     expect(unreachable.issues[0]).toMatchObject({
       code: 'vertical-corridor-unreachable',
       entryIds: ['lower-wall'],
-      reachability: {
-        availableReactionTimeSeconds: 0.1,
-        failureReason: 'safe-corridor-above-reachable-envelope',
-        reachable: false,
-        reachableCenterRange: { top: 265, bottom: 270 },
-        targetCenterRanges: [{ top: 72, bottom: 156 }],
-      },
       runStart: 100,
       runEnd: 148,
     });
@@ -259,13 +252,7 @@ describe('validatePattern', () => {
     });
 
     expect(result.valid).toBe(false);
-    expect(result.issues[0]).toMatchObject({
-      code: 'vertical-corridor-unreachable',
-      reachability: {
-        failureReason: 'safe-corridor-above-reachable-envelope',
-        targetCenterRanges: [{ top: 48, bottom: 180 }],
-      },
-    });
+    expect(result.issues[0]?.code).toBe('vertical-corridor-unreachable');
   });
 
   it('uses explicit configurable prototype values without changing the pattern', () => {

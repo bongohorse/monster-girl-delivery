@@ -198,8 +198,7 @@ describe('LongRunEncounterHarness', () => {
       (t) =>
         t.type === 'rejected' &&
         t.reason === 'scheduler-rejected' &&
-        t.patternId === 'blocked-validation-pattern' &&
-        t.rejectionReason === 'pattern',
+        t.patternId === 'blocked-validation-pattern',
     );
     expect(geometryRejections.length).toBeGreaterThan(0);
     for (const rejection of geometryRejections) {

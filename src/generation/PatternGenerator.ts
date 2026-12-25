@@ -2,8 +2,6 @@ import type { HazardPattern } from './HazardPattern';
 import { type RunGenerationState, stepRunGeneration } from './RunGenerationState';
 
 export interface PatternGenerationStep {
-  /** Index selected from the catalog's authored array order. */
-  readonly catalogIndex: number;
   readonly pattern: Readonly<HazardPattern>;
   readonly state: Readonly<RunGenerationState>;
 }
@@ -44,16 +42,11 @@ export const generateNextPattern = (
   assertValidPatternCatalog(catalog);
 
   const randomStep = stepRunGeneration(state);
-  const catalogIndex = Math.floor((randomStep.value / UINT32_RANGE) * catalog.length);
-  const pattern = catalog[catalogIndex];
+  const pattern = catalog[Math.floor((randomStep.value / UINT32_RANGE) * catalog.length)];
 
   if (pattern === undefined) {
     throw new RangeError('Seeded pattern selection produced an invalid catalog index.');
   }
 
-  return Object.freeze({
-    catalogIndex,
-    pattern,
-    state: randomStep.state,
-  });
+  return Object.freeze({ pattern, state: randomStep.state });
 };

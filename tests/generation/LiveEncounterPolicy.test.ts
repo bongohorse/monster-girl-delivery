@@ -410,7 +410,7 @@ describe('live encounter policy integration', () => {
     expect(replay).toEqual(first);
     expect(first.status).toBe('exhausted');
     expect(first.rejections.length).toBeGreaterThan(0);
-    expect(first.rejections.every((rejection) => rejection.reason === 'transition')).toBe(true);
+    expect(first.rejections.every((rejection) => rejection.issues.length === 0)).toBe(true);
     expect(
       first.rejections.every(
         (rejection) =>

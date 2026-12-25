@@ -177,7 +177,6 @@ describe('collectible paths', () => {
       catalog,
     );
 
-    expect(first.catalogIndex).toBe(repeated.catalogIndex);
     expect(first.pattern.id).toBe(repeated.pattern.id);
     expect(first.pattern.collectiblePaths).toEqual(repeated.pattern.collectiblePaths);
   });

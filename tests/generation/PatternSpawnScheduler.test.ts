@@ -4,6 +4,7 @@ import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/Fli
 import { createHazardPattern, type HazardPattern } from '../../src/generation/HazardPattern';
 import {
   getLogicalHazardSpawnIdentity,
+  PROTOTYPE_MAX_PATTERN_CANDIDATE_ATTEMPTS,
   scheduleNextPattern,
 } from '../../src/generation/PatternSpawnScheduler';
 import {
@@ -200,7 +201,6 @@ describe('scheduleNextPattern', () => {
     const initialState = createRunGenerationState(60);
     const schedule = scheduleNextPattern({
       catalog: [INVALID_PATTERN, PROTOTYPE_CORRIDOR_PATTERN],
-      maxCandidateAttempts: 4,
       patternStartDistance: 2_000,
       state: initialState,
     });
@@ -209,11 +209,10 @@ describe('scheduleNextPattern', () => {
       throw new Error('Expected the fourth candidate to be accepted.');
     }
 
-    expect(schedule.attempts).toBe(4);
-    expect(schedule.rejections.map(({ attempt, patternId }) => ({ attempt, patternId }))).toEqual([
-      { attempt: 1, patternId: 'blocked-pattern' },
-      { attempt: 2, patternId: 'blocked-pattern' },
-      { attempt: 3, patternId: 'blocked-pattern' },
+    expect(schedule.rejections.map(({ patternId }) => patternId)).toEqual([
+      'blocked-pattern',
+      'blocked-pattern',
+      'blocked-pattern',
     ]);
 
     expect(schedule.patternId).toBe('prototype-corridor');
@@ -229,19 +228,16 @@ describe('scheduleNextPattern', () => {
     const initialState = createRunGenerationState('never-valid');
     const schedule = scheduleNextPattern({
       catalog: [INVALID_PATTERN],
-      maxCandidateAttempts: 3,
       patternStartDistance: 0,
       state: initialState,
     });
 
-    expect(schedule).toMatchObject({
-      status: 'exhausted',
-      attempts: 3,
-      patternStartDistance: 0,
-    });
-    expect(schedule.rejections).toHaveLength(3);
+    expect(schedule.status).toBe('exhausted');
+    expect(schedule.rejections).toHaveLength(PROTOTYPE_MAX_PATTERN_CANDIDATE_ATTEMPTS);
     expect(schedule.rejections.every((rejection) => rejection.issues.length > 0)).toBe(true);
-    expect(schedule.state).toEqual(advanceGenerationState(initialState, 3));
+    expect(schedule.state).toEqual(
+      advanceGenerationState(initialState, PROTOTYPE_MAX_PATTERN_CANDIDATE_ATTEMPTS),
+    );
     expect('spawns' in schedule).toBe(false);
   });
 
@@ -249,7 +245,6 @@ describe('scheduleNextPattern', () => {
     const initialState = createRunGenerationState('unreachable-physics');
     const schedule = scheduleNextPattern({
       catalog: [UNREACHABLE_UPWARD_PATTERN],
-      maxCandidateAttempts: 1,
       patternStartDistance: 1_000,
       reachability: {
         ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
@@ -259,36 +254,22 @@ describe('scheduleNextPattern', () => {
       state: initialState,
     });
 
-    expect(schedule).toMatchObject({
-      attempts: 1,
-      rejections: [
-        {
-          attempt: 1,
-          issues: [
-            {
-              code: 'vertical-corridor-unreachable',
-              reachability: {
-                failureReason: 'safe-corridor-above-reachable-envelope',
-                reachable: false,
-              },
-            },
-          ],
-          patternId: 'unreachable-upward',
-          reason: 'pattern',
-          transitionValidation: null,
-        },
-      ],
-      status: 'exhausted',
+    expect(schedule.status).toBe('exhausted');
+    expect(schedule.rejections[0]).toMatchObject({
+      issues: [{ code: 'vertical-corridor-unreachable' }],
+      patternId: 'unreachable-upward',
+      transitionValidation: null,
     });
     expect('spawns' in schedule).toBe(false);
-    expect(schedule.state).toEqual(advanceGenerationState(initialState, 1));
+    expect(schedule.state).toEqual(
+      advanceGenerationState(initialState, PROTOTYPE_MAX_PATTERN_CANDIDATE_ATTEMPTS),
+    );
   });
 
   it('distinguishes transition rejection and consumes one generator step per rejected candidate', () => {
     const initialState = createRunGenerationState('unreachable-transition');
     const schedule = scheduleNextPattern({
       catalog: [UNREACHABLE_UPWARD_PATTERN],
-      maxCandidateAttempts: 3,
       patternStartDistance: 1_000,
       state: initialState,
       transition: {
@@ -302,28 +283,21 @@ describe('scheduleNextPattern', () => {
       },
     });
 
-    expect(schedule).toMatchObject({
-      attempts: 3,
-      rejections: [
-        {
-          attempt: 1,
-          issues: [],
-          patternId: 'unreachable-upward',
-          reason: 'transition',
-          transitionValidation: {
-            failureReason: 'next-entry-unreachable-from-exit-envelope',
-            valid: false,
-          },
+    expect(schedule.status).toBe('exhausted');
+    expect(schedule.rejections).toEqual(
+      Array.from({ length: PROTOTYPE_MAX_PATTERN_CANDIDATE_ATTEMPTS }, () => ({
+        issues: [],
+        patternId: 'unreachable-upward',
+        transitionValidation: {
+          availableTransitionTimeSeconds: 100 / 350,
+          failureReason: 'next-entry-unreachable-from-exit-envelope',
+          valid: false,
         },
-        { attempt: 2, issues: [], reason: 'transition' },
-        { attempt: 3, issues: [], reason: 'transition' },
-      ],
-      status: 'exhausted',
-    });
+      })),
+    );
     expect('spawns' in schedule).toBe(false);
-    expect(schedule.state).toEqual(advanceGenerationState(initialState, 3));
-    expect(schedule.rejections[1]?.transitionValidation).toEqual(
-      schedule.rejections[0]?.transitionValidation,
+    expect(schedule.state).toEqual(
+      advanceGenerationState(initialState, PROTOTYPE_MAX_PATTERN_CANDIDATE_ATTEMPTS),
     );
   });
 
@@ -388,33 +362,20 @@ describe('scheduleNextPattern', () => {
     });
 
     expect(continued).toEqual(repeated);
-    expect(continued.patternStartDistance).toBe(first.nextPatternStartDistance);
+    if (continued.status !== 'accepted') {
+      throw new Error('Expected the continued schedule to be accepted.');
+    }
+    expect(continued.spawns[0]?.patternStartDistance).toBe(first.nextPatternStartDistance);
     expect(continued.state).not.toEqual(first.state);
   });
 
-  it('rejects invalid catalogs, retry policies, constraints, and distance cursors safely', () => {
+  it('rejects invalid catalogs, constraints, and distance cursors safely', () => {
     const state = createRunGenerationState('invalid-scheduler-input');
     const stateSnapshot = { ...state };
 
     expect(() => scheduleNextPattern({ catalog: [], patternStartDistance: 0, state })).toThrow(
       RangeError,
     );
-    expect(() =>
-      scheduleNextPattern({
-        catalog: [PROTOTYPE_CORRIDOR_PATTERN],
-        maxCandidateAttempts: 0,
-        patternStartDistance: 0,
-        state,
-      }),
-    ).toThrow(RangeError);
-    expect(() =>
-      scheduleNextPattern({
-        catalog: [PROTOTYPE_CORRIDOR_PATTERN],
-        maxCandidateAttempts: 1_025,
-        patternStartDistance: 0,
-        state,
-      }),
-    ).toThrow(RangeError);
     expect(() =>
       scheduleNextPattern({
         catalog: [PROTOTYPE_CORRIDOR_PATTERN],

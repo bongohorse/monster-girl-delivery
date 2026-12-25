@@ -151,18 +151,12 @@ describe('authoritative encounter diagnostics', () => {
     const schedule = Object.freeze({
       status: 'accepted' as const,
       transitionValidation: null,
-      attempts: 2,
-      catalogIndex: 1,
       patternId: 'accepted-pattern',
-      patternStartDistance: 600,
       nextPatternStartDistance: 1200,
       rejections: Object.freeze([
         Object.freeze({
-          attempt: 1,
-          catalogIndex: 0,
           issues: Object.freeze([]),
           patternId: 'rejected-pattern',
-          reason: 'pattern' as const,
           transitionValidation: null,
         }),
       ]),
