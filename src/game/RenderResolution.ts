@@ -2,7 +2,7 @@ import type { Game } from 'phaser';
 import { resolveStageSize } from './Stage';
 
 /** Sharp drawings on phone panels; beyond this the extra pixels cost more than they show. */
-const DEFAULT_RENDER_SCALE_CAP = 2.5;
+const RENDER_SCALE_CAP = 2.5;
 const MIN_RENDER_SCALE = 1;
 
 export interface RenderResolutionSnapshot {
@@ -21,12 +21,11 @@ export const createRenderResolutionSnapshot = (
   logicalWidth: number,
   logicalHeight: number,
   devicePixelRatio: number,
-  renderScaleCap = DEFAULT_RENDER_SCALE_CAP,
 ): Readonly<RenderResolutionSnapshot> => {
   const width = Math.max(1, Math.round(finitePositive(logicalWidth, 1)));
   const height = Math.max(1, Math.round(finitePositive(logicalHeight, 1)));
   const safeDevicePixelRatio = finitePositive(devicePixelRatio, MIN_RENDER_SCALE);
-  const renderScale = Math.min(Math.max(MIN_RENDER_SCALE, safeDevicePixelRatio), renderScaleCap);
+  const renderScale = Math.min(Math.max(MIN_RENDER_SCALE, safeDevicePixelRatio), RENDER_SCALE_CAP);
 
   return Object.freeze({
     logicalWidth: width,
@@ -48,16 +47,12 @@ export const getLogicalViewportFromBacking = (
   return Object.freeze({ ...stage, renderScale: stage.cssScale / scaleZoom });
 };
 
-export const measureRenderResolution = (
-  parent: string,
-  renderScaleCap?: number,
-): Readonly<RenderResolutionSnapshot> => {
+export const measureRenderResolution = (parent: string): Readonly<RenderResolutionSnapshot> => {
   const bounds = document.getElementById(parent)?.getBoundingClientRect();
   return createRenderResolutionSnapshot(
     bounds?.width || window.innerWidth,
     bounds?.height || window.innerHeight,
     window.devicePixelRatio,
-    renderScaleCap,
   );
 };
 
@@ -83,19 +78,19 @@ const materiallyChanged = (
  * Keeps Phaser's backing buffer in physical-ish pixels while gameplay stays in logical stage units.
  * The backing scale is presentation-only and must never feed simulation or generation state.
  */
-export const installRenderResolutionController = (
-  game: Game,
-  parent: string,
-  renderScaleCap?: number,
-): void => {
-  let snapshot = measureRenderResolution(parent, renderScaleCap);
+export const installRenderResolutionController = (game: Game, parent: string): void => {
+  let snapshot = measureRenderResolution(parent);
   let dprMediaQuery: MediaQueryList | undefined;
 
   const sync = (): void => {
     const previous = snapshot;
-    snapshot = measureRenderResolution(parent, renderScaleCap);
+    snapshot = measureRenderResolution(parent);
     if (materiallyChanged(previous, snapshot)) {
       game.scale.zoom = 1 / snapshot.renderScale;
+      // Phaser writes the CSS size only while it differs from the buffer, so at a ratio of 1 the
+      // size of the ratio before would stay.
+      game.canvas.style.width = '';
+      game.canvas.style.height = '';
       game.scale.resize(snapshot.backingWidth, snapshot.backingHeight);
     }
     writeRenderResolutionMetadata(game.canvas, snapshot);

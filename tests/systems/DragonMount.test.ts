@@ -34,7 +34,6 @@ const context = (
   flightBounds: BOUNDS,
   flightTuning: { gravity: 0, thrust: 0, maxFallVelocity: 0, maxRiseVelocity: 0 },
   hazards: [],
-  mountsEnabled: true,
   runMotionTuning: { baseScrollSpeed: SPEED },
   thrustHeld: false,
   ...overrides,
@@ -149,16 +148,6 @@ describe('dragon lanterns', () => {
     });
     const state = run(low, 1, SCHEDULES[1] as FrameSchedule, context());
     expect(state.mount.riding).toBe(false);
-  });
-
-  it('stays out of runs without mounts', () => {
-    const state = run(
-      startAt(LANTERN.runDistance - 150),
-      1,
-      SCHEDULES[1] as FrameSchedule,
-      context({ mountsEnabled: false }),
-    );
-    expect(state.mount).toBe(EMPTY_DRAGON_MOUNT_RUN_STATE);
   });
 });
 

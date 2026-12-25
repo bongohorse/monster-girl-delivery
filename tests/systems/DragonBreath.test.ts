@@ -65,7 +65,6 @@ const ride = (
       flightBounds: BOUNDS,
       flightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
       hazards: left,
-      mountsEnabled: true,
       runMotionTuning: { baseScrollSpeed: SPEED },
       thrustHeld: isHeld(elapsed + 1e-9),
     });
@@ -173,7 +172,6 @@ describe('dragon fire', () => {
         flightBounds: BOUNDS,
         flightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
         hazards: getCollisionHazardsForTimedZapperSimulation(timed, [bar]),
-        mountsEnabled: true,
         runMotionTuning: { baseScrollSpeed: SPEED },
         thrustHeld: true,
       },

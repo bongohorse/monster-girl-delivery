@@ -395,7 +395,6 @@ export const runLiveBot = (
         collectibles,
         deliveryRoute: route,
         coinReach: PROTOTYPE_COIN_MAGNET_REACH,
-        mountsEnabled: true,
         piggyBanksEnabled: true,
         flightBounds: bounds,
         flightTuning: segment.flightTuning,

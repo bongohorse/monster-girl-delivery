@@ -75,8 +75,6 @@ export interface PrototypeRunStepContext {
   flightBounds: Readonly<VerticalFlightBounds>;
   flightTuning: Readonly<FlightTuningValues>;
   hazards: ReadonlyArray<Readonly<LogicalHazard>>;
-  /** Lanterns of the PROTOTYPE dragon mount appear only in runs that ask for them. */
-  mountsEnabled?: boolean;
   /** PROTOTYPE piggy banks with their own coins appear only in runs that ask for them. */
   piggyBanksEnabled?: boolean;
   /** Decides which piggy banks are super ones; without it there are none. */
@@ -189,17 +187,15 @@ export const stepPrototypeRun = (
     ? PROTOTYPE_DRAGON_MOUNT_TUNING.coinReach
     : context.coinReach;
   const breathing = stepDragonBreath(state.mount, context.thrustHeld, simulationSeconds);
-  const mount = context.mountsEnabled
-    ? stepDragonMount(
-        breathing,
-        lethalHazards,
-        state.motion,
-        flightTrajectory,
-        context.flightBounds,
-        elapsedSeconds,
-        context.runMotionTuning,
-      )
-    : state.mount;
+  const mount = stepDragonMount(
+    breathing,
+    lethalHazards,
+    state.motion,
+    flightTrajectory,
+    context.flightBounds,
+    elapsedSeconds,
+    context.runMotionTuning,
+  );
   const piggyBank = context.piggyBanksEnabled
     ? stepPiggyBank(
         state.piggyBank,

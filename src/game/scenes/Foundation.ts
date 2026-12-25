@@ -472,7 +472,6 @@ export class Foundation extends Scene {
         flightBounds: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
         flightTuning: segment.flightTuning,
         hazards: collisionHazards,
-        mountsEnabled: true,
         piggyBanksEnabled: this.directorAutoHazardsEnabled,
         runMotionTuning,
         runSeed: this.hazardStream.generationState.seed,

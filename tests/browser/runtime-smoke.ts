@@ -111,8 +111,8 @@ const assertPlayerWorldSize = (probe: FoundationRuntimeProbe): void => {
 let game: ReturnType<typeof StartGame> | undefined;
 
 const run = async (): Promise<void> => {
-  game = StartGame('game-container', { directorMode: false, renderScaleCap: 1 });
-  installRenderResolutionController(game, 'game-container', 1);
+  game = StartGame('game-container', { directorMode: false });
+  installRenderResolutionController(game, 'game-container');
 
   await waitFor(
     () => game?.scene.isActive('Foundation') === true,

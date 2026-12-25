@@ -7,12 +7,11 @@ import { Preloader } from './scenes/Preloader';
 
 interface StartGameOptions {
   directorMode: boolean;
-  renderScaleCap?: number;
 }
 
 const StartGame = (parent: string, options: StartGameOptions) => {
   const services = createAppServices();
-  const renderResolution = measureRenderResolution(parent, options.renderScaleCap);
+  const renderResolution = measureRenderResolution(parent);
   const config: Phaser.Types.Core.GameConfig = {
     type: AUTO,
     backgroundColor: '#121426',

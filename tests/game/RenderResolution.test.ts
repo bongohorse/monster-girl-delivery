@@ -41,17 +41,6 @@ describe('render resolution policy', () => {
     expect(stage.height * stage.renderScale).toBeCloseTo(960, 9);
   });
 
-  it('supports a lower presentation cap without changing logical dimensions', () => {
-    expect(createRenderResolutionSnapshot(844, 390, 3, 1.5)).toEqual({
-      logicalWidth: 844,
-      logicalHeight: 390,
-      backingWidth: 1266,
-      backingHeight: 585,
-      devicePixelRatio: 3,
-      renderScale: 1.5,
-    });
-  });
-
   it('resizes only the backing buffer when the CSS viewport or DPR changes', () => {
     let width = 390;
     let height = 844;
@@ -86,13 +75,16 @@ describe('render resolution policy', () => {
       matchMedia: () => listening,
     });
     const resize = vi.fn();
-    const canvas = { dataset: {} as DOMStringMap } as HTMLCanvasElement;
+    const canvas = {
+      dataset: {} as DOMStringMap,
+      style: {} as CSSStyleDeclaration,
+    } as HTMLCanvasElement;
     const game = {
       canvas,
       scale: { resize, zoom: 1 },
     } as unknown as Game;
 
-    expect(measureRenderResolution('game-container', 2)).toMatchObject({
+    expect(measureRenderResolution('game-container')).toMatchObject({
       logicalWidth: 390,
       logicalHeight: 844,
       backingWidth: 390,
@@ -100,7 +92,7 @@ describe('render resolution policy', () => {
       renderScale: 1,
     });
 
-    installRenderResolutionController(game, 'game-container', 2);
+    installRenderResolutionController(game, 'game-container');
     expect(observe).toHaveBeenCalledExactlyOnceWith(parent);
     expect([...windowListeners.keys()]).toEqual(['resize', 'change']);
     expect(canvas.dataset.mgdRenderScale).toBe('1.00');
@@ -111,13 +103,22 @@ describe('render resolution policy', () => {
     devicePixelRatio = 3;
     for (const listener of windowListeners.get('resize') ?? []) listener();
 
-    expect(game.scale.zoom).toBe(0.5);
-    expect(resize).toHaveBeenCalledExactlyOnceWith(1688, 780);
+    expect(game.scale.zoom).toBe(0.4);
+    expect(resize).toHaveBeenCalledExactlyOnceWith(2110, 975);
     expect(canvas.dataset).toMatchObject({
       mgdLogicalSize: '844x390',
-      mgdBackingSize: '1688x780',
+      mgdBackingSize: '2110x975',
       mgdDevicePixelRatio: '3.00',
-      mgdRenderScale: '2.00',
+      mgdRenderScale: '2.50',
     });
+
+    // Phaser writes no size of its own at a ratio of 1, so the one it wrote before has to go.
+    Object.assign(canvas.style, { height: '390px', width: '844px' });
+    width = 1280;
+    height = 720;
+    devicePixelRatio = 1;
+    for (const listener of windowListeners.get('resize') ?? []) listener();
+    expect(resize).toHaveBeenLastCalledWith(1280, 720);
+    expect(canvas.style).toMatchObject({ height: '', width: '' });
   });
 });
