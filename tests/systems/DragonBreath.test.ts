@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
 import { laser, spike, zapper } from '../../src/generation/EncounterParts';
 import type { HazardPatternEntryDefinition } from '../../src/generation/HazardPattern';
+import type { LogicalHazardSpawnInstance } from '../../src/generation/PatternSpawnScheduler';
+import {
+  createTimedZapperSimulationState,
+  getCollisionHazardsForTimedZapperSimulation,
+  getTimedZapperLifecycle,
+  stepTimedZapperSimulation,
+} from '../../src/hazards/TimedZapperSimulation';
 import {
   DRAGON_FIRE_EXTENTS,
   isDragonBreathingFire,
@@ -145,6 +152,41 @@ describe('dragon fire', () => {
     const beyond = place(spike('mine', 0, 340), DRAGON_FIRE_EXTENTS.right + SPEED);
     expect(ride(0.6, held, { hazards: [beside, beyond], positionY: 200 }).burnt).toEqual([]);
     expect(ride(0.5, released, { hazards: [place(spike('mine', 0, 120), 160)] }).burnt).toEqual([]);
+  });
+
+  it.each([
+    ['off', 0.1],
+    ['charge', 1.2],
+    ['on', 2.4],
+  ])('burns a blinking zapper that is %s', (phase, age) => {
+    const bar = {
+      ...place(zapper('bar', 0, 200, 0, 120, { timed: true }), 250),
+      entryId: 'bar',
+      patternEntryIndex: 0,
+      patternId: 'test',
+    } as unknown as LogicalHazardSpawnInstance;
+    const aged = stepTimedZapperSimulation(createTimedZapperSimulationState(), [bar], age);
+    const timed = stepTimedZapperSimulation(aged, [bar], 1 / 60);
+    expect(getTimedZapperLifecycle(timed, bar)?.phase).toBe(phase);
+
+    const { burntHazards } = stepPrototypeRun(
+      {
+        ...createAirborneRunState(BOUNDS),
+        flight: { positionY: 180, velocityY: 0 },
+        motion: { distance: 100, simulationSeconds: 5 },
+        mount: RIDING,
+      },
+      1 / 60,
+      {
+        flightBounds: BOUNDS,
+        flightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
+        hazards: getCollisionHazardsForTimedZapperSimulation(timed, [bar]),
+        mountsEnabled: true,
+        runMotionTuning: { baseScrollSpeed: SPEED },
+        thrustHeld: true,
+      },
+    );
+    expect(burntHazards).toHaveLength(1);
   });
 
   it('burns zappers but never a beam of light', () => {
