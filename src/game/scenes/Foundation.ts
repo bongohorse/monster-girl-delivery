@@ -416,6 +416,7 @@ export class Foundation extends Scene {
       createTimedZapperSimulationState(),
       initialHazards,
       0,
+      this.runState.motion.distance,
     );
     this.services.input.releaseAll();
     this.startPlace = new StartPlace(DISTRICTS.length);
@@ -677,6 +678,7 @@ export class Foundation extends Scene {
           this.timedZapperState,
           activeHazards,
           motionSegment.durationSeconds,
+          initialMotion.distance,
         );
         const telegraphedCollisionHazards = getCollisionHazardsForTelegraphedSimulation(
           this.telegraphedHazardState,
@@ -805,6 +807,7 @@ export class Foundation extends Scene {
           this.timedZapperState,
           committedHazards,
           0,
+          this.runState.motion.distance,
         );
       }
     }
@@ -1609,7 +1612,12 @@ export class Foundation extends Scene {
       0,
       { positionY: this.runState.flight.positionY, runDistance: this.runState.motion.distance },
     );
-    this.timedZapperState = stepTimedZapperSimulation(this.timedZapperState, activeHazards, 0);
+    this.timedZapperState = stepTimedZapperSimulation(
+      this.timedZapperState,
+      activeHazards,
+      0,
+      this.runState.motion.distance,
+    );
     this.renderRun(viewport);
   }
 
@@ -1890,6 +1898,7 @@ export class Foundation extends Scene {
         createTimedZapperSimulationState(),
         this.hazardStream.spawns,
         0,
+        this.runState.motion.distance,
       );
     } else {
       this.clearDirectorHazards();

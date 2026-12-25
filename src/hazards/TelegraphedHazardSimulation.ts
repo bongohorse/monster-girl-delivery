@@ -1,3 +1,4 @@
+import { getSecondsSinceAdmission } from '../generation/HazardApproachTiming';
 import {
   getLogicalHazardSpawnIdentity,
   type LogicalHazardSpawnInstance,
@@ -134,18 +135,6 @@ const createLaserCompatibilityLifecycle = (
   });
 };
 
-/**
- * A frame ends a little after the distance at which an encounter was admitted. Its clock starts at
- * the admission, so a beam or missile meets the same place of the run at every frame rate.
- */
-const getSecondsSinceAdmission = (
-  { approachTiming }: Readonly<LogicalHazardSpawnInstance>,
-  runDistance: number,
-): number =>
-  approachTiming === undefined || approachTiming.scrollSpeed === 0
-    ? 0
-    : Math.max(0, runDistance - approachTiming.observedAtRunDistance) / approachTiming.scrollSpeed;
-
 const freezeInstance = (
   spawnIdentity: string,
   lifecycle: Readonly<TelegraphedHazardLifecycleState>,
@@ -223,7 +212,7 @@ export const stepTelegraphedHazardSimulation = (
     const existing = existingByIdentity[spawnIdentity];
     const secondsSinceAdmission = existing
       ? 0
-      : getSecondsSinceAdmission(spawn, playerTarget.runDistance);
+      : getSecondsSinceAdmission(spawn.approachTiming, playerTarget.runDistance);
     const rawObservedTarget = getObservedTarget(spawn, playerTarget);
     const warningOriginTarget = existing?.warningOriginTarget ?? rawObservedTarget;
 

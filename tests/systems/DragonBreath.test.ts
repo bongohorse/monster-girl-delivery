@@ -165,8 +165,8 @@ describe('dragon fire', () => {
       patternEntryIndex: 0,
       patternId: 'test',
     } as unknown as LogicalHazardSpawnInstance;
-    const aged = stepTimedZapperSimulation(createTimedZapperSimulationState(), [bar], age);
-    const timed = stepTimedZapperSimulation(aged, [bar], 1 / 60);
+    const aged = stepTimedZapperSimulation(createTimedZapperSimulationState(), [bar], age, 0);
+    const timed = stepTimedZapperSimulation(aged, [bar], 1 / 60, 0);
     expect(getTimedZapperLifecycle(timed, bar)?.phase).toBe(phase);
 
     const { burntHazards } = stepPrototypeRun(

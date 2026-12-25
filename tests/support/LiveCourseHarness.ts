@@ -12,10 +12,16 @@ import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/Liv
 import { LIVE_PROTECTED_INTERVALS } from '../../src/generation/LiveProtectedIntervals';
 import type { SeedInput } from '../../src/generation/SeededPrng';
 import { isLaserHazardBehavior } from '../../src/hazards/HazardArchetype';
+import { isPrototypeZapperHazard } from '../../src/hazards/PrototypeZapperHazard';
 import {
   createTelegraphedHazardSimulationState,
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
+import {
+  createTimedZapperSimulationState,
+  getTimedZapperLifecycle,
+  stepTimedZapperSimulation,
+} from '../../src/hazards/TimedZapperSimulation';
 import { createFixedRateSchedule, type FrameSchedule } from './FramePartitionHarness';
 import { LIVE_HAZARD_CONTENT } from './LiveHazardContent';
 
@@ -44,12 +50,17 @@ export interface LiveCourseBeam {
 
 export interface LiveCourse {
   readonly beams: ReadonlyArray<Readonly<LiveCourseBeam>>;
+  /** Where the courier is whenever a blinking Zapper lights up. */
+  readonly blinks: ReadonlyArray<Readonly<{ at: number; patternId: string }>>;
   readonly encounters: ReadonlyArray<Readonly<LiveCourseEncounter>>;
 }
 
+const isBlinking = (spawn: Readonly<GeneratedHazardSpawnInstance>): boolean =>
+  isPrototypeZapperHazard(spawn) && spawn.behavior.timing !== undefined;
+
 /**
- * Drives the stream and the laser clocks frame by frame, in the order of the Foundation scene, up to
- * `distance`. Nobody flies, so no dragon changes the course.
+ * Drives the stream and the clocks of lasers and blinking Zappers frame by frame, in the order of the
+ * Foundation scene, up to `distance`. Nobody flies, so no dragon changes the course.
  */
 export const flyLiveCourse = (
   seed: SeedInput,
@@ -60,6 +71,7 @@ export const flyLiveCourse = (
   const beams = new Map<Readonly<GeneratedHazardSpawnInstance>, LiveCourseBeam>();
   // Like the scene, keep a beam alive after the stream has dropped its encounter.
   let lasers: Array<Readonly<GeneratedHazardSpawnInstance>> = [];
+  const blinks: Array<{ at: number; patternId: string }> = [];
   const note = (spawns: ReadonlyArray<Readonly<GeneratedHazardSpawnInstance>>): void => {
     for (const spawn of spawns) {
       const startDistance = spawn.patternStartDistance ?? Number.NaN;
@@ -79,6 +91,7 @@ export const flyLiveCourse = (
   const motion = PROTOTYPE_RUN_MOTION_DEFAULTS;
   let stream = createGeneratedHazardStream(seed, LIVE_STREAM_CONTEXT, motion);
   let telegraphed = createTelegraphedHazardSimulationState();
+  let timed = createTimedZapperSimulationState();
   note(stream.spawns);
   for (let frame = 0, elapsed = 0; stream.runDistance < distance; frame += 1) {
     const delta = schedule.getNextDelta(elapsed, frame);
@@ -89,6 +102,15 @@ export const flyLiveCourse = (
         positionY: 195,
         runDistance: startRunDistance,
       });
+      const blinking = stream.spawns.filter(isBlinking);
+      const before = timed;
+      timed = stepTimedZapperSimulation(before, blinking, durationSeconds, startRunDistance);
+      for (const spawn of blinking) {
+        const now = getTimedZapperLifecycle(timed, spawn);
+        if (now?.phase !== 'on' || getTimedZapperLifecycle(before, spawn)?.phase === 'on') continue;
+        const at = startRunDistance + (durationSeconds - now.elapsedPhaseSeconds) * scrollSpeed;
+        blinks.push({ at, patternId: spawn.patternId });
+      }
       for (const [index, { laserLethalIntervals }] of telegraphed.instances.entries()) {
         const spawn = lasers[index];
         for (const { endSeconds, startSeconds } of laserLethalIntervals) {
@@ -111,5 +133,5 @@ export const flyLiveCourse = (
     );
     note(stream.spawns);
   }
-  return { beams: [...beams.values()], encounters: [...encounters.values()] };
+  return { beams: [...beams.values()], blinks, encounters: [...encounters.values()] };
 };
