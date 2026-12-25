@@ -31,18 +31,14 @@ GitHub Milestones and focused Issues/PRs are the live execution trail. Completed
 | Check an approved game/product rule | [`../MASTER_SPEC.md`](../MASTER_SPEC.md) |
 | Browse unapproved future ideas | [`BACKLOG.md`](BACKLOG.md) |
 | Review Endless Runner / Jetpack Joyride lessons | [`ENDLESS_RUNNER_BLUEPRINT.md`](ENDLESS_RUNNER_BLUEPRINT.md) |
-| Review the detailed Jetpack Joyride wiki research pass | [`JETPACK_JOYRIDE_WIKI_RESEARCH.md`](JETPACK_JOYRIDE_WIKI_RESEARCH.md) |
-| Review the deeper Jetpack Joyride systems/content-grammar analysis | [`JETPACK_JOYRIDE_WIKI_DEEP_DIVE.md`](JETPACK_JOYRIDE_WIKI_DEEP_DIVE.md) |
 | Understand technical boundaries | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) |
 | See commands, CI, testing, Codespaces, or closeout workflow | [`../DEVELOPMENT.md`](../DEVELOPMENT.md) |
 | Install, test or publish the web and Android builds | [`PWA_ANDROID.md`](PWA_ANDROID.md), [`ANDROID_CAPACITOR.md`](ANDROID_CAPACITOR.md), [`ANDROID_DISTRIBUTION.md`](ANDROID_DISTRIBUTION.md) |
 | Choose test-quality evidence for a gameplay-authority change | [`TEST_QUALITY.md`](TEST_QUALITY.md) |
 | Investigate performance or compare optimization evidence | [`PERFORMANCE_MOBILE_EVIDENCE.md`](PERFORMANCE_MOBILE_EVIDENCE.md) |
 | See human ↔ AI orchestration | [`AI_WORKFLOW.md`](AI_WORKFLOW.md) |
-| Use Jules as a GitHub-native assistant safely | [`JULES_WORKFLOW.md`](JULES_WORKFLOW.md) |
 | Review AI GitHub authentication/permissions | [`GITHUB_AI_ACCESS.md`](GITHUB_AI_ACCESS.md) |
 | Find visual references, scoped acceptance and art profiles | [`ART_DIRECTION.md`](ART_DIRECTION.md) |
-| Review current Art Gate scene and asset trials | [`M6_ASSET_SCENE_BRIEF.md`](M6_ASSET_SCENE_BRIEF.md) |
 | Review completed milestones | [`milestones/README.md`](milestones/README.md) |
 | Review M1 real-device evidence | [`milestones/M1-device-report.md`](milestones/M1-device-report.md) |
 
@@ -82,8 +78,6 @@ existing code + tests
 
 Choose task-specific procedures from the [skill routing in AGENTS.md](../AGENTS.md#reusable-agent-skills). Use one leading skill and only the supporting guidance needed for the requested outcome.
 
-Jules-specific dispatch/review/environment rules live in [`JULES_WORKFLOW.md`](JULES_WORKFLOW.md). They supplement rather than replace `AGENTS.md`.
-
 Do not load the entire backlog/reference library as implementation requirements.
 
 ---
@@ -95,7 +89,6 @@ A **current explicit Game Director decision** controls product intent. Living do
 | Source | Owns | Does not own |
 |---|---|---|
 | [`../MASTER_SPEC.md`](../MASTER_SPEC.md) | durable product/game decisions, decision states, platform/game constraints | milestone sequence, development commands, AI workflow |
-| [`M6_ASSET_SCENE_BRIEF.md`](M6_ASSET_SCENE_BRIEF.md) | current Art Gate trial composition, source handoff and factual trial status | final production art approval |
 | [`ART_DIRECTION.md`](ART_DIRECTION.md) | visual reference register, scoped acceptance and asset-type art profiles | product decision states, art and sound scripts, automatic Art Gate approval |
 | [`ROADMAP_NEU.md`](ROADMAP_NEU.md) | milestone order from 0.6 on, what each milestone contains, unscheduled ideas | focused implementation details, product decisions outside sequencing |
 | [`ROADMAP.md`](ROADMAP.md) | history up to M5, milestone versions, proof questions and gates that `ROADMAP_NEU.md` does not replace | current feature order |
@@ -108,12 +101,9 @@ A **current explicit Game Director decision** controls product intent. Living do
 | [`TEST_QUALITY.md`](TEST_QUALITY.md) | detailed test-evidence selection, independent-oracle/mutation/coverage/browser/stability policy, and test-review criteria | product/game rules, ordinary command ownership, milestone scope |
 | [`../AGENTS.md`](../AGENTS.md) | mandatory coding-agent behavior and scope discipline | product design |
 | [`AI_WORKFLOW.md`](AI_WORKFLOW.md) | human/AI coordination and role orchestration | authentication setup, product scope |
-| [`JULES_WORKFLOW.md`](JULES_WORKFLOW.md) | Jules-specific dispatch, planning/review, evidence/trust, concurrency, scheduled-task, and environment rules | product scope, general agent rules |
-| [`GITHUB_AI_ACCESS.md`](GITHUB_AI_ACCESS.md) | GitHub/Codespaces/Jules authentication and repository permissions | merge approval policy or product decisions |
+| [`GITHUB_AI_ACCESS.md`](GITHUB_AI_ACCESS.md) | GitHub/Codespaces authentication and repository permissions | merge approval policy or product decisions |
 | [`BACKLOG.md`](BACKLOG.md) | preserved future gameplay/art/content/tooling ideas and open questions | approved current scope |
 | [`ENDLESS_RUNNER_BLUEPRINT.md`](ENDLESS_RUNNER_BLUEPRINT.md) | external design lessons/reference material | MGD requirements |
-| [`JETPACK_JOYRIDE_WIKI_RESEARCH.md`](JETPACK_JOYRIDE_WIKI_RESEARCH.md) | detailed source-backed Jetpack Joyride wiki research and MGD design deductions | approved requirements, milestone scope, final balance/content decisions |
-| [`JETPACK_JOYRIDE_WIKI_DEEP_DIVE.md`](JETPACK_JOYRIDE_WIKI_DEEP_DIVE.md) | deeper Jetpack Joyride system interactions, content grammar, consequence semantics and future design deductions | approved requirements, automatic implementation scope, final balance/content decisions |
 | [`milestones/`](milestones/) | factual completed history and supporting evidence | future planning |
 | Existing code/tests | currently implemented behavior | product intent by themselves |
 

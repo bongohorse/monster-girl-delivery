@@ -2,7 +2,7 @@
 
 [← Documentation Hub](README.md)
 
-This document owns the **human ↔ AI orchestration model** for Monster Girl Delivery. Mandatory coding-agent behavior lives in [`../AGENTS.md`](../AGENTS.md); GitHub authentication/permissions live in [`GITHUB_AI_ACCESS.md`](GITHUB_AI_ACCESS.md). Jules-specific dispatch/review mechanics live in [`JULES_WORKFLOW.md`](JULES_WORKFLOW.md).
+This document owns the **human ↔ AI orchestration model** for Monster Girl Delivery. Mandatory coding-agent behavior lives in [`../AGENTS.md`](../AGENTS.md); GitHub authentication/permissions live in [`GITHUB_AI_ACCESS.md`](GITHUB_AI_ACCESS.md).
 
 The workflow is designed to maximize useful completed work while preventing scope drift, speculative architecture, and low-value AI churn.
 
@@ -94,12 +94,6 @@ A coding agent implements **one approved focused task at a time** by default and
 
 It should make routine implementation decisions autonomously inside existing product/architecture boundaries, complete the task rather than stop at partial scaffolding, and avoid silently continuing into the next independent Issue.
 
-### Jules — supporting research/scoping/review agent
-
-Jules currently supports bounded research, scoping, and read-only audits. Coding dispatch is paused under the [Jules operational policy and capability gate](JULES_WORKFLOW.md#1-current-operational-status); the retained coding integration is not current implementation authorization.
-
-Use the owning [Jules workflow](JULES_WORKFLOW.md) for native dispatch, `@Jules` feedback, and evidence verification.
-
 ### Specialist / subagent
 
 When supported by the environment, a specialist agent may take an independent bounded workstream such as research, codebase inspection, or review.
@@ -127,7 +121,6 @@ Key sources:
 - current GitHub Issue / PR — focused live scope;
 - `../ARCHITECTURE.md` — technical boundaries;
 - `../DEVELOPMENT.md` — commands, validation, CI/PR mechanics, closeout process;
-- `JULES_WORKFLOW.md` — Jules-specific dispatch, review, environment, and trust model;
 - `BACKLOG.md` — future ideas only;
 - `ENDLESS_RUNNER_BLUEPRINT.md` — design reference only;
 - `milestones/` — completed factual history.
@@ -188,7 +181,7 @@ Do **not** create separate Issues merely for:
 - updating docs that naturally belong with the implemented behavior;
 - speculative future polish with no approved need.
 
-This keeps Jules/Codex/other agents from consuming time on administratively neat but low-value fragments.
+This keeps agents from consuming time on administratively neat but low-value fragments.
 
 When publishing approved task units, use their actual published IDs for cross-references and blocking links; create the referenced Issues before wiring those links. A parent/sub-issue relationship groups scope and does not imply a blocking dependency. Record genuine blockers separately using native blocking relationships where available, otherwise explicit references to the blocking Issues.
 
@@ -368,8 +361,6 @@ Authentication mechanisms may differ by agent/environment. See [`GITHUB_AI_ACCES
 That document describes **technical permission capability**, not automatic authorization to perform every permitted action.
 
 For an explicitly requested repository implementation, routine branch/commit/push/PR operations are part of delivering the requested work. Merge/deploy/destructive or account-level operations remain explicit boundaries under [`../AGENTS.md`](../AGENTS.md).
-
-For Jules, prefer its native GitHub App over injecting the Codespaces PAT. Dispatch and feedback must follow the current capability gate in [`JULES_WORKFLOW.md`](JULES_WORKFLOW.md).
 
 Never expose tokens, weaken repository protections, or change account/repository administration merely to make automation easier.
 

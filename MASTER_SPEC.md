@@ -734,3 +734,4 @@ Backlog / reference idea
 - Director asked for all sounds to be made anew with OpenAI's sound generation, with several songs for the run, and for a switch between new and old in the pause menu so they can compare in play. Nothing is dropped until they have chosen.
 - Director wants the first run after opening the game to be a new course as well. Until 0.5.20 it was always the same one, and only later runs were random.
 - Director had the separate image pipeline removed: 3,400 lines prepared a single picture. The Missile is an ordinary art file now.
+- Director decided that nobody may copy the game: all rights reserved instead of the MIT license that came with the project template. Notices for parts made by others stay and ship with the game.
