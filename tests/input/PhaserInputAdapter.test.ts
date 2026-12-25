@@ -1,8 +1,8 @@
+import { EventEmitter } from 'node:events';
 import type { Scene } from 'phaser';
 import { describe, expect, it, vi } from 'vitest';
 import { InputService } from '../../src/input/InputService';
 import { PhaserInputAdapter } from '../../src/input/PhaserInputAdapter';
-import { FakeEventEmitter } from '../support/FakeEventEmitter';
 
 vi.mock('phaser', () => ({
   Input: {
@@ -16,10 +16,10 @@ vi.mock('phaser', () => ({
 }));
 
 const createScene = () => {
-  const keyboard = Object.assign(new FakeEventEmitter(), {
+  const keyboard = Object.assign(new EventEmitter(), {
     addCapture: vi.fn<(keyCode: number) => void>(),
   });
-  const input = Object.assign(new FakeEventEmitter(), { keyboard });
+  const input = Object.assign(new EventEmitter(), { keyboard });
   return { input, keyboard, scene: { input } as unknown as Scene };
 };
 

@@ -367,7 +367,6 @@ describe('Foundation evidence', () => {
           stored.set(key, value);
         },
       },
-      removeEventListener: vi.fn(),
       setTimeout: vi.fn(),
     });
     vi.stubGlobal('document', {
