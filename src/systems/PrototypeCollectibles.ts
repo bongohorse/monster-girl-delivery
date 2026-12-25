@@ -54,15 +54,12 @@ const getHazardInterval = (
 const createCollectibleHitbox = (
   collectible: Readonly<LogicalCollectibleSpawnInstance>,
   halfSize: number,
-): Readonly<LogicalHazard> =>
-  Object.freeze({
-    hitbox: Object.freeze({
-      left: collectible.runDistance - halfSize,
-      right: collectible.runDistance + halfSize,
-      top: collectible.y - halfSize,
-      bottom: collectible.y + halfSize,
-    }),
-  });
+): Readonly<LogicalHitbox> => ({
+  left: collectible.runDistance - halfSize,
+  right: collectible.runDistance + halfSize,
+  top: collectible.y - halfSize,
+  bottom: collectible.y + halfSize,
+});
 
 const findFirstCollectibleAtOrAfterRunDistance = (
   collectibles: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>>,
@@ -243,22 +240,6 @@ export const getFirstPlayerContactSeconds = (
   );
 };
 
-/** Returns the first coin contact boundary inside this step for pickup/death ordering. */
-const getFirstCollectibleContactSeconds = (
-  initialDistance: number,
-  scrollSpeed: number,
-  trajectory: Readonly<VerticalFlightTrajectory>,
-  pickup: Readonly<LogicalHazard>,
-  elapsedSeconds: number,
-): number | null =>
-  getFirstPlayerContactSeconds(
-    initialDistance,
-    scrollSpeed,
-    trajectory,
-    pickup.hitbox,
-    elapsedSeconds,
-  );
-
 const hasLethalCollisionBy = (
   initialRunState: Readonly<RunMotionState>,
   trajectory: Readonly<VerticalFlightTrajectory>,
@@ -375,34 +356,21 @@ export const evaluatePrototypeCollectibleStep = (
       continue;
     }
 
-    const pickupHazard = createCollectibleHitbox(collectible, pickupHalfSize);
     if (broadphaseWorkCounters) {
       broadphaseWorkCounters.collectibleCollisionEvaluationCount += 1;
     }
-    if (
-      !isPlayerCollidingWithHazardDuringStep(
-        initialRunState,
-        trajectory,
-        elapsedSeconds,
-        runMotionTuning,
-        pickupHazard,
-      )
-    ) {
-      continue;
-    }
-
-    if (broadphaseWorkCounters) {
-      broadphaseWorkCounters.collectibleContactResolutionCount += 1;
-    }
-    const contactSeconds = getFirstCollectibleContactSeconds(
+    const contactSeconds = getFirstPlayerContactSeconds(
       initialRunState.distance,
       runMotionTuning.baseScrollSpeed,
       trajectory,
-      pickupHazard,
+      createCollectibleHitbox(collectible, pickupHalfSize),
       elapsedSeconds,
     );
     if (contactSeconds === null) {
       continue;
+    }
+    if (broadphaseWorkCounters) {
+      broadphaseWorkCounters.collectibleContactResolutionCount += 1;
     }
     // Graze can provide the already-resolved lethal set. Standalone callers instead
     // check the retained hazards directly against the pickup prefix; a full-step
