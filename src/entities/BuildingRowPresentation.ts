@@ -38,6 +38,7 @@ export interface RowDepths {
 export class BuildingRowPresentation {
   private readonly lights: ArtPool;
   private readonly mirrored: ArtPool;
+  private readonly pools: ReadonlyArray<ArtPool>;
   private readonly shadows: ArtPool;
   private readonly things: ArtPool;
 
@@ -52,6 +53,7 @@ export class BuildingRowPresentation {
     this.shadows = new ArtPool(scene, depths.ground);
     this.things = new ArtPool(scene, depths.things, atlas);
     this.lights = new ArtPool(scene, depths.lights);
+    this.pools = [this.mirrored, this.shadows, this.things, this.lights];
   }
 
   render(
@@ -60,8 +62,7 @@ export class BuildingRowPresentation {
     place: Readonly<RowPlacement>,
     streetLights: StreetLights,
   ): void {
-    const pools = [this.mirrored, this.shadows, this.things, this.lights];
-    for (const pool of pools) pool.begin();
+    for (const pool of this.pools) pool.begin();
     const middle = view.width / 2;
     for (const { flipX, kind, size, tint, x } of buildings) {
       const scale = place.scaleAt(kind.rise);
@@ -109,17 +110,10 @@ export class BuildingRowPresentation {
           .setAlpha(alpha * light.strength);
       }
     }
-    for (const pool of pools) pool.finish();
-  }
-
-  hide(): void {
-    for (const pool of [this.mirrored, this.shadows, this.things, this.lights]) {
-      pool.begin();
-      pool.finish();
-    }
+    for (const pool of this.pools) pool.finish();
   }
 
   destroy(): void {
-    for (const pool of [this.mirrored, this.shadows, this.things, this.lights]) pool.destroy();
+    for (const pool of this.pools) pool.destroy();
   }
 }
