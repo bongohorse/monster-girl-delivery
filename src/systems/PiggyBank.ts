@@ -87,6 +87,25 @@ const FIRST_BANK_DISTANCE =
   TUNING.beforeCalm;
 const BANK_REPEAT_DISTANCE = PROTOTYPE_WAVE_TUNING.distance * TUNING.waveInterval;
 
+const getBankDistance = (index: number): number =>
+  FIRST_BANK_DISTANCE + index * BANK_REPEAT_DISTANCE;
+
+/** Of the waiting bank above the floor. */
+const WAITING_HEIGHT =
+  (PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.floorY - PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.ceilingY) / 2;
+const measures: Readonly<{ burstLength: number; speed: number }>[] = [];
+/** Speed of its wave and how far its coins get. Neither ever changes, so one look per bank will do. */
+const measureBank = (index: number): Readonly<{ burstLength: number; speed: number }> => {
+  const known = measures[index];
+  if (known) return known;
+  const speed =
+    PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed *
+    calculateDifficulty(getBankDistance(index)).scrollSpeedMultiplier;
+  const measure = { burstLength: getCoinBurstLength(speed, WAITING_HEIGHT), speed };
+  measures[index] = measure;
+  return measure;
+};
+
 /** Any bank of a run can be the super one, even the first; without a seed there is none. */
 export const isSuperPiggyBank = (index: number, runSeed: number | undefined): boolean =>
   runSeed !== undefined && (index + stepSeededPrng(runSeed).value) % TUNING.superInterval === 0;
@@ -98,30 +117,23 @@ export const createPiggyBank = (
   index: number,
   bounds: Readonly<VerticalFlightBounds>,
   runSeed?: number,
-): Readonly<PiggyBank> => {
-  const runDistance = FIRST_BANK_DISTANCE + index * BANK_REPEAT_DISTANCE;
-  return Object.freeze({
+): Readonly<PiggyBank> =>
+  Object.freeze({
     index,
     isSuper: isSuperPiggyBank(index, runSeed),
-    runDistance,
-    speed:
-      PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed *
-      calculateDifficulty(runDistance).scrollSpeedMultiplier,
+    runDistance: getBankDistance(index),
+    speed: measureBank(index).speed,
     y: (bounds.ceilingY + bounds.floorY) / 2,
   });
-};
 
 const { arriveSeconds, threadSeconds } = TUNING;
-const { ceilingY, floorY } = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
-/** Of the waiting bank above the floor. */
-const WAITING_HEIGHT = (floorY - ceilingY) / 2;
 const getThreadStart = ({ runDistance, speed }: Readonly<PiggyBank>): number =>
   runDistance - threadSeconds * speed;
 const getEntersAt = (bank: Readonly<PiggyBank>): number =>
   getThreadStart(bank) - TUNING.lead - arriveSeconds * bank.speed;
 /** The courier has overtaken the last coin of the burst. */
-const getBurstEnd = ({ runDistance, speed }: Readonly<PiggyBank>): number =>
-  runDistance + getCoinBurstLength(speed, WAITING_HEIGHT);
+const getBurstEnd = ({ index, runDistance }: Readonly<PiggyBank>): number =>
+  runDistance + measureBank(index).burstLength;
 
 const createProtectedInterval = (bank: Readonly<PiggyBank>) => ({
   start: getThreadStart(bank) - TUNING.safeBefore,
