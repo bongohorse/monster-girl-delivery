@@ -56,7 +56,6 @@ export const createPrototypeZapperBehavior = (
 ): Readonly<ZapperHazardBehavior> =>
   Object.freeze({
     angleDegrees,
-    archetype: 'geometric',
     beamThickness: PROTOTYPE_ZAPPER_BEAM_THICKNESS,
     endpointDiameter: PROTOTYPE_ZAPPER_ENDPOINT_DIAMETER,
     kind: 'zapper',

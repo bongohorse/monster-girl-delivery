@@ -26,7 +26,6 @@ const hazards = Array.from({ length: 8 }, (_, index) =>
 const collectibles: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>> = [34, 38, 42, 46].map(
   (runDistance, pathPointIndex) =>
     Object.freeze({
-      intent: 'safe-guide',
       pathId: 'contact-sharing-coins',
       pathPointIndex,
       patternId: 'contact-sharing-stress',

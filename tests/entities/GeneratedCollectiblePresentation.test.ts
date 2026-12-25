@@ -18,7 +18,6 @@ const createSpawn = (
   value = 1,
 ): Readonly<LogicalCollectibleSpawnInstance> =>
   Object.freeze({
-    intent: 'safe-guide',
     pathId,
     pathPointIndex: 0,
     patternId: `pattern-${pathId}`,

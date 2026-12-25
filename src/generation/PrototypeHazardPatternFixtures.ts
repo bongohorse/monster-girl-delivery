@@ -15,7 +15,6 @@ export const PROTOTYPE_MISSILE_PATTERN = createHazardPattern({
   entries: [
     {
       behavior: {
-        archetype: 'reactive',
         kind: 'target-lock-strike',
         lifecycle: {
           durations: {

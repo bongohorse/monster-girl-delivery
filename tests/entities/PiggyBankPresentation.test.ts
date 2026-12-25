@@ -21,7 +21,6 @@ const coin = (
   runDistance: number,
   patternId = PIGGY_BANK_PATTERN_ID,
 ): LogicalCollectibleSpawnInstance => ({
-  intent: 'safe-guide',
   pathId: PIGGY_BANK_THREAD_ID,
   pathPointIndex: 0,
   patternId,

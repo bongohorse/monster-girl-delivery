@@ -65,7 +65,7 @@ describe('missile presentation', () => {
   });
 
   it('follows the courier with its warning, locks, then crosses that lane as a rocket', () => {
-    const { render, rocket, shown, spawn } = createMissile();
+    const { objects, render, rocket, shown, spawn } = createMissile();
     let state = observe(spawn);
     render(0, state);
     expect(shown('missile-warning')[0]?.y).toBeCloseTo(100);
@@ -93,6 +93,13 @@ describe('missile presentation', () => {
     });
     render(805, state);
     expect(rocket()?.x).toBeCloseTo(130);
+
+    state = stepTelegraphedHazardSimulation(state, [spawn], 3, {
+      positionY: 60,
+      runDistance: 1_855,
+    });
+    render(1_855, state);
+    expect(objects.filter(({ visible }) => visible)).toEqual([]);
   });
 
   it('moves a locked warning with the screen edge without changing the committed target', () => {

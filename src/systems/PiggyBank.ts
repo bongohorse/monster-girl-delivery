@@ -194,7 +194,6 @@ const createThread = (
     Array.from({ length: Math.floor(length / TUNING.threadCoinSpacing) }, (_, pathPointIndex) => {
       const runDistance = start + pathPointIndex * TUNING.threadCoinSpacing;
       return Object.freeze({
-        intent: 'safe-guide' as const,
         pathId: PIGGY_BANK_THREAD_ID,
         pathPointIndex,
         patternId: PIGGY_BANK_PATTERN_ID,

@@ -8,6 +8,7 @@ import {
   type LogicalCollectibleSpawnInstance,
 } from '../../../src/generation/GeneratedCollectibles';
 import type { GeneratedHazardSpawnInstance } from '../../../src/generation/GeneratedHazardStream';
+import { evaluateHazardApproachTiming } from '../../../src/generation/HazardApproachTiming';
 import { PROTOTYPE_MISSILE_PATTERN } from '../../../src/generation/PrototypeHazardPatternFixtures';
 import { resolvePrototypeMissileTravelHitbox } from '../../../src/hazards/PrototypeMissileHazard';
 import {
@@ -40,7 +41,6 @@ import { PROTOTYPE_LINE_PATTERN } from '../../support/HazardPatternSamples';
 
 const PLAYER_Y = 195;
 const COLLECTIBLE: Readonly<LogicalCollectibleSpawnInstance> = Object.freeze({
-  intent: 'safe-guide',
   pathId: 'integration-guide',
   pathPointIndex: 0,
   patternId: 'm5-lifecycle-integration',
@@ -58,11 +58,16 @@ const EPSILON = 1e-9;
 const SCHEDULE_ENTRIES = Object.entries(STANDARD_FRAME_SCHEDULES);
 
 const createStaticSpawn = (
-  { place }: FoundationHarness,
+  { place, stream }: FoundationHarness,
   entryId: string,
   hitbox: Readonly<LogicalHitbox>,
 ): Readonly<GeneratedHazardSpawnInstance> => ({
   ...place(PROTOTYPE_LINE_PATTERN, hitbox.left),
+  approachTiming: evaluateHazardApproachTiming(
+    hitbox.left - PROTOTYPE_PLAYER_COLLISION_EXTENTS.right,
+    0,
+    stream().schedulingWindow,
+  ),
   entryId,
   hitbox,
 });

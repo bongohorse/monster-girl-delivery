@@ -204,7 +204,7 @@ describe('Foundation scene gameplay orchestration', () => {
     const stream = harness.stream();
     const spawn = stream.spawns[0];
     const reservation = stream.policy?.readability.reservations[0];
-    if (!spawn || !reservation || spawn.behavior.archetype !== 'timed') {
+    if (!spawn || !reservation || spawn.behavior.kind !== 'laser') {
       throw new Error('Expected the seeded timed hazard.');
     }
     // Admitted on the way through the frame; both clocks have been running since then.
@@ -440,7 +440,7 @@ describe('Foundation scene gameplay orchestration', () => {
     const harness = createFoundation();
     const { context, stream: scheduled } = approachZapper(harness);
     const { foundation, run, services, showcase, stream, write } = harness;
-    const hazard = scheduled.spawns.find(({ behavior }) => behavior.archetype === 'geometric');
+    const hazard = scheduled.spawns.find(({ behavior }) => behavior.kind === 'zapper');
     if (!hazard) throw new Error('Expected the stream to contain a collision hazard.');
     // Exactly the 50 ms step below brings the courier to the front of the hazard.
     const distance = hazard.hitbox.left - services.runMotion.getSnapshot().baseScrollSpeed * 0.05;

@@ -63,7 +63,6 @@ describe('prototype run simulation', () => {
     const movingHazard = {
       behavior: {
         amplitudeY: 48,
-        archetype: 'geometric' as const,
         cycleDistance: 400,
         kind: 'vertical-patrol' as const,
         phaseOffset: 0,
@@ -86,7 +85,6 @@ describe('prototype run simulation', () => {
     const movingHazard = {
       behavior: {
         amplitudeY: 50,
-        archetype: 'geometric' as const,
         cycleDistance: 140,
         kind: 'vertical-patrol' as const,
         phaseOffset: 0.25,

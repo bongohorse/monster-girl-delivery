@@ -234,8 +234,8 @@ describe('M5 rotating Zapper', () => {
         {
           finalState: { positionY: 255, velocityY: 0 },
           segments: [
-            { ...hang, startSeconds: 0, endSeconds: 0.25 },
-            { ...hang, startSeconds: 0.25, endSeconds: 1 },
+            { ...hang, endSeconds: 0.1, positionY: 235, startSeconds: 0, velocityY: 200 },
+            { ...hang, endSeconds: 1, startSeconds: 0.1 },
           ],
         },
         1,

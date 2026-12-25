@@ -32,7 +32,7 @@ describe('GeneratedCollectibles', () => {
 
     expect(first.map((spawn) => spawn.runDistance)).toEqual([1_080, 1_140, 1_184, 1_248, 1_320]);
     expect(first.map((spawn) => spawn.y)).toEqual([195, 195, 195, 195, 195]);
-    expect(first.every((spawn) => spawn.intent === 'safe-guide' && spawn.value === 1)).toBe(true);
+    expect(first.every((spawn) => spawn.value === 1)).toBe(true);
     expect(first.map(getLogicalCollectibleSpawnIdentity)).toEqual(
       repeated.map(getLogicalCollectibleSpawnIdentity),
     );
@@ -55,7 +55,6 @@ describe('GeneratedCollectibles', () => {
     const preserved = reconcileGeneratedCollectibles(initial, [], 2_100);
 
     expect(initial).toHaveLength(5);
-    expect(initial.every((spawn) => spawn.intent === 'risk-reward')).toBe(true);
     expect(initial.filter((spawn) => spawn.value === PROTOTYPE_GEM_VALUE)).toHaveLength(1);
     expect(preserved).toEqual(initial);
     expect(preserved[0]).toBe(initial[0]);
@@ -63,7 +62,6 @@ describe('GeneratedCollectibles', () => {
 
   it('exposes the next distance where retained collectible pruning can matter', () => {
     const first = Object.freeze({
-      intent: 'safe-guide' as const,
       pathId: 'first',
       pathPointIndex: 0,
       patternId: 'pattern',
@@ -119,5 +117,6 @@ describe('GeneratedCollectibles', () => {
     expect(coins.map((spawn) => spawn.runDistance)).toEqual([248, 320]);
     // Otherwise the run would rebuild the same list on every frame until the hazard is gone too.
     expect(getNextGeneratedCollectiblePruneDistance(coins)).toBeGreaterThan(runDistance);
+    expect(reconcileGeneratedCollectibles(coins, schedule.spawns, runDistance + 121)).toEqual([]);
   });
 });

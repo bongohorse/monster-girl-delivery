@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { TimeService } from '../../src/core/TimeService';
+import {
+  createHazardReactionWindow,
+  evaluateHazardApproachTiming,
+} from '../../src/generation/HazardApproachTiming';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import { PROTOTYPE_MISSILE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
@@ -82,6 +86,21 @@ describe('telegraphed hazard simulation', () => {
     state = step(state, [spawn], 3.2);
     expect(getLifecycle(state, spawn).phase).toBe('expired');
     expect(getLethalHazards(state, spawn)).toEqual([]);
+  });
+
+  it('starts the warning where the missile was admitted, not where the frame ends', () => {
+    const spawn = {
+      ...createMissileSpawn(),
+      approachTiming: evaluateHazardApproachTiming(1_000, 0, createHazardReactionWindow(350, 1)),
+    };
+    const state = stepTelegraphedHazardSimulation(
+      createTelegraphedHazardSimulationState(),
+      [spawn],
+      0,
+      { positionY: 195, runDistance: 14 },
+    );
+
+    expect(getLifecycle(state, spawn).elapsedPhaseSeconds).toBeCloseTo(0.04, 12);
   });
 
   it('holds on zero delta and cannot skip warning directly into lethal after a large frame', () => {

@@ -31,7 +31,6 @@ const HAZARD: Readonly<LogicalHazardSpawnInstance> = Object.freeze({
 });
 
 const COLLECTIBLE: Readonly<LogicalCollectibleSpawnInstance> = Object.freeze({
-  intent: 'safe-guide',
   pathId: 'guide',
   pathPointIndex: 0,
   patternId: 'debug-pattern',

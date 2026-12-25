@@ -22,7 +22,7 @@ const createEntry = (
   top: number,
   bottom: number,
 ): Readonly<HazardPatternEntry> => ({
-  behavior: { archetype: 'geometric', kind: 'static' },
+  behavior: { kind: 'static' },
   id,
   type: 'placeholder-barrier',
   hitbox: { left, right, top, bottom },
@@ -90,7 +90,6 @@ describe('validatePattern', () => {
         {
           behavior: {
             amplitudeY: 100,
-            archetype: 'geometric',
             cycleDistance: 400,
             kind: 'vertical-patrol',
             phaseOffset: 0,

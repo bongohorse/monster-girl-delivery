@@ -80,7 +80,7 @@ export const spike = (
   centerX: number,
   centerY: number,
 ): HazardPatternEntryDefinition => ({
-  behavior: { archetype: 'geometric', kind: 'static' },
+  behavior: { kind: 'static' },
   id,
   type: 'molten-spike',
   hitbox: { left: centerX - 24, right: centerX + 24, top: centerY - 24, bottom: centerY + 24 },
@@ -97,7 +97,6 @@ export const driftingMine = (
 ): HazardPatternEntryDefinition => ({
   ...spike(id, centerX, centerY),
   behavior: {
-    archetype: 'geometric',
     kind: 'vertical-patrol',
     amplitudeY,
     cycleDistance,
@@ -129,7 +128,6 @@ export const laser = (
  */
 export const missile = (id: string, delaySeconds = 0): HazardPatternEntryDefinition => ({
   behavior: {
-    archetype: 'reactive',
     kind: 'target-lock-strike',
     lifecycle: {
       durations: { warningSeconds: 1.5 + delaySeconds, lockSeconds: 0.6, activeSeconds: 1.4 },

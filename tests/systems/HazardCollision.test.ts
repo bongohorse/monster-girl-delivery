@@ -120,7 +120,6 @@ describe('hazard collision', () => {
     const movingHazard = {
       behavior: {
         amplitudeY: 20,
-        archetype: 'geometric' as const,
         cycleDistance: 140,
         kind: 'vertical-patrol' as const,
         phaseOffset: 0.25,

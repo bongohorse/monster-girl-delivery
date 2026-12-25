@@ -219,7 +219,6 @@ describe('riding the dragon', () => {
 
   it('pulls in coins that would otherwise be missed', () => {
     const coin: Readonly<LogicalCollectibleSpawnInstance> = {
-      intent: 'safe-guide',
       pathId: 'route',
       pathPointIndex: 0,
       patternId: 'test',

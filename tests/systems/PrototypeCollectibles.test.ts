@@ -15,7 +15,6 @@ const FLIGHT_TUNING = Object.freeze({
 const FLIGHT_BOUNDS = Object.freeze({ ceilingY: 0, floorY: 390 });
 const RUN_MOTION = Object.freeze({ baseScrollSpeed: 100 });
 const COLLECTIBLE: Readonly<LogicalCollectibleSpawnInstance> = Object.freeze({
-  intent: 'safe-guide',
   pathId: 'test-guide',
   pathPointIndex: 0,
   patternId: 'test-pattern',

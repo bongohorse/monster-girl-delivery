@@ -48,7 +48,6 @@ describe('createHazardPattern', () => {
           ...VALID_FIRST_ENTRY,
           behavior: {
             amplitudeY: 48,
-            archetype: 'geometric',
             cycleDistance: 400,
             kind: 'vertical-patrol',
             phaseOffset: 0.25,
@@ -59,7 +58,6 @@ describe('createHazardPattern', () => {
 
     expect(pattern.entries[0]?.behavior).toEqual({
       amplitudeY: 48,
-      archetype: 'geometric',
       cycleDistance: 400,
       kind: 'vertical-patrol',
       phaseOffset: 0.25,

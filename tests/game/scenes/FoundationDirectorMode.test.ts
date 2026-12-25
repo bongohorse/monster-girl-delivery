@@ -68,6 +68,21 @@ describe('Foundation Director mode boundary', () => {
     expect(manualHazards()).toHaveLength(0);
   });
 
+  it('keeps a spawned missile until it has flown', () => {
+    const { click, foundation, manualHazards } = createFoundation({ director: true });
+    click('Godmode');
+    click('Automatic encounter');
+    click('Spawn Missile');
+    const run = (frames: number) => {
+      for (let frame = 0; frame < frames; frame += 1) foundation.update(0, 50);
+    };
+    // It warns and locks for 3 seconds, then flies for 3.2.
+    run(100);
+    expect(manualHazards()).toHaveLength(1);
+    run(40);
+    expect(manualHazards()).toHaveLength(0);
+  });
+
   it('varies SP heights deterministically without consuming AUTO generation state', () => {
     const collect = () => {
       const { click, manualHazards, stream } = createFoundation({ director: true });

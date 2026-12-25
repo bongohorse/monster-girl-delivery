@@ -93,7 +93,6 @@ export const PROTOTYPE_VERTICAL_PATROL_PATTERN = createHazardPattern({
       ...barrier('vertical-patrol-1', 280, 328, 147, 195),
       behavior: {
         amplitudeY: 48,
-        archetype: 'geometric',
         cycleDistance: 700,
         kind: 'vertical-patrol',
         phaseOffset: 0,

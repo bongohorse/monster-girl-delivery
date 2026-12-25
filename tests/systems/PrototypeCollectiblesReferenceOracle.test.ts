@@ -97,7 +97,6 @@ const collectible = (
   y: number,
 ): Readonly<LogicalCollectibleSpawnInstance> =>
   Object.freeze({
-    intent: 'safe-guide',
     pathId: id,
     pathPointIndex: 0,
     patternId: 'gate-5c-reference',

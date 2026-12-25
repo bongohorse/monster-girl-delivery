@@ -18,7 +18,7 @@ const spawnAt = (
   entry: HazardPatternEntryDefinition,
   left: number,
 ): Readonly<LogicalHazardSpawnInstance> => ({
-  behavior: entry.behavior ?? { archetype: 'geometric', kind: 'static' },
+  behavior: entry.behavior ?? { kind: 'static' },
   entryId: entry.id,
   hitbox: { ...entry.hitbox, left, right: left + entry.hitbox.right - entry.hitbox.left },
   patternEntryIndex: 0,
@@ -28,7 +28,7 @@ const spawnAt = (
 });
 
 const createHazards = () => {
-  const display = createDisplayScene();
+  const display = createDisplayScene({ height: 960, width: 2_080, zoom: 2 });
   const presentation = new GeneratedHazardPresentation(display.scene);
   const sync = (
     spawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>,
@@ -79,7 +79,7 @@ describe('GeneratedHazardPresentation', () => {
     );
     expect(shown('zapper-node')).toHaveLength(2);
     expect(shown('laser-emitter')).toHaveLength(2);
-    expect(shown('missile-warning')).toHaveLength(1);
+    expect(shown('missile-warning').map(({ x }) => x)).toEqual([1_002]);
     expect(presentation.getPrimitivePresentationCount()).toBe(1);
     expect(presentation.getLaserPresentationCount()).toBe(1);
     expect(presentation.getZapperPresentationCount()).toBe(1);

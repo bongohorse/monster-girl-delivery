@@ -19,7 +19,6 @@ import { PROTOTYPE_VERTICAL_PATROL_PATTERN } from '../support/HazardPatternSampl
 const MOVING_HAZARD = Object.freeze({
   behavior: createHazardBehavior({
     amplitudeY: 48,
-    archetype: 'geometric',
     cycleDistance: 400,
     kind: 'vertical-patrol',
     phaseOffset: 0,
@@ -30,7 +29,6 @@ const MOVING_HAZARD = Object.freeze({
 
 const createReactiveBehavior = () => {
   const behavior = createHazardBehavior({
-    archetype: 'reactive',
     kind: 'target-lock-strike',
     lifecycle: { durations: { warningSeconds: 1.4, lockSeconds: 0.4, activeSeconds: 1 } },
     maximumTargetY: 222,
@@ -54,7 +52,6 @@ describe('geometric hazard archetype', () => {
   it('snapshots a serializable discriminated behavior identity', () => {
     const source = {
       amplitudeY: 48,
-      archetype: 'geometric' as const,
       cycleDistance: 400,
       kind: 'vertical-patrol' as const,
       phaseOffset: 0.25,
@@ -65,7 +62,6 @@ describe('geometric hazard archetype', () => {
 
     expect(behavior).toEqual({
       amplitudeY: 48,
-      archetype: 'geometric',
       cycleDistance: 400,
       kind: 'vertical-patrol',
       phaseOffset: 0.25,
@@ -76,7 +72,6 @@ describe('geometric hazard archetype', () => {
 
   it('deeply snapshots a serializable timed laser behavior identity', () => {
     const createSource = () => ({
-      archetype: 'timed' as const,
       kind: 'laser' as const,
       lethalThickness: 24,
       lifecycle: {
@@ -104,7 +99,6 @@ describe('geometric hazard archetype', () => {
 
   it('deeply snapshots and deterministically resolves target-lock strike behavior', () => {
     const source = {
-      archetype: 'reactive' as const,
       kind: 'target-lock-strike' as const,
       lifecycle: { durations: { warningSeconds: 1.4, lockSeconds: 0.4, activeSeconds: 1 } },
       maximumTargetY: 222,
@@ -253,8 +247,7 @@ describe('geometric hazard archetype', () => {
           durations: { ...REACTIVE_HAZARD.behavior.lifecycle.durations, lockSeconds: 0 },
         },
       },
-      { archetype: 'unknown', kind: 'static' },
-      { archetype: 'geometric', kind: 'unknown' },
+      { kind: 'unknown' },
     ];
 
     for (const behavior of invalidBehaviors) {

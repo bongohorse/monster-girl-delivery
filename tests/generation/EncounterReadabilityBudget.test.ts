@@ -188,7 +188,11 @@ describe('encounter readability budget', () => {
 
   it('releases expired reservations exactly and permits their stable ids to be reused', () => {
     const pattern = createStaticPattern('expiring-encounter', 3, 3);
-    const candidate = createEncounterReadabilityCandidate(pattern, pattern.id, createTiming(1));
+    const candidate = createEncounterReadabilityCandidate(
+      pattern,
+      pattern.id,
+      createTiming(1, [{ startSeconds: 0.75, endSeconds: 1 }]),
+    );
     const reserved = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
       candidate,
     });
@@ -197,6 +201,9 @@ describe('encounter readability budget', () => {
     const reused = reserveEncounterReadabilityBudget(expired, { candidate });
 
     expect(active.reservations[0]?.activeWindow).toEqual({ startSeconds: 0, endSeconds: 0.5 });
+    expect(active.reservations[0]?.lethalWindows).toEqual([
+      { startSeconds: 0.25, endSeconds: 0.5 },
+    ]);
     expect(expired).toBe(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE);
     expect(reused.status).toBe('reserved');
   });

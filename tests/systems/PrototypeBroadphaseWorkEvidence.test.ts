@@ -22,7 +22,6 @@ const collectible = (
   runDistance: number,
 ): Readonly<LogicalCollectibleSpawnInstance> =>
   Object.freeze({
-    intent: 'safe-guide',
     pathId,
     pathPointIndex: 0,
     patternId: 'broadphase-evidence',

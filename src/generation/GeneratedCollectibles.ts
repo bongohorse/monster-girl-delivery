@@ -1,5 +1,5 @@
 import { BEHIND_COURIER_DISTANCE } from '../game/PrototypeFlightLayout';
-import type { CollectiblePath, CollectiblePathIntent } from './HazardPattern';
+import type { CollectiblePath } from './HazardPattern';
 import type { LogicalHazardSpawnInstance } from './PatternSpawnScheduler';
 
 export const PROTOTYPE_COLLECTIBLE_VALUE = 1;
@@ -7,7 +7,6 @@ export const PROTOTYPE_COLLECTIBLE_VALUE = 1;
 export const PROTOTYPE_GEM_VALUE = 10;
 
 export interface LogicalCollectibleSpawnInstance {
-  readonly intent: CollectiblePathIntent;
   readonly pathId: string;
   readonly pathPointIndex: number;
   readonly patternId: string;
@@ -60,7 +59,6 @@ export const reconcileGeneratedCollectibles = (
         if (coinDistance < minimumRunDistance) return;
         coins.push(
           Object.freeze({
-            intent: path.intent,
             pathId: path.id,
             pathPointIndex,
             patternId: pattern.id,

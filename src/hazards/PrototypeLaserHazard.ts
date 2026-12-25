@@ -17,7 +17,6 @@ export const createPrototypeLaserBehavior = (
   lifecycle: Readonly<TimedLaserLifecycleConfig> = PROTOTYPE_TIMED_LASER_CONFIG,
 ): Readonly<LaserHazardBehavior> =>
   Object.freeze({
-    archetype: 'timed',
     kind: 'laser',
     lethalThickness: PROTOTYPE_LASER_LETHAL_THICKNESS,
     lifecycle,

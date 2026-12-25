@@ -13,10 +13,7 @@ import {
   type TimedZapperLifecycleConfig,
 } from './TimedZapperLifecycle';
 
-type HazardArchetype = 'geometric' | 'reactive' | 'timed';
-
 export interface StaticGeometricHazardBehavior {
-  readonly archetype: 'geometric';
   readonly kind: 'static';
 }
 
@@ -30,7 +27,6 @@ export interface ZapperRotationMotion {
 /** Two-node electric barrier. Angle and length remain free content data. */
 export interface ZapperHazardBehavior {
   readonly angleDegrees: number;
-  readonly archetype: 'geometric';
   readonly beamThickness: number;
   readonly endpointDiameter: number;
   readonly kind: 'zapper';
@@ -45,7 +41,6 @@ export interface ZapperHazardBehavior {
 /** PROTOTYPE triangle-wave movement authored in logical run-distance space. */
 export interface VerticalPatrolHazardBehavior {
   readonly amplitudeY: number;
-  readonly archetype: 'geometric';
   readonly cycleDistance: number;
   readonly kind: 'vertical-patrol';
   /** Cycle fraction at the hazard's immutable leading-edge run-distance anchor: [0, 1). */
@@ -54,7 +49,6 @@ export interface VerticalPatrolHazardBehavior {
 
 /** M5 timing hazard: one beam across the whole screen at the height of the authored hitbox. */
 export interface LaserHazardBehavior {
-  readonly archetype: 'timed';
   readonly kind: 'laser';
   readonly lethalThickness: number;
   readonly lifecycle: Readonly<TimedLaserLifecycleConfig>;
@@ -70,7 +64,6 @@ export interface TargetLockMissileMotion {
 
 /** PROTOTYPE warning-track, lock, then a Missile at that fixed height with no post-lock tracking. */
 export interface TargetLockStrikeHazardBehavior {
-  readonly archetype: 'reactive';
   readonly kind: 'target-lock-strike';
   readonly lifecycle: Readonly<TelegraphedHazardLifecycleConfig>;
   readonly maximumTargetY: number;
@@ -94,28 +87,13 @@ export interface BehavioralLogicalHazard extends LogicalHazard {
 
 export const STATIC_GEOMETRIC_HAZARD_BEHAVIOR: Readonly<StaticGeometricHazardBehavior> =
   Object.freeze({
-    archetype: 'geometric',
     kind: 'static',
   });
-
-const ARCHETYPE_OF_KIND: Readonly<Record<HazardBehavior['kind'], HazardArchetype>> = {
-  laser: 'timed',
-  static: 'geometric',
-  'target-lock-strike': 'reactive',
-  'vertical-patrol': 'geometric',
-  zapper: 'geometric',
-};
 
 /** Validates and snapshots a small serializable behavior union without creating an entity base class. */
 export const createHazardBehavior = (
   definition: Readonly<HazardBehavior>,
 ): Readonly<HazardBehavior> => {
-  if (ARCHETYPE_OF_KIND[definition.kind] !== definition.archetype) {
-    throw new TypeError(
-      `Unsupported hazard behavior: ${String(definition.archetype)}/${String(definition.kind)}`,
-    );
-  }
-
   switch (definition.kind) {
     case 'static':
       return STATIC_GEOMETRIC_HAZARD_BEHAVIOR;
@@ -183,6 +161,8 @@ export const createHazardBehavior = (
         missile: Object.freeze({ ...missile }),
       });
     }
+    default:
+      throw new TypeError(`Unsupported hazard behavior: ${JSON.stringify(definition)}`);
   }
 };
 
