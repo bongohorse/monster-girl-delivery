@@ -14,12 +14,6 @@ export interface RenderResolutionSnapshot {
   readonly renderScale: number;
 }
 
-export interface RenderResolutionController {
-  readonly getSnapshot: () => Readonly<RenderResolutionSnapshot>;
-  readonly sync: () => void;
-  readonly destroy: () => void;
-}
-
 const finitePositive = (value: number, fallback: number): number =>
   Number.isFinite(value) && value > 0 ? value : fallback;
 
@@ -93,23 +87,17 @@ export const installRenderResolutionController = (
   game: Game,
   parent: string,
   renderScaleCap?: number,
-): RenderResolutionController => {
+): void => {
   let snapshot = measureRenderResolution(parent, renderScaleCap);
-  let destroyed = false;
   let dprMediaQuery: MediaQueryList | undefined;
 
   const sync = (): void => {
-    if (destroyed) return;
-    const next = measureRenderResolution(parent, renderScaleCap);
-
-    if (materiallyChanged(snapshot, next)) {
-      game.scale.zoom = 1 / next.renderScale;
-      snapshot = next;
-      game.scale.resize(next.backingWidth, next.backingHeight);
-    } else {
-      snapshot = next;
+    const previous = snapshot;
+    snapshot = measureRenderResolution(parent, renderScaleCap);
+    if (materiallyChanged(previous, snapshot)) {
+      game.scale.zoom = 1 / snapshot.renderScale;
+      game.scale.resize(snapshot.backingWidth, snapshot.backingHeight);
     }
-
     writeRenderResolutionMetadata(game.canvas, snapshot);
   };
 
@@ -124,29 +112,10 @@ export const installRenderResolutionController = (
     dprMediaQuery.addEventListener('change', handleDprChange);
   };
 
-  const resizeObserver = new ResizeObserver(sync);
   const parentElement = document.getElementById(parent);
-  if (parentElement) resizeObserver.observe(parentElement);
+  if (parentElement) new ResizeObserver(sync).observe(parentElement);
   window.addEventListener('resize', sync);
   window.visualViewport?.addEventListener('resize', sync);
   armDprWatcher();
   writeRenderResolutionMetadata(game.canvas, snapshot);
-
-  const destroy = (): void => {
-    if (destroyed) return;
-    destroyed = true;
-    resizeObserver.disconnect();
-    window.removeEventListener('resize', sync);
-    window.visualViewport?.removeEventListener('resize', sync);
-    dprMediaQuery?.removeEventListener('change', handleDprChange);
-    game.events.off('destroy', destroy);
-  };
-
-  game.events.once('destroy', destroy);
-
-  return {
-    getSnapshot: () => snapshot,
-    sync,
-    destroy,
-  };
 };
