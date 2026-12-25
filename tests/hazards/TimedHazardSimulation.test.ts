@@ -11,8 +11,8 @@ import {
   stepTelegraphedHazardSimulation,
   type TelegraphedHazardSimulationState as TimedHazardSimulationState,
 } from '../../src/hazards/TelegraphedHazardSimulation';
-import { isPlayerCollidingWithHazard } from '../../src/systems/HazardCollision';
 import { stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
+import { isTouchingHazardNow } from '../support/HazardContacts';
 
 const createTimedSpawn = () => {
   const schedule = scheduleNextPattern({
@@ -120,7 +120,7 @@ describe('timed hazard simulation', () => {
     if (!activeHazard) {
       throw new Error('Expected the timed pulse to be lethal during active.');
     }
-    expect(isPlayerCollidingWithHazard(playerMotion, playerFlight, activeHazard)).toBe(true);
+    expect(isTouchingHazardNow(playerMotion, playerFlight, activeHazard)).toBe(true);
 
     state = stepTimedHazardSimulation(state, [spawn], 0.9);
     expect(getLethalHazardsForTimedSimulation(state, [spawn])).toEqual([]);

@@ -32,8 +32,6 @@ export interface ZapperHazardBehavior {
   readonly archetype: 'geometric';
   readonly beamThickness: number;
   readonly endpointDiameter: number;
-  readonly grazeBeamPadding: number;
-  readonly grazeEndpointPadding: number;
   readonly kind: 'zapper';
   /** Distance between endpoint centers in logical pixels. */
   readonly length: number;
@@ -164,11 +162,6 @@ const assertValidHazardBehavior = (definition: Readonly<HazardBehavior>): void =
       assertPositiveFinite(definition.length, 'Hazard Zapper length');
       assertPositiveFinite(definition.beamThickness, 'Hazard Zapper beamThickness');
       assertPositiveFinite(definition.endpointDiameter, 'Hazard Zapper endpointDiameter');
-      assertNonNegativeFinite(definition.grazeBeamPadding, 'Hazard Zapper grazeBeamPadding');
-      assertNonNegativeFinite(
-        definition.grazeEndpointPadding,
-        'Hazard Zapper grazeEndpointPadding',
-      );
       if (definition.rotation) {
         if (
           definition.rotation.direction !== 'clockwise' &&

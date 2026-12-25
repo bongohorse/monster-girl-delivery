@@ -116,7 +116,6 @@ import {
   splitMotionAtLantern,
 } from '../../systems/DragonMount';
 import {
-  createPrototypePlayerHitbox,
   createPrototypeZapperCollisionWorkCounters,
   type PrototypeZapperCollisionWorkCounters,
 } from '../../systems/HazardCollision';
@@ -138,6 +137,7 @@ import {
 import type { PrototypeRunResultSnapshot } from '../../systems/PrototypeRunResult';
 import {
   createPrototypeRunState,
+  endPrototypeRun,
   type PrototypeRunState,
   stepPrototypeRun,
 } from '../../systems/PrototypeRunSimulation';
@@ -1800,37 +1800,12 @@ export class Foundation extends Scene {
       return;
     }
 
-    const viewport = this.viewportService.getSnapshot();
-    const flightTuning =
-      this.hazardStream?.policy?.flightTuning ?? this.services.flightTuning.getSnapshot();
-    const runMotionTuning = this.getCachedRunMotionTuning(
-      this.hazardStream?.schedulingWindow.scrollSpeed ??
-        this.services.runMotion.getSnapshot().baseScrollSpeed,
-    );
     // Without the dragon, which would absorb the forced hit.
     const { mount: _mount, ...unprotectedRun } = this.runState;
-    const forcedDeath = stepPrototypeRun(unprotectedRun, 0, {
-      collectibles: this.collectibleSpawns,
-      flightBounds: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
-      flightTuning,
-      hazards: [
-        Object.freeze({
-          hitbox: Object.freeze(
-            createPrototypePlayerHitbox(this.runState.motion, this.runState.flight),
-          ),
-        }),
-      ],
-      runMotionTuning,
-      thrustHeld: false,
-    });
-
-    if (!forcedDeath.enteredDead || !forcedDeath.state.finalResult) {
-      throw new TypeError('Director death trigger must enter the authoritative fail state.');
-    }
-
-    this.runState = forcedDeath.state;
-    this.enterRunFailState(forcedDeath.state.finalResult);
-    this.renderRun(viewport);
+    const dead = endPrototypeRun(unprotectedRun);
+    this.runState = dead;
+    this.enterRunFailState(dead.finalResult);
+    this.renderRun(this.viewportService.getSnapshot());
   };
 
   private enterRunFailState(finalResult: Readonly<PrototypeRunResultSnapshot>): void {

@@ -5,12 +5,7 @@ import {
   createPrototypeBroadphaseWorkCounters,
   resetPrototypeBroadphaseWorkCounters,
 } from '../../src/systems/PrototypeBroadphaseWork';
-import {
-  EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
-  evaluatePrototypeCollectibleStep,
-} from '../../src/systems/PrototypeCollectibles';
 import { stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
-import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
 import { createAirborneRunState } from '../support/AirborneRunState';
 
 const FLIGHT_BOUNDS = Object.freeze({ ceilingY: 0, floorY: 390 });
@@ -105,41 +100,6 @@ describe('PrototypeBroadphaseWork evidence', () => {
     expect(counters.collectibleCandidateCount).toBe(1);
     expect(counters.collectibleCollisionEvaluationCount).toBe(1);
     expect(counters.collectibleContactResolutionCount).toBe(0);
-    expect(counters.hazardCollisionEvaluationCount).toBe(0);
-  });
-
-  it('uses the pickup prefix to reject future hazards without a redundant full-step fallback check', () => {
-    const counters = createPrototypeBroadphaseWorkCounters();
-    const initial = createAirborneRunState(FLIGHT_BOUNDS);
-    const trajectory = createVerticalFlightTrajectory(
-      initial.flight,
-      2,
-      false,
-      FLIGHT_TUNING,
-      FLIGHT_BOUNDS,
-    );
-    const futureHazard: Readonly<LogicalHazard> = Object.freeze({
-      collisionInterval: Object.freeze({ startSeconds: 1, endSeconds: 2 }),
-      hitbox: Object.freeze({ left: 150, right: 170, top: 180, bottom: 210 }),
-    });
-
-    const result = evaluatePrototypeCollectibleStep(
-      EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
-      initial.motion,
-      trajectory,
-      2,
-      RUN_MOTION,
-      [collectible('pickup-before-future-hazard', 100)],
-      [futureHazard],
-      null,
-      undefined,
-      counters,
-    );
-
-    expect(result.collectedCount).toBe(1);
-    expect(result.earnedReward).toBe(1);
-    expect(counters.collectibleCollisionEvaluationCount).toBe(1);
-    expect(counters.collectibleContactResolutionCount).toBe(1);
     expect(counters.hazardCollisionEvaluationCount).toBe(0);
   });
 

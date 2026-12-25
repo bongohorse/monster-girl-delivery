@@ -12,8 +12,8 @@ import {
   resolveHazardHitboxAtRunDistance,
   resolveTargetLockStrikeHitbox,
 } from '../../src/hazards/HazardArchetype';
-import { isPlayerCollidingWithHazard } from '../../src/systems/HazardCollision';
 import { stepRunMotion } from '../../src/systems/RunMotionSimulation';
+import { isTouchingHazardNow } from '../support/HazardContacts';
 
 const MOVING_HAZARD = Object.freeze({
   behavior: createHazardBehavior({
@@ -189,12 +189,8 @@ describe('geometric hazard archetype', () => {
     const playerMotion = { distance: 1_024 };
     const playerFlight = { positionY: 123, velocityY: 0 };
 
-    expect(isPlayerCollidingWithHazard(playerMotion, playerFlight, { hitbox: upperPosition })).toBe(
-      true,
-    );
-    expect(isPlayerCollidingWithHazard(playerMotion, playerFlight, { hitbox: lowerPosition })).toBe(
-      false,
-    );
+    expect(isTouchingHazardNow(playerMotion, playerFlight, { hitbox: upperPosition })).toBe(true);
+    expect(isTouchingHazardNow(playerMotion, playerFlight, { hitbox: lowerPosition })).toBe(false);
   });
 
   it('provides conservative swept geometry to existing fairness validation', () => {

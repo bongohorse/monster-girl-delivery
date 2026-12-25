@@ -267,7 +267,7 @@ export class RunShowcase {
     this.hud.update({
       bestDistance: this.bestBeforeRun,
       carrying,
-      coins: (runState.collectibles?.earnedReward ?? 0) + calculateDeliveryReward(deliveries),
+      coins: (runState.collectibles?.collectedValue ?? 0) + calculateDeliveryReward(deliveries),
       customerIndex: deliveryRoute?.customerIndex ?? 0,
       deliveries,
       distanceToStop: announced ? distanceToStop : null,

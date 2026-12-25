@@ -14,8 +14,8 @@ import {
   getTelegraphedHazardLifecycle,
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
-import { isPlayerCollidingWithHazard } from '../../src/systems/HazardCollision';
 import { STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
+import { isTouchingHazardNow } from '../support/HazardContacts';
 
 const MISSILE_LAYOUT = Object.freeze({
   playerRunDistance: 630,
@@ -194,12 +194,8 @@ describe('M5 bait-and-dodge Missile', () => {
       throw new Error('Expected active Missile crossing the player lane.');
     }
 
-    expect(
-      isPlayerCollidingWithHazard({ distance: 805 }, { positionY: 170, velocityY: 0 }, crossing),
-    ).toBe(true);
-    expect(
-      isPlayerCollidingWithHazard({ distance: 805 }, { positionY: 60, velocityY: 0 }, crossing),
-    ).toBe(false);
+    expect(isTouchingHazardNow({ distance: 805 }, { positionY: 170 }, crossing)).toBe(true);
+    expect(isTouchingHazardNow({ distance: 805 }, { positionY: 60 }, crossing)).toBe(false);
   });
 
   it('freezes the Active launch offset so resize cannot change an in-flight Missile trajectory', () => {

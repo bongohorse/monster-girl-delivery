@@ -17,10 +17,10 @@ import {
 import {
   createPrototypePlayerHitbox,
   doLogicalHitboxesOverlap,
-  isPlayerCollidingWithHazard,
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
 } from '../../src/systems/HazardCollision';
 import type { VerticalFlightState } from '../../src/systems/VerticalFlightSimulation';
+import { isTouchingHazardNow } from '../support/HazardContacts';
 
 describe('Issue #177: permanent floor safe lane regression', () => {
   const corridorBottomHazard = PROTOTYPE_CORRIDOR_PATTERN.entries.find(
@@ -50,14 +50,9 @@ describe('Issue #177: permanent floor safe lane regression', () => {
     expect(corridorBottomHazard.hitbox.bottom).toBe(342);
 
     expect(doLogicalHitboxesOverlap(playerHitboxAtFloor, corridorBottomHazard.hitbox)).toBe(true);
-    expect(
-      isPlayerCollidingWithHazard(
-        { distance: 180 },
-        floorFlightState,
-        corridorBottomHazard,
-        PROTOTYPE_PLAYER_COLLISION_EXTENTS,
-      ),
-    ).toBe(true);
+    expect(isTouchingHazardNow({ distance: 180 }, floorFlightState, corridorBottomHazard)).toBe(
+      true,
+    );
   });
 
   it('retains the authored baseline for pattern validation, reachability and hazard templates', () => {

@@ -25,7 +25,10 @@ const hazard = (
   horizontalVelocity?: number,
 ): Readonly<LogicalHazard> =>
   Object.freeze({
-    grazeOccurrenceId: id,
+    entryId: 'entry',
+    patternEntryIndex: 0,
+    patternId: id,
+    runDistance: 0,
     hitbox: Object.freeze({ left, right, top, bottom }),
     ...(horizontalVelocity === undefined ? {} : { horizontalVelocity }),
   }) as Readonly<LogicalHazard>;

@@ -222,7 +222,7 @@ describe('Timed Zapper simulation', () => {
         distance: runState.distance,
         simulationSeconds: (runState.simulationSeconds ?? 0) + delta,
       };
-      expect(result.lethalCollision).toBe(false);
+      expect(result.lethalHazards).toEqual([]);
     };
 
     evaluate(3.2);

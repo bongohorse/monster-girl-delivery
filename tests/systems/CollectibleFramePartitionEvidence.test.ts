@@ -82,7 +82,6 @@ describe('Gate 5D Collectibles frame-partition contract', () => {
       expect(result.finalState.collectibles).toMatchObject({
         collectedCount: 3,
         collectedValue: 6,
-        earnedReward: 6,
       });
       expect(result.finalState.collectibles?.consumedCollectibleIds).toEqual(expectedIds);
       expect(Math.abs(result.finalState.motion.distance - 350)).toBeLessThanOrEqual(
@@ -121,7 +120,6 @@ describe('Gate 5D Collectibles frame-partition contract', () => {
     expect(baseline.finalState.collectibles).toMatchObject({
       collectedCount: 1,
       collectedValue: 4,
-      earnedReward: 4,
     });
     expect(baseline.finalState.collectibles?.consumedCollectibleIds).toEqual([expectedId]);
 
@@ -129,7 +127,6 @@ describe('Gate 5D Collectibles frame-partition contract', () => {
       expect(result.finalState.collectibles).toMatchObject({
         collectedCount: 1,
         collectedValue: 4,
-        earnedReward: 4,
       });
       expect(result.finalState.collectibles?.consumedCollectibleIds).toEqual([expectedId]);
       expect(
@@ -190,7 +187,6 @@ describe('Gate 5D Collectibles frame-partition contract', () => {
       expect(result.finalState.collectibles).toMatchObject({
         collectedCount: 2,
         collectedValue: 5,
-        earnedReward: 5,
       });
       expect(result.finalState.collectibles?.consumedCollectibleIds).toEqual(expectedIds);
       expect(result.finalState.finalResult).toMatchObject({

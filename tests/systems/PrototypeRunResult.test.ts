@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { PROTOTYPE_PLACEHOLDER_HAZARD } from '../../src/hazards/PrototypeHazard';
 import {
   calculateDeliveryBonus,
   calculateDeliveryReward,
@@ -8,16 +7,18 @@ import {
 } from '../../src/systems/PrototypeRunResult';
 import {
   createPrototypeRunState,
+  endPrototypeRun,
   type PrototypeRunState,
   stepPrototypeRun,
 } from '../../src/systems/PrototypeRunSimulation';
+import { TEST_BARRIER } from '../support/HazardContacts';
 import { TEST_FLIGHT_TUNING, TEST_RUN_MOTION } from '../support/SimulationTuning';
 
 const FLIGHT_BOUNDS = Object.freeze({ ceilingY: 28, floorY: 362 });
 const BASE_CONTEXT = Object.freeze({
   flightBounds: FLIGHT_BOUNDS,
   flightTuning: TEST_FLIGHT_TUNING,
-  hazards: [PROTOTYPE_PLACEHOLDER_HAZARD],
+  hazards: [TEST_BARRIER],
   runMotionTuning: TEST_RUN_MOTION,
   thrustHeld: false,
 });
@@ -46,40 +47,31 @@ describe('prototype run results', () => {
     expect(Object.isFrozen(result.state.finalResult)).toBe(true);
 
     const finalized = result.state.finalResult;
-    const repeated = stepPrototypeRun(result.state, 10, {
-      ...BASE_CONTEXT,
-      resultTotals: {
-        collectedCount: 99,
-        collectedValue: 99,
-        earnedReward: 99,
-        grazeCount: 99,
-      },
-    });
+    const repeated = stepPrototypeRun(result.state, 10, BASE_CONTEXT);
 
     expect(repeated.enteredDead).toBe(false);
     expect(repeated.state).toBe(result.state);
     expect(repeated.state.finalResult).toBe(finalized);
   });
 
-  it('keeps current score authority distance-only while retaining future skill totals for consumers', () => {
-    const result = stepPrototypeRun(COLLISION_STATE, 0.05, {
-      ...BASE_CONTEXT,
-      resultTotals: {
-        collectedCount: 3,
-        collectedValue: 42,
-        earnedReward: 7,
-        grazeCount: 4,
-      },
-    });
+  it('ends any run where it stands and counts what it has gathered', () => {
+    const state: PrototypeRunState = {
+      ...COLLISION_STATE,
+      collectibles: { collectedCount: 3, collectedValue: 42, consumedCollectibleIds: [] },
+      graze: { consumedOccurrenceIds: [], count: 4, pendingOccurrenceIds: [] },
+    };
 
-    expect(result.state.finalResult).toEqual({
-      finalDistance: 1_197.5,
-      score: 1_197,
+    const dead = endPrototypeRun(state);
+
+    expect(dead).toEqual({ ...state, phase: 'dead', finalResult: dead.finalResult });
+    expect(dead.finalResult).toEqual({
+      finalDistance: 1_180,
+      score: 1_180,
       collectedCount: 3,
       collectedValue: 42,
       deliveryCount: 0,
       deliveryReward: 0,
-      earnedReward: 7,
+      earnedReward: 42,
       grazeCount: 4,
     });
     expect(calculatePrototypeRunScore(1_197.5)).toBe(1_197);
