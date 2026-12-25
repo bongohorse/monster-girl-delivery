@@ -181,9 +181,13 @@ const snapshotWindow = (
   return Object.freeze({ startSeconds: window.startSeconds, endSeconds: window.endSeconds });
 };
 
+/** Snapshots made here are valid and frozen, so aging the budget several times per frame trusts them. */
+const reservationSnapshots = new WeakSet<Readonly<EncounterReadabilityReservation>>();
+
 const snapshotReservation = (
   reservation: Readonly<EncounterReadabilityReservation>,
 ): Readonly<EncounterReadabilityReservation> => {
+  if (reservationSnapshots.has(reservation)) return reservation;
   assertStableId(reservation.encounterId, 'Readability reservation encounterId');
   assertStableId(reservation.patternId, 'Readability reservation patternId');
   assertNonNegativeSafeInteger(reservation.pressureCost, 'Readability reservation pressureCost');
@@ -218,7 +222,7 @@ const snapshotReservation = (
       }),
     );
 
-  return Object.freeze({
+  const snapshot = Object.freeze({
     encounterId: reservation.encounterId,
     patternId: reservation.patternId,
     pressureCost: reservation.pressureCost,
@@ -227,6 +231,8 @@ const snapshotReservation = (
     lethalWindows: snapshotContainedWindows(reservation.lethalWindows, 'Encounter lethalWindow'),
     warningWindows: snapshotContainedWindows(reservation.warningWindows, 'Encounter warningWindow'),
   });
+  reservationSnapshots.add(snapshot);
+  return snapshot;
 };
 
 /** Copies profile costs into an explicit logical schedule supplied by later orchestration. */

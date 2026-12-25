@@ -13,6 +13,10 @@ import {
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
   type PrototypeZapperCollisionWorkCounters,
 } from '../../src/systems/HazardCollision';
+import {
+  EMPTY_PROTOTYPE_GRAZE_RUN_STATE,
+  evaluatePrototypeGrazeStep,
+} from '../../src/systems/PrototypeGraze';
 import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
 
@@ -380,6 +384,26 @@ describe('M5 Zapper collision work evidence', () => {
       evaluatedSampleCount: 0,
       geometryResolutionCount: 0,
       primaryNarrowphaseCheckCount: 0,
+    });
+  });
+
+  it('rejects the same arc when the run looks for a near miss as well', () => {
+    const counters = createPrototypeZapperCollisionWorkCounters();
+
+    evaluatePrototypeGrazeStep(
+      EMPTY_PROTOTYPE_GRAZE_RUN_STATE,
+      { distance: 0, simulationSeconds: 0 },
+      createStationaryTrajectory(100, 0.01),
+      0.01,
+      NO_SCROLL,
+      [createZapper(true)],
+      counters,
+    );
+
+    expect(counters).toMatchObject({
+      broadphaseRejectedCallCount: 1,
+      collisionCallCount: 1,
+      evaluatedSampleCount: 0,
     });
   });
 

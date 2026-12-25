@@ -1,6 +1,7 @@
 import type { FlightTuningValues } from '../config/FlightTuningConfig';
 import type { RunMotionValues } from '../config/RunMotionConfig';
 import { isBehavioralLogicalHazard, isLaserHazardBehavior } from '../hazards/HazardArchetype';
+import { isPrototypeZapperHazard } from '../hazards/PrototypeZapperHazard';
 import type { DragonMountRunState } from './DragonMount';
 import {
   isPlayerCollidingWithHazardDuringStep,
@@ -102,22 +103,21 @@ export const findBurntHazards = <Hazard extends Readonly<LogicalHazard>>(
   return hazards.filter((hazard) => {
     if (hazard.hitbox.left > furthest) return false;
     if (isBehavioralLogicalHazard(hazard) && isLaserHazardBehavior(hazard.behavior)) return false;
-    const { collisionInterval: interval } = hazard;
+    // A blinking zapper burns like any other. Its interval only says when it can hurt.
+    const interval = isPrototypeZapperHazard(hazard) ? undefined : hazard.collisionInterval;
     if (interval && interval.startSeconds >= seconds) return false;
     return isPlayerCollidingWithHazardDuringStep(
       motion,
       flight,
       seconds,
       tuning,
-      interval
-        ? {
-            ...hazard,
-            collisionInterval: {
-              endSeconds: Math.min(interval.endSeconds, seconds),
-              startSeconds: interval.startSeconds,
-            },
-          }
-        : hazard,
+      {
+        ...hazard,
+        collisionInterval: interval && {
+          endSeconds: Math.min(interval.endSeconds, seconds),
+          startSeconds: interval.startSeconds,
+        },
+      },
       DRAGON_FIRE_EXTENTS,
     );
   });

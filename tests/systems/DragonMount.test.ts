@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_WAVE_TUNING } from '../../src/config/DeliveryTuning';
+import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
 import type { LogicalCollectibleSpawnInstance } from '../../src/generation/GeneratedCollectibles';
 import { calculatePacing } from '../../src/pacing/PacingSystem';
 import {
@@ -7,6 +8,7 @@ import {
   EMPTY_DRAGON_MOUNT_RUN_STATE,
   getDragonLantern,
   PROTOTYPE_DRAGON_MOUNT_TUNING,
+  splitMotionAtLantern,
 } from '../../src/systems/DragonMount';
 import {
   type LogicalHazard,
@@ -101,6 +103,44 @@ describe('dragon lanterns', () => {
   it.each(SCHEDULES)('calls the dragon on contact at $name', (schedule) => {
     const state = run(startAt(LANTERN.runDistance - 150), 1, schedule, context());
     expect(state.mount).toMatchObject({ riding: true, takenLanternIndex: 0 });
+  });
+
+  it.each([
+    { distance: -150, positionY: 300, side: 'the front' },
+    { distance: -46, positionY: 270, side: 'below' },
+  ])('turns the flight around at the touch from $side, not with the next frame', (from) => {
+    const seconds = 0.55;
+    const rides = SCHEDULES.map((schedule) => {
+      let state = startAt(LANTERN.runDistance + from.distance, {
+        flight: { positionY: from.positionY, velocityY: 0 },
+      });
+      const flightTuning = PROTOTYPE_FLIGHT_TUNING_DEFAULTS;
+      const step = context({ flightTuning, thrustHeld: true });
+      for (let index = 0, elapsed = 0; elapsed < seconds; index += 1) {
+        const durationSeconds = Math.min(schedule.getNextDelta(elapsed, index), seconds - elapsed);
+        const startRunDistance = state.motion.distance;
+        const frame = {
+          durationSeconds,
+          endRunDistance: startRunDistance + SPEED * durationSeconds,
+          flightTuning,
+          scrollSpeed: SPEED,
+          startRunDistance,
+        };
+        for (const segment of splitMotionAtLantern([frame], () => state, true, BOUNDS)) {
+          ({ state } = stepPrototypeRun(state, segment.durationSeconds, step));
+          expect(state.motion.distance).toBeCloseTo(segment.endRunDistance, 6);
+        }
+        elapsed += durationSeconds;
+      }
+      return state;
+    });
+    const [first] = rides;
+    expect(first?.mount?.riding).toBe(true);
+    expect(first?.flight.positionY).toBeLessThan(BOUNDS.floorY);
+    for (const { flight, mount } of rides) {
+      expect(flight.positionY).toBeCloseTo(first?.flight.positionY ?? 0, 1);
+      expect(mount?.breathEndsAtSeconds).toBeCloseTo(first?.mount?.breathEndsAtSeconds ?? 0, 4);
+    }
   });
 
   it('ignores a lantern that is flown past', () => {

@@ -55,6 +55,7 @@ import {
   keepCoinsBeforeNextEncounter,
 } from '../../src/systems/DragonBlast';
 import { resolveFlightControl } from '../../src/systems/DragonBreath';
+import { splitMotionAtLantern } from '../../src/systems/DragonMount';
 import {
   type LogicalHitbox,
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
@@ -411,7 +412,7 @@ export const runLiveBot = (
     );
 
     let plannedStream = plan.stream;
-    for (const segment of plan.segments) {
+    for (const segment of splitMotionAtLantern(plan.segments, () => state, thrustHeld, bounds)) {
       const { flight, motion, mount, piggyBank } = state;
       const control = resolveFlightControl(mount, thrustHeld, segment.flightTuning);
       telegraphed = stepTelegraphedHazardSimulation(
