@@ -4,7 +4,10 @@ name: CI
 # "CI passed" is the only check main requires, so jobs can be renamed or skipped freely.
 
 on:
+  # Only into main: a check made against another branch must not count after the base is changed.
   pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
@@ -19,16 +22,25 @@ on:
 permissions:
   contents: read
 
-# A new push replaces the running check of a pull request. Runs on main publish, so they finish in order.
+# A new push replaces the running check of a pull request. Runs on main publish, so they wait for each other.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
   queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
 
+env:
+  LIVE_QUERY: >-
+    query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {
+    deployments(environments: ["github-pages"], last: 50) { nodes { commitOid state } } } }
+  LIVE_FILTER: '[.data.repository.deployments.nodes[] | select(.state == "ACTIVE").commitOid] | last // empty'
+
 jobs:
   scope:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      deployments: read
     outputs:
       code: ${{ steps.scope.outputs.code }}
       web: ${{ steps.scope.outputs.web }}
@@ -47,6 +59,15 @@ jobs:
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
+
+      - name: Look up the commit that is live
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          LIVE_SHA="$(gh api graphql -F owner="$GITHUB_REPOSITORY_OWNER" -F name="${GITHUB_REPOSITORY#*/}" -f query="$LIVE_QUERY" --jq "$LIVE_FILTER")"
+          echo "LIVE_SHA=$LIVE_SHA" | tee -a "$GITHUB_ENV"
 
       - name: Decide which checks this change needs
         id: scope
@@ -89,6 +110,9 @@ jobs:
     if: needs.scope.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      # Every attempt uploads its own package. A rerun of deploy alone still finds the tested one.
+      package: github-pages-${{ github.run_attempt }}
     env:
       MGD_CHROME_PATH: /usr/bin/google-chrome
     steps:
@@ -141,6 +165,7 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.scope.outputs.publish == 'true'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: dist
 
   assets:
@@ -170,6 +195,8 @@ jobs:
 
       - name: Build and verify the production package on Windows
         if: matrix.os == 'windows'
+        # PowerShell would report only the last command.
+        shell: bash
         run: |
           bun run build
           bun scripts/verify-web-package.mjs dist
@@ -207,6 +234,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      deployments: read
       pages: write
       id-token: write
     environment:
@@ -223,12 +251,28 @@ jobs:
             exit 1
           fi
 
+      # A rerun keeps its old commit, and the scope job may have run long ago.
+      - name: Refuse to replace a newer game
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          LIVE_SHA="$(gh api graphql -F owner="$GITHUB_REPOSITORY_OWNER" -F name="${GITHUB_REPOSITORY#*/}" -f query="$LIVE_QUERY" --jq "$LIVE_FILTER")"
+          POSITION="$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...${LIVE_SHA:-$GITHUB_SHA}" --jq .status)"
+          echo "Live: ${LIVE_SHA:-nothing} ($POSITION)"
+          if [ "$POSITION" = ahead ]; then
+            echo '::error::The website already has a newer game. Run CI by hand on main to publish the current one again.'
+            exit 1
+          fi
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - name: Deploy GitHub Pages artifact
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.web.outputs.package }}
 
   release:
     needs: [scope, validate, web]
