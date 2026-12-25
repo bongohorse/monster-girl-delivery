@@ -379,18 +379,23 @@ describe('Foundation scene gameplay orchestration', () => {
     if (!spawn || !reservation || spawn.behavior.archetype !== 'timed') {
       throw new Error('Expected the seeded timed hazard.');
     }
-    expect(spawn.approachTiming.observedAtRunDistance).toBeCloseTo(
-      getRunMotionState(foundation).distance,
-    );
-    expect(
-      getTelegraphedHazardLifecycle(getTelegraphedHazardState(foundation), spawn),
-    ).toMatchObject({ phase: 'warning', elapsedPhaseSeconds: 0 });
+    // Admitted on the way through the frame; both clocks have been running since then.
+    const { observedAtRunDistance, scrollSpeed } = spawn.approachTiming;
+    expect(observedAtRunDistance).toBeGreaterThan(admissionDistance);
+    const sinceAdmission =
+      (getRunMotionState(foundation).distance - observedAtRunDistance) / scrollSpeed;
+    expect(sinceAdmission).toBeGreaterThan(0);
+    const lifecycle = getTelegraphedHazardLifecycle(getTelegraphedHazardState(foundation), spawn);
+    expect(lifecycle?.phase).toBe('warning');
+    expect(lifecycle?.elapsedPhaseSeconds).toBeCloseTo(sinceAdmission, 9);
     const durations = spawn.behavior.lifecycle.durations;
     expect(reservation.warningWindows[0]?.endSeconds).toBeCloseTo(
-      durations.warningSeconds + durations.lockSeconds,
+      durations.warningSeconds + durations.lockSeconds - sinceAdmission,
+      9,
     );
     expect(reservation.activeWindow.endSeconds).toBeCloseTo(
-      durations.warningSeconds + durations.lockSeconds + durations.activeSeconds,
+      durations.warningSeconds + durations.lockSeconds + durations.activeSeconds - sinceAdmission,
+      9,
     );
   });
 
@@ -912,7 +917,7 @@ describe('Foundation scene gameplay orchestration', () => {
       ...rawSpawn,
       approachTiming: evaluateHazardApproachTiming(
         rawSpawn.runDistance,
-        0,
+        100,
         currentStream.schedulingWindow,
       ),
     });

@@ -131,4 +131,26 @@ describe('GeneratedCollectibles', () => {
     expect(retained.map((spawn) => spawn.runDistance)).toEqual([80, 140, 184, 248, 320]);
     expect(evicted).toEqual([]);
   });
+
+  it('does not bring coins back from an encounter whose last hazard is still in the stream', () => {
+    const schedule = scheduleNextPattern({
+      catalog: [PROTOTYPE_CORRIDOR_PATTERN],
+      patternStartDistance: 0,
+      state: createRunGenerationState('collectible-retention'),
+    });
+    if (schedule.status !== 'accepted') {
+      throw new Error('Expected corridor pattern to be accepted.');
+    }
+    const runDistance = 200 + PROTOTYPE_COLLECTIBLE_RETAIN_BEHIND_DISTANCE;
+    const coins = reconcileGeneratedCollectibles(
+      reconcileGeneratedCollectibles([], schedule.spawns, [PROTOTYPE_CORRIDOR_PATTERN], 0),
+      schedule.spawns,
+      [PROTOTYPE_CORRIDOR_PATTERN],
+      runDistance,
+    );
+
+    expect(coins.map((spawn) => spawn.runDistance)).toEqual([248, 320]);
+    // Otherwise the run would rebuild the same list on every frame until the hazard is gone too.
+    expect(getNextGeneratedCollectiblePruneDistance(coins)).toBeGreaterThan(runDistance);
+  });
 });

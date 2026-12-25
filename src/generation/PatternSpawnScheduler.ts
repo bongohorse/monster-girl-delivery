@@ -7,6 +7,7 @@ import {
   validateEncounterTransition,
 } from './EncounterTransitionValidator';
 import type { PatternReachabilityContext } from './FlightReachability';
+import type { HazardApproachTiming } from './HazardApproachTiming';
 import type { HazardPattern, HazardPatternEntryType } from './HazardPattern';
 import { generateNextPattern } from './PatternGenerator';
 import {
@@ -45,6 +46,8 @@ export interface LogicalHazardSpawnIdentityFields {
 export interface LogicalHazardSpawnInstance
   extends LogicalHazard,
     LogicalHazardSpawnIdentityFields {
+  /** Timing snapshot from the admission into a live stream; hand-placed hazards have none. */
+  readonly approachTiming?: Readonly<HazardApproachTiming>;
   readonly behavior: Readonly<HazardBehavior>;
   readonly hitbox: Readonly<LogicalHitbox>;
   /** The realized encounter this hazard came from; its coins are placed from the same geometry. */

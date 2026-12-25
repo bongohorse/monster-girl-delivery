@@ -2,7 +2,13 @@ import {
   assertValidFlightTuningValues,
   type FlightTuningValues,
 } from '../config/FlightTuningConfig';
-import { getHazardSweptHitbox, isPlayerSeekingHazard } from '../hazards/HazardArchetype';
+import {
+  getHazardSweptHitbox,
+  type HazardBehavior,
+  isLaserHazardBehavior,
+  isPlayerSeekingHazard,
+  type LaserHazardBehavior,
+} from '../hazards/HazardArchetype';
 import {
   assertValidPlayerCollisionExtents,
   type PrototypePlayerCollisionExtents,
@@ -13,7 +19,7 @@ import {
   type FlightReachabilityResult,
   type VerticalCorridor,
 } from './FlightReachability';
-import type { HazardPattern } from './HazardPattern';
+import type { HazardPattern, HazardPatternEntry } from './HazardPattern';
 import {
   assertValidPatternValidationConstraints,
   getSafeVerticalCorridors,
@@ -238,4 +244,115 @@ export const validateEncounterTransition = (
     transitionDistance,
     valid,
   });
+};
+
+/** Geometry in absolute run distance: a pending hazard, or a beam as `placeBeams` puts it there. */
+export type PlacedHazard = Readonly<Pick<HazardPatternEntry, 'behavior' | 'hitbox'>>;
+
+const isScreenBeam = (behavior: Readonly<HazardBehavior>): behavior is LaserHazardBehavior =>
+  isLaserHazardBehavior(behavior) &&
+  behavior.orientation === 'horizontal' &&
+  behavior.span === 'screen';
+
+/**
+ * A screen laser fires on its own clock and closes its height everywhere at once, so the wall it was
+ * authored as is not where it meets the courier. In run distance its beam is a wall from the place
+ * where she is when it lights up to the place where it goes out. Late in a run that lies inside one
+ * of the next encounters.
+ */
+export const placeBeams = (
+  pattern: Readonly<HazardPattern>,
+  admissionDistance: number,
+  scrollSpeed: number,
+  playerExtents: Readonly<PrototypePlayerCollisionExtents>,
+): ReadonlyArray<PlacedHazard> =>
+  pattern.entries.flatMap(({ behavior, hitbox }) => {
+    if (!isScreenBeam(behavior)) return [];
+    const { activeSeconds, lockSeconds, warningSeconds } = behavior.lifecycle.durations;
+    const lightsUp = admissionDistance + (warningSeconds + lockSeconds) * scrollSpeed;
+    const goesOut = lightsUp + activeSeconds * scrollSpeed;
+    return [
+      Object.freeze({
+        behavior,
+        hitbox: Object.freeze({
+          ...hitbox,
+          left: lightsUp + playerExtents.right,
+          right: goesOut - playerExtents.left,
+        }),
+      }),
+    ];
+  });
+
+/** Moves the walls of an encounter to their absolute place; `placeBeams` places its beams. */
+export const placeWalls = (
+  pattern: Readonly<HazardPattern>,
+  patternStartDistance: number,
+): ReadonlyArray<PlacedHazard> =>
+  pattern.entries.flatMap((entry) => {
+    if (isPlayerSeekingHazard(entry) || isScreenBeam(entry.behavior)) return [];
+    const { behavior, hitbox } = entry;
+    return [
+      {
+        behavior,
+        hitbox: {
+          ...hitbox,
+          left: patternStartDistance + hitbox.left,
+          right: patternStartDistance + hitbox.right,
+        },
+      },
+    ];
+  });
+
+/**
+ * Whether everything the courier passes while a beam is on leaves the corridor a single encounter has
+ * to leave as well. Hazards of several encounters count together here.
+ */
+export const leavesCorridorUnderBeams = (
+  beams: ReadonlyArray<PlacedHazard>,
+  walls: ReadonlyArray<PlacedHazard>,
+  constraints: Readonly<PatternValidationConstraints>,
+  playerExtents: Readonly<PrototypePlayerCollisionExtents>,
+): boolean => {
+  const place = (hazard: PlacedHazard) => {
+    const { left, right } = getHazardSweptHitbox(hazard);
+    return { from: left - playerExtents.right, hazard, to: right + playerExtents.left };
+  };
+  const lit = beams.map(place);
+  const passed = [...lit, ...walls.map(place)];
+  // The way is tightest where another hazard begins.
+  return passed.every(({ from }) => {
+    const isPassed = (other: ReturnType<typeof place>): boolean =>
+      other.from <= from && from < other.to;
+    return (
+      !lit.some(isPassed) ||
+      getSafeVerticalCorridors(
+        passed.filter(isPassed).map(({ hazard }) => hazard),
+        constraints,
+      ).some(({ bottom, top }) => bottom - top >= constraints.minimumVerticalCorridor)
+    );
+  });
+};
+
+/** Whether beams cross every safe coin line of an encounter just when the courier follows it. */
+export const lightsEveryGuide = (
+  beams: ReadonlyArray<PlacedHazard>,
+  pattern: Readonly<HazardPattern>,
+  patternStartDistance: number,
+  playerExtents: Readonly<PrototypePlayerCollisionExtents>,
+): boolean => {
+  const guides = (pattern.collectiblePaths ?? []).filter(({ intent }) => intent === 'safe-guide');
+  return (
+    guides.length > 0 &&
+    guides.every(({ points }) =>
+      points.some(({ runDistance, y }) =>
+        beams.some(
+          ({ hitbox }) =>
+            hitbox.left - playerExtents.right < patternStartDistance + runDistance &&
+            hitbox.right + playerExtents.left > patternStartDistance + runDistance &&
+            hitbox.top < y + playerExtents.bottom &&
+            hitbox.bottom > y - playerExtents.top,
+        ),
+      ),
+    )
+  );
 };

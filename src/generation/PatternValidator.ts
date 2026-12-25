@@ -109,7 +109,7 @@ const createIssue = <Issue extends PatternValidationIssue>(issue: Issue): Readon
 
 /** Returns immutable playable corridors after subtracting conservative swept hazard geometry. */
 export const getSafeVerticalCorridors = (
-  entries: ReadonlyArray<Readonly<HazardPatternEntry>>,
+  entries: ReadonlyArray<Readonly<Pick<HazardPatternEntry, 'behavior' | 'hitbox'>>>,
   constraints: Readonly<PatternValidationConstraints>,
 ): ReadonlyArray<Readonly<VerticalCorridor>> => {
   const occupiedIntervals = entries
