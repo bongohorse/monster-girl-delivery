@@ -326,6 +326,46 @@ describe('RunShowcase', () => {
     );
   });
 
+  it('keeps a record that a pause has already saved a record until the run is over', () => {
+    const { audio, save, showcase } = createShowcase();
+    const effects = latest(RunEffects);
+    save.recordRunDistance(4_000);
+    showcase.beginRun(false);
+    const flyAt = (distance: number) => {
+      const frame = createFrame();
+      showcase.update({ ...frame, runState: { ...frame.runState, motion: { distance } } });
+    };
+    flyAt(3_900);
+    showcase.saveRecord(3_900);
+    expect(save.getSnapshot().bestDistance).toBe(4_000);
+    flyAt(4_100);
+    showcase.saveRecord(4_100);
+    expect(save.getSnapshot().bestDistance).toBe(4_100);
+    // The street and the HUD go on showing the best from before this run.
+    flyAt(4_200);
+    expect(effects.recordPassed).toHaveBeenCalledOnce();
+    expect(latest(RunHud).update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ bestDistance: 4_000 }),
+    );
+
+    // The hit can come in the very frame in which the run goes on.
+    const result = createPrototypeRunResultSnapshot(4_100);
+    showcase.endRun(result, 200, 195, true);
+    audio.play.mockClear();
+    showcase.showResult(result, 0, true);
+    expect(latest(ResultPanel).show).toHaveBeenLastCalledWith(
+      expect.objectContaining({ newRecord: true, previousBest: 4_000 }),
+    );
+    expect(audio.play).toHaveBeenCalledWith('record');
+
+    showcase.beginRun(false);
+    showcase.endRun(createPrototypeRunResultSnapshot(900), 200, 195, true);
+    showcase.showResult(createPrototypeRunResultSnapshot(900), 0, true);
+    expect(latest(ResultPanel).show).toHaveBeenLastCalledWith(
+      expect.objectContaining({ newRecord: false, previousBest: 4_100 }),
+    );
+  });
+
   it('stores and announces a record only for runs that count', () => {
     const { audio, save, showcase } = createShowcase();
     const result = createPrototypeRunResultSnapshot(8_000);

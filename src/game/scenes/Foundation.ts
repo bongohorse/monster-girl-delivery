@@ -1445,6 +1445,7 @@ export class Foundation extends Scene {
   }
 
   private readonly clearDirectorHazards = (): void => {
+    this.assistedRun = true;
     this.directorPerformancePresetId = null;
     this.retainedGeneratedTelegraphedHazards = Object.freeze([]);
     this.directorManualHazards = Object.freeze([]);
@@ -1746,7 +1747,6 @@ export class Foundation extends Scene {
       ...this.runState,
       motion: { ...motion, distance: motion.distance + DIRECTOR_SKIP_DISTANCE },
     };
-    this.assistedRun = true;
     this.clearDirectorHazards();
   };
 
@@ -2276,6 +2276,9 @@ export class Foundation extends Scene {
     // Every further interruption ends a count that is already running.
     this.resumeBeats = null;
     this.services.audio.setPaused(paused);
+    if (paused && running && !this.assistedRun) {
+      this.showcase?.saveRecord(this.runState.motion.distance);
+    }
     this.showcase?.setPaused(running && this.services.lifecycle.isPausedBy('user'));
   };
 

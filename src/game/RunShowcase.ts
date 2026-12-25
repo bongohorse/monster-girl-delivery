@@ -103,6 +103,7 @@ export class RunShowcase {
   private readonly resultPanel: ResultPanel;
   private readonly titlePanel: TitlePanel;
   private bestBeforeRun: number;
+  /** This run is the best so far; a pause may have saved it before it ends. */
   private newRecord = false;
   private recordPassed = false;
   private observed: Readonly<PrototypeRunState> | null = null;
@@ -272,13 +273,19 @@ export class RunShowcase {
     });
   }
 
+  /** Keeps a best distance even if the app never comes back from a pause. */
+  saveRecord(distance: number): void {
+    if (this.services.save.recordRunDistance(distance)) this.newRecord = true;
+  }
+
   endRun(
     result: Readonly<PrototypeRunResultSnapshot>,
     courierX: number,
     courierY: number,
     countsForRecord: boolean,
   ): void {
-    this.newRecord = countsForRecord && this.services.save.recordRunDistance(result.finalDistance);
+    if (countsForRecord) this.saveRecord(result.finalDistance);
+    else this.newRecord = false;
     this.effects.death(courierX, courierY);
     this.services.audio.setThrust(false);
     this.services.audio.setMood('calm');
