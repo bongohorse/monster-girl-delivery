@@ -1,39 +1,47 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { type CiScope, ciScope, mainScope } from '../../scripts/ci-scope';
 
-const roots: string[] = [];
-afterEach(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
-});
-function fixture() {
-  const root = mkdtempSync(join(tmpdir(), 'mgd-ci-scope-'));
-  roots.push(root);
-  const manifest: {
-    version: string;
-    scripts: Record<string, string>;
-    dependencies: Record<string, string>;
-  } = JSON.parse(readFileSync('package.json', 'utf8'));
+interface Manifest {
+  version: string;
+  dependencies: Record<string, string>;
+}
+const work = mkdtempSync(join(tmpdir(), 'mgd-ci-scope-'));
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+const openRepository = (root: string) => {
   const git = (...args: string[]) =>
     execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-  git('init', '-q');
-  git('config', 'user.name', 'CI scope test');
-  git('config', 'user.email', 'scope@example.invalid');
   const commit = () => {
     git('add', '.');
-    git('commit', '-qm', 'fixture');
+    const author = ['-c', 'user.name=CI scope test', '-c', 'user.email=scope@example.invalid'];
+    git(...author, 'commit', '-qm', 'fixture');
     return git('rev-parse', 'HEAD');
   };
   const write = (path: string, text: string) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   };
-  write('package.json', JSON.stringify(manifest));
-  const before = commit();
-  return { root, manifest, before, commit, git, write };
+  return { root, commit, git, write };
+};
+
+/** A repository with one commit. Every test works in a copy, which is quicker than Git's own setup. */
+const template = openRepository(join(work, 'template'));
+mkdirSync(template.root);
+template.git('init', '-q', '--template=');
+template.write('package.json', readFileSync('package.json', 'utf8'));
+const before = template.commit();
+
+let copies = 0;
+function fixture() {
+  copies += 1;
+  const root = join(work, String(copies));
+  cpSync(template.root, root, { recursive: true });
+  const manifest: Manifest = JSON.parse(readFileSync('package.json', 'utf8'));
+  return { ...openRepository(root), manifest, before };
 }
 
 type Need = keyof CiScope;
