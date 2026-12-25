@@ -112,6 +112,7 @@ import {
   DRAGON_LANTERN_HALF_SIZE,
   getDragonLantern,
   isShieldedByDragon,
+  splitMotionAtLantern,
 } from '../../systems/DragonMount';
 import {
   createPrototypePlayerHitbox,
@@ -609,7 +610,12 @@ export class Foundation extends Scene {
       // Run each constant-parameter slice through the existing authoritative simulation. This
       // preserves continuous collision/Graze/collectible math while making difficulty/safety speed
       // and flight-authority boundaries independent of renderer frame partitioning.
-      for (const motionSegment of motionPlan.segments) {
+      for (const motionSegment of splitMotionAtLantern(
+        motionPlan.segments,
+        () => this.runState,
+        thrustHeld,
+        flightBounds,
+      )) {
         const activeFlightTuning = motionSegment.flightTuning;
         const initialFlight = this.runState.flight;
         const initialMotion = this.runState.motion;
