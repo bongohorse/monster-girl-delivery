@@ -1,3 +1,4 @@
+import { assertPositiveFinite } from '../config/NumberChecks';
 import { validateOnce } from '../config/ValidateOnce';
 
 export type PacingIntensity = 'breather' | 'low' | 'medium' | 'high';
@@ -89,12 +90,10 @@ const assertValidPacingPressureLimits = (limits: Readonly<PacingPressureLimits>)
     throw new RangeError('Pacing maximumPatternEntries must be a positive safe integer.');
   }
 
-  if (
-    !Number.isFinite(limits.maximumHazardsPer1000Distance) ||
-    limits.maximumHazardsPer1000Distance <= 0
-  ) {
-    throw new RangeError('Pacing maximumHazardsPer1000Distance must be positive and finite.');
-  }
+  assertPositiveFinite(
+    limits.maximumHazardsPer1000Distance,
+    'Pacing maximumHazardsPer1000Distance',
+  );
 };
 
 const assertValidPacingConfig = validateOnce<PacingConfig>((config) => {
