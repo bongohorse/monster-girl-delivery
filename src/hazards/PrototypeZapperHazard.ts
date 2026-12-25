@@ -6,7 +6,7 @@ import {
   type ZapperRotationMotion,
 } from './HazardArchetype';
 
-export const PROTOTYPE_ZAPPER_BEAM_THICKNESS = 14;
+const PROTOTYPE_ZAPPER_BEAM_THICKNESS = 14;
 export const PROTOTYPE_ZAPPER_ENDPOINT_DIAMETER = 32;
 /** Width of the near-miss shell around beam and nodes. */
 export const PROTOTYPE_ZAPPER_GRAZE_PADDING = 8;

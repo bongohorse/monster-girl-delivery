@@ -1,4 +1,5 @@
-import { assertPositiveSeconds, type LethalInterval, stepTimedPhases } from './TimedPhases';
+import { assertPositiveFinite } from '../config/NumberChecks';
+import { type LethalInterval, stepTimedPhases } from './TimedPhases';
 
 export type TimedZapperPhase = 'off' | 'charge' | 'on';
 
@@ -23,9 +24,9 @@ const NEXT_PHASE = { off: 'charge', charge: 'on', on: 'off' } as const;
 export const createTimedZapperLifecycleConfig = (
   definition: Readonly<TimedZapperLifecycleConfig>,
 ): Readonly<TimedZapperLifecycleConfig> => {
-  assertPositiveSeconds(definition.offSeconds, 'Timed Zapper offSeconds');
-  assertPositiveSeconds(definition.chargeSeconds, 'Timed Zapper chargeSeconds');
-  assertPositiveSeconds(definition.onSeconds, 'Timed Zapper onSeconds');
+  assertPositiveFinite(definition.offSeconds, 'Timed Zapper offSeconds');
+  assertPositiveFinite(definition.chargeSeconds, 'Timed Zapper chargeSeconds');
+  assertPositiveFinite(definition.onSeconds, 'Timed Zapper onSeconds');
   return Object.freeze({ ...definition });
 };
 

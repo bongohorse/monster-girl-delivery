@@ -1,4 +1,5 @@
-import { assertPositiveSeconds, type LethalInterval, stepTimedPhases } from './TimedPhases';
+import { assertPositiveFinite } from '../config/NumberChecks';
+import { type LethalInterval, stepTimedPhases } from './TimedPhases';
 
 export type TimedLaserPhase = 'off' | 'telegraph' | 'charge' | 'on' | 'recovery';
 
@@ -50,11 +51,11 @@ export const createTimedLaserLifecycleConfig = ({
   recoverySeconds,
   telegraphSeconds,
 }: Readonly<TimedLaserLifecycleConfigDefinition>): Readonly<TimedLaserLifecycleConfig> => {
-  assertPositiveSeconds(offSeconds, 'Timed Laser offSeconds');
-  assertPositiveSeconds(telegraphSeconds, 'Timed Laser telegraphSeconds');
-  assertPositiveSeconds(chargeSeconds, 'Timed Laser chargeSeconds');
-  assertPositiveSeconds(onSeconds, 'Timed Laser onSeconds');
-  assertPositiveSeconds(recoverySeconds, 'Timed Laser recoverySeconds');
+  assertPositiveFinite(offSeconds, 'Timed Laser offSeconds');
+  assertPositiveFinite(telegraphSeconds, 'Timed Laser telegraphSeconds');
+  assertPositiveFinite(chargeSeconds, 'Timed Laser chargeSeconds');
+  assertPositiveFinite(onSeconds, 'Timed Laser onSeconds');
+  assertPositiveFinite(recoverySeconds, 'Timed Laser recoverySeconds');
   return Object.freeze({
     chargeSeconds,
     durations: Object.freeze({

@@ -5,7 +5,7 @@ import type { RunMotionState } from './RunMotionSimulation';
 import type { VerticalFlightTrajectory } from './VerticalFlightSimulation';
 
 /** First-route prototype footprints; the handoff is intentionally generous. */
-export const PARCEL_PICKUP_HALF_SIZE = 14;
+const PARCEL_PICKUP_HALF_SIZE = 14;
 export const PARCEL_HANDOFF_HALF_WIDTH = 52;
 export const PARCEL_HANDOFF_HALF_HEIGHT = 72;
 

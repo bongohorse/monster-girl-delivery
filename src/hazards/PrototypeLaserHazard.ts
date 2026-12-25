@@ -11,7 +11,7 @@ import {
   type TimedLaserLifecycleConfig,
 } from './TimedLaserLifecycle';
 
-export const PROTOTYPE_LASER_LETHAL_THICKNESS = 24;
+const PROTOTYPE_LASER_LETHAL_THICKNESS = 24;
 
 export const createPrototypeLaserBehavior = (
   lifecycle: Readonly<TimedLaserLifecycleConfig> = PROTOTYPE_TIMED_LASER_CONFIG,

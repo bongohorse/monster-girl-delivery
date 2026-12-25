@@ -1,3 +1,4 @@
+import { assertPositiveFinite } from '../config/NumberChecks';
 import type { LogicalHazard, LogicalHitbox } from '../systems/HazardCollision';
 import {
   createTelegraphedHazardLifecycleConfig,
@@ -109,12 +110,6 @@ export const STATIC_GEOMETRIC_HAZARD_BEHAVIOR: Readonly<StaticGeometricHazardBeh
     archetype: 'geometric',
     kind: 'static',
   });
-
-const assertPositiveFinite = (value: number, name: string): void => {
-  if (!Number.isFinite(value) || value <= 0) {
-    throw new RangeError(`${name} must be a positive finite number.`);
-  }
-};
 
 const ARCHETYPE_OF_KIND: Readonly<Record<HazardBehavior['kind'], HazardArchetype>> = {
   laser: 'timed',

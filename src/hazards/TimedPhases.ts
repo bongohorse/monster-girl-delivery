@@ -19,12 +19,6 @@ export interface TimedPhaseStep<Phase extends string> {
 
 const BOUNDARY_EPSILON_SECONDS = 1e-12;
 
-export const assertPositiveSeconds = (seconds: number, name: string): void => {
-  if (!Number.isFinite(seconds) || seconds <= 0) {
-    throw new RangeError(`${name} must be a positive finite number.`);
-  }
-};
-
 /**
  * Advances a hazard through its timed phases, only from normalized gameplay delta. Overflow carries
  * across every crossed boundary, and collision gets the exact ON slice, independent of the frame

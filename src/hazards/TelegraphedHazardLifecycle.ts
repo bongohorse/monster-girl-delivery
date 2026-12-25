@@ -1,4 +1,5 @@
-import { assertPositiveSeconds, type LethalInterval } from './TimedPhases';
+import { assertPositiveFinite } from '../config/NumberChecks';
+import type { LethalInterval } from './TimedPhases';
 
 export type TelegraphedHazardPhase = 'warning' | 'lock' | 'active' | 'expired';
 
@@ -76,9 +77,9 @@ const assertValidWarningGeometry = (geometry: Readonly<TelegraphedHazardWarningG
 export const createTelegraphedHazardLifecycleConfig = (
   definition: Readonly<TelegraphedHazardLifecycleConfig>,
 ): Readonly<TelegraphedHazardLifecycleConfig> => {
-  assertPositiveSeconds(definition.durations.warningSeconds, 'Hazard warningSeconds');
-  assertPositiveSeconds(definition.durations.lockSeconds, 'Hazard lockSeconds');
-  assertPositiveSeconds(definition.durations.activeSeconds, 'Hazard activeSeconds');
+  assertPositiveFinite(definition.durations.warningSeconds, 'Hazard warningSeconds');
+  assertPositiveFinite(definition.durations.lockSeconds, 'Hazard lockSeconds');
+  assertPositiveFinite(definition.durations.activeSeconds, 'Hazard activeSeconds');
   assertValidWarningGeometry(definition.warningGeometry);
 
   return Object.freeze({

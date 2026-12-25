@@ -48,9 +48,9 @@ export const PROTOTYPE_PIGGY_BANK_TUNING = Object.freeze({
   superInterval: 5,
 });
 
-export const PIGGY_BANK_HALF_SIZE = 26;
+const PIGGY_BANK_HALF_SIZE = 26;
 /** A super bank is twice as large as any other. */
-export const SUPER_PIGGY_BANK_HALF_SIZE = PIGGY_BANK_HALF_SIZE * 2;
+const SUPER_PIGGY_BANK_HALF_SIZE = PIGGY_BANK_HALF_SIZE * 2;
 export const PIGGY_BANK_PATTERN_ID = 'piggy-bank';
 export const PIGGY_BANK_THREAD_ID = 'thread';
 
@@ -110,7 +110,7 @@ const measureBank = (index: number): Readonly<{ burstLength: number; speed: numb
 export const isSuperPiggyBank = (index: number, runSeed: number | undefined): boolean =>
   runSeed !== undefined && (index + stepSeededPrng(runSeed).value) % TUNING.superInterval === 0;
 
-export const getPiggyBankHalfSize = ({ isSuper }: Readonly<PiggyBank>): number =>
+const getPiggyBankHalfSize = ({ isSuper }: Readonly<PiggyBank>): number =>
   isSuper ? SUPER_PIGGY_BANK_HALF_SIZE : PIGGY_BANK_HALF_SIZE;
 
 export const createPiggyBank = (
@@ -163,7 +163,7 @@ const createProtectedIntervals = (): ReadonlyArray<Readonly<PiggyBankProtectedIn
 export const PIGGY_BANK_PROTECTED_INTERVALS = createProtectedIntervals();
 
 /** Height of the wave at `runDistance`; it ends level where the bank waits. */
-export const getPiggyBankPathY = (bank: Readonly<PiggyBank>, runDistance: number): number => {
+const getPiggyBankPathY = (bank: Readonly<PiggyBank>, runDistance: number): number => {
   const beforeLevel = bank.runDistance - TUNING.levelBefore - runDistance;
   if (beforeLevel <= 0) return bank.y;
   // Swinging in gently leaves no kink where the wave begins.
