@@ -65,12 +65,11 @@ interface MemoryBenchmark {
  */
 export class DirectorTools {
   private readonly hud: DirectorPerformanceHud;
-  private readonly overlay: DirectorDebugOverlay;
   private readonly panel?: DirectorPanel;
   private readonly tuningControls?: DirectorTuningControls;
   /** Names the standard run a report comes from; every change by hand makes it an ordinary run. */
   private presetId: DirectorPresetId | null = null;
-  private wireframes = false;
+  private wireframes: DirectorDebugOverlay | null = null;
   private memoryBenchmark: MemoryBenchmark | null = null;
 
   constructor(
@@ -88,7 +87,6 @@ export class DirectorTools {
         this.presetId = null;
         change(...args);
       };
-    this.overlay = new DirectorDebugOverlay(scene);
     this.hud = new DirectorPerformanceHud(container, services.input, {
       cancelMemoryBenchmark: () => {
         if (this.isMemoryBenchmarkRunning()) this.memoryBenchmark = null;
@@ -102,8 +100,8 @@ export class DirectorTools {
       setFrozen: byHand(run.setFrozen),
       setGodMode: byHand(run.setGodMode),
       setWireframes: byHand((enabled: boolean) => {
-        this.wireframes = enabled;
-        this.overlay.setEnabled(enabled);
+        this.wireframes?.destroy();
+        this.wireframes = enabled ? new DirectorDebugOverlay(scene) : null;
       }),
       skipAhead: byHand(run.skipAhead),
       spawnHazard: byHand((kind: DirectorHazardKind) => run.spawnHazard(kind)),
@@ -142,7 +140,7 @@ export class DirectorTools {
   }
 
   drawWireframes(frame: Parameters<DirectorDebugOverlay['render']>[0]): void {
-    this.overlay.render(frame);
+    this.wireframes?.render(frame);
   }
 
   /** After the run has moved. */
@@ -162,6 +160,7 @@ export class DirectorTools {
       safeArea: readSafeAreaInsets(document.getElementById('safe-area-probe')),
       width: viewport.width * cssScale,
     });
+    this.wireframes?.layout();
     const { diagnostics, tuningControls } = createDirectorResponsiveLayout(viewport);
     this.panel?.layout(diagnostics);
     this.tuningControls?.layout(tuningControls);
@@ -178,7 +177,7 @@ export class DirectorTools {
   destroy(): void {
     this.scene.game.loop.setFPSLimit(0);
     this.hud.destroy();
-    this.overlay.destroy();
+    this.wireframes?.destroy();
   }
 
   private startPreset(id: DirectorPresetId): void {
@@ -254,7 +253,7 @@ export class DirectorTools {
           flightMaxRiseVelocity: flight.maxRiseVelocity,
           flightThrust: flight.thrust,
         },
-        wireframesEnabled: this.wireframes,
+        wireframesEnabled: this.wireframes !== null,
       },
       display: {
         canvasBackingHeight: canvas.height,

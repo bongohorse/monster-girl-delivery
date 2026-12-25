@@ -36,10 +36,16 @@ const createGeometry = (
   createDirectorDebugGeometry({
     collectibles: [],
     consumedCollectibleIds: [],
+    deliveryRoute: {
+      customerIndex: 0,
+      id: 'debug-delivery',
+      pickup: { runDistance: 300, y: 100 },
+      recipient: { runDistance: 550, y: 130 },
+    },
     flight: { positionY: 195, velocityY: 0 },
     hazards: [zapper],
     motion: { distance: 0 },
-    nextPatternStartDistance: null,
+    nextPatternStartDistance: 0,
     telegraphedHazards: createTelegraphedHazardSimulationState(),
     timedZappers,
     viewport: new ViewportService(400, 800).getSnapshot(),
@@ -55,19 +61,19 @@ describe('DirectorDebugOverlay Timed Zapper authority', () => {
       0,
     );
 
-    expect(createGeometry(timedZappers, zapper).paths).toHaveLength(3);
+    expect(createGeometry(timedZappers, zapper).outlines).toHaveLength(3);
     expect(
-      createGeometry(timedZappers, zapper).paths.every((path) => path.kind === 'hazard-preview'),
+      createGeometry(timedZappers, zapper).outlines.every(({ kind }) => kind === 'hazard-preview'),
     ).toBe(true);
 
     timedZappers = stepTimedZapperSimulation(timedZappers, [zapper], 0.8, 0);
     expect(
-      createGeometry(timedZappers, zapper).paths.every((path) => path.kind === 'hazard-preview'),
+      createGeometry(timedZappers, zapper).outlines.every(({ kind }) => kind === 'hazard-preview'),
     ).toBe(true);
 
     timedZappers = stepTimedZapperSimulation(timedZappers, [zapper], 1.2, 0);
     expect(
-      createGeometry(timedZappers, zapper).paths.every((path) => path.kind === 'hazard-lethal'),
+      createGeometry(timedZappers, zapper).outlines.every(({ kind }) => kind === 'hazard-lethal'),
     ).toBe(true);
   });
 });

@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { ViewportService } from '../../src/core/ViewportService';
 import {
   createDirectorDebugGeometry,
-  DIRECTOR_DEBUG_COLORS,
   DirectorDebugOverlay,
 } from '../../src/devtools/DirectorDebugOverlay';
 import type { LogicalCollectibleSpawnInstance } from '../../src/generation/GeneratedCollectibles';
@@ -19,6 +18,7 @@ import {
   createTelegraphedHazardSimulationState,
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
+import { createTimedZapperSimulationState } from '../../src/hazards/TimedZapperSimulation';
 
 const HAZARD: Readonly<LogicalHazardSpawnInstance> = Object.freeze({
   behavior: STATIC_GEOMETRIC_HAZARD_BEHAVIOR,
@@ -41,14 +41,23 @@ const COLLECTIBLE: Readonly<LogicalCollectibleSpawnInstance> = Object.freeze({
   y: 100,
 });
 
+const ROUTE = {
+  customerIndex: 0,
+  id: 'debug-delivery',
+  pickup: { runDistance: 300, y: 100 },
+  recipient: { runDistance: 550, y: 130 },
+};
+
 const createFrame = (consumedCollectibleIds: readonly string[] = []) => ({
   collectibles: [COLLECTIBLE],
   consumedCollectibleIds,
+  deliveryRoute: ROUTE,
   flight: { positionY: 100, velocityY: 0 },
   hazards: [HAZARD],
   motion: { distance: 100 },
   nextPatternStartDistance: 250,
   telegraphedHazards: createTelegraphedHazardSimulationState(),
+  timedZappers: createTimedZapperSimulationState(),
   viewport: new ViewportService(400, 800).getSnapshot(),
 });
 
@@ -75,86 +84,51 @@ const createZapperSpawn = () =>
 
 describe('DirectorDebugOverlay geometry', () => {
   it('shows the real parcel pickup and handoff footprints only while they are interactive', () => {
-    const route = {
-      customerIndex: 0,
-      id: 'debug-delivery',
-      pickup: { runDistance: 300, y: 100 },
-      recipient: { runDistance: 550, y: 130 },
-    };
-    const available = createDirectorDebugGeometry({ ...createFrame(), deliveryRoute: route });
-    expect(
-      available.rectangles.find((rectangle) => rectangle.kind === 'parcel-pickup'),
-    ).toMatchObject({
-      color: DIRECTOR_DEBUG_COLORS.parcelPickup,
+    const available = createDirectorDebugGeometry(createFrame()).boxes;
+    expect(available).toContainEqual({
       hitbox: { left: 306, right: 334, top: 272, bottom: 300 },
+      kind: 'parcel-pickup',
     });
-    expect(available.rectangles.some((rectangle) => rectangle.kind === 'parcel-handoff')).toBe(
-      false,
-    );
+    expect(available.some(({ kind }) => kind === 'parcel-handoff')).toBe(false);
 
     const carrying = createDirectorDebugGeometry({
       ...createFrame(),
-      deliveryRoute: route,
-      delivery: { phase: 'carrying', completedCount: 0, routeId: route.id },
+      delivery: { phase: 'carrying', completedCount: 0, routeId: ROUTE.id },
       motion: { distance: 400 },
-    });
-    expect(
-      carrying.rectangles.find((rectangle) => rectangle.kind === 'parcel-handoff'),
-    ).toMatchObject({
-      color: DIRECTOR_DEBUG_COLORS.parcelHandoff,
+    }).boxes;
+    expect(carrying).toContainEqual({
       hitbox: { left: 218, right: 322, top: 244, bottom: 388 },
+      kind: 'parcel-handoff',
     });
-    expect(carrying.rectangles.some((rectangle) => rectangle.kind === 'parcel-pickup')).toBe(false);
+    expect(carrying.some(({ kind }) => kind === 'parcel-pickup')).toBe(false);
 
     const delivered = createDirectorDebugGeometry({
       ...createFrame(),
-      deliveryRoute: route,
-      delivery: { phase: 'delivered', completedCount: 1, routeId: route.id },
-    });
+      delivery: { phase: 'delivered', completedCount: 1, routeId: ROUTE.id },
+    }).boxes;
     expect(
-      delivered.rectangles.some(
-        (rectangle) => rectangle.kind === 'parcel-pickup' || rectangle.kind === 'parcel-handoff',
-      ),
+      delivered.some(({ kind }) => kind === 'parcel-pickup' || kind === 'parcel-handoff'),
     ).toBe(false);
   });
 
   it('projects authoritative player, Graze, hazard, collectible, and gameplay boundaries', () => {
-    const geometry = createDirectorDebugGeometry(createFrame());
-    const byKind = new Map(geometry.rectangles.map((rectangle) => [rectangle.kind, rectangle]));
-    const lineByKind = new Map(geometry.lines.map((line) => [line.kind, line]));
+    const { boxes, despawnLabel, lines } = createDirectorDebugGeometry(createFrame());
+    const byKind = new Map(boxes.map(({ hitbox, kind }) => [kind, hitbox]));
 
-    expect(byKind.get('player-core')).toMatchObject({
-      color: DIRECTOR_DEBUG_COLORS.playerCore,
-      hitbox: { left: 102, right: 138, top: 262, bottom: 310 },
-    });
-    expect(byKind.get('player-graze')).toMatchObject({
-      color: DIRECTOR_DEBUG_COLORS.playerGraze,
-      hitbox: { left: 94, right: 146, top: 254, bottom: 318 },
-    });
-    expect(byKind.get('hazard-lethal')).toMatchObject({
-      color: DIRECTOR_DEBUG_COLORS.hazardLethal,
-      hitbox: { left: 140, right: 160, top: 266, bottom: 306 },
-    });
-    expect(byKind.get('collectible')).toMatchObject({
-      color: DIRECTOR_DEBUG_COLORS.collectible,
-      hitbox: { left: 98, right: 162, top: 254, bottom: 318 },
-    });
-    expect(byKind.get('viewport')?.hitbox).toEqual({ left: 0, right: 400, top: 0, bottom: 800 });
-    expect(byKind.get('safe-area')?.hitbox).toEqual({ left: 0, right: 400, top: 0, bottom: 800 });
+    expect(byKind.get('player-core')).toEqual({ left: 102, right: 138, top: 262, bottom: 310 });
+    expect(byKind.get('player-graze')).toEqual({ left: 94, right: 146, top: 254, bottom: 318 });
+    expect(byKind.get('hazard-lethal')).toEqual({ left: 140, right: 160, top: 266, bottom: 306 });
+    expect(byKind.get('collectible')).toEqual({ left: 98, right: 162, top: 254, bottom: 318 });
+    expect(byKind.get('viewport')).toEqual({ left: 0, right: 400, top: 0, bottom: 800 });
+    expect(byKind.get('safe-area')).toEqual({ left: 0, right: 400, top: 0, bottom: 800 });
 
-    expect(lineByKind.get('flight-ceiling')).toMatchObject({ x1: 0, x2: 400, y1: 214, y2: 214 });
-    expect(lineByKind.get('flight-floor')).toMatchObject({ x1: 0, x2: 400, y1: 548, y2: 548 });
-    expect(lineByKind.get('despawn-boundary')).toMatchObject({ x1: -300, x2: -300 });
-    expect(lineByKind.get('despawn-indicator')).toMatchObject({ x1: 1, x2: 1, y1: 0, y2: 800 });
-    expect(geometry.labels).toEqual([
-      {
-        color: DIRECTOR_DEBUG_COLORS.despawnBoundary,
-        text: 'DESPAWN ← 300px',
-        x: 4,
-        y: 4,
-      },
+    expect(lines).toEqual([
+      { from: { x: 0, y: 214 }, kind: 'flight-bounds', to: { x: 400, y: 214 } },
+      { from: { x: 0, y: 548 }, kind: 'flight-bounds', to: { x: 400, y: 548 } },
+      { from: { x: 1, y: 0 }, kind: 'despawn-boundary', to: { x: 1, y: 800 } },
+      { from: { x: 270, y: 0 }, kind: 'scheduling-boundary', to: { x: 270, y: 800 } },
     ]);
-    expect(lineByKind.get('scheduling-boundary')).toMatchObject({ x1: 270, x2: 270 });
+    expect(despawnLabel).toEqual({ text: 'DESPAWN ← 300px', x: 4, y: 4 });
   });
 
   it('tracks the authoritative active Missile travel hitbox instead of its old spawn box', () => {
@@ -181,112 +155,90 @@ describe('DirectorDebugOverlay geometry', () => {
       runDistance: 805,
     });
 
-    const geometry = createDirectorDebugGeometry({
-      collectibles: [],
-      consumedCollectibleIds: [],
+    const { boxes } = createDirectorDebugGeometry({
+      ...createFrame(),
       flight: { positionY: 60, velocityY: 0 },
       hazards: [missile],
       motion: { distance: 805 },
-      nextPatternStartDistance: null,
       telegraphedHazards,
-      viewport: new ViewportService(400, 800).getSnapshot(),
     });
-    const missileBox = geometry.rectangles.find((rectangle) => rectangle.kind === 'hazard-lethal');
 
-    expect(missileBox).toMatchObject({
-      color: DIRECTOR_DEBUG_COLORS.hazardLethal,
-      hitbox: { left: 98, right: 162, top: 332, bottom: 380 },
+    expect(boxes.find(({ kind }) => kind === 'hazard-lethal')?.hitbox).toEqual({
+      left: 98,
+      right: 162,
+      top: 332,
+      bottom: 380,
     });
   });
 
   it('draws Zapper beam and charged nodes from authoritative compound geometry, not its AABB', () => {
     const zapper = createZapperSpawn();
-    const geometry = createDirectorDebugGeometry({
-      collectibles: [],
-      consumedCollectibleIds: [],
+    const { boxes, outlines } = createDirectorDebugGeometry({
+      ...createFrame(),
       flight: { positionY: 195, velocityY: 0 },
       hazards: [zapper],
       motion: { distance: 0 },
-      nextPatternStartDistance: null,
-      telegraphedHazards: createTelegraphedHazardSimulationState(),
-      viewport: new ViewportService(400, 800).getSnapshot(),
     });
 
-    expect(
-      geometry.rectangles.some(
-        (rectangle) => rectangle.kind === 'hazard-lethal' || rectangle.kind === 'hazard-preview',
-      ),
-    ).toBe(false);
-    expect(geometry.paths).toHaveLength(3);
-    expect(geometry.paths.map((path) => path.points.length)).toEqual([19, 24, 24]);
-    expect(
-      geometry.paths.every(
-        (path) =>
-          path.kind === 'hazard-lethal' && path.color === DIRECTOR_DEBUG_COLORS.hazardLethal,
-      ),
-    ).toBe(true);
+    expect(boxes.some(({ kind }) => kind === 'hazard-lethal' || kind === 'hazard-preview')).toBe(
+      false,
+    );
+    expect(outlines.map(({ points }) => points.length)).toEqual([18, 24, 24]);
+    expect(outlines.every(({ kind }) => kind === 'hazard-lethal')).toBe(true);
   });
 
   it('does not draw already consumed collectible hitboxes', () => {
     const identity = 'debug-pattern:100:guide:0';
     const geometry = createDirectorDebugGeometry(createFrame([identity]));
 
-    expect(geometry.rectangles.some((rectangle) => rectangle.kind === 'collectible')).toBe(false);
+    expect(geometry.boxes.some(({ kind }) => kind === 'collectible')).toBe(false);
   });
 
-  it('keeps lazy debug label textures aligned with camera render scale', () => {
+  it('draws every kind in its colour and keeps the label as sharp as the stage', () => {
     const graphics = {
-      beginPath: vi.fn(),
       clear: vi.fn(),
       destroy: vi.fn(),
-      lineStyle: vi.fn(),
-      lineTo: vi.fn(),
-      moveTo: vi.fn(),
-      setDepth: vi.fn(),
-      setScrollFactor: vi.fn(),
-      setVisible: vi.fn(),
-      strokePath: vi.fn(),
+      lineBetween: vi.fn(),
+      lineStyle: vi.fn().mockReturnThis(),
+      setDepth: vi.fn().mockReturnThis(),
+      strokePoints: vi.fn(),
       strokeRect: vi.fn(),
     };
     const label = {
       destroy: vi.fn(),
-      setDepth: vi.fn(),
-      setPosition: vi.fn(),
+      setDepth: vi.fn().mockReturnThis(),
+      setPosition: vi.fn().mockReturnThis(),
       setResolution: vi.fn(),
-      setScrollFactor: vi.fn(),
-      setText: vi.fn(),
-      setVisible: vi.fn(),
+      setText: vi.fn().mockReturnThis(),
+      setVisible: vi.fn().mockReturnThis(),
     };
-    for (const method of [graphics.setDepth, graphics.setScrollFactor, graphics.setVisible]) {
-      method.mockReturnValue(graphics);
-    }
-    for (const method of [
-      label.setDepth,
-      label.setPosition,
-      label.setResolution,
-      label.setScrollFactor,
-      label.setText,
-      label.setVisible,
-    ]) {
-      method.mockReturnValue(label);
-    }
     const camera = { zoom: 2 };
-    const scene = {
-      add: {
-        graphics: vi.fn(() => graphics),
-        text: vi.fn(() => label),
-      },
+    const overlay = new DirectorDebugOverlay({
+      add: { graphics: () => graphics, text: () => label },
       cameras: { main: camera },
-    } as unknown as Scene;
-    const overlay = new DirectorDebugOverlay(scene);
-
-    overlay.setEnabled(true);
+    } as unknown as Scene);
     expect(label.setResolution).toHaveBeenLastCalledWith(2);
 
-    camera.zoom = 1.5;
-    overlay.render(createFrame());
-    expect(label.setResolution).toHaveBeenLastCalledWith(1.5);
+    overlay.render({ ...createFrame(), hazards: [HAZARD, createZapperSpawn()] });
+    expect(graphics.lineStyle.mock.calls.map(([, color]) => color)).toEqual([
+      0x7d8597, // stage
+      0xffffff, // safe area
+      0x3a86ff, // graze
+      0x00f0ff, // courier
+      0xff375f, // block
+      0x52ff9d, // coin
+      0xffd166, // parcel
+      ...[0xff375f, 0xff375f, 0xff375f], // zapper: beam and both ends
+      ...[0x9be7ff, 0x9be7ff], // ceiling and floor
+      0xff4dff, // behind here hazards go
+      0xa970ff, // from here on they are planned
+    ]);
+    expect(graphics.strokeRect).toHaveBeenCalledWith(140, 266, 20, 40);
+    expect(graphics.lineBetween).toHaveBeenCalledWith(270, 0, 270, 800);
+    expect(label.setText).toHaveBeenLastCalledWith('DESPAWN ← 300px');
 
-    overlay.destroy();
+    camera.zoom = 1.5;
+    overlay.layout();
+    expect(label.setResolution).toHaveBeenLastCalledWith(1.5);
   });
 });
