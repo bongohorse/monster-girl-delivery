@@ -416,6 +416,7 @@ export class Foundation extends Scene {
       createTimedZapperSimulationState(),
       initialHazards,
       0,
+      this.runState.motion.distance,
     );
     this.services.input.releaseAll();
     this.startPlace = new StartPlace(DISTRICTS.length);
@@ -508,11 +509,12 @@ export class Foundation extends Scene {
         this.deathRetryState,
         simulationDeltaSeconds,
       );
-      // For the picture only: a rocket in the air flies on, a lit laser burns out.
+      // For the picture only: a rocket in the air flies on, a lit laser burns out, a zapper blinks on.
       const { flight, motion } = this.runState;
+      const hazards = this.getActiveHazardSpawns();
       this.telegraphedHazardState = stepTelegraphedHazardSimulation(
         this.telegraphedHazardState,
-        this.getActiveHazardSpawns(),
+        hazards,
         simulationDeltaSeconds,
         { positionY: flight.positionY, runDistance: motion.distance },
         undefined,
@@ -522,6 +524,12 @@ export class Foundation extends Scene {
           viewportLeft: 0,
           viewportRight: viewport.width,
         },
+      );
+      this.timedZapperState = stepTimedZapperSimulation(
+        this.timedZapperState,
+        hazards,
+        simulationDeltaSeconds,
+        motion.distance,
       );
 
       const lifecyclePaused = this.services.lifecycle.isPaused();
@@ -677,6 +685,7 @@ export class Foundation extends Scene {
           this.timedZapperState,
           activeHazards,
           motionSegment.durationSeconds,
+          initialMotion.distance,
         );
         const telegraphedCollisionHazards = getCollisionHazardsForTelegraphedSimulation(
           this.telegraphedHazardState,
@@ -805,6 +814,7 @@ export class Foundation extends Scene {
           this.timedZapperState,
           committedHazards,
           0,
+          this.runState.motion.distance,
         );
       }
     }
@@ -1609,7 +1619,12 @@ export class Foundation extends Scene {
       0,
       { positionY: this.runState.flight.positionY, runDistance: this.runState.motion.distance },
     );
-    this.timedZapperState = stepTimedZapperSimulation(this.timedZapperState, activeHazards, 0);
+    this.timedZapperState = stepTimedZapperSimulation(
+      this.timedZapperState,
+      activeHazards,
+      0,
+      this.runState.motion.distance,
+    );
     this.renderRun(viewport);
   }
 
@@ -1890,6 +1905,7 @@ export class Foundation extends Scene {
         createTimedZapperSimulationState(),
         this.hazardStream.spawns,
         0,
+        this.runState.motion.distance,
       );
     } else {
       this.clearDirectorHazards();
@@ -2018,7 +2034,7 @@ export class Foundation extends Scene {
         crashSeconds: this.runState.phase === 'dead' ? this.aftermathSeconds : null,
         height: getStreetTop(viewport.height) - courierScreenY,
       },
-      (x) => this.cityBackdropPresentation?.isWaterAt(x) ?? false,
+      this.cityBackdropPresentation?.waterRange,
     );
     if (this.timedZapperState.instances.length > 0) {
       this.generatedHazardPresentation?.sync(

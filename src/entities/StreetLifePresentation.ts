@@ -40,7 +40,8 @@ export class StreetLifePresentation {
     playerScreenX: number,
     viewport: Readonly<ViewportSnapshot>,
     courier: Readonly<CourierInTheStreet>,
-    isWaterAt: (screenX: number) => boolean = () => false,
+    /** The lake on the screen, from its left to its right edge; empty without one. */
+    [shore, farShore]: readonly [number, number] = [0, 0],
   ): void {
     this.people.begin();
     this.shadows.begin();
@@ -64,11 +65,20 @@ export class StreetLifePresentation {
       if (at < left || at > right) continue;
       const reaction = resolveResidentReaction(at - distance, courier, seconds * 9 + phase);
       const worried = reaction.mood === 'worried';
-      const walks = worried ? reaction.hurrying : strolls;
-      const step = seconds * (reaction.hurrying ? 17 : walks ? 9 : 3) + phase;
-      const x = playerScreenX + at - distance + reaction.offsetX;
+      const home = playerScreenX + at - distance;
       // Nobody strolls across the lake.
-      if (isWaterAt(x)) continue;
+      if (home > shore && home < farShore) continue;
+      const wanted = home + reaction.offsetX;
+      // Whoever hurries to a courier out on the lake waits at the edge of it.
+      const x =
+        shore === farShore
+          ? wanted
+          : home <= shore
+            ? Math.min(wanted, shore)
+            : Math.max(wanted, farShore);
+      const hurries = reaction.hurrying && x === wanted;
+      const walks = worried ? hurries : strolls;
+      const step = seconds * (hurries ? 17 : walks ? 9 : 3) + phase;
       // The happy pose belongs to a customer with her parcel; passers-by cheer by waving.
       const cheers = reaction.mood === 'cheers' || reaction.mood === 'leaps';
       const frame = worried ? 'sad' : strolls && !cheers ? 'walk' : 'wave';

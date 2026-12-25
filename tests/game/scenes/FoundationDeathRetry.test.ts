@@ -16,6 +16,7 @@ import {
   PROTOTYPE_LASER_PATTERN,
   PROTOTYPE_MISSILE_PATTERN,
 } from '../../../src/generation/PrototypeHazardPatternFixtures';
+import { PROTOTYPE_TIMED_ZAPPER_PATTERN } from '../../../src/generation/PrototypeTimedZapperFixture';
 import { createRunGenerationState } from '../../../src/generation/RunGenerationState';
 import * as TelegraphedHazardSimulation from '../../../src/hazards/TelegraphedHazardSimulation';
 import {
@@ -24,6 +25,7 @@ import {
   stepTelegraphedHazardSimulation,
   type TelegraphedHazardSimulationState,
 } from '../../../src/hazards/TelegraphedHazardSimulation';
+import { getTimedZapperLifecycle } from '../../../src/hazards/TimedZapperSimulation';
 import { EMPTY_DRAGON_MOUNT_RUN_STATE } from '../../../src/systems/DragonMount';
 import {
   enterPrototypeFailState,
@@ -542,6 +544,42 @@ describe('Foundation M5 death-to-retry flow', () => {
       expect(getDeathRetryState(foundation).result).toBe(result);
     },
   );
+
+  it.each([10, 50])('lets a blinking zapper blink on after the crash (%s ms frames)', (frame) => {
+    const { foundation, services } = createHarness();
+    const schedule = scheduleNextPattern({
+      catalog: [PROTOTYPE_TIMED_ZAPPER_PATTERN],
+      patternStartDistance: 800,
+      state: createRunGenerationState('blinking-zapper-after-crash'),
+    });
+    const spawn = schedule.status === 'accepted' ? schedule.spawns[0] : undefined;
+    if (!spawn) throw new Error('Expected a hazard.');
+    const phase = () =>
+      getTimedZapperLifecycle(Reflect.get(foundation, 'timedZapperState'), spawn)?.phase;
+    const pass = (seconds: number) => {
+      for (let time = 0; time < seconds * 1_000 - 1; time += frame) foundation.update(0, frame);
+    };
+    const deadState = { ...getRunState(foundation), phase: 'dead' as const };
+    Reflect.set(foundation, 'directorManualHazards', Object.freeze([spawn]));
+    Reflect.set(foundation, 'runState', deadState);
+    Reflect.set(
+      foundation,
+      'deathRetryState',
+      enterPrototypeFailState(createPrototypeRunResultSnapshot(100)),
+    );
+
+    pass(0.5);
+    expect(phase()).toBe('off');
+    pass(1);
+    expect(phase()).toBe('charge');
+    services.lifecycle.pause('hidden');
+    pass(1);
+    expect(phase()).toBe('charge');
+    services.lifecycle.resume('hidden');
+    pass(1);
+    expect(phase()).toBe('on');
+    expect(getRunState(foundation)).toBe(deadState);
+  });
 
   it('does not advance fail-state time while paused or on the first resume frame', () => {
     const { foundation, services } = createHarness();

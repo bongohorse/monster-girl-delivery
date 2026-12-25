@@ -32,7 +32,8 @@ export class CityBackdropPresentation {
   private firstDistrict = 0;
   /** The district she is in, and the next one once it comes into view. */
   private shown: DistrictScenery[] = [];
-  private waterRange: readonly [number, number] = [0, 0];
+  /** The lake on the screen, from its left to its right edge; empty without one. */
+  waterRange: readonly [number, number] = [0, 0];
 
   constructor(
     private readonly scene: Scene,

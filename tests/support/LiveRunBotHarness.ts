@@ -433,7 +433,7 @@ export const runLiveBot = (
         }),
         layout,
       );
-      timed = stepTimedZapperSimulation(timed, active, segment.durationSeconds);
+      timed = stepTimedZapperSimulation(timed, active, segment.durationSeconds, motion.distance);
       const collisionHazards = getCollisionHazardsForTimedZapperSimulation(
         timed,
         getCollisionHazardsForTelegraphedSimulation(telegraphed, active, {

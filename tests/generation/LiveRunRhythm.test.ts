@@ -39,6 +39,7 @@ import {
   PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
   validatePattern,
 } from '../../src/generation/PatternValidator';
+import { combinesWaveIngredients, getWaveIngredients } from '../../src/generation/WaveIngredients';
 import { calculatePacing, PROTOTYPE_PACING_CONFIG } from '../../src/pacing/PacingSystem';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
 import { PROTOTYPE_PIGGY_BANK_TUNING } from '../../src/systems/PiggyBank';
@@ -110,6 +111,23 @@ describe('Endless encounter vocabulary', () => {
         ),
     );
     expect(attackers.length).toBeGreaterThanOrEqual(3);
+  });
+
+  // Regression: some of these beams passed a few units beside a courier who never left the edge.
+  it('aims no laser past a courier who rests on the street or at the ceiling', () => {
+    const { bottom, top } = PROTOTYPE_PLAYER_COLLISION_EXTENTS;
+    const { ceilingY, floorY } = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
+    const nearMisses = PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG.flatMap(({ entries, id }) =>
+      entries
+        .filter(({ behavior }) => behavior.kind === 'laser')
+        .filter(({ hitbox }) =>
+          [floorY - top - hitbox.bottom, hitbox.top - (ceilingY + bottom)].some(
+            (gap) => gap >= 0 && gap < top,
+          ),
+        )
+        .map((entry) => `${id}/${entry.id}`),
+    );
+    expect(nearMisses).toEqual([]);
   });
 
   // Regression: the shortest coin picture was the only encounter that fitted into a short leftover
@@ -279,6 +297,48 @@ describe('Endless delivery waves', () => {
     }
     expect(soonRepeated).toBeLessThanOrEqual(encounters * 0.1);
     expect(used.size).toBeGreaterThanOrEqual(new Set(families.values()).size * 0.9);
+  });
+
+  // Regression: both encounters that combine lasers with zappers cost so much attention that they
+  // fitted beside next to nothing, and most of their waves never brought the two together.
+  it('brings both dangers of a wave together at nearly every peak, whatever its theme', {
+    timeout: 30_000,
+  }, () => {
+    const encounters = new Map(
+      PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG.map((pattern) => [pattern.id, pattern]),
+    );
+    const { distance } = PROTOTYPE_WAVE_TUNING;
+    const peaks = new Map<string, boolean[]>();
+    for (let seed = 1; seed <= 24; seed += 1) {
+      const combined = new Map<number, boolean>();
+      const context: GeneratedHazardStreamContext = {
+        ...createWaveContext(),
+        observeEncounter: ({ kind, patternStartDistance, schedule }) => {
+          if (kind !== 'accepted' || schedule?.status !== 'accepted') return;
+          const pattern = encounters.get(schedule.patternId);
+          // The first peak comes before some themes have an encounter that combines them.
+          if (!pattern || patternStartDistance < 2 * distance) return;
+          if (calculatePacing(patternStartDistance).intensity !== 'high') return;
+          const wave = Math.floor(patternStartDistance / distance);
+          const pair = getWaveIngredients(seed, patternStartDistance);
+          combined.set(
+            wave,
+            (combined.get(wave) ?? false) || combinesWaveIngredients(pattern, pair),
+          );
+        },
+      };
+      let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
+      while (stream.runDistance < 10 * distance) stream = advanceWave(stream, context);
+      for (const [wave, found] of combined) {
+        const theme = getWaveIngredients(seed, (wave + 0.5) * distance).join('+');
+        peaks.set(theme, [...(peaks.get(theme) ?? []), found]);
+      }
+    }
+    expect(peaks.size).toBe(10);
+    for (const [theme, found] of peaks) {
+      expect(found.length, theme).toBeGreaterThanOrEqual(4);
+      expect(found.filter(Boolean).length / found.length, theme).toBeGreaterThanOrEqual(0.7);
+    }
   });
 
   it('knows a way through and out of every encounter at every speed', () => {

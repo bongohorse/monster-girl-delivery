@@ -1,4 +1,7 @@
+import { EventEmitter } from 'node:events';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import type { Time } from 'phaser';
 import { describe, expect, it, vi } from 'vitest';
 import { DISTRICT_LOOKS } from '../../../src/entities/DistrictLooks';
 import {
@@ -21,11 +24,17 @@ import { createDisplayScene, type DisplayObjectFake } from '../../support/Displa
 vi.mock('phaser', () => ({
   Core: { Events: { POST_RENDER: 'postrender' } },
   Input: { Events: { POINTER_DOWN: 'pointerdown' } },
-  Loader: { Events: { FILE_LOAD_ERROR: 'loaderror', PROGRESS: 'progress' } },
+  Loader: {
+    Events: { FILE_LOAD_ERROR: 'loaderror', FILE_PROGRESS: 'fileprogress', PROGRESS: 'progress' },
+  },
   Scale: { Events: { RESIZE: 'resize' } },
   Scene: class {},
   Scenes: { Events: { SHUTDOWN: 'shutdown' } },
 }));
+
+const Clock = createRequire(import.meta.url)('../../../node_modules/phaser/src/time/Clock.js') as {
+  new (scene: { sys: { events: EventEmitter } }): Time.Clock;
+};
 
 /** Records every requested file by its key and, like the engine, skips pictures it already has. */
 const createLoader = (textures: ReadonlySet<string> = new Set()) => {
@@ -45,9 +54,11 @@ const createLoader = (textures: ReadonlySet<string> = new Set()) => {
     files,
     font: vi.fn(add('font')),
     image: vi.fn(add('image')),
+    inflight: new Set<{ xhrLoader: { abort: () => void } }>(),
     list,
     off: vi.fn(),
     on: vi.fn(),
+    queue: new Set<{ onProcessError: () => void }>(),
   };
 };
 
@@ -71,6 +82,7 @@ const createPreloaderHarness = (
   const input = { keyboard: { once: vi.fn() }, once: vi.fn() };
   const start = vi.fn();
   const restart = vi.fn();
+  const time = new Clock({ sys: { events: new EventEmitter() } });
   Object.assign(preloader, {
     ...display.scene,
     cameras,
@@ -84,6 +96,7 @@ const createPreloaderHarness = (
       ...(Reflect.get(display.scene, 'textures') as object),
       exists: (key: string) => textures.has(key),
     },
+    time,
   });
   preloader.init();
   const [frame, fill] = display.objects.filter(({ kind }) => kind === 'rectangle');
@@ -98,6 +111,13 @@ const createPreloaderHarness = (
     }
     load.list.clear();
     preloader.create();
+  };
+  /** Lets this much time pass, with 20 frames a second. */
+  const wait = (seconds: number): void => {
+    for (let frame = 0; frame < seconds * 20; frame += 1) {
+      time.preUpdate();
+      time.update(time.now + 50, 50);
+    }
   };
   return {
     ...display,
@@ -115,6 +135,7 @@ const createPreloaderHarness = (
     scale,
     start,
     textures,
+    wait,
   };
 };
 
@@ -247,6 +268,30 @@ describe('loading scenes', () => {
     expect(load.list.size).toBe(0);
     preloader.create();
     expect(texts()).toEqual([GAME_TEXT.retry]);
+  });
+
+  it('gives up on downloads that hang, but never on a line that still moves', () => {
+    const { load, preloader, wait } = createPreloaderHarness();
+    preloader.preload();
+    const abort = vi.fn();
+    const onProcessError = vi.fn();
+    load.inflight.add({ xhrLoader: { abort } }).add({ xhrLoader: { abort } });
+    load.queue.add({ onProcessError });
+    const hear = (event: string, ...args: unknown[]) =>
+      load.on.mock.calls.find(([name]) => name === event)?.[1](...args);
+    for (let piece = 0; piece < 20; piece += 1) {
+      wait(20);
+      hear('fileprogress', {}, piece / 20);
+    }
+    wait(20);
+    hear('progress', 0.5);
+    wait(20);
+    expect(abort).not.toHaveBeenCalled();
+    expect(onProcessError).not.toHaveBeenCalled();
+
+    wait(15);
+    expect(abort).toHaveBeenCalledTimes(2);
+    expect(onProcessError).toHaveBeenCalledOnce();
   });
 
   it('removes its listeners exactly once on shutdown', () => {

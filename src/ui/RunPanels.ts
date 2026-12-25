@@ -2,6 +2,7 @@ import type { GameObjects, Scene } from 'phaser';
 import type { Song, SoundSet } from '../audio/SoundOptions';
 import type { ViewportSnapshot } from '../core/ViewportService';
 import { ART_LOGO_KEY, ART_UNIT, addArt } from '../entities/GameArt';
+import { LARGEST_SHAKE } from '../game/Stage';
 import type { PrototypeRunResultSnapshot } from '../systems/PrototypeRunResult';
 import { calculateDeliveryReward } from '../systems/PrototypeRunResult';
 import { formatCount, formatMeters, GAME_TEXT } from './GameText';
@@ -303,7 +304,7 @@ export class PausePanel {
 
   constructor(scene: Scene, actions: Readonly<SoundPickerActions>) {
     this.shade = scene.add
-      .rectangle(0, 0, 1, 1, 0x120a24, 0.66)
+      .rectangle(-LARGEST_SHAKE, -LARGEST_SHAKE, 1, 1, 0x120a24, 0.66)
       .setOrigin(0, 0)
       .setDepth(PANEL_DEPTH)
       .setVisible(false);
@@ -353,7 +354,7 @@ export class PausePanel {
   layout(viewport: Readonly<ViewportSnapshot>): void {
     const center = getSafeCenter(viewport);
     this.count.setPosition(center.x, center.y);
-    this.shade.setSize(viewport.width, viewport.height);
+    this.shade.setSize(viewport.width + 2 * LARGEST_SHAKE, viewport.height + 2 * LARGEST_SHAKE);
     this.title.setPosition(center.x, center.y - 142);
     this.sounds.setPosition(center.x, center.y - 62);
     this.prompt.container.setPosition(center.x, center.y + 92);

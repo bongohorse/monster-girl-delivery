@@ -100,3 +100,16 @@ export const evaluateHazardApproachTiming = (
     timeToImpactSeconds,
   });
 };
+
+/**
+ * A frame ends a little after the distance at which an encounter was admitted. The clock of a hazard
+ * starts at the admission, so it does the same at the same place of the run at every frame rate.
+ * Hand-placed hazards have no timing and start where the frame ends.
+ */
+export const getSecondsSinceAdmission = (
+  timing: Readonly<HazardApproachTiming> | undefined,
+  runDistance: number,
+): number =>
+  timing === undefined || timing.scrollSpeed === 0
+    ? 0
+    : Math.max(0, runDistance - timing.observedAtRunDistance) / timing.scrollSpeed;
