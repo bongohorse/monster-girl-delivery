@@ -1,80 +1,26 @@
-import type { Scene } from 'phaser';
 import { describe, expect, it, vi } from 'vitest';
+import { createAppServices } from '../../src/core/AppServices';
 import { ViewportService } from '../../src/core/ViewportService';
 import { DirectorEncounterDiagnostics } from '../../src/devtools/DirectorEncounterDiagnostics';
-import {
-  DIRECTOR_PANEL_VISIBILITY_EVENT,
-  DirectorPanel,
-  fitDirectorDiagnosticLines,
-} from '../../src/devtools/DirectorPanel';
+import { DirectorPanel, fitDirectorDiagnosticLines } from '../../src/devtools/DirectorPanel';
+import { createDirectorResponsiveLayout } from '../../src/devtools/DirectorResponsiveLayout';
 import { createGeneratedHazardStream } from '../../src/generation/GeneratedHazardStream';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/LiveEncounterPolicy';
 import { PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createTelegraphedHazardSimulationState } from '../../src/hazards/TelegraphedHazardSimulation';
-import { InputService } from '../../src/input/InputService';
+import { createStage } from '../support/StageObjectFake';
 
-type Handler = (...args: unknown[]) => void;
-const objectFake = () => {
-  const handlers = new Map<string, Handler>();
-  const object = {
-    handlers,
-    destroy: vi.fn(),
-    disableInteractive: vi.fn(),
-    on: vi.fn((name: string, handler: Handler) => {
-      handlers.set(name, handler);
-      return object;
-    }),
-    setDepth: vi.fn(),
-    setOrigin: vi.fn(),
-    setPosition: vi.fn(),
-    setResolution: vi.fn(),
-    setScrollFactor: vi.fn(),
-    setSize: vi.fn(),
-    setText: vi.fn(),
-    setFixedSize: vi.fn(),
-    setInteractive: vi.fn(),
-    setVisible: vi.fn(),
-  };
-  for (const method of [
-    object.disableInteractive,
-    object.setDepth,
-    object.setOrigin,
-    object.setPosition,
-    object.setResolution,
-    object.setScrollFactor,
-    object.setSize,
-    object.setText,
-    object.setFixedSize,
-    object.setInteractive,
-    object.setVisible,
-  ])
-    method.mockReturnValue(object);
-  return object;
-};
-const setup = () => {
-  const background = objectFake(),
-    text = objectFake(),
-    button = objectFake(),
-    visibilityButton = objectFake();
-  const canvas = new EventTarget();
-  const pageLifecycle = new EventTarget();
-  const events = { on: vi.fn(), off: vi.fn() };
-  const sceneEvents = { emit: vi.fn() };
-  const scene = {
-    add: {
-      rectangle: () => background,
-      text: vi
-        .fn()
-        .mockReturnValueOnce(text)
-        .mockReturnValueOnce(button)
-        .mockReturnValueOnce(visibilityButton),
-    },
-    cameras: { main: { zoom: 2 } },
-    events: sceneEvents,
-    game: { canvas, events },
-  } as unknown as Scene;
-  const input = new InputService();
-  const panel = new DirectorPanel(scene, input, pageLifecycle);
+const EYE = '👁';
+const PAGE = 'M5 ';
+const RESTART = 'Restart same seed';
+const NEW_SEED = 'New random seed';
+
+const setup = (width = 844, height = 390) => {
+  const stage = createStage();
+  const services = createAppServices();
+  const restartSameSeed = vi.fn();
+  const startNewSeed = vi.fn();
+  const panel = new DirectorPanel(stage.scene, services, restartSameSeed, startNewSeed);
   const stream = createGeneratedHazardStream(
     3433278918,
     {
@@ -83,203 +29,170 @@ const setup = () => {
     },
     { baseScrollSpeed: 350 },
   );
-  const viewport = new ViewportService(844, 390).getSnapshot();
-  const refresh = (delta = 16) =>
-    panel.update(
-      delta,
-      viewport,
-      input.getSnapshot(),
-      { paused: false, pauseReasons: [] },
-      stream,
-      createTelegraphedHazardSimulationState(),
-    );
-  const click = (id = 1) => {
-    button.handlers.get('pointerdown')?.({ id }, 0, 0, { stopPropagation: vi.fn() });
-    button.handlers.get('pointerup')?.({ id }, 0, 0, { stopPropagation: vi.fn() });
-  };
-  const clickVisibility = (id = 2) => {
-    visibilityButton.handlers.get('pointerdown')?.({ id }, 0, 0, { stopPropagation: vi.fn() });
-    visibilityButton.handlers.get('pointerup')?.({ id }, 0, 0, { stopPropagation: vi.fn() });
-  };
+  const viewport = new ViewportService(width, height).getSnapshot();
+  const layout = () => panel.layout(createDirectorResponsiveLayout(viewport).diagnostics);
+  layout();
+  const [, , text] = stage.objects;
+  if (!text) throw new Error('Expected the text of the panel.');
   return {
-    panel,
-    input,
-    canvas,
-    pageLifecycle,
-    events,
-    sceneEvents,
-    background,
+    ...stage,
+    input: services.input,
+    layout,
+    refresh: (delta = 16) =>
+      panel.update(delta, viewport, stream, createTelegraphedHazardSimulationState()),
+    restartSameSeed,
+    startNewSeed,
     text,
-    button,
-    visibilityButton,
-    refresh,
-    click,
-    clickVisibility,
-    viewport,
   };
 };
+
 describe('DirectorPanel', () => {
   it('displays authoritative values and gates formatting to 4 Hz and visible pages', () => {
-    const { panel, text, button, visibilityButton, refresh, click, viewport } = setup();
+    const { find, objects, refresh, tap, text } = setup();
     const format = vi.spyOn(DirectorEncounterDiagnostics.prototype, 'lines');
-    panel.layout(viewport);
     refresh();
-    expect(text.setText).toHaveBeenCalledWith(
+    expect(text.label.split('\n')).toEqual(
       expect.arrayContaining(['Seed: 3433278918', 'Applied speed: 350.00', 'Pacing: low / 0']),
     );
-    expect(button.setText).toHaveBeenLastCalledWith('M5 Run 1/8 ›');
-    expect(text.setResolution).toHaveBeenLastCalledWith(2);
-    expect(button.setResolution).toHaveBeenLastCalledWith(2);
-    expect(visibilityButton.setResolution).toHaveBeenLastCalledWith(2);
+    expect(find(PAGE).label).toBe('M5 Run 1/8 ›');
+    // Everything but the background is a text, drawn as sharp as the stage.
+    expect(objects.slice(1).every(({ resolution }) => resolution === 2)).toBe(true);
     refresh(100);
     expect(format).toHaveBeenCalledTimes(1);
     refresh(150);
     expect(format).toHaveBeenCalledTimes(2);
-    for (let i = 0; i < 7; i++) click();
+    for (let i = 0; i < 7; i++) tap(PAGE);
+    expect(text.label).toBe('');
     refresh(1000);
     expect(format).toHaveBeenCalledTimes(2);
-    click();
+    tap(PAGE);
     refresh();
     expect(format).toHaveBeenCalledTimes(3);
     format.mockRestore();
-    panel.destroy();
   });
-  it('collapses and restores the overlay from the eye control without leaking gameplay input', () => {
-    const {
-      panel,
-      input,
-      background,
-      text,
-      button,
-      visibilityButton,
-      sceneEvents,
-      refresh,
-      clickVisibility,
-    } = setup();
+
+  it('collapses and restores everything but the eye without leaking gameplay input', () => {
+    const { find, input, objects, refresh, tap } = setup();
     const format = vi.spyOn(DirectorEncounterDiagnostics.prototype, 'lines');
+    const others = objects.filter((object) => object !== find(EYE));
+    const buttons = [PAGE, RESTART, NEW_SEED].map(find);
 
     refresh();
     expect(format).toHaveBeenCalledTimes(1);
-    clickVisibility();
+    tap(EYE);
     expect(input.getSnapshot().gameplayBlocked).toBe(false);
-    expect(background.setVisible).toHaveBeenLastCalledWith(false);
-    expect(text.setVisible).toHaveBeenLastCalledWith(false);
-    expect(button.setVisible).toHaveBeenLastCalledWith(false);
-    expect(button.disableInteractive).toHaveBeenCalledOnce();
-    expect(sceneEvents.emit).toHaveBeenLastCalledWith(DIRECTOR_PANEL_VISIBILITY_EVENT, false);
+    expect(others.some(({ visible }) => visible)).toBe(false);
+    expect(buttons.some(({ interactive }) => interactive)).toBe(false);
+    expect(find(EYE)).toMatchObject({ interactive: true, visible: true });
 
     refresh(1000);
     expect(format).toHaveBeenCalledTimes(1);
 
-    clickVisibility();
-    expect(background.setVisible).toHaveBeenLastCalledWith(true);
-    expect(text.setVisible).toHaveBeenLastCalledWith(true);
-    expect(button.setVisible).toHaveBeenLastCalledWith(true);
-    expect(button.setInteractive).toHaveBeenCalledTimes(2);
-    expect(sceneEvents.emit).toHaveBeenLastCalledWith(DIRECTOR_PANEL_VISIBILITY_EVENT, true);
+    tap(EYE);
+    expect(others.every(({ visible }) => visible)).toBe(true);
+    expect(buttons.every(({ interactive }) => interactive)).toBe(true);
     refresh();
     expect(format).toHaveBeenCalledTimes(2);
-    expect(visibilityButton.setVisible).not.toHaveBeenCalledWith(false);
-
     format.mockRestore();
-    panel.destroy();
   });
+
   it('blocks thrust and changes pages only for a completed matching pointer', () => {
-    const { panel, input, button, click } = setup();
+    const { find, input, point } = setup();
     input.pressPointer(9, 'touch');
     input.setSpaceHeld(true);
-    const stop = vi.fn();
-    button.handlers.get('pointerdown')?.({ id: 1 }, 0, 0, { stopPropagation: stop });
+    expect(point('pointerdown', PAGE, 1)).toBe(false);
     expect(input.isThrustHeld()).toBe(false);
     expect(input.getSnapshot().gameplayBlocked).toBe(true);
-    button.handlers.get('pointerup')?.({ id: 2 }, 0, 0, { stopPropagation: stop });
+    expect(point('pointerup', PAGE, 2)).toBe(true);
     expect(input.getSnapshot().gameplayBlocked).toBe(true);
-    button.handlers.get('pointerup')?.({ id: 1 }, 0, 0, { stopPropagation: stop });
-    expect(button.setText).toHaveBeenLastCalledWith('M5 Encounters 2/8 ›');
+    expect(point('pointerup', PAGE, 1)).toBe(false);
+    expect(find(PAGE).label).toBe('M5 Encounters 2/8 ›');
     expect(input.isThrustHeld()).toBe(false);
     expect(input.consumePrimaryActionPress()).toBe(false);
-    expect(stop).toHaveBeenCalledTimes(2);
-    click();
-    panel.destroy();
   });
-  it('lets a hold that ends on its buttons end the thrust', () => {
-    const { panel, input, button, visibilityButton } = setup();
-    for (const [id, released] of [button, visibilityButton].entries()) {
-      input.pressPointer(id, 'touch');
-      // Phaser hands a release on to the scene unless a button has stopped it.
-      let stopped = false;
-      const stopPropagation = () => {
-        stopped = true;
-      };
-      released.handlers.get('pointerup')?.({ id }, 0, 0, { stopPropagation });
-      if (!stopped) input.releasePointer(id);
-      expect(input.isThrustHeld()).toBe(false);
-    }
-    panel.destroy();
-  });
-  it('cancels on pointer cancellation, resize, blur, hidden, and pagehide and owns cleanup', () => {
-    const {
-      panel,
-      input,
-      button,
-      visibilityButton,
-      canvas,
-      pageLifecycle,
-      events,
-      viewport,
-      background,
-      text,
-      refresh,
-    } = setup();
-    const press = () =>
-      button.handlers.get('pointerdown')?.({ id: 1 }, 0, 0, { stopPropagation: vi.fn() });
-    const gameEventHandler = (name: string): Handler | undefined =>
-      events.on.mock.calls.find(([eventName]) => eventName === name)?.[1];
 
-    press();
-    canvas.dispatchEvent(new Event('pointercancel'));
-    expect(input.getSnapshot().gameplayBlocked).toBe(false);
-    press();
-    panel.layout(viewport);
-    expect(input.getSnapshot().gameplayBlocked).toBe(false);
-    press();
-    gameEventHandler('blur')?.();
-    expect(input.getSnapshot().gameplayBlocked).toBe(false);
-    press();
-    gameEventHandler('hidden')?.();
-    expect(input.getSnapshot().gameplayBlocked).toBe(false);
-    press();
-    pageLifecycle.dispatchEvent(new Event('pagehide'));
-    expect(input.getSnapshot().gameplayBlocked).toBe(false);
+  it.each([PAGE, EYE, RESTART])('lets a hold that ends on %s end the thrust', (label) => {
+    const { input, point } = setup();
+    input.pressPointer(5, 'touch');
+    // Phaser hands a release on to the scene unless a button has stopped it.
+    if (point('pointerup', label, 5)) input.releasePointer(5);
+    expect(input.isThrustHeld()).toBe(false);
+  });
+
+  it('gives a press up when the finger, the window or the size of the stage changes', () => {
+    const { canvas, find, gameEvents, input, layout, point, restartSameSeed } = setup();
+    for (const cancel of [
+      () => canvas.dispatchEvent(new Event('pointercancel')),
+      () => gameEvents.emit('blur'),
+      () => gameEvents.emit('hidden'),
+      layout,
+    ]) {
+      for (const label of [PAGE, RESTART]) {
+        point('pointerdown', label);
+        expect(input.getSnapshot().gameplayBlocked).toBe(true);
+        cancel();
+        expect(input.getSnapshot().gameplayBlocked).toBe(false);
+        point('pointerup', label);
+      }
+    }
+    expect(find(PAGE).label).toBe('M5 Run 1/8 ›');
+    expect(restartSameSeed).not.toHaveBeenCalled();
     input.pressPointer(7, 'touch');
     expect(input.isThrustHeld()).toBe(true);
-    input.releaseAll();
-    press();
-    panel.destroy();
-    panel.destroy();
-    refresh();
-    expect(input.getSnapshot().gameplayBlocked).toBe(false);
-    expect(events.off).toHaveBeenCalledWith('blur', gameEventHandler('blur'));
-    expect(events.off).toHaveBeenCalledWith('hidden', gameEventHandler('hidden'));
-    expect(visibilityButton.destroy).toHaveBeenCalledOnce();
-    expect(button.destroy).toHaveBeenCalledOnce();
-    expect(text.destroy).toHaveBeenCalledOnce();
-    expect(background.destroy).toHaveBeenCalledOnce();
   });
+
+  it('puts both run buttons side by side at the bottom of the panel', () => {
+    const { find } = setup();
+    expect(find(RESTART)).toMatchObject({ height: 32, width: 164, x: 24, y: 208 });
+    expect(find(NEW_SEED)).toMatchObject({ height: 32, width: 164, x: 196, y: 208 });
+  });
+
+  it('runs each action exactly once on a completed pointer interaction without gameplay leakage', () => {
+    const { input, point, restartSameSeed, startNewSeed } = setup();
+    for (const [label, pointerId] of [
+      [RESTART, 7],
+      [NEW_SEED, 8],
+    ] as const) {
+      input.pressPointer(pointerId, 'touch');
+      point('pointerover', label, pointerId);
+      expect(input.isThrustHeld()).toBe(false);
+      expect(point('pointerdown', label, pointerId)).toBe(false);
+      expect(input.getSnapshot()).toMatchObject({
+        activePointerId: null,
+        gameplayBlocked: true,
+        pointerHeld: false,
+        thrustHeld: false,
+      });
+
+      expect(point('pointerup', label, pointerId)).toBe(false);
+      point('pointerup', label, pointerId);
+      expect(input.getSnapshot().gameplayBlocked).toBe(false);
+      expect(input.isThrustHeld()).toBe(false);
+      expect(input.consumePrimaryActionPress()).toBe(false);
+    }
+    expect(restartSameSeed).toHaveBeenCalledOnce();
+    expect(startNewSeed).toHaveBeenCalledOnce();
+  });
+
+  it('forgets a press that slides off its button', () => {
+    const { input, point, startNewSeed } = setup();
+    point('pointerdown', NEW_SEED, 9);
+    point('pointerout', NEW_SEED, 9);
+    expect(input.getSnapshot().gameplayBlocked).toBe(false);
+    point('pointerup', NEW_SEED, 9);
+    expect(startNewSeed).not.toHaveBeenCalled();
+  });
+
   it.each([
     [640, 360],
     [844, 390],
     [1280, 720],
   ])('keeps eight diagnostic rows inside the existing %s × %s layout', (width, height) => {
-    const { panel, button, text } = setup();
-    const viewport = new ViewportService(width, height).getSnapshot();
-    panel.layout(viewport);
-    const [buttonWidth] = button.setFixedSize.mock.calls[0] ?? [];
+    const { find, text } = setup(width, height);
+    const buttonWidth = find(PAGE).width;
     const rows = fitDirectorDiagnosticLines(Array(8).fill('A'.repeat(100)), buttonWidth);
     expect(rows).toHaveLength(8);
     expect(rows.every((row) => row.length * 6.6 <= buttonWidth)).toBe(true);
-    const y = text.setPosition.mock.calls[0]?.[1];
-    expect(y + 8 * 13).toBeLessThan(208);
-    panel.destroy();
+    expect(text.y + 8 * 13).toBeLessThan(find(RESTART).y);
   });
 });

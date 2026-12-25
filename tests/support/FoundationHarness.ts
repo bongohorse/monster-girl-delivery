@@ -22,6 +22,7 @@ import type { createCourierPresentationFake } from './CourierPresentationFake';
 import { FakeDocument, FakeElement } from './FakeDom';
 import type { FakeEventEmitter } from './FakeEventEmitter';
 import type { createRunShowcaseFake } from './RunShowcaseFake';
+import type { StageObject } from './StageObjectFake';
 
 /** Builds the class of a drawing that only records what the scene asks of it. */
 const drawing = vi.hoisted(
@@ -36,24 +37,7 @@ const drawing = vi.hoisted(
 
 vi.mock('phaser', async () => {
   const { FakeEventEmitter } = await import('./FakeEventEmitter');
-  /** A text the tools write and listen on; everything that only styles it answers with itself. */
-  const createText = (_x: number, _y: number, label: string) => {
-    const state: Record<string, unknown> = { destroyed: false, label };
-    const events = new FakeEventEmitter();
-    const text: unknown = new Proxy(state, {
-      get: (target, name: string) =>
-        name in target
-          ? target[name]
-          : (...args: unknown[]) => {
-              if (name === 'on') events.on(...(args as [string, () => void]));
-              if (name === 'emit') events.emit(...(args as [string]));
-              if (name === 'setText') target.label = args[0];
-              if (name === 'destroy') target.destroyed = true;
-              return text;
-            },
-    });
-    return text;
-  };
+  const { createStageObject } = await import('./StageObjectFake');
   const chain = <Names extends string>(...names: Names[]) => {
     const target = {} as Record<Names, ReturnType<typeof vi.fn>>;
     for (const name of names) target[name] = vi.fn(() => target);
@@ -62,10 +46,10 @@ vi.mock('phaser', async () => {
   class Scene {
     readonly texts: unknown[] = [];
     readonly add = {
-      graphics: () => createText(0, 0, ''),
-      rectangle: () => createText(0, 0, ''),
-      text: (x: number, y: number, label: string) => {
-        const text = createText(x, y, label);
+      graphics: () => createStageObject(),
+      rectangle: () => createStageObject(),
+      text: (_x: number, _y: number, label: string) => {
+        const text = createStageObject(label);
         this.texts.push(text);
         return text;
       },
@@ -75,17 +59,13 @@ vi.mock('phaser', async () => {
       resize: vi.fn(),
     };
     readonly children = { getChildren: () => [] };
-    readonly events = new FakeEventEmitter();
     readonly game = {
-      canvas: { addEventListener: vi.fn(), height: 800, removeEventListener: vi.fn(), width: 400 },
+      canvas: { addEventListener: vi.fn(), height: 800, width: 400 },
       events: new FakeEventEmitter(),
       loop: { setFPSLimit: vi.fn() },
     };
     readonly input = Object.assign(new FakeEventEmitter(), {
-      keyboard: Object.assign(new FakeEventEmitter(), {
-        addCapture: vi.fn(),
-        removeCapture: vi.fn(),
-      }),
+      keyboard: Object.assign(new FakeEventEmitter(), { addCapture: vi.fn() }),
     });
     readonly scale = Object.assign(new FakeEventEmitter(), { height: 800, width: 400, zoom: 1 });
   }
@@ -100,12 +80,11 @@ vi.mock('phaser', async () => {
     },
     Scale: { Events: { RESIZE: 'resize' } },
     Scene,
-    Scenes: { Events: { SHUTDOWN: 'shutdown' } },
   };
 });
 
 vi.mock('../../src/core/PhaserLifecycleAdapter', () => ({
-  PhaserLifecycleAdapter: drawing(() => ({ destroy: vi.fn() })),
+  PhaserLifecycleAdapter: drawing(() => ({})),
 }));
 vi.mock('../../src/entities/CityBackdropPresentation', async () => ({
   CityBackdropPresentation: drawing(
@@ -119,32 +98,28 @@ vi.mock('../../src/entities/PrototypePlayerPresentation', async () => ({
 }));
 vi.mock('../../src/entities/CrashPresentation', () => ({
   CrashPresentation: drawing(() => ({
-    destroy: vi.fn(),
     hide: vi.fn(),
     render: vi.fn(() => false),
   })),
 }));
 vi.mock('../../src/entities/DragonMountPresentation', () => ({
   DragonMountPresentation: drawing(() => ({
-    destroy: vi.fn(),
     getMouth: vi.fn(() => null),
     render: vi.fn(),
     reset: vi.fn(),
   })),
 }));
 vi.mock('../../src/entities/FirstDeliveryPresentation', () => ({
-  FirstDeliveryPresentation: drawing(() => ({ destroy: vi.fn(), render: vi.fn() })),
+  FirstDeliveryPresentation: drawing(() => ({ render: vi.fn() })),
 }));
 vi.mock('../../src/entities/GeneratedCollectiblePresentation', () => ({
   GeneratedCollectiblePresentation: drawing(() => ({
-    destroy: vi.fn(),
     getPresentedCollectibleCount: vi.fn(() => 0),
     sync: vi.fn(),
   })),
 }));
 vi.mock('../../src/entities/GeneratedHazardPresentation', () => ({
   GeneratedHazardPresentation: drawing(() => ({
-    destroy: vi.fn(),
     getLaserPresentationCount: vi.fn(() => 0),
     getNozzles: vi.fn(() => []),
     getPresentedHazardCount: vi.fn(() => 0),
@@ -155,34 +130,27 @@ vi.mock('../../src/entities/GeneratedHazardPresentation', () => ({
 }));
 vi.mock('../../src/entities/PiggyBankPresentation', () => ({
   isBankCoinDrawn: () => true,
-  PiggyBankPresentation: drawing(() => ({ destroy: vi.fn(), render: vi.fn() })),
+  PiggyBankPresentation: drawing(() => ({ render: vi.fn() })),
 }));
 vi.mock('../../src/entities/StreetLifePresentation', () => ({
-  StreetLifePresentation: drawing(() => ({ destroy: vi.fn(), render: vi.fn() })),
+  StreetLifePresentation: drawing(() => ({ render: vi.fn() })),
 }));
 vi.mock('../../src/game/RunShowcase', async () => ({
   RunShowcase: drawing((await import('./RunShowcaseFake')).createRunShowcaseFake),
 }));
-
-interface SceneText {
-  readonly destroyed: boolean;
-  readonly label: string;
-  emit(event: string, ...args: unknown[]): void;
-}
 
 interface SceneFake {
   readonly cameras: {
     readonly main: Record<'setOrigin' | 'setZoom', ReturnType<typeof vi.fn>>;
     readonly resize: ReturnType<typeof vi.fn>;
   };
-  readonly events: FakeEventEmitter;
   readonly game: { readonly loop: { readonly setFPSLimit: ReturnType<typeof vi.fn> } };
   readonly input: FakeEventEmitter & { readonly keyboard: FakeEventEmitter };
   readonly scale: FakeEventEmitter & { zoom: number };
-  readonly texts: ReadonlyArray<SceneText>;
+  readonly texts: ReadonlyArray<StageObject>;
 }
 
-type Drawing = Record<'destroy' | 'render' | 'sync', ReturnType<typeof vi.fn>>;
+type Drawing = Record<'render' | 'sync', ReturnType<typeof vi.fn>>;
 
 /**
  * The real scene after its real `create()`, with Phaser and every drawing replaced by recorders.
@@ -228,6 +196,9 @@ export const createFoundation = ({
     scene,
     services,
     showcase: read<ReturnType<typeof createRunShowcaseFake>>('showcase'),
+    /** A private part of the open Director tools. */
+    readTool: <Value>(name: string): Value =>
+      Reflect.get(read<object>('directorTools'), name) as Value,
     /** Presses a button of the Director panels on the stage. */
     tap: (label: string): void => {
       const button = scene.texts.find((text) => text.label === label);
@@ -254,7 +225,9 @@ export const createFoundation = ({
     collectibles: () =>
       read<ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>>>('collectibleSpawns'),
     manualHazards: () =>
-      read<ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>>('directorManualHazards'),
+      read<{ getSpawns(): ReadonlyArray<Readonly<LogicalHazardSpawnInstance>> }>(
+        'directorHazards',
+      ).getSpawns(),
     retry: () => read<Readonly<PrototypeDeathRetryState>>('deathRetryState'),
     run: () => read<PrototypeRunState>('runState'),
     stream: () => read<Readonly<GeneratedHazardStreamState>>('hazardStream'),

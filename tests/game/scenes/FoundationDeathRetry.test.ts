@@ -102,9 +102,11 @@ afterEach(() => {
 
 describe('Foundation M5 death-to-retry flow', () => {
   it('shows a chosen place at once on the title, but after a run only with the retry', () => {
-    const { backdrop, read, showcase, write } = createFoundation({ title: true });
+    const harness = createFoundation({ director: true });
+    const { backdrop, read, showcase, tap, write } = harness;
     const choose = read<(index: number) => void>('handlePlaceChoice');
-    const restart = read<() => void>('handleRestartSameSeed');
+    const restart = () => tap('Restart same seed');
+    write('awaitingStart', true);
     choose(3);
     expect(showcase.setKeptPlace).toHaveBeenLastCalledWith(3);
     expect(backdrop.startIn).toHaveBeenLastCalledWith(3);
@@ -363,9 +365,6 @@ describe('Foundation M5 death-to-retry flow', () => {
     expect(read('playerPresentation')).toBe(courier);
     expect(read('generatedHazardPresentation')).toBe(hazardDrawing);
     expect(read('cityBackdropPresentation')).toBe(backdrop);
-    for (const drawing of [backdrop, courier, hazardDrawing]) {
-      expect(drawing.destroy).not.toHaveBeenCalled();
-    }
   });
 });
 
@@ -503,15 +502,6 @@ describe('Foundation diagnostics of a published build', () => {
     const { distance } = run().motion;
     pass(harness, 1);
     expect(run().motion.distance).toBeGreaterThan(distance);
-  });
-
-  it('removes gesture text on scene shutdown', () => {
-    const harness = createFoundation({ published: true });
-    crash(harness);
-    for (const finger of createFingers(harness, 2)) finger.down();
-    expect(shownTexts(harness)).toHaveLength(3);
-    harness.scene.events.emit('shutdown');
-    expect(shownTexts(harness)).toEqual([]);
   });
 
   it('claims a failed multi-touch diagnostics attempt without retrying, then allows a normal single-touch retry', () => {

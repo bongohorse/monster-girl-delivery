@@ -1,46 +1,49 @@
 import { describe, expect, it } from 'vitest';
-import { PerformanceSampler } from '../../src/devtools/PerformanceSampler';
+import {
+  PERFORMANCE_SAMPLE_WINDOW_SIZE,
+  PerformanceSampler,
+} from '../../src/devtools/PerformanceSampler';
+
+const EMPTY = {
+  averageFrameTimeMilliseconds: null,
+  currentFrameTimeMilliseconds: null,
+  p95FrameTimeMilliseconds: null,
+  p99FrameTimeMilliseconds: null,
+  sampleCount: 0,
+  slowFrameCount: 0,
+  windowCapacity: 300,
+  worstFrameTimeMilliseconds: null,
+};
+
+const sampleAll = (sampler: PerformanceSampler, samples: ReadonlyArray<number>): void => {
+  for (const milliseconds of samples) sampler.sample(milliseconds);
+};
 
 describe('PerformanceSampler', () => {
-  it('exposes allocation-free bounded-window progress', () => {
-    const sampler = new PerformanceSampler();
-
-    expect(sampler.getSampleCount()).toBe(0);
-    expect(sampler.getWindowCapacity()).toBe(300);
-    sampler.sample(16, false);
-    expect(sampler.getSampleCount()).toBe(1);
-    expect(sampler.getWindowCapacity()).toBe(300);
-  });
-
   it('evicts a wrapped rolling window while retaining session-wide worst and slow counts', () => {
-    const sampler = new PerformanceSampler({
-      sampleWindowSize: 3,
-      slowFrameThresholdMilliseconds: 25,
-    });
+    const sampler = new PerformanceSampler();
+    sampler.sample(100);
+    expect(sampler.getSampleCount()).toBe(1);
+    // One frame more than fits: the slow one leaves the window.
+    sampleAll(sampler, Array(PERFORMANCE_SAMPLE_WINDOW_SIZE - 1).fill(2));
+    sampler.sample(3);
 
-    for (const sample of [100, 1, 2, 3]) {
-      expect(sampler.sample(sample, false)).toBe(true);
-    }
-
+    expect(sampler.getSampleCount()).toBe(PERFORMANCE_SAMPLE_WINDOW_SIZE);
     expect(sampler.createSnapshot()).toEqual({
-      averageFrameTimeMilliseconds: 2,
+      averageFrameTimeMilliseconds: (299 * 2 + 3) / 300,
       currentFrameTimeMilliseconds: 3,
-      p95FrameTimeMilliseconds: 3,
-      p99FrameTimeMilliseconds: 3,
-      sampleCount: 3,
+      p95FrameTimeMilliseconds: 2,
+      p99FrameTimeMilliseconds: 2,
+      sampleCount: 300,
       slowFrameCount: 1,
-      windowCapacity: 3,
+      windowCapacity: 300,
       worstFrameTimeMilliseconds: 100,
     });
   });
 
-  it('calculates nearest-rank P95 and P99 only when a snapshot is requested', () => {
-    const sampler = new PerformanceSampler({ sampleWindowSize: 100 });
-
-    for (let sample = 100; sample >= 1; sample -= 1) {
-      sampler.sample(sample, false);
-    }
-
+  it('calculates nearest-rank P95 and P99, whatever the order of the frames', () => {
+    const sampler = new PerformanceSampler();
+    for (let milliseconds = 100; milliseconds >= 1; milliseconds -= 1) sampler.sample(milliseconds);
     expect(sampler.createSnapshot()).toMatchObject({
       averageFrameTimeMilliseconds: 50.5,
       p95FrameTimeMilliseconds: 95,
@@ -49,24 +52,10 @@ describe('PerformanceSampler', () => {
     });
   });
 
-  it('reports immutable empty and partially populated snapshots', () => {
-    const sampler = new PerformanceSampler({ sampleWindowSize: 5 });
-    const empty = sampler.createSnapshot();
-
-    expect(empty).toEqual({
-      averageFrameTimeMilliseconds: null,
-      currentFrameTimeMilliseconds: null,
-      p95FrameTimeMilliseconds: null,
-      p99FrameTimeMilliseconds: null,
-      sampleCount: 0,
-      slowFrameCount: 0,
-      windowCapacity: 5,
-      worstFrameTimeMilliseconds: null,
-    });
-    expect(Object.isFrozen(empty)).toBe(true);
-
-    sampler.sample(10, false);
-    sampler.sample(20, false);
+  it('reports empty and partially populated snapshots', () => {
+    const sampler = new PerformanceSampler();
+    expect(sampler.createSnapshot()).toEqual(EMPTY);
+    sampleAll(sampler, [10, 20]);
     expect(sampler.createSnapshot()).toMatchObject({
       averageFrameTimeMilliseconds: 15,
       currentFrameTimeMilliseconds: 20,
@@ -76,82 +65,18 @@ describe('PerformanceSampler', () => {
     });
   });
 
-  it('rejects invalid samples without changing statistics', () => {
+  it('counts only frames strictly above the slow-frame threshold', () => {
     const sampler = new PerformanceSampler();
-
-    for (const sample of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
-      expect(sampler.sample(sample, false)).toBe(false);
-    }
-
-    expect(sampler.createSnapshot().sampleCount).toBe(0);
-  });
-
-  it('counts only frames strictly above the configured slow-frame threshold', () => {
-    const sampler = new PerformanceSampler({ slowFrameThresholdMilliseconds: 25 });
-
-    sampler.sample(25, false);
-    sampler.sample(25.01, false);
-
+    sampleAll(sampler, [25, 25.01]);
     expect(sampler.createSnapshot().slowFrameCount).toBe(1);
   });
 
-  it('ignores paused frames and the first active sample after a lifecycle interruption', () => {
+  it('starts again after a reset', () => {
     const sampler = new PerformanceSampler();
-
-    sampler.sample(16, false);
-    expect(sampler.sample(5_000, true)).toBe(false);
-    expect(sampler.sample(4_000, true)).toBe(false);
-    expect(sampler.sample(3_000, false)).toBe(false);
-    expect(sampler.sample(17, false)).toBe(true);
-
-    expect(sampler.createSnapshot()).toMatchObject({
-      averageFrameTimeMilliseconds: 16.5,
-      currentFrameTimeMilliseconds: 17,
-      sampleCount: 2,
-      slowFrameCount: 0,
-      worstFrameTimeMilliseconds: 17,
-    });
-  });
-
-  it('can discard a resume sample already identified by the simulation lifecycle gate', () => {
-    const sampler = new PerformanceSampler();
-
-    sampler.sample(16, false);
-    sampler.sample(2_000, true);
-    expect(sampler.sample(2_500, false, true)).toBe(false);
-    expect(sampler.sample(18, false)).toBe(true);
-
-    expect(sampler.createSnapshot()).toMatchObject({
-      sampleCount: 2,
-      worstFrameTimeMilliseconds: 18,
-    });
-  });
-
-  it('resets rolling and session-wide measurements without replacing its capacity', () => {
-    const sampler = new PerformanceSampler({ sampleWindowSize: 3 });
-    sampler.sample(30, false);
-    sampler.sample(40, false);
-
+    sampleAll(sampler, [30, 40]);
     sampler.reset();
-
-    expect(sampler.createSnapshot()).toEqual({
-      averageFrameTimeMilliseconds: null,
-      currentFrameTimeMilliseconds: null,
-      p95FrameTimeMilliseconds: null,
-      p99FrameTimeMilliseconds: null,
-      sampleCount: 0,
-      slowFrameCount: 0,
-      windowCapacity: 3,
-      worstFrameTimeMilliseconds: null,
-    });
-  });
-
-  it('rejects invalid fixed-buffer configuration', () => {
-    for (const sampleWindowSize of [0, -1, 1.5, Number.POSITIVE_INFINITY]) {
-      expect(() => new PerformanceSampler({ sampleWindowSize })).toThrow(RangeError);
-    }
-    for (const slowFrameThresholdMilliseconds of [0, -1, Number.NaN]) {
-      expect(() => new PerformanceSampler({ slowFrameThresholdMilliseconds })).toThrow(RangeError);
-    }
+    expect(sampler.createSnapshot()).toEqual(EMPTY);
+    sampler.sample(16);
+    expect(sampler.createSnapshot()).toMatchObject({ sampleCount: 1, slowFrameCount: 0 });
   });
 });

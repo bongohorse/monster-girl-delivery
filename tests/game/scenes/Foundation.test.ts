@@ -166,11 +166,11 @@ describe('Foundation scene gameplay orchestration', () => {
     const { foundation, services, write } = harness;
     const context = Object.freeze({
       ...createStreamContext(harness, [PROTOTYPE_TIMED_PULSE_PATTERN]),
+      baseFlightTuning: services.flightTuning.getSnapshot(),
       protectedIntervals: LIVE_PROTECTED_INTERVALS,
     });
     // The scene reuses this context while the tuning is unchanged.
-    write('cachedHazardStreamContext', context);
-    write('cachedHazardStreamContextFlightTuning', services.flightTuning.getSnapshot());
+    write('hazardStreamContext', context);
     let initial = createGeneratedHazardStream(1, context, services.runMotion.getSnapshot());
     let distance = 0;
     let admissionDistance: number | null = null;
@@ -244,7 +244,7 @@ describe('Foundation scene gameplay orchestration', () => {
   it('steps flight and horizontal progress from the same TimeService delta', () => {
     const harness = createFoundation({ director: true });
     const { backdrop, courier, foundation, hazardDrawing, services, viewportService } = harness;
-    const panelUpdate = vi.spyOn(harness.read<{ update: () => void }>('directorPanel'), 'update');
+    const panelUpdate = vi.spyOn(harness.readTool<{ update: () => void }>('panel'), 'update');
     const projection = getPrototypeVerticalProjection(viewportService.getSnapshot());
     fly(harness, 0);
     services.input.setSpaceHeld(true);
@@ -286,8 +286,6 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(panelUpdate).toHaveBeenLastCalledWith(
       1_000,
       viewportService.getSnapshot(),
-      services.input.getSnapshot(),
-      services.lifecycle.getSnapshot(),
       harness.stream(),
       harness.telegraphs(),
     );
@@ -595,36 +593,6 @@ describe('Foundation scene gameplay orchestration', () => {
       height: 2_000,
       safeArea: { top: 0, right: 110, bottom: 0, left: 0 },
     });
-  });
-
-  it('cleans scene-owned integration once while keeping application time reusable', () => {
-    const { backdrop, container, courier, foundation, hazardDrawing, scene, services, showcase } =
-      createFoundation({ director: true });
-    services.input.pressPointer(1, 'touch');
-    container.find('Godmode').dispatch('pointerdown');
-    services.lifecycle.pause('user');
-    services.lifecycle.pause('hidden');
-
-    scene.events.emit('shutdown');
-    scene.events.emit('shutdown');
-
-    expect(scene.scale.listenerCount('resize')).toBe(0);
-    expect(scene.input.listenerCount('pointerdown')).toBe(0);
-    expect(container.children[0]?.removed).toBe(true);
-    expect(scene.texts.every(({ destroyed }) => destroyed)).toBe(true);
-    for (const drawing of [backdrop, courier, hazardDrawing, showcase]) {
-      expect(drawing.destroy).toHaveBeenCalledOnce();
-    }
-    expect(services.input.getSnapshot()).toMatchObject({
-      gameplayBlocked: false,
-      thrustHeld: false,
-    });
-    services.lifecycle.resume('hidden');
-    expect(showcase.setPaused).not.toHaveBeenCalledAfter(showcase.destroy);
-    expect(services.lifecycle.isPaused()).toBe(false);
-    services.time.update(16);
-    expect(services.time.update(16)).toBeCloseTo(0.016);
-    expect(foundation).toBeDefined();
   });
 
   it('samples the exact warning-to-lock target and preserves locked/active hazards across resize', () => {

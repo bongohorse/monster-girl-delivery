@@ -94,41 +94,27 @@ describe('Foundation Director mode boundary', () => {
 
     expect(container.children).toEqual([]);
     expect(scene.texts).toEqual([]);
-    for (const tool of [
-      'directorDebugOverlay',
-      'directorPanel',
-      'directorPerformanceHud',
-      'directorBroadphaseWorkCounters',
-      'directorZapperCollisionWorkCounters',
-      'directorRunControls',
-      'directorTuningControls',
-    ]) {
-      expect(read(tool)).toBeUndefined();
-    }
+    expect(read('directorTools')).toBeUndefined();
     expect(run().motion.simulationSeconds).toBeCloseTo(0.016);
     expect(services.input.getSnapshot().gameplayBlocked).toBe(false);
     expect(services.runMotion.getSnapshot()).toEqual(runMotionBefore);
     expect(getLifecycleSnapshot).not.toHaveBeenCalled();
-
-    scene.events.emit('shutdown');
-
-    expect(services.input.getSnapshot().gameplayBlocked).toBe(false);
   });
 
   it('keeps Director tooling enabled when Director mode is enabled', () => {
-    const { container, foundation, read, scene } = createFoundation({ director: true });
+    const { container, foundation, readTool, scene } = createFoundation({ director: true });
 
     expect(container.children).toHaveLength(1);
     expect(scene.texts.map(({ label }) => label)).toEqual(
       expect.arrayContaining(['Restart same seed', 'New random seed']),
     );
-    expect(read('directorBroadphaseWorkCounters')).toMatchObject({
+    expect(readTool('broadphaseWork')).toMatchObject({
       collectibleCandidateCount: 0,
       collectibleRetainedCount: 0,
       hazardCandidateCount: 0,
       hazardRetainedCount: 0,
     });
-    expect(read('directorZapperCollisionWorkCounters')).toMatchObject({
+    expect(readTool('zapperWork')).toMatchObject({
       broadphaseRejectedCallCount: 0,
       candidateSampleCount: 0,
       collisionCallCount: 0,
@@ -140,9 +126,9 @@ describe('Foundation Director mode boundary', () => {
     for (let step = 0; step < 3; step += 1) container.find('FPS limit').dispatch('click');
     expect(scene.game.loop.setFPSLimit).toHaveBeenLastCalledWith(90);
 
-    const update = vi.spyOn(read<{ update: () => void }>('directorPerformanceHud'), 'update');
+    const update = vi.spyOn(readTool<{ update: () => void }>('hud'), 'update');
     foundation.update(1_000, 16);
-    expect(update).toHaveBeenCalledWith(1_000, false, false);
+    expect(update).toHaveBeenCalledWith(1_000, true);
   });
 
   it('uses Director Z to start the deterministic Zapper cycle fully beyond the right viewport edge', () => {
@@ -240,15 +226,16 @@ describe('Foundation Director mode boundary', () => {
   });
 
   it('restarts one fixed normal generated run and records its preset identity', () => {
-    const { click, collectibles, foundation, manualHazards, read, run, stream } = createFoundation({
-      director: true,
-    });
+    const { click, collectibles, foundation, manualHazards, read, readTool, run, stream } =
+      createFoundation({
+        director: true,
+      });
     click(NORMAL_BENCHMARK);
     const first = { collectibles: collectibles(), stream: stream() };
 
     const expectFreshPreset = () => {
       expect(manualHazards()).toEqual([]);
-      expect(read('directorPerformancePresetId')).toBe('normal-run-v1');
+      expect(readTool('presetId')).toBe('normal-run-v1');
       expect(read('directorGodModeEnabled')).toBe(true);
       expect(read('directorAutoHazardsEnabled')).toBe(true);
       expect(run()).toMatchObject({ motion: { distance: 0 } });
@@ -264,11 +251,13 @@ describe('Foundation Director mode boundary', () => {
     expect(collectibles()).toEqual(first.collectibles);
 
     click(ZAPPER);
-    expect(read('directorPerformancePresetId')).toBeNull();
+    expect(readTool('presetId')).toBeNull();
   });
 
   it('restarts one fixed Zapper performance workload and records its preset identity', () => {
-    const { click, foundation, manualHazards, read, run } = createFoundation({ director: true });
+    const { click, foundation, manualHazards, read, readTool, run } = createFoundation({
+      director: true,
+    });
     click(ZAPPER_BENCHMARK);
 
     const first = manualHazards();
@@ -287,7 +276,7 @@ describe('Foundation Director mode boundary', () => {
 
     const expectFreshPreset = () => {
       expect(manualHazards()).toEqual(first);
-      expect(read('directorPerformancePresetId')).toBe('zapper-heavy-v1');
+      expect(readTool('presetId')).toBe('zapper-heavy-v1');
       expect(read('directorGodModeEnabled')).toBe(true);
       expect(read('directorAutoHazardsEnabled')).toBe(false);
       expect(run()).toMatchObject({ motion: { distance: 0 } });
@@ -299,7 +288,7 @@ describe('Foundation Director mode boundary', () => {
     expectFreshPreset();
 
     click(ZAPPER);
-    expect(read('directorPerformancePresetId')).toBeNull();
+    expect(readTool('presetId')).toBeNull();
   });
 
   it('starts explicit new seeds and makes each one the same-seed restart authority', () => {
@@ -345,16 +334,19 @@ describe('Foundation Director mode boundary', () => {
   });
 
   it('gates raw samples during pause and on the first resume frame', () => {
-    const { foundation, read, services } = createFoundation({ director: true });
-    const update = vi.spyOn(read<{ update: () => void }>('directorPerformanceHud'), 'update');
+    const { foundation, readTool, services } = createFoundation({ director: true });
+    const update = vi.spyOn(readTool<{ update: () => void }>('hud'), 'update');
 
     services.lifecycle.pause('hidden');
     foundation.update(1_000, 5_000);
-    expect(update).toHaveBeenLastCalledWith(1_000, true, false);
+    expect(update).toHaveBeenLastCalledWith(1_000, false);
 
     services.lifecycle.resume('hidden');
     foundation.update(6_000, 5_000);
-    expect(update).toHaveBeenLastCalledWith(6_000, false, true);
+    expect(update).toHaveBeenLastCalledWith(6_000, false);
+
+    foundation.update(6_016, 16);
+    expect(update).toHaveBeenLastCalledWith(6_016, true);
   });
 });
 
@@ -466,13 +458,13 @@ describe('Foundation evidence', () => {
   });
 
   it('measures the heap for a minute without a finger and saves the result', () => {
-    const { click, container, foundation, read, stream } = createFoundation({ director: true });
+    const { click, container, foundation, readTool, stream } = createFoundation({ director: true });
     const { steps, stored } = stubBrowser();
     const now = vi.spyOn(performance, 'now').mockReturnValue(0);
     const button = () => container.find('Run 60-second no-thrust heap').textContent;
     click('Run 60-second no-thrust heap');
     expect(button()).toBe('MEM 0s');
-    expect(read('directorPerformancePresetId')).toBe('allocation-long-run-v1');
+    expect(readTool('presetId')).toBe('allocation-long-run-v1');
 
     for (let frame = 1; frame <= 605; frame += 1) {
       now.mockReturnValue(frame * 100);

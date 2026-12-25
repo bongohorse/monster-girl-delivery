@@ -13,7 +13,7 @@ export interface LifecycleSnapshot {
 /** Coordinates lifecycle state without letting one resume event override another pause reason. */
 export class LifecycleService {
   private readonly pauseReasons = new Set<PauseReason>();
-  private listener: LifecycleListener | null = null;
+  private listener?: LifecycleListener;
 
   constructor(
     private readonly timeService: TimeService,
@@ -21,7 +21,7 @@ export class LifecycleService {
   ) {}
 
   /** One owner, the active scene, may react while the frame loop itself is asleep. */
-  setListener(listener: LifecycleListener | null): void {
+  setListener(listener: LifecycleListener): void {
     this.listener = listener;
   }
 

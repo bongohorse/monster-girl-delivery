@@ -68,11 +68,11 @@ const createStaticSpawn = (
 
 /** A courier who neither rises nor falls, over a course that is laid out by hand. */
 const createCourse = () => {
-  const harness = createFoundation();
-  const { services, stream, write } = harness;
+  const harness = createFoundation({ director: true });
+  const { services, stream, tap, write } = harness;
   services.flightTuning.update({ gravity: 0, thrust: 0, maxFallVelocity: 0, maxRiseVelocity: 0 });
   // The run keeps the tuning it was generated with, so it has to begin again.
-  harness.read<() => void>('handleRestartSameSeed')();
+  tap('Restart same seed');
   const fly = (state: object): void => {
     write('runState', {
       phase: 'running',
@@ -349,7 +349,7 @@ describe('Foundation with a Missile in the air', () => {
     write('hazardStream', { ...stream(), spawns: [missile] });
     write('directorGodModeEnabled', true);
     const drawn = () => hazardDrawing.sync.mock.lastCall?.[0];
-    const retained = () => read('retainedGeneratedTelegraphedHazards');
+    const retained = () => read('retainedTelegraphs');
 
     while (stream().spawns.includes(missile as never)) foundation.update(0, 50);
     expect(retained()).toEqual([missile]);

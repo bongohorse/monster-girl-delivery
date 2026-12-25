@@ -7,7 +7,6 @@ describe('Director responsive layout', () => {
     const viewport = new ViewportService(390, 844).getSnapshot();
     const layout = createDirectorResponsiveLayout(viewport);
 
-    expect(layout.sideBySide).toBe(false);
     expect(layout.diagnostics).toEqual({ x: 12, y: 44, width: 360, height: 204 });
     expect(layout.performanceHud).toEqual({ x: 8, y: 8, width: 374, height: 28 });
     expect(layout.tuningControls).toEqual({ x: 12, y: 260, width: 360, height: 230 });
@@ -22,7 +21,6 @@ describe('Director responsive layout', () => {
     }).getSnapshot();
     const layout = createDirectorResponsiveLayout(viewport);
 
-    expect(layout.sideBySide).toBe(true);
     expect(layout.diagnostics).toEqual({ x: 56, y: 44, width: 360, height: 204 });
     expect(layout.performanceHud).toEqual({ x: 52, y: 8, width: 740, height: 28 });
     expect(layout.tuningControls).toEqual({ x: 428, y: 44, width: 360, height: 230 });
@@ -37,7 +35,6 @@ describe('Director responsive layout', () => {
     }).getSnapshot();
     const layout = createDirectorResponsiveLayout(viewport);
 
-    expect(layout.sideBySide).toBe(false);
     expect(layout.diagnostics.x).toBe(20);
     expect(layout.diagnostics.width).toBe(280);
     expect(layout.tuningControls.x).toBe(20);

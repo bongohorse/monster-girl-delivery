@@ -3,12 +3,7 @@ export const DIAGNOSTICS_REQUIRED_TOUCH_COUNT = 4;
 export const DIAGNOSTICS_JOIN_WINDOW_MILLISECONDS = 1_000;
 export const DIAGNOSTICS_HOLD_MILLISECONDS = 2_000;
 
-interface DiagnosticsStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
-
-export type DiagnosticsGesturePhase =
+type DiagnosticsGesturePhase =
   'idle' | 'joining' | 'holding' | 'failed-await-release' | 'completed-await-release';
 
 export interface DiagnosticsGestureSnapshot {
@@ -16,24 +11,14 @@ export interface DiagnosticsGestureSnapshot {
   readonly touchCount: number;
   readonly joinElapsedMilliseconds: number;
   readonly holdElapsedMilliseconds: number;
-  readonly claimed: boolean;
 }
 
-const readPersistedDiagnosticsEnabled = (storage: DiagnosticsStorage | null): boolean => {
-  if (!storage) return false;
+const readPersistedDiagnosticsEnabled = (): boolean => {
   try {
-    return storage.getItem(DIAGNOSTICS_STORAGE_KEY) === 'true';
+    return window.localStorage.getItem(DIAGNOSTICS_STORAGE_KEY) === 'true';
   } catch {
+    // A locked-down browser refuses even to hand out its storage.
     return false;
-  }
-};
-
-const persistDiagnosticsEnabled = (storage: DiagnosticsStorage | null, enabled: boolean): void => {
-  if (!storage) return;
-  try {
-    storage.setItem(DIAGNOSTICS_STORAGE_KEY, String(enabled));
-  } catch {
-    // Diagnostics remain usable for the current session when storage is unavailable.
   }
 };
 
@@ -41,17 +26,13 @@ const persistDiagnosticsEnabled = (storage: DiagnosticsStorage | null, enabled: 
 export class DiagnosticsAccess {
   private readonly touches = new Set<number>();
   private eligible = false;
-  private enabled: boolean;
+  private enabled = readPersistedDiagnosticsEnabled();
   private claimed = false;
   private phase: DiagnosticsGesturePhase = 'idle';
-  private startedAt: number | null = null;
-  private holdStartedAt: number | null = null;
+  private startedAt = 0;
+  private holdStartedAt = 0;
   private joinElapsed = 0;
   private holdElapsed = 0;
-
-  constructor(private readonly storage: DiagnosticsStorage | null) {
-    this.enabled = readPersistedDiagnosticsEnabled(storage);
-  }
 
   isEnabled(): boolean {
     return this.enabled;
@@ -62,13 +43,12 @@ export class DiagnosticsAccess {
   }
 
   setEligible(eligible: boolean): void {
-    if (this.eligible === eligible) return;
     this.eligible = eligible;
     if (!eligible) this.resetGesture();
   }
 
   pointerDown(pointerId: number, nowMilliseconds: number): void {
-    if (!this.eligible || !Number.isFinite(nowMilliseconds) || this.touches.has(pointerId)) return;
+    if (!this.eligible || this.touches.has(pointerId)) return;
     this.expireJoin(nowMilliseconds);
     if (this.touches.size === 0) {
       this.phase = 'joining';
@@ -81,10 +61,7 @@ export class DiagnosticsAccess {
     if (this.touches.size > DIAGNOSTICS_REQUIRED_TOUCH_COUNT) {
       this.fail();
     } else if (this.touches.size === DIAGNOSTICS_REQUIRED_TOUCH_COUNT) {
-      this.joinElapsed = Math.min(
-        nowMilliseconds - (this.startedAt ?? nowMilliseconds),
-        DIAGNOSTICS_JOIN_WINDOW_MILLISECONDS,
-      );
+      this.joinElapsed = nowMilliseconds - this.startedAt;
       this.phase = 'holding';
       this.holdStartedAt = nowMilliseconds;
     }
@@ -99,13 +76,13 @@ export class DiagnosticsAccess {
     }
   }
 
+  /** Returns the new state of the switch when the hold has just worked. */
   update(nowMilliseconds: number): boolean | null {
-    if (!this.eligible || !Number.isFinite(nowMilliseconds)) return null;
     this.expireJoin(nowMilliseconds);
-    if (this.phase !== 'holding' || this.holdStartedAt === null) return null;
+    if (this.phase !== 'holding') return null;
     this.holdElapsed = Math.min(
       DIAGNOSTICS_HOLD_MILLISECONDS,
-      Math.max(0, nowMilliseconds - this.holdStartedAt),
+      nowMilliseconds - this.holdStartedAt,
     );
     if (this.holdElapsed < DIAGNOSTICS_HOLD_MILLISECONDS) return null;
     this.phase = 'completed-await-release';
@@ -115,37 +92,28 @@ export class DiagnosticsAccess {
   /** Straight switch for a keyboard; touch goes through the hold gesture. */
   toggle(): boolean {
     this.enabled = !this.enabled;
-    persistDiagnosticsEnabled(this.storage, this.enabled);
+    try {
+      window.localStorage.setItem(DIAGNOSTICS_STORAGE_KEY, String(this.enabled));
+    } catch {
+      // Diagnostics remain usable for the current session when storage is unavailable.
+    }
     return this.enabled;
   }
 
   getGestureSnapshot(nowMilliseconds: number): DiagnosticsGestureSnapshot {
     this.expireJoin(nowMilliseconds);
-    const joinElapsedMilliseconds =
-      this.phase === 'joining' && this.startedAt !== null && Number.isFinite(nowMilliseconds)
-        ? Math.min(
-            DIAGNOSTICS_JOIN_WINDOW_MILLISECONDS,
-            Math.max(0, nowMilliseconds - this.startedAt),
-          )
-        : this.joinElapsed;
     return {
       phase: this.phase,
       touchCount: this.touches.size,
-      joinElapsedMilliseconds,
+      joinElapsedMilliseconds:
+        this.phase === 'joining' ? nowMilliseconds - this.startedAt : this.joinElapsed,
       holdElapsedMilliseconds: this.holdElapsed,
-      claimed: this.claimed,
     };
-  }
-
-  resetTransientGesture(): void {
-    this.resetGesture();
   }
 
   private expireJoin(nowMilliseconds: number): void {
     if (
       this.phase === 'joining' &&
-      this.startedAt !== null &&
-      Number.isFinite(nowMilliseconds) &&
       nowMilliseconds - this.startedAt > DIAGNOSTICS_JOIN_WINDOW_MILLISECONDS
     ) {
       this.joinElapsed = DIAGNOSTICS_JOIN_WINDOW_MILLISECONDS;
@@ -155,7 +123,6 @@ export class DiagnosticsAccess {
 
   private fail(): void {
     this.phase = 'failed-await-release';
-    this.holdStartedAt = null;
     this.holdElapsed = 0;
   }
 
@@ -163,8 +130,6 @@ export class DiagnosticsAccess {
     this.touches.clear();
     this.claimed = false;
     this.phase = 'idle';
-    this.startedAt = null;
-    this.holdStartedAt = null;
     this.joinElapsed = 0;
     this.holdElapsed = 0;
   }
