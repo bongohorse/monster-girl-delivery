@@ -44,7 +44,6 @@ import {
   createGeneratedHazardStream,
   type GeneratedHazardMotionSegment,
   type GeneratedHazardStreamState,
-  PROTOTYPE_LIVE_RUN_SEED,
   planGeneratedHazardMotion,
   removeStreamHazards,
 } from '../../generation/GeneratedHazardStream';
@@ -166,7 +165,7 @@ const revealedDeliveryCount = (
   return Math.floor(result.deliveryCount * progress * progress);
 };
 
-const selectNewRunSeed = (currentSeed: number): number => {
+const selectNewRunSeed = (currentSeed?: number): number => {
   const [seed = 0] = globalThis.crypto.getRandomValues(new Uint32Array(1));
   return seed === currentSeed ? (seed + 1) >>> 0 : seed;
 };
@@ -240,7 +239,7 @@ export class Foundation extends Scene {
   // The tools.
   private directorTools?: DirectorTools;
   private diagnostics?: ProductionDiagnostics;
-  private directorHazards = new DirectorHazards(PROTOTYPE_LIVE_RUN_SEED);
+  private directorHazards!: DirectorHazards;
   private directorGodModeEnabled = false;
   private directorAutoHazardsEnabled = true;
   private directorSimulationFrozen = false;
@@ -282,7 +281,7 @@ export class Foundation extends Scene {
     // The tools come before the course, because the panel follows how it is made.
     if (this.diagnostics?.isEnabled()) this.openDirectorTools(true);
     else if (import.meta.env.DEV && this.directorMode) this.openDirectorTools(false);
-    this.startCourse(PROTOTYPE_LIVE_RUN_SEED);
+    this.startCourse(selectNewRunSeed());
 
     this.services.lifecycle.setListener(this.handleLifecycleChange);
     // A page opened in portrait is already paused, before anything listened.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import { TimeService } from '../../src/core/TimeService';
-import { PROTOTYPE_LIVE_RUN_SEED } from '../../src/generation/GeneratedHazardStream';
+import { PROTOTYPE_REFERENCE_RUN_SEED } from '../../src/generation/GeneratedHazardStream';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import {
@@ -200,7 +200,7 @@ describe('geometric hazard archetype', () => {
       const schedule = scheduleNextPattern({
         catalog: [PROTOTYPE_VERTICAL_PATROL_PATTERN],
         patternStartDistance: 2_000,
-        state: createRunGenerationState(PROTOTYPE_LIVE_RUN_SEED),
+        state: createRunGenerationState(PROTOTYPE_REFERENCE_RUN_SEED),
       });
 
       if (schedule.status !== 'accepted' || schedule.patternId !== 'prototype-vertical-patrol') {

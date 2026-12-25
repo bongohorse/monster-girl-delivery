@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { EncounterStreamObservation } from '../../src/generation/EncounterStreamObservation';
 import {
   createGeneratedHazardStream,
-  PROTOTYPE_LIVE_RUN_SEED,
+  PROTOTYPE_REFERENCE_RUN_SEED,
   planGeneratedHazardMotion,
 } from '../../src/generation/GeneratedHazardStream';
 import { createHazardPattern } from '../../src/generation/HazardPattern';
@@ -68,7 +68,7 @@ const REPRESENTATIVE_TRACES: ReadonlyArray<{
     ],
   },
   {
-    seed: PROTOTYPE_LIVE_RUN_SEED,
+    seed: PROTOTYPE_REFERENCE_RUN_SEED,
     normalizedSeed: 3_433_278_918,
     expected: [
       'prototype-corridor at 928',

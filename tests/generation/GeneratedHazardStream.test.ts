@@ -5,8 +5,8 @@ import {
   advanceGeneratedHazardStream,
   clearHazardStream,
   createGeneratedHazardStream,
-  PROTOTYPE_LIVE_RUN_SEED,
   PROTOTYPE_MINIMUM_ADMISSION_DISTANCE,
+  PROTOTYPE_REFERENCE_RUN_SEED,
   planGeneratedHazardMotion,
 } from '../../src/generation/GeneratedHazardStream';
 import { createHazardPattern } from '../../src/generation/HazardPattern';
@@ -25,7 +25,7 @@ const STEADY_CONTEXT = createTestStreamContext(PROTOTYPE_HAZARD_PATTERN_FIXTURES
 });
 
 describe('reserved delivery handoff', () => {
-  it.each([PROTOTYPE_LIVE_RUN_SEED, 'delivery-seed-a', 'delivery-seed-b'])(
+  it.each([PROTOTYPE_REFERENCE_RUN_SEED, 'delivery-seed-a', 'delivery-seed-b'])(
     'keeps the entire approach free of generated hazards for %s',
     (seed) => {
       const protectedInterval = { start: 1_050, end: 2_650 };
@@ -59,7 +59,7 @@ describe('reserved delivery handoff', () => {
     const context = createTestStreamContext(PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG, {
       protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
     });
-    for (const seed of [PROTOTYPE_LIVE_RUN_SEED, 'delivery-seed-a', 'delivery-seed-b']) {
+    for (const seed of [PROTOTYPE_REFERENCE_RUN_SEED, 'delivery-seed-a', 'delivery-seed-b']) {
       let stream = createGeneratedHazardStream(seed, context, TEST_RUN_MOTION);
       for (let distance = 0; distance <= 20_200; distance += 100) {
         stream = advanceGeneratedHazardStream(

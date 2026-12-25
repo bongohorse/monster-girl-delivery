@@ -10,7 +10,7 @@ import * as GeneratedHazardStream from '../../../src/generation/GeneratedHazardS
 import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
-  PROTOTYPE_LIVE_RUN_SEED,
+  PROTOTYPE_REFERENCE_RUN_SEED,
   planGeneratedHazardMotion,
 } from '../../../src/generation/GeneratedHazardStream';
 import type { HazardPattern } from '../../../src/generation/HazardPattern';
@@ -55,7 +55,7 @@ const approachZapper = (harness: FoundationHarness) => {
   const context = createStreamContext(harness, [PROTOTYPE_ZAPPER_PATTERN]);
   const runMotion = harness.services.runMotion.getSnapshot();
   const stream = advanceGeneratedHazardStream(
-    createGeneratedHazardStream(PROTOTYPE_LIVE_RUN_SEED, context, runMotion),
+    createGeneratedHazardStream(PROTOTYPE_REFERENCE_RUN_SEED, context, runMotion),
     800,
     context,
     runMotion,
@@ -80,6 +80,12 @@ afterEach(() => {
 });
 
 describe('Foundation scene gameplay orchestration', () => {
+  it.each([77, 78])('takes random seed %i for the very first course', (courseSeed) => {
+    const { stream } = createFoundation({ courseSeed, title: true });
+
+    expect(stream().generationState.seed).toBe(courseSeed);
+  });
+
   it('picks up the planned parcel through the live simulation and presents the active route', () => {
     const { click, deliveryDrawing, foundation, run, write } = createFoundation({ director: true });
     const route = createFirstDeliveryRoute(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);

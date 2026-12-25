@@ -4,7 +4,7 @@ import { FIRST_DELIVERY_PROTECTED_INTERVALS } from '../../src/generation/FirstDe
 import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
-  PROTOTYPE_LIVE_RUN_SEED,
+  PROTOTYPE_REFERENCE_RUN_SEED,
 } from '../../src/generation/GeneratedHazardStream';
 import { createHazardPattern } from '../../src/generation/HazardPattern';
 import {
@@ -41,7 +41,7 @@ describe('M6 molten spike visual trial', () => {
       protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
     };
     let stream = createGeneratedHazardStream(
-      PROTOTYPE_LIVE_RUN_SEED,
+      PROTOTYPE_REFERENCE_RUN_SEED,
       context,
       PROTOTYPE_RUN_MOTION_DEFAULTS,
     );

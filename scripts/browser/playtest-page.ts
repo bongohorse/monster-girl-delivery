@@ -1,5 +1,7 @@
 import StartGame from '../../src/game/main';
 import { installRenderResolutionController } from '../../src/game/RenderResolution';
+import { PROTOTYPE_REFERENCE_RUN_SEED } from '../../src/generation/GeneratedHazardStream';
+import { normalizeSeed } from '../../src/generation/SeededPrng';
 
 /** What the page tells the start script before it flies. */
 export interface PlaytestStart {
@@ -43,6 +45,10 @@ const reportError = (error: unknown): void => {
 window.addEventListener('error', ({ error, message }) => reportError(error ?? message));
 window.addEventListener('unhandledrejection', ({ reason }) => reportError(reason));
 
+// Every run of the game has a random course. Two versions can only be compared on the same one.
+Object.defineProperty(crypto, 'getRandomValues', {
+  value: (values: Uint32Array) => values.fill(normalizeSeed(PROTOTYPE_REFERENCE_RUN_SEED)),
+});
 const game = StartGame('game-container', { directorMode: false });
 installRenderResolutionController(game, 'game-container');
 const getFlight = () => game.scene.getScene('Foundation') as unknown as FlightProbe;

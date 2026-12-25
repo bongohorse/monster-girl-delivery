@@ -3,7 +3,7 @@ import type { AppServices } from '../core/AppServices';
 import { readSafeAreaInsets, type ViewportSnapshot } from '../core/ViewportService';
 import {
   type GeneratedHazardStreamState,
-  PROTOTYPE_LIVE_RUN_SEED,
+  PROTOTYPE_REFERENCE_RUN_SEED,
 } from '../generation/GeneratedHazardStream';
 import type { SeedInput } from '../generation/SeededPrng';
 import type { TelegraphedHazardSimulationState } from '../hazards/TelegraphedHazardSimulation';
@@ -181,7 +181,7 @@ export class DirectorTools {
   }
 
   private startPreset(id: DirectorPresetId): void {
-    this.run.restart(PROTOTYPE_LIVE_RUN_SEED);
+    this.run.restart(PROTOTYPE_REFERENCE_RUN_SEED);
     if (id === 'zapper-heavy-v1') this.run.spawnHazard('zapper-benchmark');
     this.presetId = id;
     if (id !== 'allocation-long-run-v1') return;
