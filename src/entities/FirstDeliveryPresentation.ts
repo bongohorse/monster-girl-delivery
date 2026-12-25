@@ -87,10 +87,6 @@ class CustomerStop {
   hide(): void {
     for (const image of this.images) image.setVisible(false);
   }
-
-  destroy(): void {
-    for (const image of this.images) image.destroy();
-  }
 }
 
 /**
@@ -190,16 +186,6 @@ export class FirstDeliveryPresentation {
       // Residents are placed by their feet everywhere else.
       .setOrigin(0.5)
       .setPosition(cueX - 4, recipientY);
-  }
-
-  destroy(): void {
-    this.arrow.destroy();
-    this.current.destroy();
-    this.departing.destroy();
-    this.edgeBubble.destroy();
-    this.edgeCue.destroy();
-    this.parcel.destroy();
-    this.parcelGlow.destroy();
   }
 
   /** Keeps the last customer on stage after the authority has already planned the next route. */

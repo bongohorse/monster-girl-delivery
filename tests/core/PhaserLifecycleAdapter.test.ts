@@ -1,8 +1,8 @@
+import { EventEmitter } from 'node:events';
 import type { Game } from 'phaser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAppServices } from '../../src/core/AppServices';
 import { PhaserLifecycleAdapter } from '../../src/core/PhaserLifecycleAdapter';
-import { FakeEventEmitter } from '../support/FakeEventEmitter';
 
 vi.mock('phaser', () => ({
   Core: {
@@ -21,7 +21,7 @@ const installBrowser = ({ hidden = false, portrait = false } = {}) => {
   const page = Object.assign(new EventTarget(), { matchMedia: () => orientation });
   vi.stubGlobal('window', page);
   vi.stubGlobal('document', { hidden });
-  const events = new FakeEventEmitter();
+  const events = new EventEmitter();
   const services = createAppServices();
   new PhaserLifecycleAdapter({ events } as unknown as Game, services.lifecycle);
   return {

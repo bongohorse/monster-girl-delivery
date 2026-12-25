@@ -58,8 +58,4 @@ export class RecordMark {
   hide(): void {
     for (const image of [this.beam, this.foot, this.flag]) image.setVisible(false);
   }
-
-  destroy(): void {
-    for (const image of [this.beam, this.foot, this.flag]) image.destroy();
-  }
 }

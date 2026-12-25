@@ -71,7 +71,6 @@ describe('AudioService', () => {
       audio.setPaused(true);
       audio.setPaused(false);
       audio.play('coin');
-      audio.destroy();
     }
   });
 

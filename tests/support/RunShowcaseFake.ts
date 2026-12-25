@@ -7,7 +7,6 @@ type ShowcaseMethod = Exclude<keyof RunShowcase, symbol>;
 export const createRunShowcaseFake = () =>
   ({
     beginRun: vi.fn<RunShowcase['beginRun']>(),
-    destroy: vi.fn<RunShowcase['destroy']>(),
     endRun: vi.fn<RunShowcase['endRun']>(),
     saveRecord: vi.fn<RunShowcase['saveRecord']>(),
     layout: vi.fn<RunShowcase['layout']>(),

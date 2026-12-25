@@ -71,9 +71,4 @@ export class CrashPresentation {
     this.drop.setVisible(false);
     for (const star of this.stars) star.setVisible(false);
   }
-
-  destroy(): void {
-    this.drop.destroy();
-    for (const star of this.stars) star.destroy();
-  }
 }

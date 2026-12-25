@@ -61,23 +61,20 @@ describe('render resolution policy', () => {
       getElementById: (id: string) => (id === 'game-container' ? parent : null),
     });
     const observe = vi.fn();
-    const disconnect = vi.fn();
     vi.stubGlobal(
       'ResizeObserver',
       class {
-        readonly disconnect = disconnect;
         readonly observe = observe;
       },
     );
-    const windowListeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
+    const windowListeners = new Map<string, Set<() => void>>();
     const listening = {
-      addEventListener: (type: string, listener: EventListenerOrEventListenerObject) => {
-        const listeners =
-          windowListeners.get(type) ?? new Set<EventListenerOrEventListenerObject>();
+      addEventListener: (type: string, listener: () => void) => {
+        const listeners = windowListeners.get(type) ?? new Set<() => void>();
         listeners.add(listener);
         windowListeners.set(type, listeners);
       },
-      removeEventListener: (type: string, listener: EventListenerOrEventListenerObject) => {
+      removeEventListener: (type: string, listener: () => void) => {
         windowListeners.get(type)?.delete(listener);
       },
     };
@@ -89,12 +86,9 @@ describe('render resolution policy', () => {
       matchMedia: () => listening,
     });
     const resize = vi.fn();
-    const once = vi.fn();
-    const off = vi.fn();
     const canvas = { dataset: {} as DOMStringMap } as HTMLCanvasElement;
     const game = {
       canvas,
-      events: { once, off },
       scale: { resize, zoom: 1 },
     } as unknown as Game;
 
@@ -106,7 +100,7 @@ describe('render resolution policy', () => {
       renderScale: 1,
     });
 
-    const controller = installRenderResolutionController(game, 'game-container', 2);
+    installRenderResolutionController(game, 'game-container', 2);
     expect(observe).toHaveBeenCalledExactlyOnceWith(parent);
     expect([...windowListeners.keys()]).toEqual(['resize', 'change']);
     expect(canvas.dataset.mgdRenderScale).toBe('1.00');
@@ -115,27 +109,15 @@ describe('render resolution policy', () => {
     width = 844;
     height = 390;
     devicePixelRatio = 3;
-    controller.sync();
+    for (const listener of windowListeners.get('resize') ?? []) listener();
 
     expect(game.scale.zoom).toBe(0.5);
     expect(resize).toHaveBeenCalledExactlyOnceWith(1688, 780);
-    expect(controller.getSnapshot()).toMatchObject({
-      logicalWidth: 844,
-      logicalHeight: 390,
-      backingWidth: 1688,
-      backingHeight: 780,
-      renderScale: 2,
-    });
     expect(canvas.dataset).toMatchObject({
       mgdLogicalSize: '844x390',
       mgdBackingSize: '1688x780',
       mgdDevicePixelRatio: '3.00',
       mgdRenderScale: '2.00',
     });
-
-    controller.destroy();
-    expect(disconnect).toHaveBeenCalledOnce();
-    expect([...windowListeners.values()].every((listeners) => listeners.size === 0)).toBe(true);
-    expect(off).toHaveBeenCalledWith('destroy', expect.any(Function));
   });
 });

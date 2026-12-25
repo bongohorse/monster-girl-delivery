@@ -101,7 +101,20 @@ export class RunHud {
    */
   setRunning(running: boolean): void {
     this.running = running;
-    for (const object of this.runObjects()) object.setVisible(running);
+    for (const object of [
+      this.best,
+      this.bestIcon,
+      this.coinIcon,
+      this.coins,
+      this.deliveries,
+      this.deliveryIcon,
+      this.distance,
+      this.pauseButton,
+      this.stopIcon,
+      this.stopText,
+    ]) {
+      object.setVisible(running);
+    }
     if (running) this.pauseZone.setInteractive();
     else this.pauseZone.disableInteractive();
     this.offerSound(!running);
@@ -180,28 +193,6 @@ export class RunHud {
       button.setPosition(x, buttonY);
       zone.setPosition(x, buttonY);
     }
-  }
-
-  destroy(): void {
-    this.scene.tweens.killTweensOf([this.coinIcon, this.deliveryIcon]);
-    for (const object of [...this.runObjects(), this.muteButton, this.muteZone, this.pauseZone]) {
-      object.destroy();
-    }
-  }
-
-  private runObjects() {
-    return [
-      this.best,
-      this.bestIcon,
-      this.coinIcon,
-      this.coins,
-      this.deliveries,
-      this.deliveryIcon,
-      this.distance,
-      this.pauseButton,
-      this.stopIcon,
-      this.stopText,
-    ] as const;
   }
 
   private placeDeliveries(y: number): void {

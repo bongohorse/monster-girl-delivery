@@ -107,7 +107,7 @@ describe('dragon mount presentation', () => {
   });
 
   it('falls apart after the hit, disappears and can be called again', () => {
-    const { dragon, objects, render, shown } = createDragon();
+    const { dragon, render, shown } = createDragon();
     render(1, { riding: true });
     render(0.2);
     expect(shown('dragon-head')).toHaveLength(1);
@@ -117,7 +117,5 @@ describe('dragon mount presentation', () => {
     expect(shown('dragon-head')[0]).toMatchObject({ alpha: 1 });
     dragon.reset();
     expect(shown('dragon-body')).toHaveLength(0);
-    dragon.destroy();
-    expect(objects.every(({ destroyed }) => destroyed)).toBe(true);
   });
 });

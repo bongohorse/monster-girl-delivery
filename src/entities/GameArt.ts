@@ -157,6 +157,5 @@ export class ArtPool {
 
   destroy(): void {
     for (const image of this.images) image.destroy();
-    this.images.length = 0;
   }
 }

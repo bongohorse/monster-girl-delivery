@@ -114,12 +114,6 @@ export class PrototypeZapperPresentation {
     this.finish();
   }
 
-  destroy(): void {
-    this.halos.destroy();
-    this.beams.destroy();
-    this.nodes.destroy();
-  }
-
   private begin(): void {
     this.halos.begin();
     this.beams.begin();

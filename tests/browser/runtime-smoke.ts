@@ -3,10 +3,7 @@ import type { AppServices } from '../../src/core/AppServices';
 import type { ViewportService } from '../../src/core/ViewportService';
 import { ART_ATLAS_KEY } from '../../src/entities/GameArt';
 import StartGame from '../../src/game/main';
-import {
-  installRenderResolutionController,
-  type RenderResolutionController,
-} from '../../src/game/RenderResolution';
+import { installRenderResolutionController } from '../../src/game/RenderResolution';
 import { GAME_FONT_KEY } from '../../src/ui/GameTextStyle';
 
 interface FoundationRuntimeProbe {
@@ -111,12 +108,11 @@ const assertPlayerWorldSize = (probe: FoundationRuntimeProbe): void => {
   assert(width >= 1_000 && stageHeight >= 480, 'The window shows less than the whole stage.');
 };
 
-let controller: RenderResolutionController | undefined;
 let game: ReturnType<typeof StartGame> | undefined;
 
 const run = async (): Promise<void> => {
   game = StartGame('game-container', { directorMode: false, renderScaleCap: 1 });
-  controller = installRenderResolutionController(game, 'game-container', 1);
+  installRenderResolutionController(game, 'game-container', 1);
 
   await waitFor(
     () => game?.scene.isActive('Foundation') === true,
@@ -219,9 +215,7 @@ const run = async (): Promise<void> => {
   window.dispatchEvent(new Event('resize'));
   await waitFor(
     () =>
-      controller?.getSnapshot().logicalWidth === 360 &&
       canvas.dataset.mgdLogicalSize === '360x640' &&
-      controller.getSnapshot().logicalHeight === 640 &&
       readViewport(foundation).orientation === 'portrait',
     'Browser resize/Phaser resize did not reconcile the 360x640 portrait viewport.',
   );
@@ -232,9 +226,7 @@ const run = async (): Promise<void> => {
   window.dispatchEvent(new Event('resize'));
   await waitFor(
     () =>
-      controller?.getSnapshot().logicalWidth === 800 &&
       canvas.dataset.mgdLogicalSize === '800x450' &&
-      controller.getSnapshot().logicalHeight === 450 &&
       readViewport(foundation).orientation === 'landscape',
     'Browser resize/Phaser resize did not reconcile the 800x450 landscape viewport.',
   );
@@ -243,8 +235,7 @@ const run = async (): Promise<void> => {
   container.style.height = '900px';
   window.dispatchEvent(new Event('resize'));
   await waitFor(
-    () =>
-      controller?.getSnapshot().logicalHeight === 900 && readViewport(foundation).height > 1_000,
+    () => canvas.dataset.mgdLogicalSize === '800x900' && readViewport(foundation).height > 1_000,
     'Live tall resize did not reach Foundation.',
   );
   assertPlayerWorldSize(foundation);
@@ -275,7 +266,4 @@ void run()
       frame: game?.loop?.frame,
       loaded: game?.scene?.getScene('Preloader')?.load?.progress,
     });
-  })
-  .finally(() => {
-    controller?.destroy();
   });

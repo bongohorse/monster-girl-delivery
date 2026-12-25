@@ -1,3 +1,4 @@
+import type { EventEmitter } from 'node:events';
 import { vi } from 'vitest';
 import { createAppServices } from '../../src/core/AppServices';
 import { ViewportService } from '../../src/core/ViewportService';
@@ -20,7 +21,6 @@ import type { PrototypeRunState } from '../../src/systems/PrototypeRunSimulation
 import type { createCityBackdropFake } from './CityBackdropFake';
 import type { createCourierPresentationFake } from './CourierPresentationFake';
 import { FakeDocument, FakeElement } from './FakeDom';
-import type { FakeEventEmitter } from './FakeEventEmitter';
 import type { createRunShowcaseFake } from './RunShowcaseFake';
 import type { StageObject } from './StageObjectFake';
 
@@ -36,7 +36,7 @@ const drawing = vi.hoisted(
 );
 
 vi.mock('phaser', async () => {
-  const { FakeEventEmitter } = await import('./FakeEventEmitter');
+  const { EventEmitter } = await import('node:events');
   const { createStageObject } = await import('./StageObjectFake');
   const chain = <Names extends string>(...names: Names[]) => {
     const target = {} as Record<Names, ReturnType<typeof vi.fn>>;
@@ -61,13 +61,13 @@ vi.mock('phaser', async () => {
     readonly children = { getChildren: () => [] };
     readonly game = {
       canvas: { addEventListener: vi.fn(), height: 800, width: 400 },
-      events: new FakeEventEmitter(),
+      events: new EventEmitter(),
       loop: { setFPSLimit: vi.fn() },
     };
-    readonly input = Object.assign(new FakeEventEmitter(), {
-      keyboard: Object.assign(new FakeEventEmitter(), { addCapture: vi.fn() }),
+    readonly input = Object.assign(new EventEmitter(), {
+      keyboard: Object.assign(new EventEmitter(), { addCapture: vi.fn() }),
     });
-    readonly scale = Object.assign(new FakeEventEmitter(), { height: 800, width: 400, zoom: 1 });
+    readonly scale = Object.assign(new EventEmitter(), { height: 800, width: 400, zoom: 1 });
   }
   return {
     Input: {
@@ -145,8 +145,8 @@ interface SceneFake {
     readonly resize: ReturnType<typeof vi.fn>;
   };
   readonly game: { readonly loop: { readonly setFPSLimit: ReturnType<typeof vi.fn> } };
-  readonly input: FakeEventEmitter & { readonly keyboard: FakeEventEmitter };
-  readonly scale: FakeEventEmitter & { zoom: number };
+  readonly input: EventEmitter & { readonly keyboard: EventEmitter };
+  readonly scale: EventEmitter & { zoom: number };
   readonly texts: ReadonlyArray<StageObject>;
 }
 
@@ -168,7 +168,7 @@ export const createFoundation = ({
   vi.stubGlobal('document', {
     getElementById: (id: string) => (id === 'game-container' ? container : null),
   });
-  vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn() });
+  vi.stubGlobal('window', { addEventListener: vi.fn() });
   if (published) vi.stubEnv('DEV', false);
   const foundation = new Foundation(services, director);
   const read = <Value>(name: string): Value => Reflect.get(foundation, name) as Value;

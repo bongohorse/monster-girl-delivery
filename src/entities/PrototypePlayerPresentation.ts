@@ -220,10 +220,6 @@ export class PrototypePlayerPresentation {
     this.container.setAlpha(dimmed ? 0.45 : 1);
   }
 
-  destroy(): void {
-    this.container.destroy();
-  }
-
   private resolvePose(): Readonly<CourierPose> {
     if (this.hitSeconds >= 0) {
       return resolveHitPose(

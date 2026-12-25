@@ -121,11 +121,6 @@ export class GeneratedCollectiblePresentation {
     return this.presented.length;
   }
 
-  destroy(): void {
-    for (const image of [...this.pool, ...this.idleCatches]) image.destroy();
-    for (const { image } of this.catches) image.destroy();
-  }
-
   /** Coins that were on screen a moment ago and now belong to her start their short flight. */
   private catchCollected(consumedCollectibleIds: ReadonlyArray<string>, distance: number): void {
     const consumed = new Set(consumedCollectibleIds);

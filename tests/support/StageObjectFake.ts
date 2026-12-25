@@ -1,5 +1,5 @@
+import { EventEmitter } from 'node:events';
 import type { Scene } from 'phaser';
-import { FakeEventEmitter } from './FakeEventEmitter';
 
 export interface StageObject {
   readonly destroyed: boolean;
@@ -16,7 +16,7 @@ export interface StageObject {
 
 /** A text or a box of the Director tools: it keeps what it shows and answers to its listeners. */
 export const createStageObject = (label = ''): StageObject => {
-  const events = new FakeEventEmitter();
+  const events = new EventEmitter();
   const state: Record<string, unknown> = {
     destroyed: false,
     height: 0,
@@ -64,7 +64,7 @@ export const createStage = () => {
     return object;
   };
   const canvas = new EventTarget();
-  const gameEvents = new FakeEventEmitter();
+  const gameEvents = new EventEmitter();
   const find = (label: string): StageObject => {
     const found = objects.find((object) => object.label.startsWith(label));
     if (!found) throw new Error(`Nothing on the stage says "${label}".`);

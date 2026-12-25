@@ -39,10 +39,6 @@ export class FakeElement {
     this.listeners.set(type, handlers);
   }
 
-  removeEventListener(type: string, handler: FakeEventHandler): void {
-    this.listeners.get(type)?.delete(handler);
-  }
-
   setAttribute(name: string, value: string): void {
     this.attributes.set(name, value);
   }
