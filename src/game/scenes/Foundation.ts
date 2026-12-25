@@ -920,6 +920,8 @@ export class Foundation extends Scene {
       return;
     }
 
+    // The system took the touch away, for example for an edge swipe. That is no wish to fly again.
+    if (pointer.wasCanceled) this.diagnosticsTouchRetryPending = false;
     this.diagnosticsAccess?.pointerUp(pointer.id);
     this.renderDiagnosticsGesture();
   };
@@ -2273,8 +2275,9 @@ export class Foundation extends Scene {
         return;
       }
     }
-    // Every further interruption ends a count that is already running.
+    // Every further interruption ends a count that is already running and a retry that is pending.
     this.resumeBeats = null;
+    if (paused) this.diagnosticsTouchRetryPending = false;
     this.services.audio.setPaused(paused);
     this.showcase?.setPaused(running && this.services.lifecycle.isPausedBy('user'));
   };
