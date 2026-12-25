@@ -32,13 +32,9 @@ import {
   getEncounterRestSeconds,
   PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
 } from '../../src/generation/LiveEncounterPolicy';
-import { LIVE_PROTECTED_INTERVALS } from '../../src/generation/LiveProtectedIntervals';
 import { PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG } from '../../src/generation/M6MoltenSpikeTrial';
 import { getLogicalHazardSpawnIdentity } from '../../src/generation/PatternSpawnScheduler';
-import {
-  PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-  validatePattern,
-} from '../../src/generation/PatternValidator';
+import { validatePattern } from '../../src/generation/PatternValidator';
 import { combinesWaveIngredients, getWaveIngredients } from '../../src/generation/WaveIngredients';
 import { calculatePacing, PROTOTYPE_PACING_CONFIG } from '../../src/pacing/PacingSystem';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
@@ -52,20 +48,17 @@ import {
   runLiveBot,
   TABLET_VIEWPORT,
 } from '../support/LiveRunBotHarness';
+import { LIVE_STREAM_CONTEXT } from '../support/TestStreamContext';
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
 
 const createWaveContext = (
   onAccepted: (patternId: string) => void = () => {},
 ): GeneratedHazardStreamContext => ({
-  baseFlightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-  catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
-  policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-  protectedIntervals: LIVE_PROTECTED_INTERVALS,
+  ...LIVE_STREAM_CONTEXT,
   observeEncounter: ({ kind, schedule }) => {
     if (kind === 'accepted' && schedule?.status === 'accepted') onAccepted(schedule.patternId);
   },
-  reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
 });
 
 const WAVE_STEP = 60;
@@ -341,8 +334,7 @@ describe('Endless delivery waves', () => {
   });
 
   it('knows a way through and out of every encounter at every speed', () => {
-    const { flightState, playerExtents } = PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
-    const constraints = PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS;
+    const { flightState } = PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
     for (const { flightTuning, speed } of TIERS) {
       const start = 0.6 * speed;
       const blocked = stretchEncounterCatalog(
@@ -355,8 +347,8 @@ describe('Endless delivery waves', () => {
             pattern,
             start,
             speed,
-            { flightState, flightTuning, playerExtents },
-            constraints,
+            flightTuning,
+            [],
           ) === null,
       );
       expect(blocked.map(({ id }) => id)).toEqual([]);
@@ -397,7 +389,6 @@ describe('Endless delivery waves', () => {
   });
 
   it('counts no encounter as more simultaneous danger than its own pacing allows', () => {
-    const { playerExtents } = PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
     const { hardLimits } = PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG.readability;
     for (const pattern of PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG) {
       const { lethalWindows } = createLiveEncounterReadabilityReservation(
@@ -406,7 +397,6 @@ describe('Endless delivery waves', () => {
         1_000,
         0,
         PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed,
-        playerExtents,
       );
       const busiest = Math.max(
         ...lethalWindows.map(

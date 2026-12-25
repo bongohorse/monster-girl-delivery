@@ -7,7 +7,6 @@ import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
   type GeneratedHazardStreamContext,
-  PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
   planGeneratedHazardMotion,
 } from '../../src/generation/GeneratedHazardStream';
 
@@ -15,7 +14,6 @@ import {
   type LogicalHazardSpawnInstance,
   scheduleNextPattern,
 } from '../../src/generation/PatternSpawnScheduler';
-import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from '../../src/generation/PatternValidator';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import {
   createTelegraphedHazardSimulationState,
@@ -43,16 +41,43 @@ import {
   PROTOTYPE_TIMED_PULSE_PATTERN,
   PROTOTYPE_ZAPPER_PATTERN,
 } from '../support/HazardPatternSamples';
-import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
-import {
-  TEST_FLIGHT_TUNING,
-  TEST_REACHABILITY_CONTEXT,
-  TEST_RUN_MOTION,
-} from '../support/SimulationTuning';
+import { TEST_FLIGHT_TUNING, TEST_RUN_MOTION } from '../support/SimulationTuning';
+import { createSteadyPolicyConfig, createTestStreamContext } from '../support/TestStreamContext';
 
 const SCHEDULE_ENTRIES = Object.entries(STANDARD_FRAME_SCHEDULES);
 const FLOATING_POINT_TOLERANCE = 1e-9;
 const EPSILON = 1e-12;
+
+/** Drives the stream frame by frame in the order of the Foundation scene. */
+const runGeneratedStream = (
+  seed: string,
+  context: Readonly<GeneratedHazardStreamContext>,
+  schedule: FrameSchedule,
+  totalDuration: number,
+) => {
+  let stream = createGeneratedHazardStream(seed, context, TEST_RUN_MOTION);
+  let elapsed = 0;
+  for (let stepIndex = 0; elapsed < totalDuration - EPSILON; stepIndex += 1) {
+    const delta = Math.min(schedule.getNextDelta(elapsed, stepIndex), totalDuration - elapsed);
+    stream = advanceGeneratedHazardStream(
+      stream,
+      stream.runDistance,
+      context,
+      TEST_RUN_MOTION,
+      0,
+      false,
+    );
+    const plan = planGeneratedHazardMotion(stream, context, TEST_RUN_MOTION, delta);
+    stream = advanceGeneratedHazardStream(
+      plan.stream,
+      plan.stream.runDistance,
+      context,
+      TEST_RUN_MOTION,
+    );
+    elapsed += delta;
+  }
+  return { distance: stream.runDistance, elapsed, stream };
+};
 
 const FLIGHT_BOUNDS: Readonly<VerticalFlightBounds> = Object.freeze({
   ceilingY: 28,
@@ -461,53 +486,18 @@ describe('system frame partition evidence', () => {
 
   describe('authority 2: generated hazard stream & PRNG state across schedules', () => {
     it('produces identical PRNG state, pattern sequence, and spawn geometry in contiguous stream across all 6 schedules in sampled scenario', () => {
-      const legacyContext: GeneratedHazardStreamContext = Object.freeze({
-        catalog: PROTOTYPE_HAZARD_PATTERN_FIXTURES,
-        config: PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
+      const context = createTestStreamContext(PROTOTYPE_HAZARD_PATTERN_FIXTURES, {
+        policy: createSteadyPolicyConfig('high'),
       });
 
       const seed = 'm3-contiguous-stream-seed';
-      const totalDuration = 8.5; // reaches distance 2975 logical distance units at 350 px/s
-      const runMotion = TEST_RUN_MOTION;
-
-      const runLegacyStream = (schedule: FrameSchedule) => {
-        let stream = createGeneratedHazardStream(seed, legacyContext, runMotion);
-        let elapsed = 0;
-        let distance = 0;
-        let stepIndex = 0;
-
-        while (elapsed < totalDuration - EPSILON) {
-          const nominalDelta = schedule.getNextDelta(elapsed, stepIndex);
-          stepIndex += 1;
-          const delta = Math.min(nominalDelta, totalDuration - elapsed);
-
-          stream = advanceGeneratedHazardStream(
-            stream,
-            distance,
-            legacyContext,
-            runMotion,
-            0,
-            false,
-          );
-
-          distance += stream.schedulingWindow.scrollSpeed * delta;
-          elapsed += delta;
-
-          stream = advanceGeneratedHazardStream(
-            stream,
-            distance,
-            legacyContext,
-            runMotion,
-            delta,
-            true,
-          );
-        }
-
-        return { distance, elapsed, stream };
-      };
+      const totalDuration = 13.5; // reaches distance 4725 logical distance units at 350 px/s
 
       const results = Object.fromEntries(
-        SCHEDULE_ENTRIES.map(([name, schedule]) => [name, runLegacyStream(schedule)]),
+        SCHEDULE_ENTRIES.map(([name, schedule]) => [
+          name,
+          runGeneratedStream(seed, context, schedule, totalDuration),
+        ]),
       );
 
       const baseline = results['60hz'];
@@ -556,61 +546,21 @@ describe('system frame partition evidence', () => {
       }
     });
 
-    it('produces identical PRNG state, pattern sequence, and exact spawn/cursor placement across all 6 schedules under policy mode', () => {
+    it('produces identical PRNG state, pattern sequence, and exact spawn/cursor placement across all 6 schedules from the first boundary on', () => {
       // The opening breather must advance the cursor to the exact LOW boundary at 1600 without
       // consuming RNG. The current tier-0 Zapper is intentionally the single simple live hazard
       // eligible there, so this isolates policy-boundary recovery and seeded scheduling from the
       // broader catalog's challenge gating.
-      const policyContext: GeneratedHazardStreamContext = Object.freeze({
-        catalog: Object.freeze([PROTOTYPE_ZAPPER_PATTERN]),
-        config: PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
-        policy: M5_POLICY_CONFIG,
-        reachability: TEST_REACHABILITY_CONTEXT,
-        constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-      });
+      const context = createTestStreamContext([PROTOTYPE_ZAPPER_PATTERN]);
 
       const seed = 'm4-cross-partition-generation-seed';
       const totalDuration = 4.4; // the look-ahead still ends inside the first LOW beat
-      const runMotion = TEST_RUN_MOTION;
-
-      const runPolicyStream = (schedule: FrameSchedule) => {
-        let stream = createGeneratedHazardStream(seed, policyContext, runMotion);
-        let elapsed = 0;
-        let distance = 0;
-        let stepIndex = 0;
-
-        while (elapsed < totalDuration - EPSILON) {
-          const nominalDelta = schedule.getNextDelta(elapsed, stepIndex);
-          stepIndex += 1;
-          const delta = Math.min(nominalDelta, totalDuration - elapsed);
-
-          stream = advanceGeneratedHazardStream(
-            stream,
-            distance,
-            policyContext,
-            runMotion,
-            0,
-            false,
-          );
-
-          distance += stream.schedulingWindow.scrollSpeed * delta;
-          elapsed += delta;
-
-          stream = advanceGeneratedHazardStream(
-            stream,
-            distance,
-            policyContext,
-            runMotion,
-            delta,
-            true,
-          );
-        }
-
-        return { distance, elapsed, stream };
-      };
 
       const results = Object.fromEntries(
-        SCHEDULE_ENTRIES.map(([name, schedule]) => [name, runPolicyStream(schedule)]),
+        SCHEDULE_ENTRIES.map(([name, schedule]) => [
+          name,
+          runGeneratedStream(seed, context, schedule, totalDuration),
+        ]),
       );
 
       const baseline = results['60hz'];
@@ -656,7 +606,7 @@ describe('system frame partition evidence', () => {
       // Concrete placement proves the no-content breather handed off at exactly 1600.
       const authoredEntry = stretchEncounterCatalog(
         [PROTOTYPE_ZAPPER_PATTERN],
-        getEncounterStretch(runMotion.baseScrollSpeed),
+        getEncounterStretch(TEST_RUN_MOTION.baseScrollSpeed),
       )[0]?.entries[0];
       if (!authoredEntry) {
         throw new Error('Expected the tier-0 Zapper fixture to contain one entry.');
@@ -676,65 +626,24 @@ describe('system frame partition evidence', () => {
 
   describe('authority 3: integrated difficulty and pacing snapshots across schedules', () => {
     it('maintains identical difficulty tier and pacing phase snapshots in the live stream across all 6 schedules', () => {
-      const context: GeneratedHazardStreamContext = Object.freeze({
-        catalog: PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
-        config: PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
-        policy: M5_POLICY_CONFIG,
-        reachability: TEST_REACHABILITY_CONTEXT,
-        constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-      });
-
+      const context = createTestStreamContext(PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES);
       const totalDuration = 9; // crosses the new tier-1 boundary at 3000 logical distance units
-      const runMotion = TEST_RUN_MOTION;
-
-      const runToFinish = (schedule: FrameSchedule) => {
-        let stream = createGeneratedHazardStream('policy-snapshot-seed', context, runMotion);
-        let elapsed = 0;
-        let distance = 0;
-        let stepIndex = 0;
-
-        while (elapsed < totalDuration - EPSILON) {
-          const nominalDelta = schedule.getNextDelta(elapsed, stepIndex);
-          stepIndex += 1;
-          const delta = Math.min(nominalDelta, totalDuration - elapsed);
-
-          stream = advanceGeneratedHazardStream(stream, distance, context, runMotion, 0, false);
-          const motionPlan = planGeneratedHazardMotion(stream, context, runMotion, delta);
-          distance = motionPlan.endRunDistance;
-          elapsed += delta;
-          stream = advanceGeneratedHazardStream(
-            motionPlan.stream,
-            distance,
-            context,
-            runMotion,
-            0,
-            true,
-          );
-        }
-
-        return stream.policy;
-      };
 
       const results = Object.fromEntries(
-        SCHEDULE_ENTRIES.map(([name, schedule]) => [name, runToFinish(schedule)]),
+        SCHEDULE_ENTRIES.map(([name, schedule]) => [
+          name,
+          runGeneratedStream('policy-snapshot-seed', context, schedule, totalDuration).stream,
+        ]),
       );
 
       const baseline = results['60hz'];
-      expect(baseline).not.toBeNull();
-      expect(baseline?.difficulty.tierIndex).toBe(1); // successfully crossed into tier 1
+      expect(baseline.policy.difficulty.tierIndex).toBe(1); // successfully crossed into tier 1
 
-      const baselineDistance = baseline?.difficulty.runDistance;
-      expect(baselineDistance).toBeDefined();
-
-      for (const [_name, policy] of Object.entries(results)) {
-        expect(policy).not.toBeNull();
-        expect(policy?.difficulty.tierIndex).toBe(baseline?.difficulty.tierIndex);
-        if (baselineDistance !== undefined) {
-          expect(policy?.difficulty.runDistance).toBeCloseTo(baselineDistance, 9);
-        }
-        expect(policy?.pacing.intensity).toBe(baseline?.pacing.intensity);
-        expect(policy?.pacing.phaseIndex).toBe(baseline?.pacing.phaseIndex);
-        expect(policy?.pacing.phaseEndDistance).toBe(baseline?.pacing.phaseEndDistance);
+      for (const { policy, runDistance } of Object.values(results)) {
+        expect(runDistance).toBeCloseTo(baseline.runDistance, 9);
+        expect(policy.difficulty.tierIndex).toBe(baseline.policy.difficulty.tierIndex);
+        expect(policy.pacing.intensity).toBe(baseline.policy.pacing.intensity);
+        expect(policy.pacing.phaseEndDistance).toBe(baseline.policy.pacing.phaseEndDistance);
       }
     });
   });

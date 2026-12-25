@@ -9,7 +9,6 @@ import {
   PROTOTYPE_LIVE_RUN_SEED,
 } from '../../../src/generation/GeneratedHazardStream';
 import { evaluateHazardApproachTiming } from '../../../src/generation/HazardApproachTiming';
-import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../../src/generation/LiveEncounterPolicy';
 import {
   getLogicalHazardSpawnIdentity,
   type LogicalHazardSpawnInstance,
@@ -33,8 +32,8 @@ import { createPrototypeRunResultSnapshot } from '../../../src/systems/Prototype
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
 import { createCityBackdropFake } from '../../support/CityBackdropFake';
 import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
-import { LIVE_HAZARD_CONTENT } from '../../support/LiveHazardContent';
 import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
+import { LIVE_STREAM_CONTEXT } from '../../support/TestStreamContext';
 
 vi.mock('phaser', () => ({
   Scale: { Events: { RESIZE: 'resize' } },
@@ -131,14 +130,9 @@ describe('Foundation M5 retry state isolation', () => {
     const services = createAppServices();
     const foundation = new Foundation(services, false);
     const viewportService = new ViewportService(400, 800);
-    const verticalDomain = LIVE_HAZARD_CONTENT;
     const generatedStream = createGeneratedHazardStream(
       PROTOTYPE_LIVE_RUN_SEED,
-      Object.freeze({
-        catalog: verticalDomain.catalog,
-        constraints: verticalDomain.constraints,
-        policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-      }),
+      LIVE_STREAM_CONTEXT,
       services.runMotion.getSnapshot(),
     );
     const oldStaticSpawn = createSpawn(

@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import { FIRST_DELIVERY_PROTECTED_INTERVALS } from '../../src/generation/FirstDeliveryRoute';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
   PROTOTYPE_LIVE_RUN_SEED,
 } from '../../src/generation/GeneratedHazardStream';
 import { createHazardPattern } from '../../src/generation/HazardPattern';
-import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/LiveEncounterPolicy';
 import {
   M6_MOLTEN_SPIKE_TRIAL,
   PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
@@ -17,6 +15,7 @@ import {
   PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
   validatePattern,
 } from '../../src/generation/PatternValidator';
+import { LIVE_STREAM_CONTEXT } from '../support/TestStreamContext';
 
 describe('M6 molten spike visual trial', () => {
   it('has one fair, static live encounter with a lower coin route', () => {
@@ -38,9 +37,7 @@ describe('M6 molten spike visual trial', () => {
 
   it('is actually accepted into the seeded AUTO run outside delivery safe approaches', () => {
     const context = {
-      catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
-      policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-      reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+      ...LIVE_STREAM_CONTEXT,
       protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
     };
     let stream = createGeneratedHazardStream(
@@ -66,9 +63,7 @@ describe('M6 molten spike visual trial', () => {
     const constraints = PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS;
     const collect = () => {
       const context = {
-        catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
-        policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-        reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+        ...LIVE_STREAM_CONTEXT,
         protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
       };
       const spikes = new Map<string, { top: number; bottom: number }>();

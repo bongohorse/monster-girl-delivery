@@ -1,9 +1,10 @@
 import type { FlightTuningValues } from '../config/FlightTuningConfig';
 import type { RunMotionValues } from '../config/RunMotionConfig';
 import {
-  calculateDifficulty,
   createDifficultyReactionTimeConstraint,
+  type DifficultySnapshot,
   scaleFlightTuningForDifficulty,
+  scaleRunMotionForDifficulty,
 } from '../difficulty/DifficultySystem';
 import { BEHIND_COURIER_DISTANCE } from '../game/PrototypeFlightLayout';
 import { isTelegraphedHazardBehavior } from '../hazards/HazardArchetype';
@@ -12,22 +13,16 @@ import { createEncounterReadabilityBudgetState } from './EncounterReadabilityBud
 import type { EncounterStreamObservation } from './EncounterStreamObservation';
 import { createEncounterExitStateEnvelope, placeBeams } from './EncounterTransitionValidator';
 import { getEncounterStretch, stretchEncounterCatalog } from './EncounterVariants';
-import {
-  type PatternReachabilityContext,
-  PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
-} from './FlightReachability';
+import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from './FlightReachability';
 import {
   createHazardReactionWindow,
   evaluateHazardApproachTiming,
   type HazardApproachTiming,
-  type HazardReactionTimeConstraint,
   type HazardReactionWindow,
-  PROTOTYPE_HAZARD_REACTION_TIME_CONSTRAINT,
 } from './HazardApproachTiming';
 import type { HazardPattern } from './HazardPattern';
 import {
   createLiveEncounterPolicyState,
-  createLiveEncounterTransitionContext,
   deriveLiveEncounterExitEnvelope,
   evaluateLiveEncounterReadability,
   getEncounterRestSeconds,
@@ -35,42 +30,18 @@ import {
   type LiveEncounterPolicyState,
   rebaseLiveEncounterExitEnvelope,
   recordAcceptedLiveEncounter,
-  scaleLiveEncounterRunMotion,
   selectAdmissibleEncounters,
   selectLiveEncounterCandidates,
   stepLiveEncounterPolicyState,
 } from './LiveEncounterPolicy';
 import { selectMoltenSpikeHeightCatalog } from './M6MoltenSpikeTrial';
-import {
-  type LogicalHazardSpawnInstance,
-  PROTOTYPE_MAX_PATTERN_CANDIDATE_ATTEMPTS,
-  scheduleNextPattern,
-} from './PatternSpawnScheduler';
-import {
-  type PatternValidationConstraints,
-  PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-} from './PatternValidator';
+import { type LogicalHazardSpawnInstance, scheduleNextPattern } from './PatternSpawnScheduler';
+import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from './PatternValidator';
 import { createRunGenerationState, type RunGenerationState } from './RunGenerationState';
 import type { SeedInput } from './SeededPrng';
 
-export interface GeneratedHazardStreamConfig {
-  readonly maxCandidateAttempts: number;
-  readonly reactionTime: Readonly<HazardReactionTimeConstraint>;
-  readonly retainBehindDistance: number;
-}
-
-/** Prototype values; the scheduling horizon is derived from time and authoritative run speed. */
-export const PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG: Readonly<GeneratedHazardStreamConfig> =
-  Object.freeze({
-    maxCandidateAttempts: PROTOTYPE_MAX_PATTERN_CANDIDATE_ATTEMPTS,
-    reactionTime: PROTOTYPE_HAZARD_REACTION_TIME_CONSTRAINT,
-    retainBehindDistance: BEHIND_COURIER_DISTANCE,
-  });
-
 /** Initial prototype live seed exposed by development-only Director diagnostics/restart tooling. */
 export const PROTOTYPE_LIVE_RUN_SEED: SeedInput = 'm3-live-run';
-
-export type GeneratedHazardStreamStatus = 'active' | 'exhausted';
 
 export interface GeneratedHazardSpawnInstance extends LogicalHazardSpawnInstance {
   /** Immutable timing snapshot from when this logical hazard was accepted into the live stream. */
@@ -80,50 +51,25 @@ export interface GeneratedHazardSpawnInstance extends LogicalHazardSpawnInstance
 export interface GeneratedHazardStreamState {
   readonly generationState: Readonly<RunGenerationState>;
   readonly nextPatternStartDistance: number;
-  /** Present only when the integrated M4 encounter policy is enabled by the stream context. */
-  readonly policy: Readonly<LiveEncounterPolicyState> | null;
+  readonly policy: Readonly<LiveEncounterPolicyState>;
   readonly runDistance: number;
   readonly scheduledPatternCount: number;
-  /** Latest time-derived scheduling horizon, suitable for later Director diagnostics. */
+  /** Applied speed and the reaction time it has to leave. */
   readonly schedulingWindow: Readonly<HazardReactionWindow>;
   readonly spawns: ReadonlyArray<Readonly<GeneratedHazardSpawnInstance>>;
-  readonly status: GeneratedHazardStreamStatus;
 }
 
 export interface GeneratedHazardStreamContext {
   /** Development observers receive existing decision evidence; absent in production. */
   readonly observeEncounter?: (observation: Readonly<EncounterStreamObservation>) => void;
   readonly catalog: ReadonlyArray<Readonly<HazardPattern>>;
-  /** Inclusive run-distance interval reserved for a delivery approach. No pattern may reach it. */
-  readonly protectedInterval?: Readonly<{ start: number; end: number; repeatDistance?: number }>;
-  /** Separate recurring reservations allow ordinary encounters between pickup and handoff. */
-  readonly protectedIntervals?: ReadonlyArray<
+  /** Inclusive run-distance intervals kept free for the approach of a delivery or another guest. */
+  readonly protectedIntervals: ReadonlyArray<
     Readonly<{ start: number; end: number; repeatDistance?: number }>
   >;
-  readonly config?: Readonly<GeneratedHazardStreamConfig>;
-  readonly constraints?: Readonly<PatternValidationConstraints>;
-  /**
-   * Director/base tuning before difficulty scaling. Policy mode derives effective flight authority
-   * from this value; reachability may temporarily carry retained active tuning during motion planning.
-   */
-  readonly baseFlightTuning?: Readonly<FlightTuningValues>;
-  /** Presence enables the integrated difficulty, pacing, variety, transition, and budget policy. */
-  readonly policy?: Readonly<LiveEncounterPolicyConfig>;
-  /** Representative logical flight state/tuning; reaction time comes from the scheduling window. */
-  readonly reachability?: Readonly<
-    Omit<PatternReachabilityContext, 'availableReactionTimeSeconds'>
-  >;
-}
-
-export type HazardSpeedChangeStatus = 'applied' | 'deferred';
-
-/** Structured transition-time decision for gameplay and later Director diagnostics. */
-export interface HazardSpeedChangeResolution {
-  readonly appliedScrollSpeed: number;
-  readonly limitingTargetRunDistance: number | null;
-  readonly maximumSafeScrollSpeed: number | null;
-  readonly requestedScrollSpeed: number;
-  readonly status: HazardSpeedChangeStatus;
+  /** Director tuning before difficulty scaling. */
+  readonly baseFlightTuning: Readonly<FlightTuningValues>;
+  readonly policy: Readonly<LiveEncounterPolicyConfig>;
 }
 
 const MAX_PATTERNS_PER_ADVANCE = 64;
@@ -140,13 +86,10 @@ interface ProtectedPatternWindow {
  * fits completely is offered, so a short encounter may still use the space a long one could not.
  */
 const resolveProtectedPatternWindow = (
-  context: Readonly<GeneratedHazardStreamContext>,
+  intervals: GeneratedHazardStreamContext['protectedIntervals'],
   nextPatternStartDistance: number,
-  catalog = context.catalog,
+  catalog: ReadonlyArray<Readonly<HazardPattern>>,
 ): Readonly<ProtectedPatternWindow> => {
-  const intervals =
-    context.protectedIntervals ??
-    (context.protectedInterval === undefined ? [] : [context.protectedInterval]);
   if (intervals.length === 0) {
     return { afterProtection: null, maximumRunLength: Number.POSITIVE_INFINITY };
   }
@@ -196,19 +139,12 @@ const filterPatternsBeforeProtection = (
     ? catalog
     : catalog.filter((pattern) => pattern.runLength < protectedWindow.maximumRunLength);
 
+/** The exit of an encounter lies behind its last hazard, so nothing is ahead once this is false. */
 const hasPendingPolicyContent = (
-  state: Readonly<GeneratedHazardStreamState>,
+  policy: Readonly<LiveEncounterPolicyState>,
   runDistance: number,
 ): boolean =>
-  state.policy !== null &&
-  (state.policy.readability.reservations.length > 0 ||
-    runDistance < state.policy.exitEnvelope.runDistance);
-
-const getBaseFlightTuning = (
-  context: Readonly<GeneratedHazardStreamContext>,
-): Readonly<FlightTuningValues> =>
-  context.baseFlightTuning ??
-  (context.reachability ?? PROTOTYPE_PATTERN_REACHABILITY_CONTEXT).flightTuning;
+  policy.readability.reservations.length > 0 || runDistance < policy.exitEnvelope.runDistance;
 
 const flightTuningChanged = (
   state: Readonly<LiveEncounterPolicyState>,
@@ -216,7 +152,7 @@ const flightTuningChanged = (
 ): boolean => {
   // Compare against the one scaling authority. Re-deriving its multipliers here once drifted from the
   // softened M5 coupling, which reported a permanent change and starved every run past tier zero.
-  const expected = scaleFlightTuningForDifficulty(getBaseFlightTuning(context), state.difficulty);
+  const expected = scaleFlightTuningForDifficulty(context.baseFlightTuning, state.difficulty);
   return (
     state.flightTuning.gravity !== expected.gravity ||
     state.flightTuning.thrust !== expected.thrust ||
@@ -225,43 +161,11 @@ const flightTuningChanged = (
   );
 };
 
-const assertValidConfig = (config: Readonly<GeneratedHazardStreamConfig>): void => {
-  if (!Number.isFinite(config.retainBehindDistance) || config.retainBehindDistance < 0) {
-    throw new RangeError('Hazard stream retention distance must be non-negative and finite.');
-  }
-
-  if (!Number.isSafeInteger(config.maxCandidateAttempts) || config.maxCandidateAttempts <= 0) {
-    throw new RangeError('Hazard stream maxCandidateAttempts must be a positive safe integer.');
-  }
-};
-
 const assertValidRunDistance = (runDistance: number): void => {
   if (!Number.isFinite(runDistance) || runDistance < 0) {
     throw new RangeError('Hazard stream runDistance must be a non-negative finite number.');
   }
 };
-
-const getReactionTimeConstraint = (
-  context: Readonly<GeneratedHazardStreamContext>,
-  runDistance: number,
-): Readonly<HazardReactionTimeConstraint> => {
-  if (context.policy === undefined) {
-    return (context.config ?? PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG).reactionTime;
-  }
-
-  return createDifficultyReactionTimeConstraint(
-    calculateDifficulty(runDistance, context.policy.difficulty),
-  );
-};
-
-const getRequestedRunMotion = (
-  context: Readonly<GeneratedHazardStreamContext>,
-  runDistance: number,
-  runMotion: Readonly<RunMotionValues>,
-): Readonly<RunMotionValues> =>
-  context.policy === undefined
-    ? runMotion
-    : scaleLiveEncounterRunMotion(runMotion, runDistance, context.policy);
 
 /**
  * Content is admitted at least this far ahead, whatever the reaction time asks for. It lies beyond
@@ -293,78 +197,14 @@ const getAdmissionDistance = (
   schedulingWindow: Readonly<HazardReactionWindow>,
 ): number => nextPatternStartDistance - getAdmissionLead(schedulingWindow);
 
-/**
- * Resolves a requested speed against immutable future hazard targets at the transition instant.
- * Legacy decreases apply immediately; increases must preserve every future reaction window.
- * Policy mode additionally holds either direction until accepted policy content has cleared.
- */
-export const resolveHazardSafeSpeedChange = (
-  state: Readonly<GeneratedHazardStreamState>,
-  runDistance: number,
-  context: Readonly<GeneratedHazardStreamContext>,
-  requestedRunMotion: Readonly<RunMotionValues>,
-): Readonly<HazardSpeedChangeResolution> => {
-  assertValidRunDistance(runDistance);
-
-  if (runDistance < state.runDistance) {
-    throw new RangeError('Hazard speed resolution cannot observe runDistance moving backward.');
-  }
-
-  const config = context.config ?? PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG;
-  assertValidConfig(config);
-  const policyRequestedRunMotion = getRequestedRunMotion(context, runDistance, requestedRunMotion);
-  const requestedWindow = createHazardReactionWindow(
-    policyRequestedRunMotion,
-    getReactionTimeConstraint(context, runDistance),
+const createSchedulingWindow = (
+  scrollSpeed: number,
+  difficulty: Readonly<DifficultySnapshot>,
+): Readonly<HazardReactionWindow> =>
+  createHazardReactionWindow(
+    { baseScrollSpeed: scrollSpeed },
+    createDifficultyReactionTimeConstraint(difficulty),
   );
-  const futureSpawns = state.spawns.filter(
-    (spawn) => spawn.approachTiming.targetRunDistance >= runDistance,
-  );
-  const limitingTargetRunDistance = futureSpawns.reduce<number | null>((nearest, spawn) => {
-    const { targetRunDistance } = spawn.approachTiming;
-
-    if (nearest !== null && targetRunDistance >= nearest) {
-      return nearest;
-    }
-
-    return targetRunDistance;
-  }, null);
-  const maximumSafeScrollSpeed =
-    limitingTargetRunDistance === null
-      ? null
-      : (limitingTargetRunDistance - runDistance) / requestedWindow.minimumReactionTimeSeconds;
-
-  if (maximumSafeScrollSpeed !== null && !Number.isFinite(maximumSafeScrollSpeed)) {
-    throw new RangeError('Maximum safe hazard scroll speed must remain finite.');
-  }
-
-  const increaseRequested = requestedWindow.scrollSpeed > state.schedulingWindow.scrollSpeed;
-  const increaseIsSafe =
-    !increaseRequested ||
-    futureSpawns.every(
-      (spawn) =>
-        evaluateHazardApproachTiming(
-          spawn.approachTiming.targetRunDistance,
-          runDistance,
-          requestedWindow,
-        ).meetsMinimumReactionTime,
-    );
-  const status: HazardSpeedChangeStatus =
-    (increaseRequested && !increaseIsSafe) ||
-    (requestedWindow.scrollSpeed !== state.schedulingWindow.scrollSpeed &&
-      hasPendingPolicyContent(state, runDistance))
-      ? 'deferred'
-      : 'applied';
-
-  return Object.freeze({
-    appliedScrollSpeed:
-      status === 'applied' ? requestedWindow.scrollSpeed : state.schedulingWindow.scrollSpeed,
-    limitingTargetRunDistance,
-    maximumSafeScrollSpeed,
-    requestedScrollSpeed: requestedWindow.scrollSpeed,
-    status,
-  });
-};
 
 const freezeState = (state: GeneratedHazardStreamState): Readonly<GeneratedHazardStreamState> =>
   Object.freeze({
@@ -398,108 +238,17 @@ const retainGeneratedHazardSpawns = (
   return retained ?? spawns;
 };
 
-const fillLegacySpawnWindow = (
-  state: Readonly<GeneratedHazardStreamState>,
-  context: Readonly<GeneratedHazardStreamContext>,
-  runDistance: number,
-  schedulingWindow: Readonly<HazardReactionWindow>,
-): Readonly<GeneratedHazardStreamState> => {
-  const config = context.config ?? PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG;
-  const constraints = context.constraints ?? PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS;
-  const reachabilitySource = context.reachability ?? PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
-  const reachability = Object.freeze({
-    availableReactionTimeSeconds: schedulingWindow.minimumReactionTimeSeconds,
-    flightState: reachabilitySource.flightState,
-    flightTuning: reachabilitySource.flightTuning,
-    playerExtents: reachabilitySource.playerExtents,
-  });
-  const retainedSpawns = retainGeneratedHazardSpawns(
-    state.spawns,
-    runDistance - config.retainBehindDistance,
-  );
-  let nextSpawns: Array<Readonly<GeneratedHazardSpawnInstance>> | undefined;
-  let generationState = state.generationState;
-  let nextPatternStartDistance = state.nextPatternStartDistance;
-  let scheduledPatternCount = state.scheduledPatternCount;
-  let status = state.status;
-  let patternsScheduledThisAdvance = 0;
-
-  while (
-    status === 'active' &&
-    getAdmissionDistance(nextPatternStartDistance, schedulingWindow) <= runDistance
-  ) {
-    const protectedWindow = resolveProtectedPatternWindow(context, nextPatternStartDistance);
-    if (protectedWindow.afterProtection !== null) {
-      nextPatternStartDistance = protectedWindow.afterProtection;
-      continue;
-    }
-    if (patternsScheduledThisAdvance >= MAX_PATTERNS_PER_ADVANCE) {
-      throw new RangeError('Hazard stream advance exceeded its bounded pattern scheduling limit.');
-    }
-
-    const schedule = scheduleNextPattern({
-      catalog: filterPatternsBeforeProtection(context.catalog, protectedWindow),
-      constraints,
-      maxCandidateAttempts: config.maxCandidateAttempts,
-      patternStartDistance: nextPatternStartDistance,
-      reachability,
-      state: generationState,
-    });
-    generationState = schedule.state;
-    patternsScheduledThisAdvance += 1;
-
-    if (schedule.status === 'exhausted') {
-      status = 'exhausted';
-      break;
-    }
-
-    nextSpawns ??= [...retainedSpawns];
-    nextSpawns.push(
-      ...schedule.spawns.map((spawn) =>
-        Object.freeze({
-          ...spawn,
-          approachTiming: evaluateHazardApproachTiming(
-            Math.max(0, spawn.runDistance - PROTOTYPE_PLAYER_COLLISION_EXTENTS.right),
-            runDistance,
-            schedulingWindow,
-          ),
-        }),
-      ),
-    );
-    nextPatternStartDistance = schedule.nextPatternStartDistance;
-    scheduledPatternCount += 1;
-  }
-
-  return freezeState({
-    generationState,
-    nextPatternStartDistance,
-    policy: state.policy,
-    runDistance,
-    scheduledPatternCount,
-    schedulingWindow,
-    spawns: nextSpawns ?? retainedSpawns,
-    status,
-  });
-};
-
-const fillPolicySpawnWindow = (
+const fillSpawnWindow = (
   state: Readonly<GeneratedHazardStreamState>,
   context: Readonly<GeneratedHazardStreamContext>,
   runDistance: number,
   schedulingWindow: Readonly<HazardReactionWindow>,
 ): Readonly<GeneratedHazardStreamState> => {
   const policyConfig = context.policy;
-  const initialPolicyState = state.policy;
-  if (policyConfig === undefined || initialPolicyState === null) {
-    throw new TypeError('Live encounter policy config and state must be enabled together.');
-  }
-
-  const config = context.config ?? PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG;
-  const baseConstraints = context.constraints ?? PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS;
-  const reachabilitySource = context.reachability ?? PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
+  const { flightTuning } = state.policy;
   const retainedSpawns = retainGeneratedHazardSpawns(
     state.spawns,
-    runDistance - config.retainBehindDistance,
+    runDistance - BEHIND_COURIER_DISTANCE,
   );
   // A faster run gets the same encounters with more room between their hazards.
   const catalog = stretchEncounterCatalog(
@@ -510,25 +259,16 @@ const fillPolicySpawnWindow = (
   const windowEnd = getPatternSchedulingBoundary(runDistance, schedulingWindow);
   let generationState = state.generationState;
   let nextPatternStartDistance = state.nextPatternStartDistance;
-  let policyState = initialPolicyState;
-  const activeReachabilitySource = Object.freeze({
-    ...reachabilitySource,
-    flightTuning: initialPolicyState.flightTuning,
-  });
+  let policyState = state.policy;
   let scheduledPatternCount = state.scheduledPatternCount;
-  const status = state.status;
   let policyIterations = 0;
   // Encounters without a known way out from here. Another one takes their place at once, because
   // looking again further on would leave a hole of several seconds in the run.
   const withoutExit = new Set<string>();
 
-  while (
-    status === 'active' &&
-    schedulingWindow.scrollSpeed > 0 &&
-    getAdmissionDistance(nextPatternStartDistance, schedulingWindow) <= runDistance
-  ) {
+  while (getAdmissionDistance(nextPatternStartDistance, schedulingWindow) <= runDistance) {
     const protectedWindow = resolveProtectedPatternWindow(
-      context,
+      context.protectedIntervals,
       nextPatternStartDistance,
       catalog,
     );
@@ -545,7 +285,7 @@ const fillPolicySpawnWindow = (
       filterPatternsBeforeProtection(catalog, protectedWindow).filter(
         ({ id }) => !withoutExit.has(id),
       ),
-      baseConstraints,
+      PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
       generationState.prngState,
     );
     const selection = selectLiveEncounterCandidates(
@@ -553,7 +293,6 @@ const fillPolicySpawnWindow = (
       nextPatternStartDistance,
       policyState,
       policyConfig,
-      baseConstraints,
       generationState,
     );
     const evaluateCatalog = (catalog: ReadonlyArray<Readonly<HazardPattern>>) =>
@@ -565,7 +304,6 @@ const fillPolicySpawnWindow = (
         nextPatternStartDistance,
         runDistance,
         schedulingWindow.scrollSpeed,
-        reachabilitySource.playerExtents,
         policyConfig,
       );
     const primaryEvaluations = evaluateCatalog(selection.primaryCatalog);
@@ -601,7 +339,6 @@ const fillPolicySpawnWindow = (
         nextPatternStartDistance,
         runDistance,
         schedulingWindow.scrollSpeed,
-        reachabilitySource.playerExtents,
         selection.constraints,
       );
     const availablePrimary = selectAdmissible(primaryEvaluations);
@@ -621,16 +358,16 @@ const fillPolicySpawnWindow = (
     }
 
     const reachability = Object.freeze({
+      ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
       availableReactionTimeSeconds: selection.difficulty.minimumReactionTimeSeconds,
-      flightState: activeReachabilitySource.flightState,
-      flightTuning: activeReachabilitySource.flightTuning,
-      playerExtents: activeReachabilitySource.playerExtents,
+      flightTuning,
     });
-    const transition = createLiveEncounterTransitionContext(
-      policyState,
-      activeReachabilitySource,
-      schedulingWindow.scrollSpeed,
-    );
+    const transition = Object.freeze({
+      exitEnvelope: policyState.exitEnvelope,
+      flightTuning,
+      playerExtents: PROTOTYPE_PLAYER_COLLISION_EXTENTS,
+      scrollSpeed: schedulingWindow.scrollSpeed,
+    });
     let acceptedSchedule: ReturnType<typeof scheduleNextPattern> | null = null;
     let fallbackUsed = selection.variety.fallbackUsed;
 
@@ -641,7 +378,6 @@ const fillPolicySpawnWindow = (
       const schedule = scheduleNextPattern({
         catalog: evaluations.map((evaluation) => evaluation.pattern),
         constraints: selection.constraints,
-        maxCandidateAttempts: config.maxCandidateAttempts,
         patternStartDistance: nextPatternStartDistance,
         reachability,
         state: generationState,
@@ -676,12 +412,7 @@ const fillPolicySpawnWindow = (
 
     const beams = [
       ...policyState.beams,
-      ...placeBeams(
-        acceptedEvaluation.pattern,
-        runDistance,
-        schedulingWindow.scrollSpeed,
-        reachabilitySource.playerExtents,
-      ),
+      ...placeBeams(acceptedEvaluation.pattern, runDistance, schedulingWindow.scrollSpeed),
     ];
     const nextStartDistance =
       acceptedSchedule.nextPatternStartDistance +
@@ -691,19 +422,16 @@ const fillPolicySpawnWindow = (
       acceptedEvaluation.pattern,
       nextPatternStartDistance,
       schedulingWindow.scrollSpeed,
-      activeReachabilitySource,
-      selection.constraints,
+      flightTuning,
       beams,
     );
     // The pilot is free during the rest, so the next encounter may count on a fresh approach.
     const exitEnvelope =
       clearedEnvelope &&
       rebaseLiveEncounterExitEnvelope(
-        { beams, exitEnvelope: clearedEnvelope, flightTuning: policyState.flightTuning },
+        { beams, exitEnvelope: clearedEnvelope, flightTuning },
         nextStartDistance,
         schedulingWindow.scrollSpeed,
-        activeReachabilitySource,
-        baseConstraints,
       );
     if (exitEnvelope === null) {
       context.observeEncounter?.({
@@ -770,7 +498,6 @@ const fillPolicySpawnWindow = (
     scheduledPatternCount,
     schedulingWindow,
     spawns: nextSpawns ?? retainedSpawns,
-    status,
   });
 };
 
@@ -783,18 +510,15 @@ const reopenStream = (
   freezeState({
     ...state,
     nextPatternStartDistance: reopensAt,
-    policy:
-      state.policy === null
-        ? null
-        : Object.freeze({
-            ...state.policy,
-            exitEnvelope: createEncounterExitStateEnvelope({
-              runDistance: reopensAt,
-              states: state.policy.exitEnvelope.states,
-            }),
-            beams: Object.freeze([]),
-            readability: createEncounterReadabilityBudgetState(),
-          }),
+    policy: Object.freeze({
+      ...state.policy,
+      exitEnvelope: createEncounterExitStateEnvelope({
+        runDistance: reopensAt,
+        states: state.policy.exitEnvelope.states,
+      }),
+      beams: Object.freeze([]),
+      readability: createEncounterReadabilityBudgetState(),
+    }),
     spawns,
   });
 
@@ -826,7 +550,6 @@ export const removeStreamHazards = (
   if (clearDistance === null) return freezeState({ ...state, spawns });
   const reopensAt = getPatternSchedulingBoundary(clearDistance, state.schedulingWindow);
   if (
-    state.policy === null ||
     reopensAt >= state.nextPatternStartDistance ||
     spawns.some(({ hitbox }) => hitbox.right > clearDistance)
   ) {
@@ -835,42 +558,17 @@ export const removeStreamHazards = (
   return reopenStream(state, spawns, reopensAt);
 };
 
-const fillSpawnWindow = (
-  state: Readonly<GeneratedHazardStreamState>,
-  context: Readonly<GeneratedHazardStreamContext>,
-  runDistance: number,
-  schedulingWindow: Readonly<HazardReactionWindow>,
-): Readonly<GeneratedHazardStreamState> =>
-  state.policy === null
-    ? fillLegacySpawnWindow(state, context, runDistance, schedulingWindow)
-    : fillPolicySpawnWindow(state, context, runDistance, schedulingWindow);
 /** Creates and pre-fills the first deterministic logical spawn window for a run. */
 export const createGeneratedHazardStream = (
   seed: SeedInput,
   context: Readonly<GeneratedHazardStreamContext>,
   runMotion: Readonly<RunMotionValues>,
 ): Readonly<GeneratedHazardStreamState> => {
-  const config = context.config ?? PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG;
-  assertValidConfig(config);
-  const reachabilitySource = context.reachability ?? PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
-  const schedulingWindow = createHazardReactionWindow(
-    getRequestedRunMotion(context, 0, runMotion),
-    getReactionTimeConstraint(context, 0),
+  const policy = createLiveEncounterPolicyState(0, context.baseFlightTuning, context.policy);
+  const schedulingWindow = createSchedulingWindow(
+    scaleRunMotionForDifficulty(runMotion, policy.difficulty).baseScrollSpeed,
+    policy.difficulty,
   );
-  const policy =
-    context.policy === undefined
-      ? null
-      : createLiveEncounterPolicyState(
-          0,
-          Object.freeze({
-            ...reachabilitySource,
-            flightTuning: scaleFlightTuningForDifficulty(
-              getBaseFlightTuning(context),
-              calculateDifficulty(0, context.policy.difficulty),
-            ),
-          }),
-          context.policy,
-        );
 
   return fillSpawnWindow(
     freezeState({
@@ -881,7 +579,6 @@ export const createGeneratedHazardStream = (
       scheduledPatternCount: 0,
       schedulingWindow,
       spawns: [],
-      status: 'active',
     }),
     context,
     0,
@@ -891,9 +588,9 @@ export const createGeneratedHazardStream = (
 
 /**
  * Advances from authoritative run distance and speed without retroactively moving accepted hazards.
- * Unsafe speed increases retain the current applied speed. An accepted change or a larger horizon
+ * A new speed or flight tuning waits until the admitted encounters have cleared. The change then
  * pushes only the unscheduled cursor far enough to preserve the new minimum; existing positions and
- * timing snapshots stay immutable, while a smaller horizon keeps extra lead.
+ * timing snapshots stay immutable.
  * elapsedSeconds describes completed simulation time. planGeneratedHazardMotion ages the stream and
  * admits what comes due; a call without elapsed time only resolves parameters or, with scheduling,
  * fills the space that a dragon blast has just made free.
@@ -911,59 +608,43 @@ export const advanceGeneratedHazardStream = (
   if (runDistance < state.runDistance) {
     throw new RangeError('Hazard stream runDistance cannot move backward; create a restart state.');
   }
-
-  const config = context.config ?? PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG;
-  assertValidConfig(config);
-  if ((state.policy === null) !== (context.policy === undefined)) {
-    throw new TypeError('Hazard stream policy mode cannot change during a run.');
-  }
   if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
     throw new RangeError('Hazard stream elapsedSeconds must be non-negative and finite.');
   }
-  let policy =
-    state.policy === null || context.policy === undefined
-      ? null
-      : stepLiveEncounterPolicyState(state.policy, runDistance, elapsedSeconds, context.policy);
-  const steppedState = policy === state.policy ? state : freezeState({ ...state, policy });
-  const speedChange = resolveHazardSafeSpeedChange(steppedState, runDistance, context, runMotion);
-  const tuningChanged = policy !== null && flightTuningChanged(policy, context);
-  const pendingPolicyContent = hasPendingPolicyContent(steppedState, runDistance);
-  const parametersDeferred =
-    policy !== null &&
-    (speedChange.status === 'deferred' || (pendingPolicyContent && tuningChanged));
-  const parametersApplied =
-    !parametersDeferred &&
-    (tuningChanged || speedChange.appliedScrollSpeed !== state.schedulingWindow.scrollSpeed);
-  if (policy !== null && parametersApplied) {
+  let policy = stepLiveEncounterPolicyState(
+    state.policy,
+    runDistance,
+    elapsedSeconds,
+    context.policy,
+  );
+  const { difficulty } = policy;
+  const appliedSpeed = state.schedulingWindow.scrollSpeed;
+  const requestedSpeed = scaleRunMotionForDifficulty(runMotion, difficulty).baseScrollSpeed;
+  const parametersChanged = requestedSpeed !== appliedSpeed || flightTuningChanged(policy, context);
+  const parametersDeferred = parametersChanged && hasPendingPolicyContent(policy, runDistance);
+  const parametersApplied = parametersChanged && !parametersDeferred;
+  if (parametersApplied) {
     policy = Object.freeze({
       ...policy,
       exitEnvelope:
-        rebaseLiveEncounterExitEnvelope(
-          policy,
-          runDistance,
-          state.schedulingWindow.scrollSpeed,
-          context.reachability ?? PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
-          context.constraints ?? PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-        ) ?? policy.exitEnvelope,
-      flightTuning: scaleFlightTuningForDifficulty(getBaseFlightTuning(context), policy.difficulty),
+        rebaseLiveEncounterExitEnvelope(policy, runDistance, appliedSpeed) ?? policy.exitEnvelope,
+      flightTuning: scaleFlightTuningForDifficulty(context.baseFlightTuning, difficulty),
     });
   }
-  const schedulingWindow = createHazardReactionWindow(
-    { baseScrollSpeed: speedChange.appliedScrollSpeed },
-    getReactionTimeConstraint(context, runDistance),
+  const schedulingWindow = createSchedulingWindow(
+    parametersDeferred ? appliedSpeed : requestedSpeed,
+    difficulty,
   );
 
   const schedulingNeeded =
     scheduleEncounters &&
-    state.status === 'active' &&
     getAdmissionDistance(state.nextPatternStartDistance, schedulingWindow) <= runDistance;
   if (
     !schedulingNeeded &&
     runDistance === state.runDistance &&
-    schedulingWindow.minimumReactionDistance === state.schedulingWindow.minimumReactionDistance &&
     schedulingWindow.minimumReactionTimeSeconds ===
       state.schedulingWindow.minimumReactionTimeSeconds &&
-    schedulingWindow.scrollSpeed === state.schedulingWindow.scrollSpeed &&
+    schedulingWindow.scrollSpeed === appliedSpeed &&
     policy === state.policy
   ) {
     return state;
@@ -973,47 +654,35 @@ export const advanceGeneratedHazardStream = (
   // was due, even if it was taken back meanwhile. That encounter starts afresh ahead of the courier,
   // never in view or behind her.
   const isOverdue =
-    policy !== null &&
     !parametersDeferred &&
     getAdmissionDistance(state.nextPatternStartDistance, state.schedulingWindow) <
       state.runDistance;
-  const startsAfresh =
-    parametersApplied ||
-    isOverdue ||
-    schedulingWindow.minimumReactionDistance > state.schedulingWindow.minimumReactionDistance;
-  const adjustedNextPatternStartDistance = startsAfresh
-    ? Math.max(
-        state.nextPatternStartDistance,
-        getPatternSchedulingBoundary(runDistance, schedulingWindow),
-      )
-    : state.nextPatternStartDistance;
+  const nextPatternStartDistance =
+    parametersApplied || isOverdue
+      ? Math.max(
+          state.nextPatternStartDistance,
+          getPatternSchedulingBoundary(runDistance, schedulingWindow),
+        )
+      : state.nextPatternStartDistance;
+  const adjustedState = freezeState({
+    ...state,
+    nextPatternStartDistance,
+    policy,
+    runDistance,
+    schedulingWindow,
+  });
 
-  if (!Number.isFinite(adjustedNextPatternStartDistance)) {
-    throw new RangeError('Adjusted next pattern start distance must remain finite.');
+  if (parametersDeferred) {
+    context.observeEncounter?.({
+      kind: 'parameters-deferred',
+      runDistance,
+      patternStartDistance: nextPatternStartDistance,
+    });
   }
-
-  const adjustedState =
-    adjustedNextPatternStartDistance === state.nextPatternStartDistance && policy === state.policy
-      ? state
-      : freezeState({
-          ...state,
-          nextPatternStartDistance: adjustedNextPatternStartDistance,
-          policy,
-          schedulingWindow,
-        });
-
   // Leave recovery space while accepted content drains under its original motion/tuning.
-  if (parametersDeferred || !scheduleEncounters) {
-    if (parametersDeferred)
-      context.observeEncounter?.({
-        kind: 'parameters-deferred',
-        runDistance,
-        patternStartDistance: adjustedState.nextPatternStartDistance,
-      });
-    return freezeState({ ...adjustedState, policy, runDistance, schedulingWindow });
-  }
-
-  return fillSpawnWindow(adjustedState, context, runDistance, schedulingWindow);
+  return parametersDeferred || !scheduleEncounters
+    ? adjustedState
+    : fillSpawnWindow(adjustedState, context, runDistance, schedulingWindow);
 };
 
 export interface GeneratedHazardMotionSegment {
@@ -1026,11 +695,7 @@ export interface GeneratedHazardMotionSegment {
 }
 
 export interface GeneratedHazardMotionPlan {
-  readonly averageScrollSpeed: number;
-  readonly elapsedSeconds: number;
-  readonly endRunDistance: number;
   readonly segments: ReadonlyArray<Readonly<GeneratedHazardMotionSegment>>;
-  readonly startRunDistance: number;
   /** Stream aged through the planned motion, with every encounter that came due on the way. */
   readonly stream: Readonly<GeneratedHazardStreamState>;
 }
@@ -1038,53 +703,21 @@ export interface GeneratedHazardMotionPlan {
 const MOTION_EVENT_EPSILON = 1e-9;
 const MAX_MOTION_SEGMENTS = 64;
 
-const createMotionPlanningContext = (
-  state: Readonly<GeneratedHazardStreamState>,
-  context: Readonly<GeneratedHazardStreamContext>,
-): Readonly<GeneratedHazardStreamContext> => {
-  // Aging the stream to a segment boundary is internal. Do not leak it into Director diagnostics;
-  // only real admissions may publish encounter observations.
-  const planningContext = { ...context };
-  delete planningContext.observeEncounter;
-
-  if (state.policy === null || context.policy === undefined) {
-    return Object.freeze(planningContext);
-  }
-
-  const reachability = context.reachability ?? PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
-  return Object.freeze({
-    ...planningContext,
-    // Preserve the unscaled Director/base value while reachability carries retained active tuning.
-    baseFlightTuning: getBaseFlightTuning(context),
-    reachability: Object.freeze({
-      ...reachability,
-      flightTuning: state.policy.flightTuning,
-    }),
-  });
-};
-
-const getReadabilityClearSeconds = (state: Readonly<GeneratedHazardStreamState>): number | null => {
-  const reservations = state.policy?.readability.reservations ?? [];
-  if (reservations.length === 0) {
-    return null;
-  }
-
-  let latestEndSeconds = Number.NEGATIVE_INFINITY;
-  for (const reservation of reservations) {
-    latestEndSeconds = Math.max(latestEndSeconds, reservation.activeWindow.endSeconds);
-  }
-  return latestEndSeconds;
+const getReadabilityClearSeconds = ({ policy }: Readonly<GeneratedHazardStreamState>): number => {
+  const { reservations } = policy.readability;
+  return reservations.length === 0
+    ? Number.POSITIVE_INFINITY
+    : Math.max(...reservations.map(({ activeWindow }) => activeWindow.endSeconds));
 };
 
 const getNextMotionDistanceEvent = (
   state: Readonly<GeneratedHazardStreamState>,
-  context: Readonly<GeneratedHazardStreamContext>,
   scheduleEncounters: boolean,
-): number | null => {
+): number => {
   const currentDistance = state.runDistance;
-  let nextDistance: number | null = null;
+  let nextDistance = Number.POSITIVE_INFINITY;
 
-  if (scheduleEncounters && state.status === 'active') {
+  if (scheduleEncounters) {
     const admissionDistance = getAdmissionDistance(
       state.nextPatternStartDistance,
       state.schedulingWindow,
@@ -1092,27 +725,11 @@ const getNextMotionDistanceEvent = (
     if (admissionDistance > currentDistance) nextDistance = admissionDistance;
   }
 
-  if (context.policy !== undefined) {
-    const nextTierStartDistance = calculateDifficulty(
-      currentDistance,
-      context.policy.difficulty,
-    ).nextTierStartDistance;
-    if (
-      nextTierStartDistance !== null &&
-      nextTierStartDistance > currentDistance + MOTION_EVENT_EPSILON &&
-      (nextDistance === null || nextTierStartDistance < nextDistance)
-    ) {
-      nextDistance = nextTierStartDistance;
+  const { difficulty, exitEnvelope } = state.policy;
+  for (const distance of [difficulty.nextTierStartDistance, exitEnvelope.runDistance]) {
+    if (distance !== null && distance > currentDistance + MOTION_EVENT_EPSILON) {
+      nextDistance = Math.min(nextDistance, distance);
     }
-  }
-
-  const exitDistance = state.policy?.exitEnvelope.runDistance;
-  if (
-    exitDistance !== undefined &&
-    exitDistance > currentDistance + MOTION_EVENT_EPSILON &&
-    (nextDistance === null || exitDistance < nextDistance)
-  ) {
-    nextDistance = exitDistance;
   }
 
   for (const spawn of state.spawns) {
@@ -1120,13 +737,7 @@ const getNextMotionDistanceEvent = (
     if (targetDistance < currentDistance) {
       continue;
     }
-    const candidateDistance = Math.max(
-      targetDistance + MOTION_EVENT_EPSILON,
-      currentDistance + MOTION_EVENT_EPSILON,
-    );
-    if (nextDistance === null || candidateDistance < nextDistance) {
-      nextDistance = candidateDistance;
-    }
+    nextDistance = Math.min(nextDistance, targetDistance + MOTION_EVENT_EPSILON);
   }
 
   return nextDistance;
@@ -1149,26 +760,21 @@ export const planGeneratedHazardMotion = (
     throw new RangeError('Generated hazard motion elapsedSeconds must be non-negative and finite.');
   }
 
+  // Aging the stream to a segment boundary is internal. Only real admissions may reach the observer.
+  const planningContext = context.observeEncounter
+    ? { ...context, observeEncounter: undefined }
+    : context;
   const admitDueEncounters = (
     current: Readonly<GeneratedHazardStreamState>,
   ): Readonly<GeneratedHazardStreamState> =>
     scheduleEncounters &&
-    current.status === 'active' &&
     getAdmissionDistance(current.nextPatternStartDistance, current.schedulingWindow) <=
       current.runDistance
       ? advanceGeneratedHazardStream(current, current.runDistance, context, runMotion, 0, true)
       : current;
 
-  const startRunDistance = state.runDistance;
   let preview = admitDueEncounters(
-    advanceGeneratedHazardStream(
-      state,
-      startRunDistance,
-      createMotionPlanningContext(state, context),
-      runMotion,
-      0,
-      false,
-    ),
+    advanceGeneratedHazardStream(state, state.runDistance, planningContext, runMotion, 0, false),
   );
   let remainingSeconds = elapsedSeconds;
   const segments: GeneratedHazardMotionSegment[] = [];
@@ -1178,33 +784,25 @@ export const planGeneratedHazardMotion = (
       throw new RangeError('Generated hazard motion exceeded its bounded transition count.');
     }
 
-    const scrollSpeed = preview.schedulingWindow.scrollSpeed;
-    const flightTuning =
-      preview.policy?.flightTuning ??
-      (context.reachability ?? PROTOTYPE_PATTERN_REACHABILITY_CONTEXT).flightTuning;
-    if (!Number.isFinite(scrollSpeed) || scrollSpeed <= 0) {
-      throw new RangeError('Generated hazard motion scroll speed must remain positive and finite.');
-    }
+    const { scrollSpeed } = preview.schedulingWindow;
+    const { flightTuning } = preview.policy;
+    const startRunDistance = preview.runDistance;
+    const distanceEvent = getNextMotionDistanceEvent(preview, scheduleEncounters);
+    const distanceEventSeconds = (distanceEvent - startRunDistance) / scrollSpeed;
+    let segmentSeconds = Math.min(
+      remainingSeconds,
+      distanceEventSeconds,
+      getReadabilityClearSeconds(preview),
+    );
 
-    const distanceEvent = getNextMotionDistanceEvent(preview, context, scheduleEncounters);
-    const distanceEventSeconds =
-      distanceEvent === null
-        ? Number.POSITIVE_INFINITY
-        : (distanceEvent - preview.runDistance) / scrollSpeed;
-    const readabilityClearSeconds = getReadabilityClearSeconds(preview) ?? Number.POSITIVE_INFINITY;
-    let segmentSeconds = Math.min(remainingSeconds, distanceEventSeconds, readabilityClearSeconds);
-
-    if (!Number.isFinite(segmentSeconds) || segmentSeconds <= 0) {
+    if (segmentSeconds <= 0) {
       segmentSeconds = remainingSeconds;
     }
 
-    const hitsDistanceEvent =
-      distanceEvent !== null && distanceEventSeconds <= segmentSeconds + Number.EPSILON;
-    const startDistance = preview.runDistance;
-    const endRunDistance = hitsDistanceEvent
-      ? distanceEvent
-      : startDistance + scrollSpeed * segmentSeconds;
-    const planningContext = createMotionPlanningContext(preview, context);
+    const endRunDistance =
+      distanceEventSeconds <= segmentSeconds + Number.EPSILON
+        ? distanceEvent
+        : startRunDistance + scrollSpeed * segmentSeconds;
     preview = admitDueEncounters(
       advanceGeneratedHazardStream(
         preview,
@@ -1221,56 +819,12 @@ export const planGeneratedHazardMotion = (
         endRunDistance,
         flightTuning,
         scrollSpeed,
-        startRunDistance: startDistance,
+        startRunDistance,
       }),
     );
 
     remainingSeconds = Math.max(0, remainingSeconds - segmentSeconds);
   }
 
-  const endRunDistance = preview.runDistance;
-  const averageScrollSpeed =
-    elapsedSeconds === 0
-      ? preview.schedulingWindow.scrollSpeed
-      : (endRunDistance - startRunDistance) / elapsedSeconds;
-
-  return Object.freeze({
-    averageScrollSpeed,
-    elapsedSeconds,
-    endRunDistance,
-    segments: Object.freeze(segments),
-    startRunDistance,
-    stream: preview,
-  });
-};
-
-/** Resolves the exact piecewise run distance at a sub-frame time inside a motion plan. */
-export const resolveGeneratedHazardMotionRunDistance = (
-  plan: Readonly<GeneratedHazardMotionPlan>,
-  elapsedSeconds: number,
-): number => {
-  if (
-    !Number.isFinite(elapsedSeconds) ||
-    elapsedSeconds < 0 ||
-    elapsedSeconds > plan.elapsedSeconds
-  ) {
-    throw new RangeError('Motion-plan elapsedSeconds must stay inside the planned frame.');
-  }
-  if (elapsedSeconds === 0 || plan.segments.length === 0) {
-    return plan.startRunDistance;
-  }
-
-  let consumedSeconds = 0;
-  for (const segment of plan.segments) {
-    const segmentEndSeconds = consumedSeconds + segment.durationSeconds;
-    if (elapsedSeconds <= segmentEndSeconds) {
-      if (elapsedSeconds === segmentEndSeconds) {
-        return segment.endRunDistance;
-      }
-      return segment.startRunDistance + segment.scrollSpeed * (elapsedSeconds - consumedSeconds);
-    }
-    consumedSeconds = segmentEndSeconds;
-  }
-
-  return plan.endRunDistance;
+  return Object.freeze({ segments: Object.freeze(segments), stream: preview });
 };

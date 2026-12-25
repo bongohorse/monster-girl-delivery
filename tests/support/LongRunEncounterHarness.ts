@@ -1,12 +1,11 @@
+import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import type { EncounterReadabilityUsage } from '../../src/generation/EncounterReadabilityBudget';
 import type { EncounterTransitionValidationResult } from '../../src/generation/EncounterTransitionValidator';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
   type GeneratedHazardStreamContext,
-  PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
 } from '../../src/generation/GeneratedHazardStream';
 import type { HazardPattern } from '../../src/generation/HazardPattern';
 import {
@@ -15,7 +14,6 @@ import {
 } from '../../src/generation/LiveEncounterPolicy';
 import { PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG } from '../../src/generation/M6MoltenSpikeTrial';
 import type { RejectedPatternCandidate } from '../../src/generation/PatternSpawnScheduler';
-import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from '../../src/generation/PatternValidator';
 
 export interface EncounterTraceEntry {
   readonly runDistance: number;
@@ -85,11 +83,10 @@ export class LongRunEncounterHarness {
 
     // Create Context
     const context: GeneratedHazardStreamContext = {
-      config: PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
-      policy: this.policy,
+      baseFlightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
       catalog: this.catalog,
-      reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
-      constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
+      policy: this.policy,
+      protectedIntervals: [],
       observeEncounter: (event) => {
         if (event.kind === 'accepted') {
           const acceptedPatternId =
@@ -208,17 +205,8 @@ export class LongRunEncounterHarness {
 
       // Track absolute maxima
       maxRetainedSpawns = Math.max(maxRetainedSpawns, stream.spawns.length);
-      if (stream.policy) {
-        maxReservations = Math.max(maxReservations, stream.policy.readability.reservations.length);
-        maxRecentFamilies = Math.max(
-          maxRecentFamilies,
-          stream.policy.variety.recentFamilyIds.length,
-        );
-      }
-
-      if (stream.status === 'exhausted') {
-        break;
-      }
+      maxReservations = Math.max(maxReservations, stream.policy.readability.reservations.length);
+      maxRecentFamilies = Math.max(maxRecentFamilies, stream.policy.variety.recentFamilyIds.length);
       limit++;
     }
 

@@ -11,6 +11,7 @@ import {
 } from '../hazards/HazardArchetype';
 import {
   assertValidPlayerCollisionExtents,
+  PROTOTYPE_PLAYER_COLLISION_EXTENTS,
   type PrototypePlayerCollisionExtents,
 } from '../systems/HazardCollision';
 import type { VerticalFlightState } from '../systems/VerticalFlightSimulation';
@@ -264,7 +265,6 @@ export const placeBeams = (
   pattern: Readonly<HazardPattern>,
   admissionDistance: number,
   scrollSpeed: number,
-  playerExtents: Readonly<PrototypePlayerCollisionExtents>,
 ): ReadonlyArray<PlacedHazard> =>
   pattern.entries.flatMap(({ behavior, hitbox }) => {
     if (!isScreenBeam(behavior)) return [];
@@ -276,8 +276,8 @@ export const placeBeams = (
         behavior,
         hitbox: Object.freeze({
           ...hitbox,
-          left: lightsUp + playerExtents.right,
-          right: goesOut - playerExtents.left,
+          left: lightsUp + PROTOTYPE_PLAYER_COLLISION_EXTENTS.right,
+          right: goesOut - PROTOTYPE_PLAYER_COLLISION_EXTENTS.left,
         }),
       }),
     ];
@@ -311,11 +311,14 @@ export const leavesCorridorUnderBeams = (
   beams: ReadonlyArray<PlacedHazard>,
   walls: ReadonlyArray<PlacedHazard>,
   constraints: Readonly<PatternValidationConstraints>,
-  playerExtents: Readonly<PrototypePlayerCollisionExtents>,
 ): boolean => {
   const place = (hazard: PlacedHazard) => {
     const { left, right } = getHazardSweptHitbox(hazard);
-    return { from: left - playerExtents.right, hazard, to: right + playerExtents.left };
+    return {
+      from: left - PROTOTYPE_PLAYER_COLLISION_EXTENTS.right,
+      hazard,
+      to: right + PROTOTYPE_PLAYER_COLLISION_EXTENTS.left,
+    };
   };
   const lit = beams.map(place);
   const passed = [...lit, ...walls.map(place)];
@@ -338,8 +341,8 @@ export const lightsEveryGuide = (
   beams: ReadonlyArray<PlacedHazard>,
   pattern: Readonly<HazardPattern>,
   patternStartDistance: number,
-  playerExtents: Readonly<PrototypePlayerCollisionExtents>,
 ): boolean => {
+  const { bottom, left, right, top } = PROTOTYPE_PLAYER_COLLISION_EXTENTS;
   const guides = (pattern.collectiblePaths ?? []).filter(({ intent }) => intent === 'safe-guide');
   return (
     guides.length > 0 &&
@@ -347,10 +350,10 @@ export const lightsEveryGuide = (
       points.some(({ runDistance, y }) =>
         beams.some(
           ({ hitbox }) =>
-            hitbox.left - playerExtents.right < patternStartDistance + runDistance &&
-            hitbox.right + playerExtents.left > patternStartDistance + runDistance &&
-            hitbox.top < y + playerExtents.bottom &&
-            hitbox.bottom > y - playerExtents.top,
+            hitbox.left - right < patternStartDistance + runDistance &&
+            hitbox.right + left > patternStartDistance + runDistance &&
+            hitbox.top < y + bottom &&
+            hitbox.bottom > y - top,
         ),
       ),
     )

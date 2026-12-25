@@ -13,6 +13,7 @@ import {
 import { createTelegraphedHazardSimulationState } from '../../src/hazards/TelegraphedHazardSimulation';
 import { InputService } from '../../src/input/InputService';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
+import { createTestStreamContext } from '../support/TestStreamContext';
 
 const motion = { baseScrollSpeed: 350 };
 const policy: LiveEncounterPolicyConfig = {
@@ -61,7 +62,10 @@ const source = (stream: DirectorDiagnosticSource['stream']): DirectorDiagnosticS
 describe('Director fairness evidence isolation', () => {
   it('keeps schedule evidence separate from later budget events and retains its reaction floor', () => {
     const diagnostics = new DirectorEncounterDiagnostics();
-    const context = { catalog: [pattern], policy, observeEncounter: diagnostics.observe };
+    const context = createTestStreamContext([pattern], {
+      policy,
+      observeEncounter: diagnostics.observe,
+    });
     const stream = createGeneratedHazardStream('fairness-evidence', context, motion);
     const fairness = diagnostics.fairness;
 

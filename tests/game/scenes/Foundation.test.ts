@@ -12,7 +12,6 @@ import {
 import { getCorridorTop } from '../../../src/game/Stage';
 import { Foundation } from '../../../src/game/scenes/Foundation';
 import { createFirstDeliveryRoute } from '../../../src/generation/FirstDeliveryRoute';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
@@ -50,6 +49,7 @@ import {
   PROTOTYPE_ZAPPER_PATTERN,
 } from '../../support/HazardPatternSamples';
 import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
+import { createTestStreamContext } from '../../support/TestStreamContext';
 
 vi.mock('phaser', () => ({
   Scale: { Events: { RESIZE: 'resize' } },
@@ -73,14 +73,9 @@ const createTestHazardStreamContext = (
   services: ReturnType<typeof createAppServices>,
   catalog: ReadonlyArray<Readonly<HazardPattern>> = PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
 ) =>
-  Object.freeze({
-    catalog,
+  createTestStreamContext(catalog, {
+    baseFlightTuning: services.flightTuning.getSnapshot(),
     policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-    reachability: Object.freeze({
-      flightState: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
-      flightTuning: services.flightTuning.getSnapshot(),
-      playerExtents: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
-    }),
   });
 
 const createLowPhaseHazardStream = (services: ReturnType<typeof createAppServices>) => {
@@ -346,7 +341,7 @@ describe('Foundation scene gameplay orchestration', () => {
       );
       const committed = advanceGeneratedHazardStream(
         motionPlan.stream,
-        motionPlan.endRunDistance,
+        motionPlan.stream.runDistance,
         context,
         services.runMotion.getSnapshot(),
         0,
@@ -358,7 +353,7 @@ describe('Foundation scene gameplay orchestration', () => {
         break;
       }
       initial = committed;
-      distance = motionPlan.endRunDistance;
+      distance = motionPlan.stream.runDistance;
     }
 
     expect(admissionDistance).not.toBeNull();

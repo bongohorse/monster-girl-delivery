@@ -3,7 +3,6 @@ import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/Fli
 import {
   createLiveEncounterPolicyState,
   evaluateLiveEncounterReadability,
-  scaleLiveEncounterRunMotion,
   selectLiveEncounterCandidates,
 } from '../../src/generation/LiveEncounterPolicy';
 import { M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS } from '../../src/generation/M5AuthoredPressureEncounterSegments';
@@ -12,6 +11,7 @@ import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler'
 import { validatePattern } from '../../src/generation/PatternValidator';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
+import { TEST_FLIGHT_TUNING } from '../support/SimulationTuning';
 
 const countCollectibles = (pattern: (typeof M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS)[number]) =>
   (pattern.collectiblePaths ?? []).reduce((total, path) => total + path.points.length, 0);
@@ -20,17 +20,14 @@ const evaluateAt = (
   pattern: (typeof M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS)[number],
   runDistance: number,
 ) => {
-  const state = createLiveEncounterPolicyState(
+  const state = createLiveEncounterPolicyState(runDistance, TEST_FLIGHT_TUNING, M5_POLICY_CONFIG);
+  const selection = selectLiveEncounterCandidates(
+    [pattern],
     runDistance,
-    PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+    state,
     M5_POLICY_CONFIG,
+    createRunGenerationState('m5-pressure-segment'),
   );
-  const selection = selectLiveEncounterCandidates([pattern], runDistance, state, M5_POLICY_CONFIG);
-  const scrollSpeed = scaleLiveEncounterRunMotion(
-    { baseScrollSpeed: 350 },
-    runDistance,
-    M5_POLICY_CONFIG,
-  ).baseScrollSpeed;
   const evaluations = evaluateLiveEncounterReadability(
     [...selection.primaryCatalog, ...selection.deferredCatalog],
     state,
@@ -38,8 +35,7 @@ const evaluateAt = (
     0,
     runDistance,
     runDistance,
-    scrollSpeed,
-    PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
+    350 * selection.difficulty.scrollSpeedMultiplier,
     M5_POLICY_CONFIG,
   );
   return { evaluations, selection };

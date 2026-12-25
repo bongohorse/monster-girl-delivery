@@ -55,7 +55,6 @@ import {
 } from '../../generation/DirectorZapperCatalog';
 import type { EncounterStreamObservation } from '../../generation/EncounterStreamObservation';
 import { createFirstDeliveryRoute } from '../../generation/FirstDeliveryRoute';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../generation/FlightReachability';
 import {
   getLogicalCollectibleSpawnIdentity,
   getNextGeneratedCollectiblePruneDistance,
@@ -212,15 +211,9 @@ const createLiveHazardStreamContext = (
   Object.freeze({
     baseFlightTuning: flightTuning,
     catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
-    constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
     observeEncounter,
     protectedIntervals: LIVE_PROTECTED_INTERVALS,
     policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-    reachability: Object.freeze({
-      flightState: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
-      flightTuning,
-      playerExtents: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
-    }),
   });
 
 const createDirectorManualSpawns = (

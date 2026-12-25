@@ -1,14 +1,10 @@
-import {
-  type FlightTuningValues,
-  PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-} from '../../src/config/FlightTuningConfig';
+import type { FlightTuningValues } from '../../src/config/FlightTuningConfig';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import {
   getPrototypePlayerX,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
 } from '../../src/game/PrototypeFlightLayout';
 import { createFirstDeliveryRoute } from '../../src/generation/FirstDeliveryRoute';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
   type LogicalCollectibleSpawnInstance,
   reconcileGeneratedCollectibles,
@@ -16,18 +12,14 @@ import {
 import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
-  type GeneratedHazardStreamContext,
   planGeneratedHazardMotion,
   removeStreamHazards,
 } from '../../src/generation/GeneratedHazardStream';
-import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/LiveEncounterPolicy';
-import { LIVE_PROTECTED_INTERVALS } from '../../src/generation/LiveProtectedIntervals';
 import { PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG } from '../../src/generation/M6MoltenSpikeTrial';
 import {
   getLogicalHazardSpawnIdentity,
   type LogicalHazardSpawnInstance,
 } from '../../src/generation/PatternSpawnScheduler';
-import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from '../../src/generation/PatternValidator';
 import {
   getHazardSweptHitbox,
   isLaserHazardBehavior,
@@ -73,6 +65,7 @@ import {
   stepVerticalFlight,
   type VerticalFlightBounds,
 } from '../../src/systems/VerticalFlightSimulation';
+import { LIVE_STREAM_CONTEXT } from './TestStreamContext';
 
 export interface BotView {
   readonly bounds: Readonly<VerticalFlightBounds>;
@@ -319,19 +312,11 @@ export const runLiveBot = (
 ): Readonly<BotRunReport> => {
   const bounds = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
   const playerScreenX = getPrototypePlayerX(viewport);
-  const context: GeneratedHazardStreamContext = {
-    baseFlightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-    catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
-    constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-    policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-    protectedIntervals: LIVE_PROTECTED_INTERVALS,
-    reachability: {
-      flightState: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
-      flightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-      playerExtents: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
-    },
-  };
-  let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
+  let stream = createGeneratedHazardStream(
+    seed,
+    LIVE_STREAM_CONTEXT,
+    PROTOTYPE_RUN_MOTION_DEFAULTS,
+  );
   let state = createPrototypeRunState(bounds);
   let telegraphed = createTelegraphedHazardSimulationState();
   let timed = createTimedZapperSimulationState();
@@ -372,7 +357,7 @@ export const runLiveBot = (
     stream = advanceGeneratedHazardStream(
       stream,
       state.motion.distance,
-      context,
+      LIVE_STREAM_CONTEXT,
       PROTOTYPE_RUN_MOTION_DEFAULTS,
       0,
       false,
@@ -391,11 +376,8 @@ export const runLiveBot = (
       collectibles: mergePiggyBankCoins(collectibles, state.piggyBank?.coins ?? []),
       deliveryRoute: route,
       elapsedSeconds,
-      flightTuning: resolveFlightControl(
-        state.mount,
-        false,
-        stream.policy?.flightTuning ?? PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-      ).flightTuning,
+      flightTuning: resolveFlightControl(state.mount, false, stream.policy.flightTuning)
+        .flightTuning,
       hazards: active,
       scrollSpeed,
       state,
@@ -406,7 +388,7 @@ export const runLiveBot = (
     const thrustHeld = riding ? !climbs : climbs;
     const plan = planGeneratedHazardMotion(
       stream,
-      context,
+      LIVE_STREAM_CONTEXT,
       PROTOTYPE_RUN_MOTION_DEFAULTS,
       FRAME_SECONDS,
     );
@@ -497,7 +479,7 @@ export const runLiveBot = (
     stream = advanceGeneratedHazardStream(
       plannedStream,
       state.motion.distance,
-      context,
+      LIVE_STREAM_CONTEXT,
       PROTOTYPE_RUN_MOTION_DEFAULTS,
       0,
       true,

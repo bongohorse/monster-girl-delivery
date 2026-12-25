@@ -1,6 +1,7 @@
 import type { GameObjects, Scene } from 'phaser';
 import type { ViewportSnapshot } from '../core/ViewportService';
 import {
+  BEHIND_COURIER_DISTANCE,
   getPrototypePlayerX,
   getPrototypeVerticalProjection,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
@@ -11,7 +12,6 @@ import {
   getLogicalCollectibleSpawnIdentity,
   type LogicalCollectibleSpawnInstance,
 } from '../generation/GeneratedCollectibles';
-import { PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG } from '../generation/GeneratedHazardStream';
 import type { LogicalHazardSpawnInstance } from '../generation/PatternSpawnScheduler';
 import {
   isTargetLockStrikeHazardBehavior,
@@ -513,7 +513,7 @@ export const createDirectorDebugGeometry = (
   const flightBounds = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
   const ceilingY = projectLogicalYToScreen(flightBounds.ceilingY, projection);
   const floorY = projectLogicalYToScreen(flightBounds.floorY, projection);
-  const despawnX = playerScreenX - PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG.retainBehindDistance;
+  const despawnX = playerScreenX - BEHIND_COURIER_DISTANCE;
   const lines: DirectorDebugLine[] = [
     {
       kind: 'flight-ceiling',
