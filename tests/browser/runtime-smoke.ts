@@ -17,20 +17,6 @@ interface FoundationRuntimeProbe {
   readonly runState?: { readonly motion: { readonly distance: number } };
 }
 
-interface SmokeEvidence {
-  readonly initialCanvas: string;
-  readonly rendererType: number;
-  readonly scene: string;
-  readonly keyboardInput: boolean;
-  readonly pointerInput: boolean;
-  readonly lifecycle: boolean;
-  readonly portraitResize: string;
-  readonly landscapeResize: string;
-  readonly teardown: boolean;
-  readonly playerWorldSize: boolean;
-  readonly tallResize: string;
-}
-
 const resultElement = document.getElementById('smoke-result');
 const container = document.getElementById('game-container');
 
@@ -72,10 +58,6 @@ function assert(condition: unknown, message: string): asserts condition {
 const delay = (milliseconds: number): Promise<void> =>
   new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 
-let lastWait:
-  | { condition: string; timeoutMs: number; elapsedMs: number; polls: number; completed: boolean }
-  | undefined;
-
 const waitFor = async (
   predicate: () => boolean,
   message: string,
@@ -83,23 +65,12 @@ const waitFor = async (
   timeoutMilliseconds = 20_000,
 ): Promise<void> => {
   const startedAt = performance.now();
-  lastWait = {
-    condition: message,
-    timeoutMs: timeoutMilliseconds,
-    elapsedMs: 0,
-    polls: 0,
-    completed: false,
-  };
   while (!predicate()) {
-    lastWait.elapsedMs = performance.now() - startedAt;
-    lastWait.polls++;
     if (performance.now() - startedAt > timeoutMilliseconds) {
       throw new Error(message);
     }
     await delay(16);
   }
-  lastWait.elapsedMs = performance.now() - startedAt;
-  lastWait.completed = true;
 };
 
 const dispatchSpace = (type: 'keydown' | 'keyup'): void => {
@@ -143,50 +114,7 @@ const assertPlayerWorldSize = (probe: FoundationRuntimeProbe): void => {
 let controller: RenderResolutionController | undefined;
 let game: ReturnType<typeof StartGame> | undefined;
 
-// Failure-only observations; never change scene state, loader timing or the wait predicate.
-const failureDiagnostic = () => {
-  try {
-    return {
-      lastWait,
-      navigation: {
-        url: location.href,
-        readyState: document.readyState,
-        visibility: document.visibilityState,
-      },
-      clocks: { performanceMs: performance.now(), dateMs: Date.now() },
-      game: game && {
-        booted: game.isBooted,
-        running: game.isRunning,
-        rendererType: game.renderer?.type,
-      },
-      loop: game?.loop && { running: game.loop.running, frame: game.loop.frame },
-      scenes: game?.scene?.getScenes(false).map((scene) => ({
-        key: scene.sys.settings.key,
-        status: scene.sys.settings.status,
-        active: scene.sys.isActive(),
-        loader: scene.load && {
-          state: scene.load.state,
-          progress: scene.load.progress,
-          total: scene.load.totalToLoad,
-          complete: scene.load.totalComplete,
-          failed: scene.load.totalFailed,
-          pending: scene.load.list?.size,
-          inflight: scene.load.inflight?.size,
-          processing: scene.load.queue?.size,
-        },
-      })),
-      artTexture: game?.textures?.exists(ART_ATLAS_KEY),
-      resources: performance
-        .getEntriesByType('resource')
-        .slice(-20)
-        .map((entry) => ({ name: entry.name, durationMs: entry.duration })),
-    };
-  } catch (error) {
-    return { lastWait, diagnosticError: String(error) };
-  }
-};
-
-const run = async (): Promise<SmokeEvidence> => {
+const run = async (): Promise<void> => {
   game = StartGame('game-container', { directorMode: false, renderScaleCap: 1 });
   controller = installRenderResolutionController(game, 'game-container', 1);
 
@@ -225,7 +153,7 @@ const run = async (): Promise<SmokeEvidence> => {
     () => foundation.services.input.getSnapshot().spaceHeld,
     'Real browser keydown did not reach PhaserInputAdapter/InputService.',
   );
-  const keyboardInput = foundation.services.input.getSnapshot().thrustHeld;
+  assert(foundation.services.input.getSnapshot().thrustHeld, 'The key did not start the thrust.');
   await waitFor(
     () => (foundation.runState?.motion.distance ?? 0) > 0,
     'The first press did not start the run from the title.',
@@ -266,7 +194,7 @@ const run = async (): Promise<SmokeEvidence> => {
     () => foundation.services.input.getSnapshot().pointerHeld,
     'Real browser mousedown did not reach PhaserInputAdapter/InputService.',
   );
-  const pointerInput = foundation.services.input.getSnapshot().thrustHeld;
+  assert(foundation.services.input.getSnapshot().thrustHeld, 'The press did not start the thrust.');
   await waitFor(
     () => !foundation.services.lifecycle.isPaused(),
     'A press on the pause screen did not resume the run.',
@@ -292,11 +220,11 @@ const run = async (): Promise<SmokeEvidence> => {
   await waitFor(
     () =>
       controller?.getSnapshot().logicalWidth === 360 &&
+      canvas.dataset.mgdLogicalSize === '360x640' &&
       controller.getSnapshot().logicalHeight === 640 &&
       readViewport(foundation).orientation === 'portrait',
     'Browser resize/Phaser resize did not reconcile the 360x640 portrait viewport.',
   );
-  const portraitResize = canvas.dataset.mgdLogicalSize ?? '';
   assertPlayerWorldSize(foundation);
 
   container.style.width = '800px';
@@ -305,11 +233,11 @@ const run = async (): Promise<SmokeEvidence> => {
   await waitFor(
     () =>
       controller?.getSnapshot().logicalWidth === 800 &&
+      canvas.dataset.mgdLogicalSize === '800x450' &&
       controller.getSnapshot().logicalHeight === 450 &&
       readViewport(foundation).orientation === 'landscape',
     'Browser resize/Phaser resize did not reconcile the 800x450 landscape viewport.',
   );
-  const landscapeResize = canvas.dataset.mgdLogicalSize ?? '';
   assertPlayerWorldSize(foundation);
 
   container.style.height = '900px';
@@ -320,11 +248,9 @@ const run = async (): Promise<SmokeEvidence> => {
     'Live tall resize did not reach Foundation.',
   );
   assertPlayerWorldSize(foundation);
-  const tallResize = canvas.dataset.mgdLogicalSize ?? '';
 
   assert(game.scene.isActive('Foundation'), 'Foundation stopped after browser resize.');
   assert(runtimeErrors.length === 0, `Browser runtime errors: ${runtimeErrors.join(' | ')}`);
-  const rendererType = game.renderer.type;
 
   game.destroy(true);
   await waitFor(
@@ -333,26 +259,11 @@ const run = async (): Promise<SmokeEvidence> => {
   );
 
   assert(runtimeErrors.length === 0, `Browser teardown errors: ${runtimeErrors.join(' | ')}`);
-
-  return {
-    initialCanvas: '640x360',
-    rendererType,
-    scene: 'Foundation',
-    keyboardInput,
-    pointerInput,
-    lifecycle: true,
-    portraitResize,
-    landscapeResize,
-    teardown: true,
-    playerWorldSize: true,
-    tallResize,
-  };
 };
 
 void run()
-  .then((evidence) => {
+  .then(() => {
     document.body.dataset.smokeStatus = 'passed';
-    resultElement.textContent = JSON.stringify(evidence);
   })
   .catch((error: unknown) => {
     const message = error instanceof Error ? (error.stack ?? error.message) : String(error);
@@ -360,7 +271,9 @@ void run()
     resultElement.textContent = JSON.stringify({
       error: message,
       runtimeErrors,
-      diagnostic: failureDiagnostic(),
+      // Tells a slow machine from a game that stopped.
+      frame: game?.loop?.frame,
+      loaded: game?.scene?.getScene('Preloader')?.load?.progress,
     });
   })
   .finally(() => {

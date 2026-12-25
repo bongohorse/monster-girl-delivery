@@ -28,7 +28,7 @@ The root-app pass must establish:
 The deeper browser fixture must establish all of the following before it reports PASS:
 
 1. Phaser creates exactly one connected HTML canvas with a positive backing size and concrete renderer.
-2. The Boot/Preloader asset path loads the background texture and reaches the active `Foundation` scene.
+2. The Boot/Preloader asset path loads the art atlas and reaches the active `Foundation` scene.
 3. A real DOM `keydown`/`keyup` for Space travels through Phaser's keyboard plugin and `PhaserInputAdapter` into `InputService`.
 4. A real DOM mouse down/up travels through Phaser's mouse/input plugin and `PhaserInputAdapter` into `InputService`.
 5. A browser `pagehide` event reaches `PhaserLifecycleAdapter`, adds the `suspended` pause reason and releases held gameplay input; `pageshow` removes that reason.
