@@ -5,13 +5,15 @@ import { createRunGenerationState } from '../../src/generation/RunGenerationStat
 import {
   createTelegraphedHazardSimulationState as createTimedHazardSimulationState,
   getCollisionHazardsForTelegraphedSimulation as getCollisionHazardsForTimedSimulation,
-  getLethalHazardsForTelegraphedSimulation as getLethalHazardsForTimedSimulation,
   getTelegraphedHazardLifecycle as getTimedHazardLifecycle,
   stepTelegraphedHazardSimulation,
   type TelegraphedHazardSimulationState as TimedHazardSimulationState,
 } from '../../src/hazards/TelegraphedHazardSimulation';
-import { isPlayerCollidingWithHazard } from '../../src/systems/HazardCollision';
 import { stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
+import {
+  getLethalHazardsForTelegraphedSimulation as getLethalHazardsForTimedSimulation,
+  isTouchingHazardNow,
+} from '../support/HazardContacts';
 import { PROTOTYPE_TIMED_PULSE_PATTERN } from '../support/HazardPatternSamples';
 
 const createTimedSpawn = () => {
@@ -120,7 +122,7 @@ describe('timed hazard simulation', () => {
     if (!activeHazard) {
       throw new Error('Expected the timed pulse to be lethal during active.');
     }
-    expect(isPlayerCollidingWithHazard(playerMotion, playerFlight, activeHazard)).toBe(true);
+    expect(isTouchingHazardNow(playerMotion, playerFlight, activeHazard)).toBe(true);
 
     state = stepTimedHazardSimulation(state, [spawn], 0.9);
     expect(getLethalHazardsForTimedSimulation(state, [spawn])).toEqual([]);
@@ -220,6 +222,6 @@ describe('timed hazard simulation', () => {
     const removed = stepTimedHazardSimulation(tracked, [], 0);
 
     expect(tracked.instances).toHaveLength(1);
-    expect(removed).toBe(createTimedHazardSimulationState());
+    expect(removed).toEqual(createTimedHazardSimulationState());
   });
 });

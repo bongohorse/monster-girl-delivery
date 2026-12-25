@@ -40,12 +40,12 @@ const createSelection = (
         varietyFamilyId: 'timed-pulse',
       },
       entries: beams.map(({ chargeSeconds, entryId, lane }) => ({
-        behavior: createPrototypeLaserBehavior('horizontal', 'screen', {
-          lifecycle: createTimedLaserLifecycleConfig({
+        behavior: createPrototypeLaserBehavior(
+          createTimedLaserLifecycleConfig({
             ...PROTOTYPE_TIMED_LASER_CONFIG,
             chargeSeconds: chargeSeconds ?? PROTOTYPE_TIMED_LASER_CONFIG.chargeSeconds,
           }),
-        }),
+        ),
         id: entryId,
         type: 'placeholder-barrier',
         hitbox: { left: 120, right: 184, top: LANES[lane] - 12, bottom: LANES[lane] + 12 },

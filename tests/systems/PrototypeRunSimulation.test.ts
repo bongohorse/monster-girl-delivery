@@ -1,26 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import {
-  PROTOTYPE_PLACEHOLDER_HAZARD,
-  projectHazardHitboxToScreen,
-} from '../../src/hazards/PrototypeHazard';
-import {
-  createPrototypeZapperBehavior,
-  createPrototypeZapperHitbox,
-  PROTOTYPE_ZAPPER_LENGTHS,
-} from '../../src/hazards/PrototypeZapperHazard';
+import { PROTOTYPE_ZAPPER_LENGTHS } from '../../src/hazards/PrototypeZapperHazard';
 import { createPrototypeZapperCollisionWorkCounters } from '../../src/systems/HazardCollision';
 import {
   createPrototypeRunState,
   type PrototypeRunState,
   stepPrototypeRun,
 } from '../../src/systems/PrototypeRunSimulation';
+import { createZapperHazard, TEST_BARRIER } from '../support/HazardContacts';
 import { TEST_FLIGHT_TUNING, TEST_RUN_MOTION } from '../support/SimulationTuning';
 
 const FLIGHT_BOUNDS = Object.freeze({ ceilingY: 28, floorY: 362 });
 const STEP_CONTEXT = Object.freeze({
   flightBounds: FLIGHT_BOUNDS,
   flightTuning: TEST_FLIGHT_TUNING,
-  hazards: [PROTOTYPE_PLACEHOLDER_HAZARD],
+  hazards: [TEST_BARRIER],
   runMotionTuning: TEST_RUN_MOTION,
   thrustHeld: false,
 });
@@ -70,7 +63,7 @@ describe('prototype run simulation', () => {
     };
     const result = stepPrototypeRun(state, 0.05, {
       ...STEP_CONTEXT,
-      hazards: [clearHazard, PROTOTYPE_PLACEHOLDER_HAZARD],
+      hazards: [clearHazard, TEST_BARRIER],
     });
 
     expect(result.enteredDead).toBe(true);
@@ -133,8 +126,9 @@ describe('prototype run simulation', () => {
       ...initialState,
       motion: { distance: 140 },
     };
-    expect(stepPrototypeRun(initialState, 0, context).enteredDead).toBe(false);
-    expect(stepPrototypeRun(finalEndpointState, 0, context).enteredDead).toBe(false);
+    // Neither end of the coarse step touches the hazard.
+    expect(stepPrototypeRun(initialState, 1e-9, context).enteredDead).toBe(false);
+    expect(stepPrototypeRun(finalEndpointState, 1e-9, context).enteredDead).toBe(false);
 
     const coarse = stepPrototypeRun(initialState, 0.4, context);
     let fine: Readonly<PrototypeRunState> = initialState;
@@ -147,16 +141,10 @@ describe('prototype run simulation', () => {
   });
 
   it('threads one Zapper work collector through the authoritative run collision path', () => {
-    const behavior = createPrototypeZapperBehavior(0, PROTOTYPE_ZAPPER_LENGTHS.short);
-    const hitbox = createPrototypeZapperHitbox(10, 0, behavior);
-    const zapper = Object.freeze({
-      behavior,
-      entryId: 'run-work-counter',
-      hitbox,
-      patternEntryIndex: 0,
-      patternId: 'run-work-counter-pattern',
-      runDistance: hitbox.left,
-      type: 'placeholder-barrier' as const,
+    const zapper = createZapperHazard({
+      centerX: 10,
+      centerY: 0,
+      length: PROTOTYPE_ZAPPER_LENGTHS.short,
     });
     const counters = createPrototypeZapperCollisionWorkCounters();
     const state: PrototypeRunState = {
@@ -186,7 +174,7 @@ describe('prototype run simulation', () => {
     });
   });
 
-  it('recreates the same clean state and derived hazard position on every restart', () => {
+  it('recreates the same clean state on every restart', () => {
     const first = createPrototypeRunState(FLIGHT_BOUNDS);
     const repeated = createPrototypeRunState(FLIGHT_BOUNDS);
 
@@ -196,8 +184,5 @@ describe('prototype run simulation', () => {
       flight: { positionY: FLIGHT_BOUNDS.floorY, velocityY: 0 },
     });
     expect(repeated).toEqual(first);
-    expect(projectHazardHitboxToScreen(PROTOTYPE_PLACEHOLDER_HAZARD, first.motion, 200)).toEqual(
-      projectHazardHitboxToScreen(PROTOTYPE_PLACEHOLDER_HAZARD, repeated.motion, 200),
-    );
   });
 });

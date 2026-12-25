@@ -1,3 +1,5 @@
+import { assertNonNegativeFinite } from '../config/NumberChecks';
+
 export interface PrototypeRunResultTotals {
   readonly collectedCount: number;
   readonly collectedValue: number;
@@ -14,18 +16,12 @@ export interface PrototypeRunResultSnapshot extends PrototypeRunResultTotals {
   readonly score: number;
 }
 
-export const EMPTY_PROTOTYPE_RUN_RESULT_TOTALS: Readonly<PrototypeRunResultTotals> = Object.freeze({
+const EMPTY_PROTOTYPE_RUN_RESULT_TOTALS: Readonly<PrototypeRunResultTotals> = Object.freeze({
   collectedCount: 0,
   collectedValue: 0,
   earnedReward: 0,
   grazeCount: 0,
 });
-
-const assertNonNegativeFinite = (value: number, name: string): void => {
-  if (!Number.isFinite(value) || value < 0) {
-    throw new RangeError(`${name} must be a finite non-negative number.`);
-  }
-};
 
 const assertNonNegativeInteger = (value: number, name: string): void => {
   assertNonNegativeFinite(value, name);

@@ -3,72 +3,39 @@ import {
   getLogicalHazardSpawnIdentity,
   type LogicalHazardSpawnInstance,
 } from '../generation/PatternSpawnScheduler';
-import type { HazardGameplayState } from './HazardReactionState';
 import { isPrototypeZapperHazard } from './PrototypeZapperHazard';
+import type { LethalInterval } from './TimedPhases';
 import {
   createTimedZapperLifecycleState,
   stepTimedZapperLifecycle,
-  type TimedZapperLethalInterval,
   type TimedZapperLifecycleState,
 } from './TimedZapperLifecycle';
 
 export interface TimedZapperLifecycleInstance {
-  /** Exact lethal slices produced by the most recent authoritative simulation step. */
-  readonly lethalIntervals: ReadonlyArray<Readonly<TimedZapperLethalInterval>>;
+  /** ON part of the most recent simulation step. */
+  readonly lethalInterval: Readonly<LethalInterval> | null;
   readonly lifecycle: Readonly<TimedZapperLifecycleState>;
   readonly spawnIdentity: string;
 }
 
 export interface TimedZapperSimulationState {
-  /** Optional for compatibility with focused/manual fixtures; authoritative states always publish it. */
-  readonly instanceByIdentity?: Readonly<Record<string, Readonly<TimedZapperLifecycleInstance>>>;
   readonly instances: ReadonlyArray<Readonly<TimedZapperLifecycleInstance>>;
-  /** Most recent normalized simulation delta; zero means collision must not be re-evaluated. */
-  readonly stepElapsedSeconds: number;
 }
-
-export type TimedZapperGameplayStateResolver = (
-  spawn: Readonly<LogicalHazardSpawnInstance>,
-) => HazardGameplayState;
-
-const EMPTY_TIMED_ZAPPER_INSTANCE_INDEX: Readonly<
-  Record<string, Readonly<TimedZapperLifecycleInstance>>
-> = Object.freeze(Object.create(null) as Record<string, Readonly<TimedZapperLifecycleInstance>>);
-const EMPTY_TIMED_ZAPPER_SIMULATION_STATE: Readonly<TimedZapperSimulationState> = Object.freeze({
-  instanceByIdentity: EMPTY_TIMED_ZAPPER_INSTANCE_INDEX,
-  instances: Object.freeze([]),
-  stepElapsedSeconds: 0,
-});
 
 const NO_COLLISION_INTERVAL = Object.freeze({ startSeconds: 0, endSeconds: 0 });
 
-export const createTimedZapperSimulationState = (): Readonly<TimedZapperSimulationState> =>
-  EMPTY_TIMED_ZAPPER_SIMULATION_STATE;
+export const createTimedZapperSimulationState = (): Readonly<TimedZapperSimulationState> => ({
+  instances: [],
+});
 
 const getTimedZapperConfig = (spawn: Readonly<LogicalHazardSpawnInstance>) =>
   isPrototypeZapperHazard(spawn) ? (spawn.behavior.timing ?? null) : null;
 
-const createTimedZapperInstanceIndex = (
-  instances: ReadonlyArray<Readonly<TimedZapperLifecycleInstance>>,
-): Readonly<Record<string, Readonly<TimedZapperLifecycleInstance>>> => {
-  if (instances.length === 0) {
-    return EMPTY_TIMED_ZAPPER_INSTANCE_INDEX;
-  }
-
-  const index = Object.create(null) as Record<string, Readonly<TimedZapperLifecycleInstance>>;
-  for (const instance of instances) {
-    index[instance.spawnIdentity] = instance;
-  }
-  return Object.freeze(index);
-};
-
-const getTimedZapperInstanceByIdentity = (
-  state: Readonly<TimedZapperSimulationState>,
-  identity: string,
+const findInstance = (
+  { instances }: Readonly<TimedZapperSimulationState>,
+  spawnIdentity: string,
 ): Readonly<TimedZapperLifecycleInstance> | undefined =>
-  state.instanceByIdentity
-    ? state.instanceByIdentity[identity]
-    : state.instances.find((instance) => instance.spawnIdentity === identity);
+  instances.find((instance) => instance.spawnIdentity === spawnIdentity);
 
 /**
  * Synchronizes per-spawn Timed Zapper lifecycle state to the currently retained spawn set. Timing is
@@ -86,11 +53,7 @@ export const stepTimedZapperSimulation = (
     throw new RangeError('Timed Zapper simulation elapsedSeconds must be non-negative and finite.');
   }
 
-  const existingByIdentity =
-    state.instanceByIdentity ?? createTimedZapperInstanceIndex(state.instances);
-  const seenIdentities = new Set<string>();
   const instances: TimedZapperLifecycleInstance[] = [];
-
   for (const spawn of spawns) {
     const config = getTimedZapperConfig(spawn);
     if (!config) {
@@ -98,108 +61,46 @@ export const stepTimedZapperSimulation = (
     }
 
     const spawnIdentity = getLogicalHazardSpawnIdentity(spawn);
-    if (seenIdentities.has(spawnIdentity)) {
-      throw new TypeError(`Timed Zapper spawn identity must be unique: ${spawnIdentity}`);
-    }
-    seenIdentities.add(spawnIdentity);
-
-    const existing = existingByIdentity[spawnIdentity];
-    const lifecycleStep = stepTimedZapperLifecycle(
-      existing?.lifecycle ??
-        stepTimedZapperLifecycle(
-          createTimedZapperLifecycleState(),
-          getSecondsSinceAdmission(spawn.approachTiming, runDistance),
-          config,
-        ).state,
-      elapsedSeconds,
-      config,
-    );
-    instances.push(
-      Object.freeze({
-        lethalIntervals: lifecycleStep.lethalIntervals,
-        lifecycle: lifecycleStep.state,
-        spawnIdentity,
-      }),
-    );
+    const lifecycle =
+      findInstance(state, spawnIdentity)?.lifecycle ??
+      stepTimedZapperLifecycle(
+        createTimedZapperLifecycleState(),
+        getSecondsSinceAdmission(spawn.approachTiming, runDistance),
+        config,
+      ).state;
+    const step = stepTimedZapperLifecycle(lifecycle, elapsedSeconds, config);
+    instances.push({ lethalInterval: step.lethalInterval, lifecycle: step.state, spawnIdentity });
   }
-
-  if (instances.length === 0) {
-    return EMPTY_TIMED_ZAPPER_SIMULATION_STATE;
-  }
-
-  const frozenInstances = Object.freeze(instances);
-  return Object.freeze({
-    instanceByIdentity: createTimedZapperInstanceIndex(frozenInstances),
-    instances: frozenInstances,
-    stepElapsedSeconds: elapsedSeconds,
-  });
+  return { instances };
 };
 
 /**
- * Adapts Timed Zapper phase authority into the existing logical collision path. OFF, CHARGE,
- * externally disabled, and destroyed states remain present with an explicit empty collision interval
- * so Graze occurrence identity/history is retained without becoming lethal. ON slices are emitted as
- * exact collision intervals over the same authored Zapper geometry; multiple slices are allowed for
- * unexpectedly large deltas without introducing a global microstep. A zero-delta update omits timed
- * collision candidates entirely, matching pause/resize semantics while Graze preserves its state.
+ * Adapts Timed Zapper phase authority into the existing logical collision path. OFF and CHARGE
+ * states remain present with an explicit empty collision interval so Graze occurrence
+ * identity/history is retained without becoming lethal. The ON slice is an exact collision interval
+ * over the same authored Zapper geometry.
  */
 export const getCollisionHazardsForTimedZapperSimulation = (
   state: Readonly<TimedZapperSimulationState>,
   spawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>,
-  resolveGameplayState: TimedZapperGameplayStateResolver = () => 'active',
-): ReadonlyArray<Readonly<LogicalHazardSpawnInstance>> => {
-  const hazards: Array<Readonly<LogicalHazardSpawnInstance>> = [];
-
-  for (const spawn of spawns) {
-    const config = getTimedZapperConfig(spawn);
-    if (!config) {
-      hazards.push(spawn);
-      continue;
+): ReadonlyArray<Readonly<LogicalHazardSpawnInstance>> =>
+  spawns.map((spawn) => {
+    if (!getTimedZapperConfig(spawn)) {
+      return spawn;
     }
-
-    if (state.stepElapsedSeconds === 0) {
-      continue;
-    }
-
-    const identity = getLogicalHazardSpawnIdentity(spawn);
-    const instance = getTimedZapperInstanceByIdentity(state, identity);
-    const gameplayState = resolveGameplayState(spawn);
-    if (!instance || gameplayState !== 'active' || instance.lethalIntervals.length === 0) {
-      hazards.push(
-        Object.freeze({
-          ...spawn,
-          collisionEndsAtIntervalEnd: false,
-          collisionInterval: NO_COLLISION_INTERVAL,
-        }),
-      );
-      continue;
-    }
-
-    for (const interval of instance.lethalIntervals) {
-      hazards.push(
-        Object.freeze({
-          ...spawn,
-          collisionEndsAtIntervalEnd: interval.endsPhase,
-          collisionInterval: Object.freeze({
-            startSeconds: interval.startSeconds,
-            endSeconds: interval.endSeconds,
-          }),
-        }),
-      );
-    }
-  }
-
-  return Object.freeze(hazards);
-};
+    const interval = findInstance(state, getLogicalHazardSpawnIdentity(spawn))?.lethalInterval;
+    return {
+      ...spawn,
+      collisionEndsAtIntervalEnd: interval?.endsPhase ?? false,
+      collisionInterval: interval ?? NO_COLLISION_INTERVAL,
+    };
+  });
 
 /** Authoritative presentation/debug seam. Reading this state cannot advance gameplay time. */
 export const getTimedZapperLifecycle = (
   state: Readonly<TimedZapperSimulationState>,
   spawn: Readonly<LogicalHazardSpawnInstance>,
-): Readonly<TimedZapperLifecycleState> | null => {
-  if (!getTimedZapperConfig(spawn)) {
-    return null;
-  }
-  const identity = getLogicalHazardSpawnIdentity(spawn);
-  return getTimedZapperInstanceByIdentity(state, identity)?.lifecycle ?? null;
-};
+): Readonly<TimedZapperLifecycleState> | null =>
+  getTimedZapperConfig(spawn)
+    ? (findInstance(state, getLogicalHazardSpawnIdentity(spawn))?.lifecycle ?? null)
+    : null;

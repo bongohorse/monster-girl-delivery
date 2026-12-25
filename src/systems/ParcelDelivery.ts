@@ -5,7 +5,7 @@ import type { RunMotionState } from './RunMotionSimulation';
 import type { VerticalFlightTrajectory } from './VerticalFlightSimulation';
 
 /** First-route prototype footprints; the handoff is intentionally generous. */
-export const PARCEL_PICKUP_HALF_SIZE = 14;
+const PARCEL_PICKUP_HALF_SIZE = 14;
 export const PARCEL_HANDOFF_HALF_WIDTH = 52;
 export const PARCEL_HANDOFF_HALF_HEIGHT = 72;
 
@@ -67,12 +67,6 @@ export const stepParcelDelivery = (
   tuning: Readonly<RunMotionValues>,
   pickupHalfSize = PARCEL_PICKUP_HALF_SIZE,
 ): Readonly<ParcelDeliveryRunState> => {
-  if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
-    throw new RangeError('Parcel step time must be non-negative and finite.');
-  }
-  if (elapsedSeconds === 0) {
-    return state;
-  }
   const activeState: Readonly<ParcelDeliveryRunState> =
     state.routeId !== route.id && (state.phase === 'delivered' || state.phase === 'missed')
       ? Object.freeze({ phase: 'available', completedCount: state.completedCount, routeId: null })
@@ -80,93 +74,45 @@ export const stepParcelDelivery = (
   if (activeState.phase === 'delivered' || activeState.phase === 'missed') {
     return state;
   }
-  if (activeState.phase === 'carrying' && activeState.routeId !== route.id) {
-    throw new RangeError('An active parcel cannot switch recipient routes.');
-  }
-  if (
-    route.id.length === 0 ||
-    !Number.isFinite(route.pickup.runDistance) ||
-    !Number.isFinite(route.pickup.y) ||
-    !Number.isFinite(route.recipient.runDistance) ||
-    !Number.isFinite(route.recipient.y) ||
-    route.recipient.runDistance <= route.pickup.runDistance ||
-    !Number.isFinite(tuning.baseScrollSpeed) ||
-    tuning.baseScrollSpeed < 0
-  ) {
-    throw new RangeError('Parcel route and scroll speed must be valid.');
-  }
-
-  const distance = motion.distance + tuning.baseScrollSpeed * elapsedSeconds;
-  let pickedAt = 0;
-  if (activeState.phase !== 'carrying') {
-    if (
-      distance + PROTOTYPE_PLAYER_COLLISION_EXTENTS.right <
-      route.pickup.runDistance - pickupHalfSize
-    ) {
-      return activeState;
-    }
-    const pickup = getFirstPlayerContactSeconds(
+  const { completedCount } = activeState;
+  const enter = (
+    phase: ParcelDeliveryRunState['phase'],
+    count = completedCount,
+  ): Readonly<ParcelDeliveryRunState> =>
+    Object.freeze({ phase, completedCount: count, routeId: route.id });
+  const trailingEdge =
+    motion.distance +
+    tuning.baseScrollSpeed * elapsedSeconds -
+    PROTOTYPE_PLAYER_COLLISION_EXTENTS.left;
+  const getContactSeconds = (
+    hitbox: Readonly<LogicalHitbox>,
+    earliestSeconds?: number,
+  ): number | null =>
+    getFirstPlayerContactSeconds(
       motion.distance,
       tuning.baseScrollSpeed,
       flight,
-      getParcelPickupHitbox(route, pickupHalfSize),
+      hitbox,
       elapsedSeconds,
+      earliestSeconds,
     );
-    if (pickup === null) {
-      const pickupPassed =
-        distance >
-        route.pickup.runDistance + pickupHalfSize + PROTOTYPE_PLAYER_COLLISION_EXTENTS.left;
-      return pickupPassed
-        ? Object.freeze({
-            phase: 'missed',
-            completedCount: activeState.completedCount,
-            routeId: route.id,
-          })
-        : activeState;
+
+  let pickedAt = 0;
+  if (activeState.phase === 'available') {
+    const pickup = getParcelPickupHitbox(route, pickupHalfSize);
+    const contact = getContactSeconds(pickup);
+    if (contact === null) {
+      return trailingEdge > pickup.right ? enter('missed') : activeState;
     }
-    pickedAt = pickup;
+    pickedAt = contact;
   }
 
-  if (
-    distance + PROTOTYPE_PLAYER_COLLISION_EXTENTS.right <
-    route.recipient.runDistance - PARCEL_HANDOFF_HALF_WIDTH
-  ) {
-    return activeState.phase === 'carrying'
-      ? activeState
-      : Object.freeze({
-          phase: 'carrying',
-          completedCount: activeState.completedCount,
-          routeId: route.id,
-        });
+  const handoff = getParcelHandoffHitbox(route);
+  if (getContactSeconds(handoff, pickedAt) !== null) {
+    return enter('delivered', completedCount + 1);
   }
-
-  const handoff = getFirstPlayerContactSeconds(
-    motion.distance,
-    tuning.baseScrollSpeed,
-    flight,
-    getParcelHandoffHitbox(route),
-    elapsedSeconds,
-    pickedAt,
-  );
-  if (handoff !== null) {
-    return Object.freeze({
-      phase: 'delivered',
-      completedCount: activeState.completedCount + 1,
-      routeId: route.id,
-    });
+  if (trailingEdge > handoff.right) {
+    return enter('missed');
   }
-
-  const recipientPassed =
-    distance >
-    route.recipient.runDistance +
-      PARCEL_HANDOFF_HALF_WIDTH +
-      PROTOTYPE_PLAYER_COLLISION_EXTENTS.left;
-  if (!recipientPassed && activeState.phase === 'carrying') {
-    return activeState;
-  }
-  return Object.freeze({
-    phase: recipientPassed ? 'missed' : 'carrying',
-    completedCount: activeState.completedCount,
-    routeId: route.id,
-  });
+  return activeState.phase === 'carrying' ? activeState : enter('carrying');
 };

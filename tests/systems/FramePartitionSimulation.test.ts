@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
-import { PROTOTYPE_PLACEHOLDER_HAZARD } from '../../src/hazards/PrototypeHazard';
 import type { PrototypeRunState } from '../../src/systems/PrototypeRunSimulation';
 import type { VerticalFlightBounds } from '../../src/systems/VerticalFlightSimulation';
 import { createAirborneRunState } from '../support/AirborneRunState';
@@ -9,6 +8,7 @@ import {
   runPartitionedSimulation,
   STANDARD_FRAME_SCHEDULES,
 } from '../support/FramePartitionHarness';
+import { TEST_BARRIER } from '../support/HazardContacts';
 import {
   PROTOTYPE_CORRIDOR_PATTERN,
   PROTOTYPE_LINE_PATTERN,
@@ -330,7 +330,7 @@ describe('frame partition simulation harness', () => {
           totalDuration,
           schedule,
           flightBounds: FLIGHT_BOUNDS,
-          hazards: [PROTOTYPE_PLACEHOLDER_HAZARD],
+          hazards: [TEST_BARRIER],
           initialThrustHeld: false,
           inputScript: [],
         }),

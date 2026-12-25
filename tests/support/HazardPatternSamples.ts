@@ -133,7 +133,7 @@ export const PROTOTYPE_LASER_PATTERN = createHazardPattern({
   entries: [
     {
       ...barrier('timed-pulse-1', 120, 184, 183, 207),
-      behavior: createPrototypeLaserBehavior('horizontal', 'screen'),
+      behavior: createPrototypeLaserBehavior(),
     },
   ],
 });

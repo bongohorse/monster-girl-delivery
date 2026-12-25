@@ -18,7 +18,6 @@ import { createRunGenerationState } from '../../src/generation/RunGenerationStat
 import {
   createTelegraphedHazardSimulationState,
   getCollisionHazardsForTelegraphedSimulation,
-  getLethalHazardsForTelegraphedSimulation,
   getTelegraphedHazardLifecycle,
   stepTelegraphedHazardSimulation,
   type TelegraphedHazardSimulationState,
@@ -35,6 +34,7 @@ import {
   type ScriptedInputTransition,
   STANDARD_FRAME_SCHEDULES,
 } from '../support/FramePartitionHarness';
+import { getLethalHazardsForTelegraphedSimulation } from '../support/HazardContacts';
 import {
   PROTOTYPE_HAZARD_PATTERN_FIXTURES,
   PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,

@@ -111,12 +111,12 @@ export const laser = (
   centerY: number,
   delaySeconds = 0,
 ): HazardPatternEntryDefinition => ({
-  behavior: createPrototypeLaserBehavior('horizontal', 'screen', {
-    lifecycle: createTimedLaserLifecycleConfig({
+  behavior: createPrototypeLaserBehavior(
+    createTimedLaserLifecycleConfig({
       ...PROTOTYPE_TIMED_LASER_CONFIG,
       chargeSeconds: PROTOTYPE_TIMED_LASER_CONFIG.chargeSeconds + delaySeconds,
     }),
-  }),
+  ),
   id,
   type: 'placeholder-barrier',
   hitbox: { left: 120, right: 184, top: centerY - 12, bottom: centerY + 12 },

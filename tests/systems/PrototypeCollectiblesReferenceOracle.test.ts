@@ -36,8 +36,8 @@ interface VerticalCase {
 }
 
 const horizontalCases: ReadonlyArray<Readonly<HorizontalCase>> = Object.freeze([
-  Object.freeze({ name: 'stationary-inside', initialDistance: 0, speed: 0, coinX: 0 }),
-  Object.freeze({ name: 'stationary-edge', initialDistance: 0, speed: 0, coinX: 32 }),
+  Object.freeze({ name: 'creeping-inside', initialDistance: 0, speed: 1, coinX: 0 }),
+  Object.freeze({ name: 'leaving-from-edge', initialDistance: 0, speed: 25, coinX: -32 }),
   Object.freeze({ name: 'canonical-pass', initialDistance: 0, speed: 100, coinX: 100 }),
   Object.freeze({ name: 'translated-slow-pass', initialDistance: 20, speed: 25, coinX: 80 }),
   Object.freeze({ name: 'sub-unit-inside', initialDistance: 100, speed: 0.5, coinX: 100 }),

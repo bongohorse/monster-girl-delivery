@@ -6,12 +6,14 @@ import { getHazardSweptHitbox } from '../../src/hazards/HazardArchetype';
 import {
   createTelegraphedHazardSimulationState,
   getCollisionHazardsForTelegraphedSimulation,
-  getLethalHazardsForTelegraphedSimulation,
   getTelegraphedHazardLifecycle,
   stepTelegraphedHazardSimulation,
   type TelegraphedHazardSimulationState,
 } from '../../src/hazards/TelegraphedHazardSimulation';
-import { isPlayerCollidingWithHazard } from '../../src/systems/HazardCollision';
+import {
+  getLethalHazardsForTelegraphedSimulation,
+  isTouchingHazardNow,
+} from '../support/HazardContacts';
 import { PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN } from '../support/HazardPatternSamples';
 
 const createReactiveSpawn = () => {
@@ -145,12 +147,8 @@ describe('reactive target-lock hazard', () => {
     }
 
     const playerMotion = { distance: 1_152 };
-    expect(
-      isPlayerCollidingWithHazard(playerMotion, { positionY: 200, velocityY: 0 }, activeHazard),
-    ).toBe(true);
-    expect(
-      isPlayerCollidingWithHazard(playerMotion, { positionY: 100, velocityY: 0 }, activeHazard),
-    ).toBe(false);
+    expect(isTouchingHazardNow(playerMotion, { positionY: 200 }, activeHazard)).toBe(true);
+    expect(isTouchingHazardNow(playerMotion, { positionY: 100 }, activeHazard)).toBe(false);
 
     state = stepTelegraphedHazardSimulation(state, [spawn], 0.2, {
       positionY: 80,

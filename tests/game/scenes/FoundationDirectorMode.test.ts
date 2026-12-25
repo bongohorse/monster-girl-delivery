@@ -665,7 +665,7 @@ describe('Foundation Director mode boundary', () => {
         ),
       ),
     ).toEqual(new Set([30, 60, 90]));
-    expect(firstHazards.some((hazard) => hazard.behavior.timing?.mode === 'cyclic')).toBe(true);
+    expect(firstHazards.some((hazard) => hazard.behavior.timing !== undefined)).toBe(true);
     expect(Reflect.get(foundation, 'directorPerformancePresetId')).toBe('zapper-heavy-v1');
     expect(Reflect.get(foundation, 'directorGodModeEnabled')).toBe(true);
     expect(Reflect.get(foundation, 'directorAutoHazardsEnabled')).toBe(false);

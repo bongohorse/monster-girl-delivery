@@ -32,14 +32,11 @@ import {
 import {
   EMPTY_PROTOTYPE_GRAZE_RUN_STATE,
   evaluatePrototypeGrazeStep,
-  filterPrototypeHazardCandidatesForStep,
   type PrototypeGrazeRunState,
 } from './PrototypeGraze';
 import {
   createPrototypeRunResultSnapshot,
-  EMPTY_PROTOTYPE_RUN_RESULT_TOTALS,
   type PrototypeRunResultSnapshot,
-  type PrototypeRunResultTotals,
 } from './PrototypeRunResult';
 import { type RunMotionState, stepRunMotion } from './RunMotionSimulation';
 import {
@@ -63,6 +60,10 @@ export interface PrototypeRunState {
   finalResult?: Readonly<PrototypeRunResultSnapshot>;
 }
 
+export interface DeadPrototypeRunState extends PrototypeRunState {
+  finalResult: Readonly<PrototypeRunResultSnapshot>;
+}
+
 export interface PrototypeRunStepContext {
   /** Generated collectible stream ordered by nondecreasing runDistance. */
   collectibles?: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>>;
@@ -79,7 +80,6 @@ export interface PrototypeRunStepContext {
   piggyBanksEnabled?: boolean;
   /** Decides which piggy banks are super ones; without it there are none. */
   runSeed?: number;
-  resultTotals?: Readonly<PrototypeRunResultTotals>;
   runMotionTuning: Readonly<RunMotionValues>;
   thrustHeld: boolean;
   /** Optional additive instrumentation sink; gameplay writes counters but never reads them. */
@@ -124,28 +124,42 @@ const addLooseCoins = (
         ...state,
         collectedCount: state.collectedCount + count,
         collectedValue: state.collectedValue + value,
-        earnedReward: state.earnedReward + value,
       });
+
+/** Ends the run where it stands and takes the immutable result from its state. */
+export const endPrototypeRun = (state: Readonly<PrototypeRunState>): DeadPrototypeRunState => {
+  const { collectibles, delivery, graze, motion } = state;
+  return {
+    ...state,
+    phase: 'dead',
+    finalResult: createPrototypeRunResultSnapshot(motion.distance, {
+      collectedCount: collectibles?.collectedCount ?? 0,
+      collectedValue: collectibles?.collectedValue ?? 0,
+      deliveryCount: delivery?.completedCount ?? 0,
+      earnedReward: collectibles?.collectedValue ?? 0,
+      grazeCount: graze?.count ?? 0,
+    }),
+  };
+};
 
 /**
  * Advances one authoritative run step. Lethal core collision, Graze, and M5 collectible pickup
- * inspect the same continuous player trajectory. Positive-step lethal-core contacts resolved by
- * Graze are reused by collectible ordering, avoiding a second full-step collision pass. One
- * conservative horizontal hazard candidate set is shared by Graze and collectible death ordering so
- * retained hazards that cannot reach the player this step never enter exact contact/narrowphase work.
- * Graze retention still observes the full stream for occurrence history. Pickup
- * qualification still resolves prefix ordering before the immutable terminal result is created, so
- * presentation never owns collection and a coarse terminal step cannot award a pickup after death.
+ * inspect the same continuous player trajectory. The lethal contacts Graze resolves also decide
+ * which pickups still count, avoiding a second collision pass. Pickup qualification resolves that
+ * order before the immutable terminal result is created, so presentation never owns collection and a
+ * coarse terminal step cannot award a pickup after death.
  */
 export const stepPrototypeRun = (
   state: Readonly<PrototypeRunState>,
   elapsedSeconds: number,
   context: Readonly<PrototypeRunStepContext>,
 ): PrototypeRunStepResult => {
-  if (state.phase === 'dead') {
+  // A pause has no lethal interval; stepping it would retire the near-miss history of a blinking hazard.
+  if (state.phase === 'dead' || elapsedSeconds === 0) {
     return { burntHazards: [], state, enteredDead: false };
   }
 
+  const simulationSeconds = state.motion.simulationSeconds ?? 0;
   const motion = stepRunMotion(state.motion, elapsedSeconds, context.runMotionTuning);
   const control = resolveFlightControl(state.mount, context.thrustHeld, context.flightTuning);
   const flightTrajectory = createVerticalFlightTrajectory(
@@ -155,15 +169,7 @@ export const stepPrototypeRun = (
     control.flightTuning,
     context.flightBounds,
   );
-  const flight = { ...flightTrajectory.finalState };
-  const hazardCandidates = filterPrototypeHazardCandidatesForStep(
-    state.motion,
-    elapsedSeconds,
-    context.runMotionTuning,
-    context.hazards,
-    context.broadphaseWorkCounters,
-  );
-  const grazeResult = evaluatePrototypeGrazeStep(
+  const { lethalHazards, state: grazeState } = evaluatePrototypeGrazeStep(
     state.graze ?? EMPTY_PROTOTYPE_GRAZE_RUN_STATE,
     state.motion,
     flightTrajectory,
@@ -171,39 +177,25 @@ export const stepPrototypeRun = (
     context.runMotionTuning,
     context.hazards,
     context.zapperCollisionWorkCounters,
-    hazardCandidates,
     context.broadphaseWorkCounters,
   );
   // Any change counts, also a mere hit: a courier who survives it must not graze that hazard later.
   const graze =
-    state.graze || grazeResult.state !== EMPTY_PROTOTYPE_GRAZE_RUN_STATE
-      ? grazeResult.state
-      : undefined;
-  const shielded = isShieldedByDragon(state.mount, state.motion.simulationSeconds ?? 0);
-  const fatal = grazeResult.lethalCollision && !shielded;
+    state.graze || grazeState !== EMPTY_PROTOTYPE_GRAZE_RUN_STATE ? grazeState : undefined;
+  const shielded = isShieldedByDragon(state.mount, simulationSeconds);
+  const fatal = lethalHazards.length > 0 && !shielded;
   const coinReach = state.mount?.riding
     ? PROTOTYPE_DRAGON_MOUNT_TUNING.coinReach
     : context.coinReach;
   const breathing = stepDragonBreath(
     state.mount ?? EMPTY_DRAGON_MOUNT_RUN_STATE,
     context.thrustHeld,
-    state.motion.simulationSeconds ?? 0,
+    simulationSeconds,
   );
-  const burntHazards =
-    elapsedSeconds > 0
-      ? findBurntHazards(
-          breathing,
-          state.motion,
-          flightTrajectory,
-          elapsedSeconds,
-          context.runMotionTuning,
-          context.hazards,
-        )
-      : [];
   const mount = context.mountsEnabled
     ? stepDragonMount(
         breathing,
-        grazeResult.lethalCollision ? (grazeResult.resolvedLethalHazards ?? []) : [],
+        lethalHazards,
         state.motion,
         flightTrajectory,
         context.flightBounds,
@@ -230,22 +222,16 @@ export const stepPrototypeRun = (
     elapsedSeconds,
     context.runMotionTuning,
     mergePiggyBankCoins(context.collectibles ?? [], state.piggyBank?.coins ?? []),
-    shielded ? [] : hazardCandidates,
-    shielded ? [] : grazeResult.resolvedLethalHazards,
+    shielded ? [] : lethalHazards,
     context.zapperCollisionWorkCounters,
     context.broadphaseWorkCounters,
     coinReach,
   );
-  const collectibleResult = fatal
+  const collectibleState = fatal
     ? threadResult
     : addLooseCoins(threadResult, countCollectedCoins(state.piggyBank?.burst, piggyBank?.burst));
   const collectibles =
-    state.collectibles ||
-    collectibleResult.collectedCount > 0 ||
-    collectibleResult.consumedCollectibleIds.length > 0 ||
-    collectibleResult.pendingCollectibleIds.length > 0
-      ? collectibleResult
-      : undefined;
+    state.collectibles || collectibleState.collectedCount > 0 ? collectibleState : undefined;
   const delivery =
     context.deliveryRoute && !fatal
       ? stepParcelDelivery(
@@ -259,45 +245,29 @@ export const stepPrototypeRun = (
         )
       : state.delivery;
 
-  if (!fatal) {
-    return {
-      burntHazards,
-      enteredDead: false,
-      state: {
-        phase: 'running',
-        motion,
-        flight,
-        ...(graze ? { graze } : {}),
-        ...(collectibles ? { collectibles } : {}),
-        ...(delivery ? { delivery } : {}),
-        ...(mount ? { mount } : {}),
-        ...(piggyBank ? { piggyBank } : {}),
-      },
-    };
-  }
-
-  const suppliedTotals = context.resultTotals ?? EMPTY_PROTOTYPE_RUN_RESULT_TOTALS;
-  const finalTotals: PrototypeRunResultTotals = {
-    collectedCount: collectibles?.collectedCount ?? suppliedTotals.collectedCount,
-    collectedValue: collectibles?.collectedValue ?? suppliedTotals.collectedValue,
-    earnedReward: collectibles?.earnedReward ?? suppliedTotals.earnedReward,
-    grazeCount: graze?.count ?? suppliedTotals.grazeCount,
-    deliveryCount: delivery?.completedCount ?? suppliedTotals.deliveryCount ?? 0,
+  const next: PrototypeRunState = {
+    phase: 'running',
+    motion,
+    flight: flightTrajectory.finalState,
+    ...(graze ? { graze } : {}),
+    ...(collectibles ? { collectibles } : {}),
+    ...(delivery ? { delivery } : {}),
+    ...(mount ? { mount } : {}),
+    ...(piggyBank ? { piggyBank } : {}),
   };
-
+  if (fatal) {
+    return { burntHazards: [], enteredDead: true, state: endPrototypeRun(next) };
+  }
   return {
-    burntHazards: [],
-    enteredDead: true,
-    state: {
-      phase: 'dead',
-      motion,
-      flight,
-      ...(graze ? { graze } : {}),
-      ...(collectibles ? { collectibles } : {}),
-      ...(delivery ? { delivery } : {}),
-      ...(mount ? { mount } : {}),
-      ...(piggyBank ? { piggyBank } : {}),
-      finalResult: createPrototypeRunResultSnapshot(motion.distance, finalTotals),
-    },
+    burntHazards: findBurntHazards(
+      breathing,
+      state.motion,
+      flightTrajectory,
+      elapsedSeconds,
+      context.runMotionTuning,
+      context.hazards,
+    ),
+    enteredDead: false,
+    state: next,
   };
 };

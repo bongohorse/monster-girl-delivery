@@ -46,7 +46,7 @@ export const resolvePrototypeZapperPresentationSample = (
   if (!spawn.behavior.timing) {
     return Object.freeze({ chargeProgress: 1, state: 'on' });
   }
-  if (!timedLifecycle || timedLifecycle.complete) {
+  if (!timedLifecycle) {
     return Object.freeze({ chargeProgress: 0, state: 'off' });
   }
 

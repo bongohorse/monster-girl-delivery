@@ -4,9 +4,9 @@ import {
   type LogicalCollectibleSpawnInstance,
 } from '../generation/GeneratedCollectibles';
 import {
-  isPlayerCollidingWithHazardDuringStep,
+  evaluateFlightSegmentPosition,
+  hasLethalCollisionBy,
   type LogicalHazard,
-  type LogicalHazardCollisionInterval,
   type LogicalHitbox,
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
   type PrototypeZapperCollisionWorkCounters,
@@ -32,8 +32,6 @@ export interface PrototypeCollectibleRunState {
   readonly collectedCount: number;
   readonly collectedValue: number;
   readonly consumedCollectibleIds: ReadonlyArray<string>;
-  readonly earnedReward: number;
-  readonly pendingCollectibleIds: ReadonlyArray<string>;
 }
 
 export const EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE: Readonly<PrototypeCollectibleRunState> =
@@ -41,15 +39,7 @@ export const EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE: Readonly<PrototypeCollectibl
     collectedCount: 0,
     collectedValue: 0,
     consumedCollectibleIds: Object.freeze([]),
-    earnedReward: 0,
-    pendingCollectibleIds: Object.freeze([]),
   });
-
-const getHazardInterval = (
-  hazard: Readonly<LogicalHazard>,
-  elapsedSeconds: number,
-): Readonly<LogicalHazardCollisionInterval> =>
-  hazard.collisionInterval ?? { startSeconds: 0, endSeconds: elapsedSeconds };
 
 const createCollectibleHitbox = (
   collectible: Readonly<LogicalCollectibleSpawnInstance>,
@@ -61,56 +51,24 @@ const createCollectibleHitbox = (
   bottom: collectible.y + halfSize,
 });
 
-const findFirstCollectibleAtOrAfterRunDistance = (
+/** Position in the ordered stream of the first coin the test accepts. */
+const findFirstCollectible = (
   collectibles: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>>,
-  runDistance: number,
+  accepts: (runDistance: number) => boolean,
 ): number => {
   let low = 0;
   let high = collectibles.length;
 
   while (low < high) {
     const middle = low + Math.floor((high - low) / 2);
-    const collectible = collectibles[middle];
-    if (collectible !== undefined && collectible.runDistance < runDistance) {
-      low = middle + 1;
-    } else {
+    if (accepts(collectibles[middle].runDistance)) {
       high = middle;
+    } else {
+      low = middle + 1;
     }
   }
 
   return low;
-};
-
-const findFirstCollectibleAfterRunDistance = (
-  collectibles: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>>,
-  runDistance: number,
-): number => {
-  let low = 0;
-  let high = collectibles.length;
-
-  while (low < high) {
-    const middle = low + Math.floor((high - low) / 2);
-    const collectible = collectibles[middle];
-    if (collectible !== undefined && collectible.runDistance <= runDistance) {
-      low = middle + 1;
-    } else {
-      high = middle;
-    }
-  }
-
-  return low;
-};
-
-const evaluateSegmentPosition = (
-  segment: Readonly<VerticalFlightTrajectorySegment>,
-  elapsedSeconds: number,
-): number => {
-  const localSeconds = elapsedSeconds - segment.startSeconds;
-  return (
-    segment.positionY +
-    segment.velocityY * localSeconds +
-    0.5 * segment.accelerationY * localSeconds * localSeconds
-  );
 };
 
 const addBoundaryRoots = (
@@ -164,7 +122,7 @@ const getFirstVerticalOverlapSeconds = (
       continue;
     }
 
-    const startPosition = evaluateSegmentPosition(segment, segmentStart);
+    const startPosition = evaluateFlightSegmentPosition(segment, segmentStart);
     if (startPosition > minimumCenterY && startPosition < maximumCenterY) {
       return segmentStart;
     }
@@ -182,18 +140,10 @@ const getFirstVerticalOverlapSeconds = (
       }
     }
 
-    for (let index = 0; index < uniqueCandidates.length - 1; index += 1) {
-      const intervalStart = uniqueCandidates[index];
-      const intervalEnd = uniqueCandidates[index + 1];
-      if (
-        intervalStart === undefined ||
-        intervalEnd === undefined ||
-        intervalEnd <= intervalStart
-      ) {
-        continue;
-      }
-      const midpoint = intervalStart + (intervalEnd - intervalStart) / 2;
-      const midpointPosition = evaluateSegmentPosition(segment, midpoint);
+    for (let index = 1; index < uniqueCandidates.length; index += 1) {
+      const intervalStart = uniqueCandidates[index - 1];
+      const midpoint = intervalStart + (uniqueCandidates[index] - intervalStart) / 2;
+      const midpointPosition = evaluateFlightSegmentPosition(segment, midpoint);
       if (midpointPosition > minimumCenterY && midpointPosition < maximumCenterY) {
         return intervalStart;
       }
@@ -214,21 +164,12 @@ export const getFirstPlayerContactSeconds = (
 ): number | null => {
   const minimumDistance = hitbox.left - PROTOTYPE_PLAYER_COLLISION_EXTENTS.right;
   const maximumDistance = hitbox.right + PROTOTYPE_PLAYER_COLLISION_EXTENTS.left;
-  let horizontalStart = earliestSeconds;
-  let horizontalEnd = elapsedSeconds;
-
-  if (scrollSpeed === 0) {
-    if (initialDistance <= minimumDistance || initialDistance >= maximumDistance) {
-      return null;
-    }
-  } else {
-    const firstSeconds = (minimumDistance - initialDistance) / scrollSpeed;
-    const secondSeconds = (maximumDistance - initialDistance) / scrollSpeed;
-    horizontalStart = Math.max(earliestSeconds, Math.min(firstSeconds, secondSeconds));
-    horizontalEnd = Math.min(elapsedSeconds, Math.max(firstSeconds, secondSeconds));
-    if (horizontalEnd <= horizontalStart) {
-      return null;
-    }
+  const firstSeconds = (minimumDistance - initialDistance) / scrollSpeed;
+  const lastSeconds = (maximumDistance - initialDistance) / scrollSpeed;
+  const horizontalStart = Math.max(earliestSeconds, firstSeconds);
+  const horizontalEnd = Math.min(elapsedSeconds, lastSeconds);
+  if (horizontalEnd <= horizontalStart) {
+    return null;
   }
 
   return getFirstVerticalOverlapSeconds(
@@ -237,46 +178,6 @@ export const getFirstPlayerContactSeconds = (
     horizontalEnd,
     hitbox.top - PROTOTYPE_PLAYER_COLLISION_EXTENTS.bottom,
     hitbox.bottom + PROTOTYPE_PLAYER_COLLISION_EXTENTS.top,
-  );
-};
-
-const hasLethalCollisionBy = (
-  initialRunState: Readonly<RunMotionState>,
-  trajectory: Readonly<VerticalFlightTrajectory>,
-  elapsedSeconds: number,
-  runMotionTuning: Readonly<RunMotionValues>,
-  hazard: Readonly<LogicalHazard>,
-  boundarySeconds: number,
-  workCounters?: PrototypeZapperCollisionWorkCounters,
-  broadphaseWorkCounters?: PrototypeBroadphaseWorkCounters,
-): boolean => {
-  if (boundarySeconds <= 0) {
-    return false;
-  }
-
-  const interval = getHazardInterval(hazard, elapsedSeconds);
-  const boundedEndSeconds = Math.min(interval.endSeconds, boundarySeconds);
-  if (boundedEndSeconds <= interval.startSeconds) {
-    return false;
-  }
-
-  if (broadphaseWorkCounters) {
-    broadphaseWorkCounters.hazardCollisionEvaluationCount += 1;
-  }
-  return isPlayerCollidingWithHazardDuringStep(
-    initialRunState,
-    trajectory,
-    boundarySeconds,
-    runMotionTuning,
-    {
-      ...hazard,
-      collisionInterval: {
-        startSeconds: interval.startSeconds,
-        endSeconds: boundedEndSeconds,
-      },
-    },
-    PROTOTYPE_PLAYER_COLLISION_EXTENTS,
-    workCounters,
   );
 };
 
@@ -290,10 +191,6 @@ const hasLethalCollisionBy = (
  * broadphase narrows exact pickup work to the conservative swept horizontal interaction window;
  * boundary-touching entries are deliberately retained as false positives so broadphase cannot hide
  * a positive-area contact from the existing continuous collision authority.
- *
- * The authoritative run orchestrator may supply the lethal-core hazards already resolved by Graze
- * for the same positive simulation step. Standalone callers can omit that evidence and retain the
- * previous lazy fallback.
  */
 export const evaluatePrototypeCollectibleStep = (
   state: Readonly<PrototypeCollectibleRunState>,
@@ -302,124 +199,76 @@ export const evaluatePrototypeCollectibleStep = (
   elapsedSeconds: number,
   runMotionTuning: Readonly<RunMotionValues>,
   collectibles: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>>,
-  hazards: ReadonlyArray<Readonly<LogicalHazard>>,
-  resolvedLethalHazards: ReadonlyArray<Readonly<LogicalHazard>> | null = null,
+  /** What ends the run in this step, as resolved together with Graze. */
+  lethalHazards: ReadonlyArray<Readonly<LogicalHazard>>,
   workCounters?: PrototypeZapperCollisionWorkCounters,
   broadphaseWorkCounters?: PrototypeBroadphaseWorkCounters,
   /** Widened by the coin magnet and further by a mount. */
   pickupHalfSize = PROTOTYPE_COLLECTIBLE_HALF_SIZE,
 ): Readonly<PrototypeCollectibleRunState> => {
-  if (elapsedSeconds === 0) {
-    return state;
-  }
-
+  const { distance } = initialRunState;
+  const scrollSpeed = runMotionTuning.baseScrollSpeed;
+  const minimumRunDistance = distance - PROTOTYPE_PLAYER_COLLISION_EXTENTS.left - pickupHalfSize;
+  const maximumRunDistance =
+    distance +
+    scrollSpeed * elapsedSeconds +
+    PROTOTYPE_PLAYER_COLLISION_EXTENTS.right +
+    pickupHalfSize;
+  const candidates = collectibles.slice(
+    findFirstCollectible(collectibles, (runDistance) => runDistance >= minimumRunDistance),
+    findFirstCollectible(collectibles, (runDistance) => runDistance > maximumRunDistance),
+  );
   if (broadphaseWorkCounters) {
     broadphaseWorkCounters.collectibleRetainedCount += collectibles.length;
+    broadphaseWorkCounters.collectibleCandidateCount += candidates.length;
   }
 
-  const finalDistance = initialRunState.distance + runMotionTuning.baseScrollSpeed * elapsedSeconds;
-  const minimumPlayerDistance = Math.min(initialRunState.distance, finalDistance);
-  const maximumPlayerDistance = Math.max(initialRunState.distance, finalDistance);
-  const minimumCandidateRunDistance =
-    minimumPlayerDistance - PROTOTYPE_PLAYER_COLLISION_EXTENTS.left - pickupHalfSize;
-  const maximumCandidateRunDistance =
-    maximumPlayerDistance + PROTOTYPE_PLAYER_COLLISION_EXTENTS.right + pickupHalfSize;
-  const firstCandidateIndex = findFirstCollectibleAtOrAfterRunDistance(
-    collectibles,
-    minimumCandidateRunDistance,
-  );
-  const candidateEndIndex = findFirstCollectibleAfterRunDistance(
-    collectibles,
-    maximumCandidateRunDistance,
-  );
-  if (broadphaseWorkCounters) {
-    broadphaseWorkCounters.collectibleCandidateCount += candidateEndIndex - firstCandidateIndex;
-  }
-
-  if (firstCandidateIndex === candidateEndIndex) {
-    return state;
-  }
-
-  const consumed = new Set(state.consumedCollectibleIds);
-  let hazardsToCheck: ReadonlyArray<Readonly<LogicalHazard>> | undefined =
-    resolvedLethalHazards ?? undefined;
-  const awarded: Array<Readonly<LogicalCollectibleSpawnInstance>> = [];
-
-  for (let index = firstCandidateIndex; index < candidateEndIndex; index += 1) {
-    const collectible = collectibles[index];
-    if (collectible === undefined) {
-      continue;
+  const awarded = candidates.filter((collectible) => {
+    if (state.consumedCollectibleIds.includes(getLogicalCollectibleSpawnIdentity(collectible))) {
+      return false;
     }
-
-    const identity = getLogicalCollectibleSpawnIdentity(collectible);
-    if (consumed.has(identity)) {
-      continue;
-    }
-
     if (broadphaseWorkCounters) {
       broadphaseWorkCounters.collectibleCollisionEvaluationCount += 1;
     }
     const contactSeconds = getFirstPlayerContactSeconds(
-      initialRunState.distance,
-      runMotionTuning.baseScrollSpeed,
+      distance,
+      scrollSpeed,
       trajectory,
       createCollectibleHitbox(collectible, pickupHalfSize),
       elapsedSeconds,
     );
     if (contactSeconds === null) {
-      continue;
+      return false;
     }
     if (broadphaseWorkCounters) {
       broadphaseWorkCounters.collectibleContactResolutionCount += 1;
     }
-    // Graze can provide the already-resolved lethal set. Standalone callers instead
-    // check the retained hazards directly against the pickup prefix; a full-step
-    // prefilter would repeat collision authority and can only add work.
-    hazardsToCheck ??= hazards;
-    if (
-      hazardsToCheck.some((hazard) =>
-        hasLethalCollisionBy(
-          initialRunState,
-          trajectory,
-          elapsedSeconds,
-          runMotionTuning,
-          hazard,
-          contactSeconds,
-          workCounters,
-          broadphaseWorkCounters,
-        ),
-      )
-    ) {
-      continue;
-    }
-
-    consumed.add(identity);
-    awarded.push(collectible);
-  }
-
+    return !lethalHazards.some((hazard) =>
+      hasLethalCollisionBy(
+        initialRunState,
+        trajectory,
+        elapsedSeconds,
+        runMotionTuning,
+        hazard,
+        contactSeconds,
+        workCounters,
+        broadphaseWorkCounters,
+      ),
+    );
+  });
   if (awarded.length === 0) {
     return state;
   }
 
   const retainedIds = new Set(collectibles.map(getLogicalCollectibleSpawnIdentity));
-  for (const identity of consumed) {
-    if (!retainedIds.has(identity)) {
-      consumed.delete(identity);
-    }
-  }
-
-  awarded.sort((first, second) =>
-    getLogicalCollectibleSpawnIdentity(first).localeCompare(
-      getLogicalCollectibleSpawnIdentity(second),
-    ),
-  );
-  const collectedValueDelta = awarded.reduce((total, collectible) => total + collectible.value, 0);
-
   return Object.freeze({
     collectedCount: state.collectedCount + awarded.length,
-    collectedValue: state.collectedValue + collectedValueDelta,
-    consumedCollectibleIds: Object.freeze([...consumed].sort()),
-    earnedReward: state.earnedReward + collectedValueDelta,
-    pendingCollectibleIds: Object.freeze([]),
+    collectedValue: awarded.reduce((total, { value }) => total + value, state.collectedValue),
+    consumedCollectibleIds: Object.freeze(
+      [
+        ...state.consumedCollectibleIds.filter((identity) => retainedIds.has(identity)),
+        ...awarded.map(getLogicalCollectibleSpawnIdentity),
+      ].sort(),
+    ),
   });
 };

@@ -297,7 +297,7 @@ const isHazardCurrentlyLethal = (
 ): boolean => {
   if (spawn.behavior.kind === 'zapper' && spawn.behavior.timing) {
     const timedLifecycle = timedZappers ? getTimedZapperLifecycle(timedZappers, spawn) : null;
-    return timedLifecycle?.phase === 'on' && !timedLifecycle.complete;
+    return timedLifecycle?.phase === 'on';
   }
 
   if (isPrototypeLaserHazard(spawn)) {
@@ -317,29 +317,16 @@ const createLaserDebugScreenHitbox = (
   viewport: Readonly<ViewportSnapshot>,
   projection: number,
 ): Readonly<LogicalHitbox> | null => {
-  if (!isPrototypeLaserHazard(spawn) || spawn.behavior.span !== 'screen') {
+  if (!isPrototypeLaserHazard(spawn)) {
     return null;
   }
   const halfThickness = spawn.behavior.lethalThickness / 2;
-  if (spawn.behavior.orientation === 'horizontal') {
-    const centerY = projectLogicalYToScreen(
-      (spawn.hitbox.top + spawn.hitbox.bottom) / 2,
-      projection,
-    );
-    return Object.freeze({
-      left: 0,
-      right: viewport.width,
-      top: centerY - halfThickness,
-      bottom: centerY + halfThickness,
-    });
-  }
-
-  const centerX = viewport.width * (spawn.behavior.screenPositionRatio ?? 0.5);
+  const centerY = projectLogicalYToScreen((spawn.hitbox.top + spawn.hitbox.bottom) / 2, projection);
   return Object.freeze({
-    left: centerX - halfThickness,
-    right: centerX + halfThickness,
-    top: 0,
-    bottom: viewport.height,
+    left: 0,
+    right: viewport.width,
+    top: centerY - halfThickness,
+    bottom: centerY + halfThickness,
   });
 };
 

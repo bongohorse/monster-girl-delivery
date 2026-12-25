@@ -1,10 +1,8 @@
 import type { FlightTuningValues } from '../config/FlightTuningConfig';
 import {
   getHazardSweptHitbox,
-  type HazardBehavior,
   isLaserHazardBehavior,
   isPlayerSeekingHazard,
-  type LaserHazardBehavior,
 } from '../hazards/HazardArchetype';
 import {
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
@@ -123,11 +121,6 @@ export const validateEncounterTransition = (
 /** Geometry in absolute run distance: a pending hazard, or a beam as `placeBeams` puts it there. */
 export type PlacedHazard = Readonly<Pick<HazardPatternEntry, 'behavior' | 'hitbox'>>;
 
-const isScreenBeam = (behavior: Readonly<HazardBehavior>): behavior is LaserHazardBehavior =>
-  isLaserHazardBehavior(behavior) &&
-  behavior.orientation === 'horizontal' &&
-  behavior.span === 'screen';
-
 /**
  * A screen laser fires on its own clock and closes its height everywhere at once, so the wall it was
  * authored as is not where it meets the courier. In run distance its beam is a wall from the place
@@ -140,7 +133,7 @@ export const placeBeams = (
   scrollSpeed: number,
 ): ReadonlyArray<PlacedHazard> =>
   pattern.entries.flatMap(({ behavior, hitbox }) => {
-    if (!isScreenBeam(behavior)) return [];
+    if (!isLaserHazardBehavior(behavior)) return [];
     const { activeSeconds, lockSeconds, warningSeconds } = behavior.lifecycle.durations;
     const lightsUp = admissionDistance + (warningSeconds + lockSeconds) * scrollSpeed;
     const goesOut = lightsUp + activeSeconds * scrollSpeed;
@@ -162,7 +155,7 @@ export const placeWalls = (
   patternStartDistance: number,
 ): ReadonlyArray<PlacedHazard> =>
   pattern.entries.flatMap((entry) => {
-    if (isPlayerSeekingHazard(entry) || isScreenBeam(entry.behavior)) return [];
+    if (isPlayerSeekingHazard(entry) || isLaserHazardBehavior(entry.behavior)) return [];
     const { behavior, hitbox } = entry;
     return [
       {

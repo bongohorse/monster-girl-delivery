@@ -22,7 +22,7 @@ const createSpawn = (): Readonly<LogicalHazardSpawnInstance> => {
     },
     entries: [
       {
-        behavior: createPrototypeLaserBehavior('horizontal', 'screen'),
+        behavior: createPrototypeLaserBehavior(),
         id: 'laser',
         type: 'placeholder-barrier',
         hitbox: { left: 120, right: 144, top: 183, bottom: 207 },

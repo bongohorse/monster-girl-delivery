@@ -3,10 +3,7 @@ import { TimeService } from '../../src/core/TimeService';
 import {
   createTelegraphedHazardLifecycle,
   createTelegraphedHazardLifecycleConfig,
-  isTelegraphedHazardLethal,
-  PROTOTYPE_TELEGRAPHED_HAZARD_LIFECYCLE_CONFIG,
   stepTelegraphedHazardLifecycle,
-  type TelegraphedHazardLifecycleConfig,
   type TelegraphedHazardLifecycleState,
   type TelegraphedHazardTarget,
   type TelegraphedHazardTargetResolver,
@@ -31,46 +28,30 @@ const step = (
   state: Readonly<TelegraphedHazardLifecycleState>,
   elapsedSeconds: number,
   observedTarget: Readonly<TelegraphedHazardTarget> = INITIAL_TARGET,
-  resolveTargetAtDelta?: TelegraphedHazardTargetResolver,
-) =>
-  stepTelegraphedHazardLifecycle(
-    state,
-    elapsedSeconds,
-    observedTarget,
-    CONFIG,
-    resolveTargetAtDelta,
-  );
+) => stepTelegraphedHazardLifecycle(state, elapsedSeconds, CONFIG, () => observedTarget);
 
 describe('telegraphed hazard lifecycle', () => {
   it('requires warning and lock before the exact lethal activation boundary', () => {
     const warning = createTelegraphedHazardLifecycle(INITIAL_TARGET);
     expect(warning).toMatchObject({ phase: 'warning', elapsedPhaseSeconds: 0, lockedTarget: null });
-    expect(isTelegraphedHazardLethal(warning)).toBe(false);
 
     const beforeLock = step(warning, 0.499).state;
     expect(beforeLock).toMatchObject({ phase: 'warning', elapsedPhaseSeconds: 0.499 });
 
     const lockStep = step(beforeLock, 0.001);
-    expect(lockStep.transition).toEqual({ from: 'warning', to: 'lock' });
     expect(lockStep.state).toMatchObject({ phase: 'lock', elapsedPhaseSeconds: 0 });
-    expect(isTelegraphedHazardLethal(lockStep.state)).toBe(false);
 
     const beforeActive = step(lockStep.state, 0.249).state;
     expect(beforeActive).toMatchObject({ phase: 'lock', elapsedPhaseSeconds: 0.249 });
 
     const activeStep = step(beforeActive, 0.001);
-    expect(activeStep.transition).toEqual({ from: 'lock', to: 'active' });
     expect(activeStep.state).toMatchObject({ phase: 'active', elapsedPhaseSeconds: 0 });
-    expect(isTelegraphedHazardLethal(activeStep.state)).toBe(true);
 
     const beforeExpiry = step(activeStep.state, 0.749).state;
     expect(beforeExpiry).toMatchObject({ phase: 'active', elapsedPhaseSeconds: 0.749 });
-    expect(isTelegraphedHazardLethal(beforeExpiry)).toBe(true);
 
     const expiredStep = step(beforeExpiry, 0.001);
-    expect(expiredStep.transition).toEqual({ from: 'active', to: 'expired' });
     expect(expiredStep.state).toMatchObject({ phase: 'expired', elapsedPhaseSeconds: 0 });
-    expect(isTelegraphedHazardLethal(expiredStep.state)).toBe(false);
     expect(step(expiredStep.state, 10).state).toBe(expiredStep.state);
   });
 
@@ -100,7 +81,7 @@ describe('telegraphed hazard lifecycle', () => {
     const initial = createTelegraphedHazardLifecycle(INITIAL_TARGET);
     const result = step(initial, 0, { runDistance: 200, positionY: 300 });
 
-    expect(result).toEqual({ activeInterval: null, state: initial, transition: null });
+    expect(result).toEqual({ activeInterval: null, state: initial });
     expect(result.state).toBe(initial);
     expect(result.state.latestObservedTarget).toEqual(INITIAL_TARGET);
   });
@@ -111,15 +92,17 @@ describe('telegraphed hazard lifecycle', () => {
     state = step(state, 0.2).state;
 
     const activation = step(state, 0.1);
-    expect(activation.transition).toEqual({ from: 'lock', to: 'active' });
+    expect(activation.state.phase).toBe('active');
     expect(activation.activeInterval?.startSeconds).toBeCloseTo(0.05, 12);
     expect(activation.activeInterval?.endSeconds).toBe(0.1);
+    expect(activation.activeInterval?.endsPhase).toBe(false);
 
     state = step(activation.state, 0.65).state;
     const expiry = step(state, 0.1);
-    expect(expiry.transition).toEqual({ from: 'active', to: 'expired' });
+    expect(expiry.state.phase).toBe('expired');
     expect(expiry.activeInterval?.startSeconds).toBe(0);
     expect(expiry.activeInterval?.endSeconds).toBeCloseTo(0.05, 12);
+    expect(expiry.activeInterval?.endsPhase).toBe(true);
   });
 
   it('uses TimeService pause/resume handling without consuming hazard phases', () => {
@@ -145,7 +128,6 @@ describe('telegraphed hazard lifecycle', () => {
       phase: 'lock',
       lockedTarget: { runDistance: 150, positionY: 220 },
     });
-    expect(isTelegraphedHazardLethal(state)).toBe(false);
   });
 
   it('limits an unexpectedly large delta to one observable phase transition', () => {
@@ -153,11 +135,9 @@ describe('telegraphed hazard lifecycle', () => {
 
     const lock = step(state, 60).state;
     expect(lock.phase).toBe('lock');
-    expect(isTelegraphedHazardLethal(lock)).toBe(false);
 
     const active = step(lock, 60).state;
     expect(active.phase).toBe('active');
-    expect(isTelegraphedHazardLethal(active)).toBe(true);
 
     state = step(active, 60).state;
     expect(state.phase).toBe('expired');
@@ -219,7 +199,6 @@ describe('telegraphed hazard lifecycle', () => {
     expect(Object.isFrozen(config)).toBe(true);
     expect(Object.isFrozen(config.durations)).toBe(true);
     expect(Object.isFrozen(config.warningGeometry)).toBe(true);
-    expect(Object.isFrozen(PROTOTYPE_TELEGRAPHED_HAZARD_LIFECYCLE_CONFIG)).toBe(true);
   });
 
   it.each(['warningSeconds', 'lockSeconds', 'activeSeconds'] as const)(
@@ -251,40 +230,6 @@ describe('telegraphed hazard lifecycle', () => {
     }
   });
 
-  it('rejects invalid deltas, targets, and elapsed state', () => {
-    const state = createTelegraphedHazardLifecycle(INITIAL_TARGET);
-    for (const elapsedSeconds of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
-      expect(() => step(state, elapsedSeconds)).toThrow(RangeError);
-    }
-    for (const target of [
-      { runDistance: -1, positionY: 100 },
-      { runDistance: Number.NaN, positionY: 100 },
-      { runDistance: 100, positionY: Number.POSITIVE_INFINITY },
-    ]) {
-      expect(() => createTelegraphedHazardLifecycle(target)).toThrow(RangeError);
-      expect(() => step(state, 0.1, target)).toThrow(RangeError);
-    }
-    expect(() => step({ ...state, elapsedPhaseSeconds: Number.NaN }, 0.1)).toThrow(RangeError);
-    expect(() =>
-      step({ ...state, elapsedPhaseSeconds: Number.MAX_VALUE }, Number.MAX_VALUE),
-    ).toThrow(RangeError);
-  });
-
-  it('validates raw config passed directly to stepping', () => {
-    const invalid = {
-      ...CONFIG,
-      durations: { ...CONFIG.durations, warningSeconds: 0 },
-    } satisfies TelegraphedHazardLifecycleConfig;
-    expect(() =>
-      stepTelegraphedHazardLifecycle(
-        createTelegraphedHazardLifecycle(INITIAL_TARGET),
-        0.1,
-        INITIAL_TARGET,
-        invalid,
-      ),
-    ).toThrow(RangeError);
-  });
-
   it('samples target at exact boundary delta when transitioning warning -> lock', () => {
     // CONFIG warning duration is 0.5s.
     // Advance to 0.3s first.
@@ -300,10 +245,8 @@ describe('telegraphed hazard lifecycle', () => {
       return { positionY: 250 + delta * 100, runDistance: 300 + delta * 350 };
     };
 
-    const fallbackTarget = { positionY: 999, runDistance: 999 };
-    const result = step(state, 0.4, fallbackTarget, resolver);
+    const result = stepTelegraphedHazardLifecycle(state, 0.4, CONFIG, resolver);
 
-    expect(result.transition).toEqual({ from: 'warning', to: 'lock' });
     expect(result.state.phase).toBe('lock');
     expect(resolvedDeltas).toEqual([0.2]);
 
@@ -323,10 +266,8 @@ describe('telegraphed hazard lifecycle', () => {
     };
 
     // Step by 0.25s (< 0.5s warning duration)
-    const fallbackTarget = { positionY: 999, runDistance: 999 };
-    const result = step(state, 0.25, fallbackTarget, resolver);
+    const result = stepTelegraphedHazardLifecycle(state, 0.25, CONFIG, resolver);
 
-    expect(result.transition).toBeNull();
     expect(result.state.phase).toBe('warning');
     expect(resolvedDeltas).toEqual([0.25]);
     expect(result.state.latestObservedTarget).toEqual({ positionY: 192.5, runDistance: 187.5 });
@@ -340,7 +281,7 @@ describe('telegraphed hazard lifecycle', () => {
     const lockedTarget = state.lockedTarget;
 
     const resolver = vi.fn();
-    const result = step(state, 0.1, { positionY: 300, runDistance: 400 }, resolver);
+    const result = stepTelegraphedHazardLifecycle(state, 0.1, CONFIG, resolver);
 
     expect(resolver).not.toHaveBeenCalled();
     expect(result.state.lockedTarget).toBe(lockedTarget);
