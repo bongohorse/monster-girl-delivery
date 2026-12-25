@@ -208,7 +208,7 @@ describe('Foundation scene gameplay orchestration', () => {
       expect.any(Number),
       expect.any(Number),
       expect.any(Number),
-      expect.any(Object),
+      expect.any(Number),
     );
   });
 
@@ -452,6 +452,7 @@ describe('Foundation scene gameplay orchestration', () => {
       120,
       getTelegraphedHazardState(foundation),
       getPrototypeVerticalProjection(viewportService.getSnapshot()),
+      expect.objectContaining({ instances: [] }),
     );
     expect(directorPanel.update).toHaveBeenLastCalledWith(
       1_000,

@@ -1,8 +1,5 @@
 import type { GameObjects, Scene } from 'phaser';
-import {
-  type PrototypeVerticalProjection,
-  projectLogicalYToScreen,
-} from '../game/PrototypeFlightLayout';
+import { projectLogicalYToScreen } from '../game/PrototypeFlightLayout';
 import { CORRIDOR_HEIGHT } from '../game/Stage';
 import type { DragonLantern } from '../systems/DragonMount';
 import { ART_UNIT, addArt } from './GameArt';
@@ -46,7 +43,7 @@ export interface DragonMountFrame {
   readonly courierY: number;
   readonly elapsedSeconds: number;
   readonly lantern: Readonly<DragonLantern> | null;
-  readonly projection: Readonly<PrototypeVerticalProjection>;
+  readonly projection: number;
   readonly riding: boolean;
   readonly runDistance: number;
   readonly viewportWidth: number;

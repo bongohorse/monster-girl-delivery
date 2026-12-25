@@ -1,8 +1,5 @@
 import type { GameObjects, Scene } from 'phaser';
-import {
-  type PrototypeVerticalProjection,
-  projectLogicalYToScreen,
-} from '../game/PrototypeFlightLayout';
+import { projectLogicalYToScreen } from '../game/PrototypeFlightLayout';
 import type { LogicalCollectibleSpawnInstance } from '../generation/GeneratedCollectibles';
 import { getLooseCoinPlace, type LooseCoin } from '../systems/CoinBurst';
 import {
@@ -52,7 +49,7 @@ export const isBankCoinDrawn = (
 
 export interface PiggyBankFrame {
   readonly courierX: number;
-  readonly projection: Readonly<PrototypeVerticalProjection>;
+  readonly projection: number;
   readonly runDistance: number;
   readonly seconds: number;
   /** Clock of the run, which the coins of a broken bank follow. */

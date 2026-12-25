@@ -17,7 +17,7 @@ const createDragon = () => {
         courierY: 200,
         elapsedSeconds: 1 / 60,
         lantern: null,
-        projection: { offsetY: 0, scaleY: 1 },
+        projection: 0,
         riding: false,
         runDistance: 4_600,
         viewportWidth: 1_040,

@@ -1,293 +1,124 @@
-import type { Scene } from 'phaser';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { GeneratedHazardPresentation } from '../../src/entities/GeneratedHazardPresentation';
+import { driftingMine, laser, missile, spike, zapper } from '../../src/generation/EncounterParts';
+import type { HazardPatternEntryDefinition } from '../../src/generation/HazardPattern';
 import type { LogicalHazardSpawnInstance } from '../../src/generation/PatternSpawnScheduler';
 import {
   createTelegraphedHazardSimulationState,
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
+import { createTimedZapperSimulationState } from '../../src/hazards/TimedZapperSimulation';
 import { createDisplayScene } from '../support/DisplayObjectFake';
 
-const PLAYER_TARGET = Object.freeze({ positionY: 195, runDistance: 0 });
-const EMPTY_TIMED_HAZARDS = createTelegraphedHazardSimulationState();
+const NO_TIMED_ZAPPERS = createTimedZapperSimulationState();
+const PLAYER = Object.freeze({ positionY: 195, runDistance: 0 });
 
-const createSpawn = (entryId: string, left: number): Readonly<LogicalHazardSpawnInstance> => ({
-  behavior: { archetype: 'geometric', kind: 'static' },
-  entryId,
-  hitbox: { left, right: left + 48, top: 120, bottom: 216 },
+const spawnAt = (
+  entry: HazardPatternEntryDefinition,
+  left: number,
+): Readonly<LogicalHazardSpawnInstance> => ({
+  behavior: entry.behavior ?? { archetype: 'geometric', kind: 'static' },
+  entryId: entry.id,
+  hitbox: { ...entry.hitbox, left, right: left + entry.hitbox.right - entry.hitbox.left },
   patternEntryIndex: 0,
-  patternId: `pattern-${entryId}`,
+  patternId: `pattern-${entry.id}`,
   runDistance: left,
-  type: 'placeholder-barrier',
+  type: entry.type,
 });
 
-const createMovingSpawn = (): Readonly<LogicalHazardSpawnInstance> => ({
-  behavior: {
-    amplitudeY: 48,
-    archetype: 'geometric',
-    cycleDistance: 400,
-    kind: 'vertical-patrol',
-    phaseOffset: 0,
-  },
-  entryId: 'moving',
-  hitbox: { left: 1_000, right: 1_048, top: 147, bottom: 195 },
-  patternEntryIndex: 0,
-  patternId: 'moving-pattern',
-  runDistance: 1_000,
-  type: 'placeholder-barrier',
-});
-
-const createMoltenSpikeSpawn = (): Readonly<LogicalHazardSpawnInstance> => ({
-  behavior: { archetype: 'geometric', kind: 'static' },
-  entryId: 'molten-spike-upper',
-  hitbox: { left: 1_000, right: 1_048, top: 86, bottom: 134 },
-  patternEntryIndex: 0,
-  patternId: 'm6-trial-molten-spike-upper',
-  runDistance: 1_000,
-  type: 'molten-spike',
-});
-
-const createTimedSpawn = (): Readonly<LogicalHazardSpawnInstance> => ({
-  behavior: {
-    archetype: 'timed',
-    kind: 'pulse',
-    lifecycle: {
-      durations: { warningSeconds: 1, lockSeconds: 0.25, activeSeconds: 0.75 },
-      warningGeometry: { leftOffset: -42, rightOffset: 42, topOffset: -42, bottomOffset: 42 },
-    },
-  },
-  entryId: 'timed',
-  hitbox: { left: 1_000, right: 1_064, top: 155, bottom: 219 },
-  patternEntryIndex: 0,
-  patternId: 'timed-pattern',
-  runDistance: 1_000,
-  type: 'placeholder-barrier',
-});
-
-const createReactiveSpawn = (): Readonly<LogicalHazardSpawnInstance> => ({
-  behavior: {
-    archetype: 'reactive',
-    kind: 'target-lock-strike',
-    lifecycle: {
-      durations: { warningSeconds: 1.4, lockSeconds: 0.4, activeSeconds: 1 },
-      warningGeometry: { leftOffset: -44, rightOffset: 44, topOffset: -34, bottomOffset: 34 },
-    },
-    maximumTargetY: 222,
-    minimumTargetY: 72,
-    strikeHeight: 48,
-  },
-  entryId: 'reactive',
-  hitbox: { left: 1_000, right: 1_064, top: 171, bottom: 219 },
-  patternEntryIndex: 0,
-  patternId: 'reactive-pattern',
-  runDistance: 1_000,
-  type: 'placeholder-barrier',
-});
-
-const createSceneFake = () => {
-  const graphicsObjects: Array<{
-    clear: ReturnType<typeof vi.fn>;
-    destroy: ReturnType<typeof vi.fn>;
-    fillStyle: ReturnType<typeof vi.fn>;
-    lineStyle: ReturnType<typeof vi.fn>;
-    setPosition: ReturnType<typeof vi.fn>;
-    setVisible: ReturnType<typeof vi.fn>;
-  }> = [];
-  const addGraphics = vi.fn(() => {
-    const graphics = {
-      clear: vi.fn(),
-      destroy: vi.fn(),
-      fillRoundedRect: vi.fn(),
-      fillStyle: vi.fn(),
-      fillTriangle: vi.fn(),
-      lineStyle: vi.fn(),
-      setDepth: vi.fn(),
-      setPosition: vi.fn(),
-      setScale: vi.fn(),
-      setVisible: vi.fn(),
-      strokeRoundedRect: vi.fn(),
-    };
-
-    for (const method of [
-      graphics.clear,
-      graphics.fillRoundedRect,
-      graphics.fillStyle,
-      graphics.fillTriangle,
-      graphics.lineStyle,
-      graphics.setDepth,
-      graphics.setPosition,
-      graphics.setScale,
-      graphics.setVisible,
-      graphics.strokeRoundedRect,
-    ]) {
-      method.mockReturnValue(graphics);
-    }
-
-    graphicsObjects.push(graphics);
-    return graphics;
-  });
-  const scene = { add: { graphics: addGraphics } } as unknown as Scene;
-
-  return { addGraphics, graphicsObjects, scene };
+const createHazards = () => {
+  const display = createDisplayScene();
+  const presentation = new GeneratedHazardPresentation(display.scene);
+  const sync = (
+    spawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>,
+    distance: number,
+    warnedSeconds = 0,
+  ): void =>
+    presentation.sync(
+      spawns,
+      { distance },
+      200,
+      stepTelegraphedHazardSimulation(
+        createTelegraphedHazardSimulationState(),
+        spawns,
+        warnedSeconds,
+        PLAYER,
+      ),
+      10,
+      NO_TIMED_ZAPPERS,
+    );
+  return { ...display, presentation, sync };
 };
 
 describe('GeneratedHazardPresentation', () => {
   it('draws a spike mine over its logical spawn and releases it with the spawn', () => {
-    const { objects, scene, shown } = createDisplayScene();
-    const presentation = new GeneratedHazardPresentation(scene);
-
-    presentation.sync([createMoltenSpikeSpawn()], { distance: 800 }, 160, EMPTY_TIMED_HAZARDS, {
-      offsetY: 10,
-      scaleY: 0.8,
-    });
-    expect(shown('spike-mine')[0]).toMatchObject({ x: 384, y: 98 });
+    const { objects, presentation, shown, sync } = createHazards();
+    sync([spawnAt(spike('mine', 0, 110), 1_000)], 800);
+    const mines = [...shown('spike-mine'), ...shown('spike-mine-jaw')];
+    expect(mines).toHaveLength(1);
+    expect(mines[0]).toMatchObject({ x: 424, y: 120 });
     expect(presentation.getPresentedHazardCount()).toBe(1);
 
-    presentation.sync([], { distance: 900 }, 160, EMPTY_TIMED_HAZARDS);
+    sync([], 900);
     expect(objects.every(({ destroyed }) => destroyed)).toBe(true);
     expect(presentation.getPresentedHazardCount()).toBe(0);
   });
 
-  it('creates and positions one primitive presentation per logical spawn', () => {
-    const { addGraphics, graphicsObjects, scene } = createSceneFake();
-    const presentation = new GeneratedHazardPresentation(scene);
-
-    presentation.sync(
-      [createSpawn('first', 800), createSpawn('second', 1_000)],
-      { distance: 100 },
-      200,
-      EMPTY_TIMED_HAZARDS,
+  it('shows and counts every kind of hazard', () => {
+    const { presentation, shown, sync } = createHazards();
+    sync(
+      [
+        spawnAt(spike('mine', 0, 110), 300),
+        spawnAt(zapper('zapper', 0, 200, 90, 140), 500),
+        spawnAt(laser('laser', 300), 700),
+        spawnAt(missile('missile'), 900),
+      ],
+      100,
+      1,
     );
-
-    expect(addGraphics).toHaveBeenCalledTimes(2);
-    expect(graphicsObjects[0]?.setPosition).toHaveBeenCalledWith(900, 120);
-    expect(graphicsObjects[1]?.setPosition).toHaveBeenCalledWith(1_100, 120);
-    expect(presentation.getPrimitivePresentationCount()).toBe(2);
-    expect(presentation.getLaserPresentationCount()).toBe(0);
-    expect(presentation.getZapperPresentationCount()).toBe(0);
-    expect(presentation.getPresentedHazardCount()).toBe(2);
+    expect(shown('zapper-node')).toHaveLength(2);
+    expect(shown('laser-emitter')).toHaveLength(2);
+    expect(shown('missile-warning')).toHaveLength(1);
+    expect(presentation.getPrimitivePresentationCount()).toBe(1);
+    expect(presentation.getLaserPresentationCount()).toBe(1);
+    expect(presentation.getZapperPresentationCount()).toBe(1);
+    expect(presentation.getPresentedHazardCount()).toBe(4);
   });
 
-  it('reuses emitted instances and removes presentations that leave the logical window', () => {
-    const { addGraphics, graphicsObjects, scene } = createSceneFake();
-    const presentation = new GeneratedHazardPresentation(scene);
-    const first = createSpawn('first', 800);
-    const second = createSpawn('second', 1_000);
+  it('keeps the sprites of a hazard while it stays and removes only those that leave', () => {
+    const { objects, presentation, sync } = createHazards();
+    const first = spawnAt(spike('first', 0, 110), 800);
+    const second = spawnAt(spike('second', 0, 210), 1_000);
+    sync([first, second], 100);
+    const created = [...objects];
+    sync([second], 200);
 
-    presentation.sync([first, second], { distance: 100 }, 200, EMPTY_TIMED_HAZARDS);
-    presentation.sync([second], { distance: 200 }, 200, EMPTY_TIMED_HAZARDS);
-
-    expect(addGraphics).toHaveBeenCalledTimes(2);
-    expect(graphicsObjects[0]?.destroy).toHaveBeenCalledOnce();
-    expect(graphicsObjects[1]?.destroy).not.toHaveBeenCalled();
-    expect(graphicsObjects[1]?.setPosition).toHaveBeenLastCalledWith(1_000, 120);
+    expect(objects).toHaveLength(created.length);
+    const left = objects.filter(({ destroyed }) => !destroyed);
+    expect(left).toHaveLength(created.length / 2);
+    expect(left.every(({ x, y }) => x === 1_024 && y === 220)).toBe(true);
     expect(presentation.getPresentedHazardCount()).toBe(1);
   });
 
-  it('reuses one distinct primitive while projecting its logical patrol position', () => {
-    const { addGraphics, graphicsObjects, scene } = createSceneFake();
-    const presentation = new GeneratedHazardPresentation(scene);
-    const spawn = createMovingSpawn();
-
-    presentation.sync([spawn], { distance: 1_000 }, 200, EMPTY_TIMED_HAZARDS);
-    presentation.sync([spawn], { distance: 1_200 }, 200, EMPTY_TIMED_HAZARDS);
-
-    expect(addGraphics).toHaveBeenCalledOnce();
-    expect(graphicsObjects[0]?.fillStyle).toHaveBeenNthCalledWith(1, 0x8a4fff, 1);
-    expect(graphicsObjects[0]?.lineStyle).toHaveBeenCalledWith(4, 0x6fffe9, 1);
-    expect(graphicsObjects[0]?.setPosition).toHaveBeenNthCalledWith(1, 200, 99);
-    expect(graphicsObjects[0]?.setPosition).toHaveBeenNthCalledWith(2, 0, 195);
+  it('follows a drifting mine on its logical patrol', () => {
+    const { objects, sync } = createHazards();
+    const drifting = spawnAt(driftingMine('drifting', 0, 171, 48, 0, 400), 1_000);
+    sync([drifting], 1_000);
+    expect(objects[0]).toMatchObject({ x: 224, y: 133 });
+    sync([drifting], 1_200);
+    expect(objects[0]).toMatchObject({ x: 24, y: 229 });
   });
 
-  it('updates one timed primitive across readable safe, lethal, and expired phases', () => {
-    const { addGraphics, graphicsObjects, scene } = createSceneFake();
-    const presentation = new GeneratedHazardPresentation(scene);
-    const spawn = createTimedSpawn();
-    let timedState = stepTelegraphedHazardSimulation(
-      EMPTY_TIMED_HAZARDS,
-      [spawn],
-      0,
-      PLAYER_TARGET,
-    );
-
-    presentation.sync([spawn], { distance: 100 }, 200, timedState);
-    expect(addGraphics).toHaveBeenCalledOnce();
-    expect(graphicsObjects[0]?.fillStyle).toHaveBeenCalledWith(0xffd166, 0.16);
-    expect(graphicsObjects[0]?.setPosition).toHaveBeenLastCalledWith(1_090, 145);
-
-    timedState = stepTelegraphedHazardSimulation(timedState, [spawn], 1, PLAYER_TARGET);
-    presentation.sync([spawn], { distance: 100 }, 200, timedState);
-    expect(graphicsObjects[0]?.fillStyle).toHaveBeenCalledWith(0xff9f1c, 0.36);
-
-    timedState = stepTelegraphedHazardSimulation(timedState, [spawn], 0.25, PLAYER_TARGET);
-    presentation.sync([spawn], { distance: 100 }, 200, timedState);
-    expect(graphicsObjects[0]?.fillStyle).toHaveBeenCalledWith(0xf72545, 0.95);
-    expect(graphicsObjects[0]?.setPosition).toHaveBeenLastCalledWith(1_100, 155);
-
-    timedState = stepTelegraphedHazardSimulation(timedState, [spawn], 0.75, PLAYER_TARGET);
-    presentation.sync([spawn], { distance: 100 }, 200, timedState);
-    expect(graphicsObjects[0]?.setVisible).toHaveBeenLastCalledWith(false);
-
-    presentation.sync([], { distance: 100 }, 200, EMPTY_TIMED_HAZARDS);
-    expect(graphicsObjects[0]?.destroy).toHaveBeenCalledOnce();
-  });
-
-  it('tracks then freezes one reactive marker before drawing its fixed active strike', () => {
-    const { addGraphics, graphicsObjects, scene } = createSceneFake();
-    const presentation = new GeneratedHazardPresentation(scene);
-    const spawn = createReactiveSpawn();
-    let state = stepTelegraphedHazardSimulation(EMPTY_TIMED_HAZARDS, [spawn], 0, {
-      positionY: 100,
-      runDistance: 0,
-    });
-
-    presentation.sync([spawn], { distance: 100 }, 200, state);
-    expect(addGraphics).toHaveBeenCalledOnce();
-    expect(graphicsObjects[0]?.fillStyle).toHaveBeenCalledWith(0x6fffe9, 0.16);
-    expect(graphicsObjects[0]?.setPosition).toHaveBeenLastCalledWith(1_088, 66);
-
-    state = stepTelegraphedHazardSimulation(state, [spawn], 0.5, {
-      positionY: 180,
-      runDistance: 175,
-    });
-    presentation.sync([spawn], { distance: 100 }, 200, state);
-    expect(graphicsObjects[0]?.setPosition).toHaveBeenLastCalledWith(1_088, 146);
-
-    state = stepTelegraphedHazardSimulation(state, [spawn], 0.9, {
-      positionY: 200,
-      runDistance: 490,
-    });
-    presentation.sync([spawn], { distance: 100 }, 200, state);
-    expect(graphicsObjects[0]?.fillStyle).toHaveBeenCalledWith(0x3a86ff, 0.36);
-    expect(graphicsObjects[0]?.setPosition).toHaveBeenLastCalledWith(1_088, 166);
-
-    state = stepTelegraphedHazardSimulation(state, [spawn], 0.4, {
-      positionY: 80,
-      runDistance: 630,
-    });
-    presentation.sync([spawn], { distance: 100 }, 200, state);
-    expect(graphicsObjects[0]?.fillStyle).toHaveBeenCalledWith(0xff2d95, 0.95);
-    expect(graphicsObjects[0]?.setPosition).toHaveBeenLastCalledWith(1_100, 176);
-
-    state = stepTelegraphedHazardSimulation(state, [spawn], 1, {
-      positionY: 80,
-      runDistance: 980,
-    });
-    presentation.sync([spawn], { distance: 100 }, 200, state);
-    expect(graphicsObjects[0]?.setVisible).toHaveBeenLastCalledWith(false);
-  });
-
-  it('destroys all active graphics once and ignores later synchronization', () => {
-    const { addGraphics, graphicsObjects, scene } = createSceneFake();
-    const presentation = new GeneratedHazardPresentation(scene);
-
-    presentation.sync([createSpawn('first', 800)], { distance: 100 }, 200, EMPTY_TIMED_HAZARDS);
+  it('releases everything once and ignores later synchronization', () => {
+    const { objects, presentation, sync } = createHazards();
+    sync([spawnAt(spike('first', 0, 110), 800)], 100);
     presentation.destroy();
     presentation.destroy();
-    presentation.sync([createSpawn('second', 1_000)], { distance: 200 }, 200, EMPTY_TIMED_HAZARDS);
+    const created = objects.length;
+    sync([spawnAt(spike('second', 0, 110), 1_000)], 200);
 
-    expect(graphicsObjects[0]?.destroy).toHaveBeenCalledOnce();
-    expect(addGraphics).toHaveBeenCalledOnce();
+    expect(objects).toHaveLength(created);
+    expect(objects.every(({ destroyed }) => destroyed)).toBe(true);
     expect(presentation.getPresentedHazardCount()).toBe(0);
   });
 });

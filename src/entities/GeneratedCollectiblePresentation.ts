@@ -1,8 +1,5 @@
 import type { GameObjects, Scene } from 'phaser';
-import {
-  type PrototypeVerticalOffsetOrProjection,
-  resolveVerticalProjection,
-} from '../game/PrototypeFlightLayout';
+import { projectLogicalYToScreen } from '../game/PrototypeFlightLayout';
 import {
   getLogicalCollectibleSpawnIdentity,
   type LogicalCollectibleSpawnInstance,
@@ -66,8 +63,6 @@ export class GeneratedCollectiblePresentation {
   private presented: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>> = [];
   private renderedSpawns: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>> | null = null;
   private renderedConsumedIds: ReadonlyArray<string> | null = null;
-  private renderedOffsetY = Number.NaN;
-  private renderedScaleY = Number.NaN;
   private readonly catches: CaughtCoin[] = [];
   private readonly idleCatches: GameObjects.Image[] = [];
   private destroyed = false;
@@ -79,27 +74,19 @@ export class GeneratedCollectiblePresentation {
     consumedCollectibleIds: ReadonlyArray<string>,
     runState: Readonly<RunMotionState>,
     playerScreenX: number,
-    verticalProjection: PrototypeVerticalOffsetOrProjection = 0,
+    offsetY: number,
     /** The courier who draws coins in; without her they simply disappear. */
-    catcher: Readonly<CoinCatcher> | null = null,
+    catcher: Readonly<CoinCatcher> | null,
     /** Lets a scene keep a coin back until something on the screen has brought it. */
     isDrawn?: (spawn: Readonly<LogicalCollectibleSpawnInstance>) => boolean,
   ): void {
     if (this.destroyed) return;
 
-    const { offsetY, scaleY } = resolveVerticalProjection(verticalProjection);
-    if (
-      spawns !== this.renderedSpawns ||
-      consumedCollectibleIds !== this.renderedConsumedIds ||
-      offsetY !== this.renderedOffsetY ||
-      scaleY !== this.renderedScaleY
-    ) {
+    if (spawns !== this.renderedSpawns || consumedCollectibleIds !== this.renderedConsumedIds) {
       this.renderedSpawns = spawns;
       this.renderedConsumedIds = consumedCollectibleIds;
-      this.renderedOffsetY = offsetY;
-      this.renderedScaleY = scaleY;
       if (catcher) this.catchCollected(consumedCollectibleIds, runState.distance);
-      this.assignSprites(spawns, consumedCollectibleIds, offsetY, scaleY);
+      this.assignSprites(spawns, consumedCollectibleIds);
     }
 
     const { distance } = runState;
@@ -108,7 +95,7 @@ export class GeneratedCollectiblePresentation {
       const image = this.pool[index];
       if (!image) return;
       image.x = playerScreenX + spawn.runDistance - distance;
-      image.y = offsetY + spawn.y * scaleY;
+      image.y = projectLogicalYToScreen(spawn.y, offsetY);
       if (isDrawn) image.setVisible(isDrawn(spawn));
       if (catcher) {
         const pullX = playerScreenX - image.x;
@@ -187,8 +174,6 @@ export class GeneratedCollectiblePresentation {
   private assignSprites(
     spawns: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>>,
     consumedCollectibleIds: ReadonlyArray<string>,
-    _offsetY: number,
-    scaleY: number,
   ): void {
     const consumed = new Set(consumedCollectibleIds);
     this.presented = spawns.filter(
@@ -199,7 +184,7 @@ export class GeneratedCollectiblePresentation {
       const image = this.pool[index] ?? this.createSprite();
       image
         .setFrame(precious ? GEM_FRAME : COIN_FRAMES[0])
-        .setScale((precious ? GEM_SCALE : COIN_SCALE) * scaleY)
+        .setScale(precious ? GEM_SCALE : COIN_SCALE)
         .setRotation(0)
         .setVisible(true);
     });

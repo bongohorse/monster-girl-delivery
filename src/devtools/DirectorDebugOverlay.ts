@@ -4,7 +4,6 @@ import {
   getPrototypePlayerX,
   getPrototypeVerticalProjection,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
-  type PrototypeVerticalProjection,
   projectLogicalYToScreen,
 } from '../game/PrototypeFlightLayout';
 import {
@@ -146,7 +145,7 @@ const projectLogicalHitbox = (
   hitbox: Readonly<LogicalHitbox>,
   motion: Readonly<RunMotionState>,
   playerScreenX: number,
-  projection: Readonly<PrototypeVerticalProjection>,
+  projection: number,
 ): Readonly<LogicalHitbox> =>
   projectHazardHitboxToScreen({ hitbox }, motion, playerScreenX, projection);
 
@@ -154,7 +153,7 @@ const projectLogicalPoint = (
   point: Readonly<DirectorDebugPoint>,
   motion: Readonly<RunMotionState>,
   playerScreenX: number,
-  projection: Readonly<PrototypeVerticalProjection>,
+  projection: number,
 ): Readonly<DirectorDebugPoint> =>
   Object.freeze({
     x: playerScreenX + point.x - motion.distance,
@@ -168,7 +167,7 @@ const createProjectedCirclePath = (
   kind: DirectorDebugPathKind,
   motion: Readonly<RunMotionState>,
   playerScreenX: number,
-  projection: Readonly<PrototypeVerticalProjection>,
+  projection: number,
 ): Readonly<DirectorDebugPath> => {
   const points: DirectorDebugPoint[] = [];
   const segmentCount = 24;
@@ -197,7 +196,7 @@ const createProjectedCapsulePath = (
   kind: DirectorDebugPathKind,
   motion: Readonly<RunMotionState>,
   playerScreenX: number,
-  projection: Readonly<PrototypeVerticalProjection>,
+  projection: number,
 ): Readonly<DirectorDebugPath> => {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
@@ -316,7 +315,7 @@ const isHazardCurrentlyLethal = (
 const createLaserDebugScreenHitbox = (
   spawn: Readonly<LogicalHazardSpawnInstance>,
   viewport: Readonly<ViewportSnapshot>,
-  projection: Readonly<PrototypeVerticalProjection>,
+  projection: number,
 ): Readonly<LogicalHitbox> | null => {
   if (!isPrototypeLaserHazard(spawn) || spawn.behavior.span !== 'screen') {
     return null;
@@ -330,8 +329,8 @@ const createLaserDebugScreenHitbox = (
     return Object.freeze({
       left: 0,
       right: viewport.width,
-      top: centerY - halfThickness * projection.scaleY,
-      bottom: centerY + halfThickness * projection.scaleY,
+      top: centerY - halfThickness,
+      bottom: centerY + halfThickness,
     });
   }
 

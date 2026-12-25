@@ -54,7 +54,7 @@ describe('isBankCoinDrawn', () => {
 describe('PiggyBankPresentation', () => {
   const createFrame = (overrides: Partial<PiggyBankFrame>): PiggyBankFrame => ({
     courierX: 300,
-    projection: { offsetY: 0, scaleY: 1 },
+    projection: 0,
     runDistance: bank.runDistance - 100,
     seconds: 10,
     simulationSeconds: 20.5,

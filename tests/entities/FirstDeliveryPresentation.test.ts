@@ -38,11 +38,7 @@ const createPresentation = () => {
     activeRoute: Readonly<ParcelDeliveryRoute>,
     delivery: Readonly<ParcelDeliveryRunState> | undefined,
     runDistance: number,
-  ) =>
-    presentation.render(activeRoute, delivery, runDistance, PLAYER_X, WIDTH, {
-      offsetY: 0,
-      scaleY: 1,
-    });
+  ) => presentation.render(activeRoute, delivery, runDistance, PLAYER_X, WIDTH, 0);
   return { ...display, presentation, render };
 };
 

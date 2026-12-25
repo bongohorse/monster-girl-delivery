@@ -1,10 +1,6 @@
 import type { Scene } from 'phaser';
-import {
-  type PrototypeVerticalOffsetOrProjection,
-  resolveVerticalProjection,
-} from '../game/PrototypeFlightLayout';
+import { projectLogicalYToScreen } from '../game/PrototypeFlightLayout';
 import type { LogicalHazardSpawnInstance } from '../generation/PatternSpawnScheduler';
-import type { HazardGameplayState } from '../hazards/HazardReactionState';
 import {
   isPrototypeZapperHazard,
   resolvePrototypeZapperGeometry,
@@ -12,25 +8,16 @@ import {
 import type { TimedZapperLifecycleState, TimedZapperPhase } from '../hazards/TimedZapperLifecycle';
 import {
   getTimedZapperLifecycle,
-  type TimedZapperGameplayStateResolver,
   type TimedZapperSimulationState,
 } from '../hazards/TimedZapperSimulation';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
 import { ART_UNIT, ArtPool } from './GameArt';
-
-export type PrototypeZapperPresentationState = 'on' | 'charge' | 'off' | 'disabled' | 'destroyed';
-
-export interface PrototypeZapperPresentationStateSources {
-  readonly resolveGameplayState?: TimedZapperGameplayStateResolver;
-  readonly timedZappers?: Readonly<TimedZapperSimulationState>;
-}
+import type { ScreenPoint } from './HazardPlaces';
 
 interface PrototypeZapperPresentationSample {
   readonly chargeProgress: number;
-  readonly state: PrototypeZapperPresentationState;
+  readonly state: TimedZapperPhase;
 }
-
-const EMPTY_STATE_SOURCES: Readonly<PrototypeZapperPresentationStateSources> = Object.freeze({});
 
 const ZAPPER_DEPTH = -50;
 /** Drawn lengths of the two bolt variants, in logical units. */
@@ -48,24 +35,12 @@ const GLOW_MARGIN = 32;
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
-const resolveTimedPhase = (
-  phase: TimedZapperPhase,
-): Extract<PrototypeZapperPresentationState, 'on' | 'charge' | 'off'> => phase;
-
 export const resolvePrototypeZapperPresentationSample = (
   spawn: Readonly<LogicalHazardSpawnInstance>,
   timedLifecycle: Readonly<TimedZapperLifecycleState> | null,
-  gameplayState: HazardGameplayState = 'active',
 ): Readonly<PrototypeZapperPresentationSample> => {
   if (!isPrototypeZapperHazard(spawn)) {
     throw new TypeError('Zapper presentation state requires a Zapper spawn.');
-  }
-
-  if (gameplayState === 'destroyed') {
-    return Object.freeze({ chargeProgress: 0, state: 'destroyed' });
-  }
-  if (gameplayState === 'disabled') {
-    return Object.freeze({ chargeProgress: 0, state: 'disabled' });
   }
 
   if (!spawn.behavior.timing) {
@@ -75,7 +50,7 @@ export const resolvePrototypeZapperPresentationSample = (
     return Object.freeze({ chargeProgress: 0, state: 'off' });
   }
 
-  const state = resolveTimedPhase(timedLifecycle.phase);
+  const state = timedLifecycle.phase;
   const chargeProgress =
     state === 'charge'
       ? clamp01(timedLifecycle.elapsedPhaseSeconds / spawn.behavior.timing.chargeSeconds)
@@ -85,11 +60,6 @@ export const resolvePrototypeZapperPresentationSample = (
   return Object.freeze({ chargeProgress, state });
 };
 
-interface ScreenPoint {
-  readonly x: number;
-  readonly y: number;
-}
-
 /** Draws every visible Zapper from authoritative geometry and state with shared sprites. */
 export class PrototypeZapperPresentation {
   private readonly beams: ArtPool;
@@ -97,7 +67,7 @@ export class PrototypeZapperPresentation {
   private readonly nodes: ArtPool;
   private destroyed = false;
 
-  constructor(private readonly scene: Scene) {
+  constructor(scene: Scene) {
     this.halos = new ArtPool(scene, ZAPPER_DEPTH - 1);
     this.beams = new ArtPool(scene, ZAPPER_DEPTH);
     this.nodes = new ArtPool(scene, ZAPPER_DEPTH + 1);
@@ -107,36 +77,32 @@ export class PrototypeZapperPresentation {
     spawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>,
     runState: Readonly<RunMotionState>,
     playerScreenX: number,
-    verticalProjection: PrototypeVerticalOffsetOrProjection = 0,
-    stateSources: Readonly<PrototypeZapperPresentationStateSources> = EMPTY_STATE_SOURCES,
+    timedZappers: Readonly<TimedZapperSimulationState>,
+    offsetY: number,
+    viewWidth: number,
   ): void {
     if (this.destroyed) return;
     this.begin();
-    const projection = resolveVerticalProjection(verticalProjection);
     const simulationSeconds = runState.simulationSeconds ?? 0;
-    const { resolveGameplayState, timedZappers } = stateSources;
-    const camera = this.scene.cameras?.main;
-    const cameraZoom = camera?.zoom && camera.zoom > 0 ? camera.zoom : 1;
-    const viewportWidth = (camera?.width ?? Number.POSITIVE_INFINITY) / cameraZoom;
 
     for (const spawn of spawns) {
       const geometry = resolvePrototypeZapperGeometry(spawn, simulationSeconds);
       if (!geometry) continue;
       const a = {
         x: playerScreenX + geometry.endpointA.center.x - runState.distance,
-        y: projection.offsetY + geometry.endpointA.center.y * projection.scaleY,
+        y: projectLogicalYToScreen(geometry.endpointA.center.y, offsetY),
       };
       const b = {
         x: playerScreenX + geometry.endpointB.center.x - runState.distance,
-        y: projection.offsetY + geometry.endpointB.center.y * projection.scaleY,
+        y: projectLogicalYToScreen(geometry.endpointB.center.y, offsetY),
       };
       const margin = geometry.endpointA.radius + GLOW_MARGIN;
-      if (Math.max(a.x, b.x) + margin < 0 || Math.min(a.x, b.x) - margin > viewportWidth) continue;
+      if (Math.max(a.x, b.x) + margin < 0 || Math.min(a.x, b.x) - margin > viewWidth) continue;
 
-      const gameplayState = resolveGameplayState?.(spawn) ?? 'active';
-      const timedLifecycle = timedZappers ? getTimedZapperLifecycle(timedZappers, spawn) : null;
-      const sample = resolvePrototypeZapperPresentationSample(spawn, timedLifecycle, gameplayState);
-      if (sample.state === 'destroyed') continue;
+      const sample = resolvePrototypeZapperPresentationSample(
+        spawn,
+        getTimedZapperLifecycle(timedZappers, spawn),
+      );
       this.drawZapper(
         a,
         b,
@@ -203,7 +169,7 @@ export class PrototypeZapperPresentation {
         .setRotation(live || charging ? seconds * 1.7 * direction : 0)
         .setScale(nodeScale * (live ? 1 + pulse * 0.025 : 1))
         .setAlpha(state === 'off' ? 0.6 : 1);
-      if (state === 'off' || state === 'disabled') node.setTint(DORMANT_TINT);
+      if (state === 'off') node.setTint(DORMANT_TINT);
       else node.clearTint();
     }
   }
