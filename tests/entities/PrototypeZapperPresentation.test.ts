@@ -118,7 +118,7 @@ describe('PrototypeZapperPresentation', () => {
     expect(objects.every(({ destroyed }) => destroyed)).toBe(true);
   });
 
-  it('derives ON, CHARGE, OFF, disabled, and destroyed visuals only from authoritative state', () => {
+  it('derives ON, CHARGE and OFF visuals only from authoritative state', () => {
     const permanent = createSpawn('permanent', 0, 280);
     const timed = createSpawn('timed', 0, 520, { timed: true });
 
@@ -144,20 +144,6 @@ describe('PrototypeZapperPresentation', () => {
         phase: 'on',
       }),
     ).toEqual({ chargeProgress: 1, state: 'on' });
-    expect(
-      resolvePrototypeZapperPresentationSample(
-        timed,
-        { complete: false, elapsedPhaseSeconds: 0.2, phase: 'on' },
-        'disabled',
-      ),
-    ).toEqual({ chargeProgress: 0, state: 'disabled' });
-    expect(
-      resolvePrototypeZapperPresentationSample(
-        timed,
-        { complete: false, elapsedPhaseSeconds: 0.2, phase: 'on' },
-        'destroyed',
-      ),
-    ).toEqual({ chargeProgress: 0, state: 'destroyed' });
   });
 
   it('turns with authoritative simulation time and follows the vertical projection', () => {

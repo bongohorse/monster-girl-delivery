@@ -148,7 +148,6 @@ const createLanePattern = (
       {
         behavior: entry.behavior,
         id: lane.id === 'middle' ? entry.id : `${entry.id}-${lane.id}`,
-        ...(entry.reactionPolicy === undefined ? {} : { reactionPolicy: entry.reactionPolicy }),
         type: entry.type,
         hitbox: {
           left: entry.hitbox.left,
@@ -209,9 +208,6 @@ const createGroupPattern = (
       return {
         behavior,
         id: `${templateEntry.id}-${definition.id}-${memberIndex + 1}`,
-        ...(templateEntry.reactionPolicy === undefined
-          ? {}
-          : { reactionPolicy: templateEntry.reactionPolicy }),
         type: templateEntry.type,
         hitbox: {
           left: templateEntry.hitbox.left,
@@ -283,7 +279,6 @@ const selectSingleLaneCatalog = (
         {
           behavior: entry.behavior,
           id: entry.id,
-          ...(entry.reactionPolicy === undefined ? {} : { reactionPolicy: entry.reactionPolicy }),
           type: entry.type,
           hitbox: {
             left: entry.hitbox.left,

@@ -70,9 +70,6 @@ export const M5_MISSILE_ZAPPER_PATTERN: Readonly<HazardPattern> = createHazardPa
       id: 'bait-missile',
       type: PROTOTYPE_MISSILE_ENTRY.type,
       hitbox: { left: 420, right: 484, top: 171, bottom: 219 },
-      ...(PROTOTYPE_MISSILE_ENTRY.reactionPolicy === undefined
-        ? {}
-        : { reactionPolicy: PROTOTYPE_MISSILE_ENTRY.reactionPolicy }),
     },
   ],
   collectiblePaths: [
@@ -107,18 +104,12 @@ export const M5_MISSILE_LASER_PATTERN: Readonly<HazardPattern> = createHazardPat
       id: 'high-laser',
       type: PROTOTYPE_LASER_ENTRY.type,
       hitbox: HIGH_LASER_HITBOX,
-      ...(PROTOTYPE_LASER_ENTRY.reactionPolicy === undefined
-        ? {}
-        : { reactionPolicy: PROTOTYPE_LASER_ENTRY.reactionPolicy }),
     },
     {
       behavior: PROTOTYPE_MISSILE_ENTRY.behavior,
       id: 'bait-missile',
       type: PROTOTYPE_MISSILE_ENTRY.type,
       hitbox: { left: 360, right: 424, top: 171, bottom: 219 },
-      ...(PROTOTYPE_MISSILE_ENTRY.reactionPolicy === undefined
-        ? {}
-        : { reactionPolicy: PROTOTYPE_MISSILE_ENTRY.reactionPolicy }),
     },
   ],
 });
@@ -138,9 +129,6 @@ export const M5_LASER_ZAPPER_PATTERN: Readonly<HazardPattern> = createHazardPatt
       id: 'high-laser',
       type: PROTOTYPE_LASER_ENTRY.type,
       hitbox: HIGH_LASER_HITBOX,
-      ...(PROTOTYPE_LASER_ENTRY.reactionPolicy === undefined
-        ? {}
-        : { reactionPolicy: PROTOTYPE_LASER_ENTRY.reactionPolicy }),
     },
     {
       behavior: LOWER_DIAGONAL_ZAPPER_BEHAVIOR,

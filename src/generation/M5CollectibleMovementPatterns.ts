@@ -19,7 +19,6 @@ const copyEntries = (pattern: Readonly<HazardPattern>) =>
     id: entry.id,
     type: entry.type,
     hitbox: entry.hitbox,
-    ...(entry.reactionPolicy === undefined ? {} : { reactionPolicy: entry.reactionPolicy }),
   }));
 
 const enrichPattern = (

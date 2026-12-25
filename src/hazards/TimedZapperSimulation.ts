@@ -3,7 +3,6 @@ import {
   getLogicalHazardSpawnIdentity,
   type LogicalHazardSpawnInstance,
 } from '../generation/PatternSpawnScheduler';
-import type { HazardGameplayState } from './HazardReactionState';
 import { isPrototypeZapperHazard } from './PrototypeZapperHazard';
 import {
   createTimedZapperLifecycleState,
@@ -26,10 +25,6 @@ export interface TimedZapperSimulationState {
   /** Most recent normalized simulation delta; zero means collision must not be re-evaluated. */
   readonly stepElapsedSeconds: number;
 }
-
-export type TimedZapperGameplayStateResolver = (
-  spawn: Readonly<LogicalHazardSpawnInstance>,
-) => HazardGameplayState;
 
 const EMPTY_TIMED_ZAPPER_INSTANCE_INDEX: Readonly<
   Record<string, Readonly<TimedZapperLifecycleInstance>>
@@ -136,9 +131,9 @@ export const stepTimedZapperSimulation = (
 };
 
 /**
- * Adapts Timed Zapper phase authority into the existing logical collision path. OFF, CHARGE,
- * externally disabled, and destroyed states remain present with an explicit empty collision interval
- * so Graze occurrence identity/history is retained without becoming lethal. ON slices are emitted as
+ * Adapts Timed Zapper phase authority into the existing logical collision path. OFF and CHARGE
+ * states remain present with an explicit empty collision interval so Graze occurrence
+ * identity/history is retained without becoming lethal. ON slices are emitted as
  * exact collision intervals over the same authored Zapper geometry; multiple slices are allowed for
  * unexpectedly large deltas without introducing a global microstep. A zero-delta update omits timed
  * collision candidates entirely, matching pause/resize semantics while Graze preserves its state.
@@ -146,7 +141,6 @@ export const stepTimedZapperSimulation = (
 export const getCollisionHazardsForTimedZapperSimulation = (
   state: Readonly<TimedZapperSimulationState>,
   spawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>,
-  resolveGameplayState: TimedZapperGameplayStateResolver = () => 'active',
 ): ReadonlyArray<Readonly<LogicalHazardSpawnInstance>> => {
   const hazards: Array<Readonly<LogicalHazardSpawnInstance>> = [];
 
@@ -163,8 +157,7 @@ export const getCollisionHazardsForTimedZapperSimulation = (
 
     const identity = getLogicalHazardSpawnIdentity(spawn);
     const instance = getTimedZapperInstanceByIdentity(state, identity);
-    const gameplayState = resolveGameplayState(spawn);
-    if (!instance || gameplayState !== 'active' || instance.lethalIntervals.length === 0) {
+    if (!instance || instance.lethalIntervals.length === 0) {
       hazards.push(
         Object.freeze({
           ...spawn,

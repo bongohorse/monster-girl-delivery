@@ -55,9 +55,6 @@ const createLaserEntry = (id: string, top: number, bottom: number) => ({
   id,
   type: LASER_TEMPLATE_ENTRY.type,
   hitbox: { left: 120, right: 184, top, bottom },
-  ...(LASER_TEMPLATE_ENTRY.reactionPolicy === undefined
-    ? {}
-    : { reactionPolicy: LASER_TEMPLATE_ENTRY.reactionPolicy }),
 });
 
 export const M5_PRESSURE_ZAPPER_SWITCH_LOW_TO_HIGH: Readonly<HazardPattern> = createHazardPattern({

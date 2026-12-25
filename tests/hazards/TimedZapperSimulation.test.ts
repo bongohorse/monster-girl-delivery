@@ -11,11 +11,6 @@ import {
 import { PROTOTYPE_TIMED_ZAPPER_PATTERN } from '../../src/generation/PrototypeTimedZapperFixture';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import {
-  applyHazardExternalEffect,
-  createHazardReactionState,
-  getHazardGameplayState,
-} from '../../src/hazards/HazardReactionState';
-import {
   createTimedZapperSimulationState,
   getCollisionHazardsForTimedZapperSimulation,
   getTimedZapperLifecycle,
@@ -192,49 +187,6 @@ describe('Timed Zapper simulation', () => {
 
     expect(
       collides(requireSingleHazard(hazards), { distance: 100, simulationSeconds: 3 }, 0.4, 350),
-    ).toBe(false);
-  });
-
-  it('keeps timed OFF distinct from external disabled/destroyed state and never reactivates destroyed collision', () => {
-    const spawn = createTimedSpawn();
-    const identity = getLogicalHazardSpawnIdentity(spawn);
-    let timedState = stepTimedZapperSimulation(createTimedZapperSimulationState(), [spawn], 0.2, 0);
-    let reactionState = createHazardReactionState();
-
-    expect(getTimedZapperLifecycle(timedState, spawn)?.phase).toBe('off');
-    expect(getHazardGameplayState(reactionState, identity)).toBe('active');
-
-    timedState = stepTimedZapperSimulation(timedState, [spawn], 2, 0);
-    reactionState = applyHazardExternalEffect(reactionState, identity, { kind: 'disable' });
-    const disabledHazards = getCollisionHazardsForTimedZapperSimulation(timedState, [spawn], () =>
-      getHazardGameplayState(reactionState, identity),
-    );
-    expect(getTimedZapperLifecycle(timedState, spawn)?.phase).toBe('on');
-    expect(getHazardGameplayState(reactionState, identity)).toBe('disabled');
-    expect(
-      collides(
-        requireSingleHazard(disabledHazards),
-        { distance: 280, simulationSeconds: 0.2 },
-        2,
-        0,
-      ),
-    ).toBe(false);
-
-    reactionState = applyHazardExternalEffect(reactionState, identity, { kind: 'destroy' });
-    timedState = stepTimedZapperSimulation(timedState, [spawn], 5.2, 0);
-    const destroyedHazards = getCollisionHazardsForTimedZapperSimulation(timedState, [spawn], () =>
-      getHazardGameplayState(reactionState, identity),
-    );
-    expect(getHazardGameplayState(reactionState, identity)).toBe('destroyed');
-    expect(destroyedHazards).toHaveLength(1);
-    expect(destroyedHazards[0]?.collisionInterval).toEqual({ startSeconds: 0, endSeconds: 0 });
-    expect(
-      collides(
-        requireSingleHazard(destroyedHazards),
-        { distance: 280, simulationSeconds: 2.2 },
-        5.2,
-        0,
-      ),
     ).toBe(false);
   });
 

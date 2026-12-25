@@ -246,7 +246,6 @@ const createDirectorManualSpawns = (
         hitbox: Object.freeze({ ...entry.hitbox, left, right }),
         patternEntryIndex,
         patternId: `${pattern.id}:director-${serial}`,
-        ...(entry.reactionPolicy === undefined ? {} : { reactionPolicy: entry.reactionPolicy }),
         runDistance: left,
         type: entry.type,
       });

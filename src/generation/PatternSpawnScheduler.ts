@@ -1,5 +1,4 @@
 import type { HazardBehavior } from '../hazards/HazardArchetype';
-import type { HazardReactionPolicy } from '../hazards/HazardReactionState';
 import type { LogicalHazard, LogicalHitbox } from '../systems/HazardCollision';
 import {
   type EncounterTransitionContext,
@@ -54,7 +53,6 @@ export interface LogicalHazardSpawnInstance
   readonly pattern?: Readonly<HazardPattern>;
   readonly patternStartDistance?: number;
   /** Optional authored override; omission uses the shared default hazard reaction policy. */
-  readonly reactionPolicy?: Readonly<HazardReactionPolicy>;
   readonly type: HazardPatternEntryType;
 }
 
@@ -195,7 +193,6 @@ const mapPatternToAbsoluteSpawns = (
           patternEntryIndex,
           patternId: pattern.id,
           patternStartDistance,
-          ...(entry.reactionPolicy === undefined ? {} : { reactionPolicy: entry.reactionPolicy }),
           runDistance: left,
           type: entry.type,
         });

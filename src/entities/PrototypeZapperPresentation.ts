@@ -4,7 +4,6 @@ import {
   resolveVerticalProjection,
 } from '../game/PrototypeFlightLayout';
 import type { LogicalHazardSpawnInstance } from '../generation/PatternSpawnScheduler';
-import type { HazardGameplayState } from '../hazards/HazardReactionState';
 import {
   isPrototypeZapperHazard,
   resolvePrototypeZapperGeometry,
@@ -12,22 +11,18 @@ import {
 import type { TimedZapperLifecycleState, TimedZapperPhase } from '../hazards/TimedZapperLifecycle';
 import {
   getTimedZapperLifecycle,
-  type TimedZapperGameplayStateResolver,
   type TimedZapperSimulationState,
 } from '../hazards/TimedZapperSimulation';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
 import { ART_UNIT, ArtPool } from './GameArt';
 
-export type PrototypeZapperPresentationState = 'on' | 'charge' | 'off' | 'disabled' | 'destroyed';
-
 export interface PrototypeZapperPresentationStateSources {
-  readonly resolveGameplayState?: TimedZapperGameplayStateResolver;
   readonly timedZappers?: Readonly<TimedZapperSimulationState>;
 }
 
 interface PrototypeZapperPresentationSample {
   readonly chargeProgress: number;
-  readonly state: PrototypeZapperPresentationState;
+  readonly state: TimedZapperPhase;
 }
 
 const EMPTY_STATE_SOURCES: Readonly<PrototypeZapperPresentationStateSources> = Object.freeze({});
@@ -48,24 +43,12 @@ const GLOW_MARGIN = 32;
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 
-const resolveTimedPhase = (
-  phase: TimedZapperPhase,
-): Extract<PrototypeZapperPresentationState, 'on' | 'charge' | 'off'> => phase;
-
 export const resolvePrototypeZapperPresentationSample = (
   spawn: Readonly<LogicalHazardSpawnInstance>,
   timedLifecycle: Readonly<TimedZapperLifecycleState> | null,
-  gameplayState: HazardGameplayState = 'active',
 ): Readonly<PrototypeZapperPresentationSample> => {
   if (!isPrototypeZapperHazard(spawn)) {
     throw new TypeError('Zapper presentation state requires a Zapper spawn.');
-  }
-
-  if (gameplayState === 'destroyed') {
-    return Object.freeze({ chargeProgress: 0, state: 'destroyed' });
-  }
-  if (gameplayState === 'disabled') {
-    return Object.freeze({ chargeProgress: 0, state: 'disabled' });
   }
 
   if (!spawn.behavior.timing) {
@@ -75,7 +58,7 @@ export const resolvePrototypeZapperPresentationSample = (
     return Object.freeze({ chargeProgress: 0, state: 'off' });
   }
 
-  const state = resolveTimedPhase(timedLifecycle.phase);
+  const state = timedLifecycle.phase;
   const chargeProgress =
     state === 'charge'
       ? clamp01(timedLifecycle.elapsedPhaseSeconds / spawn.behavior.timing.chargeSeconds)
@@ -114,7 +97,7 @@ export class PrototypeZapperPresentation {
     this.begin();
     const projection = resolveVerticalProjection(verticalProjection);
     const simulationSeconds = runState.simulationSeconds ?? 0;
-    const { resolveGameplayState, timedZappers } = stateSources;
+    const { timedZappers } = stateSources;
     const camera = this.scene.cameras?.main;
     const cameraZoom = camera?.zoom && camera.zoom > 0 ? camera.zoom : 1;
     const viewportWidth = (camera?.width ?? Number.POSITIVE_INFINITY) / cameraZoom;
@@ -133,10 +116,8 @@ export class PrototypeZapperPresentation {
       const margin = geometry.endpointA.radius + GLOW_MARGIN;
       if (Math.max(a.x, b.x) + margin < 0 || Math.min(a.x, b.x) - margin > viewportWidth) continue;
 
-      const gameplayState = resolveGameplayState?.(spawn) ?? 'active';
       const timedLifecycle = timedZappers ? getTimedZapperLifecycle(timedZappers, spawn) : null;
-      const sample = resolvePrototypeZapperPresentationSample(spawn, timedLifecycle, gameplayState);
-      if (sample.state === 'destroyed') continue;
+      const sample = resolvePrototypeZapperPresentationSample(spawn, timedLifecycle);
       this.drawZapper(
         a,
         b,
@@ -203,7 +184,7 @@ export class PrototypeZapperPresentation {
         .setRotation(live || charging ? seconds * 1.7 * direction : 0)
         .setScale(nodeScale * (live ? 1 + pulse * 0.025 : 1))
         .setAlpha(state === 'off' ? 0.6 : 1);
-      if (state === 'off' || state === 'disabled') node.setTint(DORMANT_TINT);
+      if (state === 'off') node.setTint(DORMANT_TINT);
       else node.clearTint();
     }
   }

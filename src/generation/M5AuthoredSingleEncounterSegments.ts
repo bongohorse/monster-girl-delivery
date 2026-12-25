@@ -201,9 +201,6 @@ export const M5_SEGMENT_LASER_HIGH: Readonly<HazardPattern> = createHazardPatter
       id: 'high-laser',
       type: LASER_TEMPLATE_ENTRY.type,
       hitbox: { left: 120, right: 184, top: 84, bottom: 108 },
-      ...(LASER_TEMPLATE_ENTRY.reactionPolicy === undefined
-        ? {}
-        : { reactionPolicy: LASER_TEMPLATE_ENTRY.reactionPolicy }),
     },
   ],
   collectiblePaths: [
@@ -232,9 +229,6 @@ export const M5_SEGMENT_MISSILE_BAIT_DODGE: Readonly<HazardPattern> = createHaza
       id: 'bait-dodge-missile',
       type: MISSILE_TEMPLATE_ENTRY.type,
       hitbox: { ...MISSILE_TEMPLATE_ENTRY.hitbox },
-      ...(MISSILE_TEMPLATE_ENTRY.reactionPolicy === undefined
-        ? {}
-        : { reactionPolicy: MISSILE_TEMPLATE_ENTRY.reactionPolicy }),
     },
   ],
 });
