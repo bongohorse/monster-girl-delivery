@@ -34,6 +34,13 @@ const CUSTOMER_ICON_SIZE = 0.46;
 const PARCEL_ICON_SIZE = 0.8;
 const PULSE_MILLISECONDS = 110;
 
+const pauseButtonX = ({ safeArea, width }: Readonly<ViewportSnapshot>): number =>
+  width - safeArea.right - EDGE - 24;
+
+/** Where the touch area of the sound button begins. Whatever shares its line ends before it. */
+export const soundButtonLeft = (viewport: Readonly<ViewportSnapshot>): number =>
+  pauseButtonX(viewport) - BUTTON_PITCH * 1.5;
+
 /** Always-visible run information plus the two system buttons. */
 export class RunHud {
   private readonly best: GameObjects.Text;
@@ -152,7 +159,6 @@ export class RunHud {
   layout(viewport: Readonly<ViewportSnapshot>): void {
     const left = viewport.safeArea.left + EDGE;
     const top = viewport.safeArea.top + EDGE;
-    const right = viewport.width - viewport.safeArea.right - EDGE;
     this.distance.setPosition(left - 4, top - 10);
     this.bestIcon.setPosition(left + 12, top + 83);
     this.best.setPosition(left + 28, top + 83);
@@ -165,7 +171,7 @@ export class RunHud {
     this.stopIcon.setPosition(center - 30, top + 14);
     this.stopText.setPosition(center - 4, top + 14);
     const buttonY = top + 18;
-    const pauseX = right - 24;
+    const pauseX = pauseButtonX(viewport);
     for (const [button, zone, x] of [
       [this.pauseButton, this.pauseZone, pauseX],
       [this.muteButton, this.muteZone, pauseX - BUTTON_PITCH],
