@@ -1,4 +1,14 @@
-import { Core, type GameObjects, Input, Loader, Scale, Scene, Scenes, type Structs } from 'phaser';
+import {
+  Core,
+  type GameObjects,
+  Input,
+  Loader,
+  Scale,
+  Scene,
+  Scenes,
+  type Structs,
+  type Time,
+} from 'phaser';
 import { CityBackdropPresentation } from '../../entities/CityBackdropPresentation';
 import { resolveDistrictStretch } from '../../entities/DistrictPlan';
 import { ART_HERO_KEY, ART_LOGO_KEY, loadGameArt, loadTitleArt } from '../../entities/GameArt';
@@ -17,6 +27,8 @@ const FRAME_COLOR = 0x1a0c22;
 const FILL_COLOR = 0xffb03b;
 const BACKGROUND_COLOR = 0x121426;
 const RETRY_BUTTON = { height: 58, width: 190 } as const;
+/** Without a single new byte for this long, the downloads are not slow any more: they hang. */
+const STALL_LIMIT_MILLISECONDS = 30_000;
 /** Above all scenery, below the loading picture. */
 const COVER_DEPTH = 900;
 /** Together they show every kind of ground, and so every shader of the scenery. */
@@ -33,6 +45,7 @@ export class Preloader extends Scene {
   private requested: ReadonlyArray<string> = [];
   private retryText?: GameObjects.Text;
   private shutdownHandled = false;
+  private stall?: Time.TimerEvent;
 
   constructor() {
     super('Preloader');
@@ -50,7 +63,9 @@ export class Preloader extends Scene {
     this.loadingBarFill = this.add.rectangle(0, 0, 1, 1, FILL_COLOR).setOrigin(0, 0.5);
     this.layout(this.scale.width, this.scale.height);
 
+    this.stall = this.time.delayedCall(STALL_LIMIT_MILLISECONDS, this.handleStall);
     this.load.on(Loader.Events.PROGRESS, this.handleProgress);
+    this.load.on(Loader.Events.FILE_PROGRESS, this.handleBytes);
     this.load.on(Loader.Events.FILE_LOAD_ERROR, this.handleLoadError);
     this.scale.on(Scale.Events.RESIZE, this.handleResize);
     this.events.once(Scenes.Events.SHUTDOWN, this.handleShutdown);
@@ -126,6 +141,18 @@ export class Preloader extends Scene {
   private readonly handleProgress = (progress: number): void => {
     this.loadProgress = progress;
     this.layout(this.scale.width, this.scale.height);
+    this.handleBytes();
+  };
+
+  private readonly handleBytes = (): void => {
+    if (this.stall) this.stall.elapsed = 0;
+  };
+
+  /** Browsers wait for ever for an answer that never comes, so the hanging files are made to fail. */
+  private readonly handleStall = (): void => {
+    for (const file of [...this.load.inflight]) file.xhrLoader?.abort();
+    // The browser fetches the font by itself, and nobody can call it back.
+    for (const file of [...this.load.queue]) file.onProcessError();
   };
 
   /**
@@ -161,6 +188,7 @@ export class Preloader extends Scene {
     if (this.shutdownHandled) return;
     this.shutdownHandled = true;
     this.load.off(Loader.Events.PROGRESS, this.handleProgress);
+    this.load.off(Loader.Events.FILE_PROGRESS, this.handleBytes);
     this.load.off(Loader.Events.FILE_LOAD_ERROR, this.handleLoadError);
     this.scale.off(Scale.Events.RESIZE, this.handleResize);
     this.hero = undefined;
@@ -168,5 +196,6 @@ export class Preloader extends Scene {
     this.loadingBarFrame = undefined;
     this.loadingBarFill = undefined;
     this.retryText = undefined;
+    this.stall = undefined;
   };
 }
