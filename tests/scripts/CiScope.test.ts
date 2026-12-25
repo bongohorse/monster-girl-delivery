@@ -184,6 +184,8 @@ describe('the scope of a GitHub event', () => {
     return execFileSync('bun', [script], {
       cwd: root,
       encoding: 'utf8',
+      // GitHub turns a printed error into a red annotation, even when the test expects it.
+      stdio: 'pipe',
       env: {
         ...process.env,
         GITHUB_EVENT_NAME: eventName,
@@ -221,6 +223,8 @@ describe('the scope of a GitHub event', () => {
     const manual = run(root, 'workflow_dispatch', {}, before);
     expect(manual).toContain('publish=true');
     expect(manual).toContain('release=false');
-    expect(() => run(root, 'push', { before: '0'.repeat(40) }, before)).toThrow();
+    expect(() => run(root, 'push', { before: '0'.repeat(40) }, before)).toThrow(
+      'nonzero Git revision',
+    );
   });
 });
