@@ -40,7 +40,6 @@ export class Preloader extends Scene {
   private loadingBarFrame?: GameObjects.Rectangle;
   private loadProgress = 0;
   private logo?: GameObjects.Image;
-  private rehearsal?: ReadonlyArray<Readonly<{ destroy: () => void }>>;
   /** Every picture that this visit of the scene asked for. */
   private requested: ReadonlyArray<string> = [];
   private retryText?: GameObjects.Text;
@@ -52,6 +51,7 @@ export class Preloader extends Scene {
 
   init() {
     this.loadProgress = 0;
+    this.retryText = undefined;
     if ([ART_HERO_KEY, ART_LOGO_KEY].every((key) => this.textures.exists(key))) {
       this.hero = this.add.image(0, 0, ART_HERO_KEY);
       this.logo = this.add.image(0, 0, ART_LOGO_KEY);
@@ -66,7 +66,10 @@ export class Preloader extends Scene {
     this.load.on(Loader.Events.FILE_PROGRESS, this.handleBytes);
     this.load.on(Loader.Events.FILE_LOAD_ERROR, this.handleLoadError);
     this.scale.on(Scale.Events.RESIZE, this.handleResize);
-    this.events.once(Scenes.Events.SHUTDOWN, this.handleShutdown);
+    // The scene clears its own objects and listeners; the scale belongs to the whole game.
+    this.events.once(Scenes.Events.SHUTDOWN, () =>
+      this.scale.off(Scale.Events.RESIZE, this.handleResize),
+    );
   }
 
   /** The loader skips whatever is already there, so after a retry only the missing files are left. */
@@ -87,10 +90,9 @@ export class Preloader extends Scene {
     }
     // Hero and logo came only with this visit, so nobody has told the page yet that they can be seen.
     if (!this.hero) this.reportPicture();
-    this.rehearse();
+    const rehearsal = this.rehearse();
     this.game.events.once(Core.Events.POST_RENDER, () => {
-      for (const part of this.rehearsal ?? []) part.destroy();
-      this.rehearsal = undefined;
+      for (const part of rehearsal) part.destroy();
       this.scene.start('Foundation');
     });
   }
@@ -117,7 +119,7 @@ export class Preloader extends Scene {
    * Draws the scenery and the super pig once behind the loading picture. Compiling their shaders
    * takes many frames, which nobody notices here and everybody would notice during a run.
    */
-  private rehearse(): void {
+  private rehearse(): ReadonlyArray<Readonly<{ destroy: () => void }>> {
     const viewport = getLogicalViewportFromBacking(
       this.scale.width,
       this.scale.height,
@@ -135,7 +137,7 @@ export class Preloader extends Scene {
     backdrop.render(border, 0, 0, viewport.width / 2, viewport, new StreetLights());
     const superPig = new SuperPigPresentation(this, 0);
     superPig.render(viewport.width / 2, viewport.height / 2, 0, 0);
-    this.rehearsal = [backdrop, superPig];
+    return [backdrop, superPig];
   }
 
   private readonly handleProgress = (progress: number): void => {
@@ -183,17 +185,4 @@ export class Preloader extends Scene {
     this.retryText?.setPosition(frame.x, frame.y - 3).setResolution(viewport.renderScale);
     this.loadingBarFill?.setPosition(fill.x, fill.y).setSize(fill.width, fill.height);
   }
-
-  private readonly handleShutdown = (): void => {
-    this.load.off(Loader.Events.PROGRESS, this.handleProgress);
-    this.load.off(Loader.Events.FILE_PROGRESS, this.handleBytes);
-    this.load.off(Loader.Events.FILE_LOAD_ERROR, this.handleLoadError);
-    this.scale.off(Scale.Events.RESIZE, this.handleResize);
-    this.hero = undefined;
-    this.logo = undefined;
-    this.loadingBarFrame = undefined;
-    this.loadingBarFill = undefined;
-    this.retryText = undefined;
-    this.stall = undefined;
-  };
 }
