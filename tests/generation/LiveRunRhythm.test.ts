@@ -4,6 +4,7 @@ import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningC
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import {
   calculateDifficulty,
+  createDifficultyPatternValidationConstraints,
   PROTOTYPE_DIFFICULTY_CONFIG,
   scaleFlightTuningForDifficulty,
 } from '../../src/difficulty/DifficultySystem';
@@ -68,6 +69,15 @@ const createWaveContext = (
 
 const WAVE_STEP = 60;
 
+const TIERS = PROTOTYPE_DIFFICULTY_CONFIG.tiers.map(({ scrollSpeedMultiplier, startDistance }) => {
+  const difficulty = calculateDifficulty(startDistance);
+  return {
+    difficulty,
+    flightTuning: scaleFlightTuningForDifficulty(PROTOTYPE_FLIGHT_TUNING_DEFAULTS, difficulty),
+    speed: PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed * scrollSpeedMultiplier,
+  };
+});
+
 const advanceWave = (
   stream: Readonly<GeneratedHazardStreamState>,
   context: Readonly<GeneratedHazardStreamContext>,
@@ -100,6 +110,21 @@ describe('Endless encounter vocabulary', () => {
         ),
     );
     expect(attackers.length).toBeGreaterThanOrEqual(3);
+  });
+
+  // Regression: the shortest coin picture was the only encounter that fitted into a short leftover
+  // before a calm stretch, so four of ten pictures were the same one.
+  it('offers many coin pictures for the shortest gap that takes one', () => {
+    for (const { speed } of TIERS) {
+      const lengths = stretchEncounterCatalog(
+        ENDLESS_ENCOUNTER_SEGMENTS,
+        getEncounterStretch(speed),
+      )
+        .filter(({ collectiblePaths }) => collectiblePaths?.some(({ rigid }) => rigid))
+        .map(({ runLength }) => runLength);
+      const shortest = Math.min(...lengths);
+      expect(lengths.filter((length) => length === shortest).length).toBeGreaterThanOrEqual(6);
+    }
   });
 });
 
@@ -259,13 +284,7 @@ describe('Endless delivery waves', () => {
   it('knows a way through and out of every encounter at every speed', () => {
     const { flightState, playerExtents } = PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
     const constraints = PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS;
-    for (const tier of PROTOTYPE_DIFFICULTY_CONFIG.tiers) {
-      const difficulty = calculateDifficulty(tier.startDistance);
-      const flightTuning = scaleFlightTuningForDifficulty(
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-        difficulty,
-      );
-      const speed = PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed * tier.scrollSpeedMultiplier;
+    for (const { flightTuning, speed } of TIERS) {
       const start = 0.6 * speed;
       const blocked = stretchEncounterCatalog(
         PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
@@ -281,6 +300,39 @@ describe('Endless delivery waves', () => {
             constraints,
           ) === null,
       );
+      expect(blocked.map(({ id }) => id)).toEqual([]);
+    }
+  });
+
+  // The authored box of a laser is short, but its beam crosses the whole screen, and at which hazard
+  // of the encounter it lights up depends on the speed.
+  it('leaves a way past every hazard while a beam of the same encounter is lit', () => {
+    for (const { difficulty, flightTuning, speed } of TIERS) {
+      const blocked = stretchEncounterCatalog(
+        PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
+        getEncounterStretch(speed),
+      )
+        .filter(
+          ({ entries, profile }) =>
+            profile.difficultyTierRange.minimumTierIndex <= difficulty.tierIndex &&
+            entries.some(({ behavior }) => behavior.kind === 'laser'),
+        )
+        .filter(({ collectiblePaths: _coins, ...pattern }) => {
+          const entries = pattern.entries.map((entry) =>
+            entry.behavior.kind === 'laser'
+              ? { ...entry, hitbox: { ...entry.hitbox, left: 0, right: pattern.runLength } }
+              : entry,
+          );
+          return !validatePattern(
+            { ...pattern, entries },
+            createDifficultyPatternValidationConstraints(difficulty),
+            {
+              ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+              availableReactionTimeSeconds: difficulty.minimumReactionTimeSeconds,
+              flightTuning,
+            },
+          ).valid;
+        });
       expect(blocked.map(({ id }) => id)).toEqual([]);
     }
   });

@@ -143,17 +143,15 @@ const collectVerticalCorridorIssues = (
   constraints: Readonly<PatternValidationConstraints>,
   reachabilityContext: Readonly<PatternReachabilityContext>,
 ): ReadonlyArray<Readonly<PatternValidationIssue>> => {
-  const verticallyRelevantEntries = pattern.entries.filter((entry) => {
-    if (isPlayerSeekingHazard(entry)) return false;
-    const sweptHitbox = getHazardSweptHitbox(entry);
-    return (
-      sweptHitbox.bottom > constraints.playableTop && sweptHitbox.top < constraints.playableBottom
+  const verticallyRelevantEntries = pattern.entries
+    .filter((entry) => !isPlayerSeekingHazard(entry))
+    .map((entry) => ({ entry, swept: getHazardSweptHitbox(entry) }))
+    .filter(
+      ({ swept }) =>
+        swept.bottom > constraints.playableTop && swept.top < constraints.playableBottom,
     );
-  });
   const runBoundaries = [
-    ...new Set(
-      verticallyRelevantEntries.flatMap((entry) => [entry.hitbox.left, entry.hitbox.right]),
-    ),
+    ...new Set(verticallyRelevantEntries.flatMap(({ swept }) => [swept.left, swept.right])),
   ].sort((first, second) => first - second);
   const issues: Array<Readonly<PatternValidationIssue>> = [];
 
@@ -165,9 +163,9 @@ const collectVerticalCorridorIssues = (
       continue;
     }
 
-    const activeEntries = verticallyRelevantEntries.filter(
-      (entry) => entry.hitbox.left < runEnd && entry.hitbox.right > runStart,
-    );
+    const activeEntries = verticallyRelevantEntries
+      .filter(({ swept }) => swept.left < runEnd && swept.right > runStart)
+      .map(({ entry }) => entry);
 
     if (activeEntries.length === 0) {
       continue;
@@ -232,12 +230,14 @@ const collectVerticalCorridorIssues = (
   return issues;
 };
 
-const compareEntriesByRunPosition = (
-  first: Readonly<HazardPatternEntry>,
-  second: Readonly<HazardPatternEntry>,
-): number => {
-  const positionComparison =
-    first.hitbox.left - second.hitbox.left || first.hitbox.right - second.hitbox.right;
+interface EntryRunSpan {
+  readonly id: string;
+  readonly left: number;
+  readonly right: number;
+}
+
+const compareRunSpans = (first: Readonly<EntryRunSpan>, second: Readonly<EntryRunSpan>): number => {
+  const positionComparison = first.left - second.left || first.right - second.right;
 
   if (positionComparison !== 0) {
     return positionComparison;
@@ -253,23 +253,24 @@ const compareEntriesByRunPosition = (
 const collectHorizontalEncounterGroups = (
   pattern: Readonly<HazardPattern>,
 ): HorizontalEncounterGroup[] => {
-  const sortedEntries = [...pattern.entries].sort(compareEntriesByRunPosition);
+  const spans = pattern.entries
+    .map((entry): EntryRunSpan => {
+      const { left, right } = getHazardSweptHitbox(entry);
+      return { id: entry.id, left, right };
+    })
+    .sort(compareRunSpans);
   const groups: HorizontalEncounterGroup[] = [];
 
-  for (const entry of sortedEntries) {
+  for (const { id, left, right } of spans) {
     const currentGroup = groups[groups.length - 1];
 
-    if (currentGroup === undefined || entry.hitbox.left > currentGroup.end) {
-      groups.push({
-        start: entry.hitbox.left,
-        end: entry.hitbox.right,
-        entryIds: [entry.id],
-      });
+    if (currentGroup === undefined || left > currentGroup.end) {
+      groups.push({ start: left, end: right, entryIds: [id] });
       continue;
     }
 
-    currentGroup.end = Math.max(currentGroup.end, entry.hitbox.right);
-    currentGroup.entryIds.push(entry.id);
+    currentGroup.end = Math.max(currentGroup.end, right);
+    currentGroup.entryIds.push(id);
   }
 
   return groups;

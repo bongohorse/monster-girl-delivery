@@ -8,6 +8,10 @@ import {
   PROTOTYPE_CORRIDOR_PATTERN,
   PROTOTYPE_HAZARD_PATTERN_FIXTURES,
 } from '../../src/generation/PrototypeHazardPatternFixtures';
+import {
+  createPrototypeZapperBehavior,
+  PROTOTYPE_ZAPPER_LENGTHS,
+} from '../../src/hazards/PrototypeZapperHazard';
 import { TEST_FLIGHT_TUNING, TEST_REACHABILITY_CONTEXT } from '../support/SimulationTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
@@ -134,6 +138,37 @@ describe('validatePattern', () => {
         },
       ],
     });
+  });
+
+  it('measures a turning zapper by everything it sweeps, however narrow it was authored', () => {
+    const { long } = PROTOTYPE_ZAPPER_LENGTHS;
+    // Upright it is 32 wide; while it turns it reaches from 84 to 316 and up to a height of 174.
+    const spinner: HazardPatternEntry = {
+      behavior: createPrototypeZapperBehavior(90, long, {
+        direction: 'clockwise',
+        speedDegreesPerSecond: 60,
+      }),
+      id: 'spinner',
+      type: 'placeholder-barrier',
+      hitbox: { left: 184, right: 216, top: 174, bottom: 406 },
+    };
+    const validateBefore = (barrierLeft: number) =>
+      validatePattern(
+        createHazardPattern({
+          id: 'spinner-and-barrier',
+          runLength: 500,
+          profile: TEST_ENCOUNTER_PROFILE,
+          entries: [spinner, createEntry('barrier', barrierLeft, barrierLeft + 48, 48, 150)],
+        }),
+      ).issues.map(({ code, runEnd, runStart }) => ({ code, runEnd, runStart }));
+
+    expect(validateBefore(412)).toEqual([]);
+    expect(validateBefore(360)).toEqual([
+      { code: 'insufficient-reaction-spacing', runStart: 316, runEnd: 360 },
+    ]);
+    expect(validateBefore(313)).toEqual([
+      { code: 'vertical-corridor-too-narrow', runStart: 313, runEnd: 316 },
+    ]);
   });
 
   it('accepts exact minimum corridor and reaction-spacing boundaries', () => {

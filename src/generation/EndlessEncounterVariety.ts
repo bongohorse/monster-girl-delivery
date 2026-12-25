@@ -511,6 +511,46 @@ const LASER_SEGMENTS: Patterns = [
       ],
     }),
   ),
+  // The beam takes one edge of the corridor, the restless zapper everything up to the other one.
+  ...bothWays(
+    segment({
+      id: 'laser-spinner',
+      minimumTier: 1,
+      pacing: PRESSURE,
+      pressure: 3,
+      readability: 3,
+      tags: ['timed-pulse', 'moving-barrier'],
+      runLength: 640,
+      entries: [
+        laser('floor-laser', 336),
+        zapper('spinner', 430, 96, 0, medium, { rotation: 'slow' }),
+      ],
+      route: [
+        [60, 200],
+        [310, 252],
+        [540, 252],
+        [610, 220],
+      ],
+    }),
+  ),
+  ...bothWays(
+    segment({
+      id: 'laser-blinking-gate',
+      minimumTier: 1,
+      pacing: CLIMAX,
+      pressure: 3,
+      readability: 3,
+      tags: ['timed-pulse', 'moving-barrier'],
+      runLength: 560,
+      entries: [laser('ceiling-laser', 54), zapper('gate', 380, 290, 90, medium, { timed: true })],
+      route: [
+        [60, 210],
+        [320, 135],
+        [440, 135],
+        [530, 190],
+      ],
+    }),
+  ),
 ];
 
 const MISSILE_SEGMENTS: Patterns = [
@@ -560,6 +600,42 @@ const MISSILE_SEGMENTS: Patterns = [
       ],
     }),
   ),
+  // The missile passes first. Where the courier dodged to decides whether the beam finds her.
+  ...bothWays(
+    segment({
+      id: 'missile-laser',
+      minimumTier: 1,
+      pacing: PRESSURE,
+      pressure: 3,
+      readability: 3,
+      tags: ['target-lock-strike', 'timed-pulse'],
+      runLength: 560,
+      entries: [missile('missile'), laser('floor-laser', 336, 0.4)],
+      route: [
+        [260, 220],
+        [380, 150],
+        [520, 150],
+      ],
+    }),
+  ),
+  segment({
+    id: 'missile-laser-middle',
+    minimumTier: 1,
+    pacing: CLIMAX,
+    pressure: 3,
+    readability: 3,
+    tags: ['target-lock-strike', 'timed-pulse'],
+    runLength: 560,
+    entries: [missile('missile'), laser('middle-laser', 195, 0.6)],
+    route: [
+      [260, 110],
+      [520, 110],
+    ],
+    risk: [
+      [340, 286],
+      [440, 286],
+    ],
+  }),
 ];
 
 const COIN_PICTURES: Patterns = [

@@ -29,6 +29,11 @@ import {
 
 const COIN_SPACING = 40;
 const SHAPE_CELL = 28;
+/**
+ * Coin pictures are what fits last before a pacing boundary. The small ones share one length, so a
+ * short leftover is a choice between many of them and never belongs to the shortest one alone.
+ */
+const SHORTEST_PICTURE_LENGTH = 510;
 export const { short, medium, long } = PROTOTYPE_ZAPPER_LENGTHS;
 export const RELAXED: ReadonlyArray<PacingIntensity> = Object.freeze(['low', 'medium']);
 export const STEADY: ReadonlyArray<PacingIntensity> = Object.freeze(['low', 'medium', 'high']);
@@ -195,7 +200,7 @@ export const coinShape = (
   const width = ((bitmap[0]?.length ?? 1) - 1) * SHAPE_CELL;
   return createHazardPattern({
     id: `endless-coins-${id}`,
-    runLength: originRunDistance + width + 40,
+    runLength: Math.max(SHORTEST_PICTURE_LENGTH, originRunDistance + width + 40),
     profile: {
       behaviorTags: ['static-barrier'],
       difficultyTierRange: { minimumTierIndex: 0, maximumTierIndex: null },
