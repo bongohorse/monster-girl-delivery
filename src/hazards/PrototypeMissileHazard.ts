@@ -39,9 +39,6 @@ export const resolvePrototypeMissileTrackingTarget = (
   observedTarget: Readonly<TelegraphedHazardTarget>,
   elapsedSeconds: number,
 ): Readonly<TelegraphedHazardTarget> => {
-  if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
-    throw new RangeError('Missile tracking elapsed time must be non-negative and finite.');
-  }
   if (
     !isTargetLockStrikeHazardBehavior(hazard.behavior) ||
     !isPrototypeMissileBehavior(hazard.behavior)
@@ -67,18 +64,6 @@ export const getPrototypeMissileRelativeVelocityX = (
   behavior: Readonly<PrototypeMissileBehavior>,
 ): number => (behavior.missile.launchSide === 'right' ? -1 : 1) * behavior.missile.travelSpeed;
 
-const assertValidHorizontalLayout = (layout: Readonly<PrototypeMissileHorizontalLayout>): void => {
-  if (
-    !Number.isFinite(layout.playerRunDistance) ||
-    !Number.isFinite(layout.playerScreenX) ||
-    !Number.isFinite(layout.viewportLeft) ||
-    !Number.isFinite(layout.viewportRight) ||
-    layout.viewportRight <= layout.viewportLeft
-  ) {
-    throw new RangeError('Missile horizontal layout must be finite with positive viewport width.');
-  }
-};
-
 /**
  * Resolves the immutable logical launch offset from the player at the Active boundary. Warning/Lock
  * may follow a resized viewport, but once the Missile launches this relative X must not be recomputed
@@ -86,23 +71,16 @@ const assertValidHorizontalLayout = (layout: Readonly<PrototypeMissileHorizontal
  * moves the player's screen anchor and the rest of the world presentation together.
  */
 export const resolvePrototypeMissileLaunchRelativeLeft = (
-  hazard: Readonly<BehavioralLogicalHazard>,
+  hitbox: Readonly<LogicalHitbox>,
+  motion: Readonly<TargetLockMissileMotion>,
   layout: Readonly<PrototypeMissileHorizontalLayout>,
-): number => {
-  assertValidHorizontalLayout(layout);
-  if (
-    !isTargetLockStrikeHazardBehavior(hazard.behavior) ||
-    !isPrototypeMissileBehavior(hazard.behavior)
-  ) {
-    return hazard.hitbox.left - layout.playerRunDistance;
-  }
-
-  const width = hazard.hitbox.right - hazard.hitbox.left;
-  const motion = hazard.behavior.missile;
-  return motion.launchSide === 'right'
+): number =>
+  motion.launchSide === 'right'
     ? layout.viewportRight - layout.playerScreenX + motion.offscreenPadding
-    : layout.viewportLeft - layout.playerScreenX - motion.offscreenPadding - width;
-};
+    : layout.viewportLeft -
+      layout.playerScreenX -
+      motion.offscreenPadding -
+      (hitbox.right - hitbox.left);
 
 /**
  * Resolves the Missile's current authoritative world hitbox from a player-relative horizontal
@@ -130,21 +108,11 @@ export const resolvePrototypeMissileTravelHitbox = (
   ) {
     return baseHitbox;
   }
-  if (!Number.isFinite(trajectoryElapsedSeconds)) {
-    throw new RangeError('Missile trajectory elapsed time must be finite.');
-  }
-  assertValidHorizontalLayout(layout);
-  if (
-    launchRelativeLeft !== undefined &&
-    launchRelativeLeft !== null &&
-    !Number.isFinite(launchRelativeLeft)
-  ) {
-    throw new RangeError('Missile launch relative position must be finite when provided.');
-  }
 
   const width = baseHitbox.right - baseHitbox.left;
   const frozenLaunchRelativeLeft =
-    launchRelativeLeft ?? resolvePrototypeMissileLaunchRelativeLeft(hazard, layout);
+    launchRelativeLeft ??
+    resolvePrototypeMissileLaunchRelativeLeft(hazard.hitbox, hazard.behavior.missile, layout);
   const currentRelativeLeft =
     frozenLaunchRelativeLeft +
     getPrototypeMissileRelativeVelocityX(hazard.behavior) * trajectoryElapsedSeconds;

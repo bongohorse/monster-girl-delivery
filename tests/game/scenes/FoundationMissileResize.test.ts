@@ -14,7 +14,6 @@ import { PROTOTYPE_MISSILE_PATTERN } from '../../../src/generation/PrototypeHaza
 import { createRunGenerationState } from '../../../src/generation/RunGenerationState';
 import {
   createTelegraphedHazardSimulationState,
-  getLethalHazardsForTelegraphedSimulation,
   getPrototypeMissileLaunchRelativeLeft,
   getTelegraphedHazardLifecycle,
   stepTelegraphedHazardSimulation,
@@ -22,6 +21,7 @@ import {
 } from '../../../src/hazards/TelegraphedHazardSimulation';
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
 import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
+import { getLethalHazardsForTelegraphedSimulation } from '../../support/HazardContacts';
 import { LIVE_HAZARD_CONTENT } from '../../support/LiveHazardContent';
 
 vi.mock('phaser', () => ({

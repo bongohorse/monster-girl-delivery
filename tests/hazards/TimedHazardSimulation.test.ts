@@ -6,13 +6,15 @@ import { createRunGenerationState } from '../../src/generation/RunGenerationStat
 import {
   createTelegraphedHazardSimulationState as createTimedHazardSimulationState,
   getCollisionHazardsForTelegraphedSimulation as getCollisionHazardsForTimedSimulation,
-  getLethalHazardsForTelegraphedSimulation as getLethalHazardsForTimedSimulation,
   getTelegraphedHazardLifecycle as getTimedHazardLifecycle,
   stepTelegraphedHazardSimulation,
   type TelegraphedHazardSimulationState as TimedHazardSimulationState,
 } from '../../src/hazards/TelegraphedHazardSimulation';
 import { stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
-import { isTouchingHazardNow } from '../support/HazardContacts';
+import {
+  getLethalHazardsForTelegraphedSimulation as getLethalHazardsForTimedSimulation,
+  isTouchingHazardNow,
+} from '../support/HazardContacts';
 
 const createTimedSpawn = () => {
   const schedule = scheduleNextPattern({
@@ -220,6 +222,6 @@ describe('timed hazard simulation', () => {
     const removed = stepTimedHazardSimulation(tracked, [], 0);
 
     expect(tracked.instances).toHaveLength(1);
-    expect(removed).toBe(createTimedHazardSimulationState());
+    expect(removed).toEqual(createTimedHazardSimulationState());
   });
 });

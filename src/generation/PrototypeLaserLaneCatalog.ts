@@ -197,7 +197,6 @@ const createGroupPattern = (
               ...templateBehavior,
               lifecycle: createTimedLaserLifecycleConfig({
                 chargeSeconds: member.chargeSeconds,
-                mode: templateBehavior.lifecycle.mode,
                 offSeconds: templateBehavior.lifecycle.offSeconds,
                 onSeconds: templateBehavior.lifecycle.onSeconds,
                 recoverySeconds: templateBehavior.lifecycle.recoverySeconds,

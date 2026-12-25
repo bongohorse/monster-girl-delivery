@@ -9,13 +9,15 @@ import {
 } from '../../src/hazards/PrototypeMissileHazard';
 import {
   createTelegraphedHazardSimulationState,
-  getLethalHazardsForTelegraphedSimulation,
   getPrototypeMissileLaunchRelativeLeft,
   getTelegraphedHazardLifecycle,
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
 import { STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
-import { isTouchingHazardNow } from '../support/HazardContacts';
+import {
+  getLethalHazardsForTelegraphedSimulation,
+  isTouchingHazardNow,
+} from '../support/HazardContacts';
 
 const MISSILE_LAYOUT = Object.freeze({
   playerRunDistance: 630,

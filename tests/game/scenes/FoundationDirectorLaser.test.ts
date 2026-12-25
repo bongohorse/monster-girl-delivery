@@ -47,9 +47,7 @@ describe('Foundation Director Laser cycle', () => {
     expect(hazards).toHaveLength(8);
     expect(hazards.map(centerY)).toEqual([294, 244, 195, 146, 96, 294, 244, 195]);
     expect(hazards.map((hazard) => hazard.behavior)).toEqual(
-      Array.from({ length: 8 }, () =>
-        expect.objectContaining({ kind: 'laser', orientation: 'horizontal', span: 'screen' }),
-      ),
+      Array.from({ length: 8 }, () => expect.objectContaining({ kind: 'laser' })),
     );
     for (const hazard of hazards) {
       expect(getLaserLifecycle(foundation, hazard)).toMatchObject({
@@ -81,10 +79,6 @@ describe('Foundation Director Laser cycle', () => {
       throw new Error('Expected Director LOW Laser after clear.');
     }
     expect(centerY(first)).toBe(294);
-    expect(first.behavior).toMatchObject({
-      kind: 'laser',
-      orientation: 'horizontal',
-      span: 'screen',
-    });
+    expect(first.behavior).toMatchObject({ kind: 'laser' });
   });
 });

@@ -271,32 +271,10 @@ export const PROTOTYPE_LASER_PATTERN = createHazardPattern({
   },
   entries: [
     {
-      behavior: createPrototypeLaserBehavior('horizontal', 'screen'),
+      behavior: createPrototypeLaserBehavior(),
       id: 'timed-pulse-1',
       type: 'placeholder-barrier',
       hitbox: { left: 120, right: 184, top: 183, bottom: 207 },
-    },
-  ],
-});
-
-/** Director-only vertical baseline proving the same lifecycle and screen-event geometry. */
-export const PROTOTYPE_VERTICAL_LASER_PATTERN = createHazardPattern({
-  id: 'prototype-laser-vertical',
-  runLength: 600,
-  profile: {
-    behaviorTags: ['timed-pulse'],
-    difficultyTierRange: { minimumTierIndex: 1, maximumTierIndex: null },
-    pacingIntensities: ['low', 'medium', 'high', 'peak'],
-    pressureCost: 1,
-    readabilityCost: 3,
-    varietyFamilyId: 'timed-pulse',
-  },
-  entries: [
-    {
-      behavior: createPrototypeLaserBehavior('vertical', 'screen'),
-      id: 'laser-vertical-1',
-      type: 'placeholder-barrier',
-      hitbox: { left: 120, right: 144, top: 120, bottom: 270 },
     },
   ],
 });

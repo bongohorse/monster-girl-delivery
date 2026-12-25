@@ -45,7 +45,7 @@ describe('hazard soundscape', () => {
   });
 
   it('counts one charge and one beam per laser cycle', () => {
-    const laser = createSpawn(createPrototypeLaserBehavior('horizontal', 'screen'), {
+    const laser = createSpawn(createPrototypeLaserBehavior(), {
       left: 300,
       right: 364,
       top: 183,

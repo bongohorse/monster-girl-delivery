@@ -45,15 +45,15 @@ export interface HazardStage {
 const EDGE_INSET = 34;
 const OFFSCREEN_MARGIN = 40;
 /** Drawn size of each hazard compared with its forgiving hitbox. */
-const DRAWN = { beam: 1.6, mine: 1.7, missile: 1.35, zapper: 1.5 } as const;
-/** Emitters at both ends of a beam. */
+const DRAWN = { mine: 1.7, missile: 1.35, zapper: 1.5 } as const;
+/** Emitters at both ends of a beam, which is thinner than they are. */
 const EMITTER_RADIUS = 30;
 
 /** Where the player sees `hazard` at this moment; warning signs have no radius. */
 const getVisibleSpan = (
   hazard: Readonly<LogicalHazardSpawnInstance>,
   telegraphed: Readonly<TelegraphedHazardSimulationState>,
-  { courierX, height, projection, runDistance, simulationSeconds, width }: Readonly<HazardStage>,
+  { courierX, projection, runDistance, simulationSeconds, width }: Readonly<HazardStage>,
 ): Readonly<HazardSpan> | null => {
   const toScreen = (distance: number, y: number): ScreenPoint => ({
     x: courierX + distance - runDistance,
@@ -64,17 +64,8 @@ const getVisibleSpan = (
     const laser = getTimedLaserLifecycle(telegraphed, hazard);
     // Nothing of it is drawn before its emitters slide in and after they are gone.
     if (!laser || laser.complete || laser.phase === 'off') return null;
-    const { x, y } = toScreen((hitbox.left + hitbox.right) / 2, (hitbox.top + hitbox.bottom) / 2);
-    const radius = Math.max(EMITTER_RADIUS, (behavior.lethalThickness / 2) * DRAWN.beam);
-    const half = (behavior.finiteLength ?? 0) / 2;
-    const screen = behavior.span === 'screen';
-    if (behavior.orientation === 'horizontal') {
-      const ends = screen ? [EDGE_INSET, width - EDGE_INSET] : [x - half, x + half];
-      return { from: { x: ends[0] ?? 0, y }, radius, to: { x: ends[1] ?? 0, y } };
-    }
-    const across = screen ? width * (behavior.screenPositionRatio ?? 0.5) : x;
-    const ends = screen ? [EDGE_INSET, height - EDGE_INSET] : [y - half, y + half];
-    return { from: { x: across, y: ends[0] ?? 0 }, radius, to: { x: across, y: ends[1] ?? 0 } };
+    const y = projectLogicalYToScreen((hitbox.top + hitbox.bottom) / 2, projection);
+    return { from: { x: EDGE_INSET, y }, radius: EMITTER_RADIUS, to: { x: width - EDGE_INSET, y } };
   }
   if (isTargetLockStrikeHazardBehavior(behavior)) {
     const lifecycle = getTelegraphedHazardLifecycle(telegraphed, hazard);

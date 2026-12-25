@@ -47,14 +47,10 @@ describe('DirectorLaserCatalog', () => {
     expect(getCenters(7)).toEqual([294, 96]);
   });
 
-  it('keeps every group member horizontal and screen-spanning', () => {
+  it('builds every group member as a Laser', () => {
     for (const selection of DIRECTOR_LASER_VARIANTS) {
       for (const entry of selection.pattern.entries) {
-        expect(entry.behavior).toMatchObject({
-          kind: 'laser',
-          orientation: 'horizontal',
-          span: 'screen',
-        });
+        expect(entry.behavior).toMatchObject({ kind: 'laser' });
       }
     }
   });

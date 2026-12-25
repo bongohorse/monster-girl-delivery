@@ -87,7 +87,6 @@ describe('Director Zapper catalog', () => {
       offSeconds: 0.8,
       chargeSeconds: 1.2,
       onSeconds: 1.2,
-      mode: 'cyclic',
     });
   });
 });

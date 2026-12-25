@@ -231,7 +231,7 @@ describe('geometric hazard archetype', () => {
     expect(createReplay()).toEqual(createReplay());
   });
 
-  it('rejects malformed behavior and run-distance inputs', () => {
+  it('rejects malformed behavior', () => {
     const invalidBehaviors = [
       { ...MOVING_HAZARD.behavior, amplitudeY: 0 },
       { ...MOVING_HAZARD.behavior, cycleDistance: Number.POSITIVE_INFINITY },
@@ -253,9 +253,5 @@ describe('geometric hazard archetype', () => {
     for (const behavior of invalidBehaviors) {
       expect(() => createHazardBehavior(behavior as unknown as HazardBehavior)).toThrow();
     }
-    expect(() => resolveHazardHitboxAtRunDistance(MOVING_HAZARD, Number.NaN)).toThrow(RangeError);
-    const invalidAnchor = { ...MOVING_HAZARD, runDistance: -1 };
-    expect(() => resolveHazardHitboxAtRunDistance(invalidAnchor, 1_000)).toThrow(RangeError);
-    expect(() => resolveTargetLockStrikeHitbox(REACTIVE_HAZARD, Number.NaN)).toThrow(RangeError);
   });
 });

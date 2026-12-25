@@ -27,7 +27,6 @@ import { createRunGenerationState } from '../../src/generation/RunGenerationStat
 import {
   createTelegraphedHazardSimulationState,
   getCollisionHazardsForTelegraphedSimulation,
-  getLethalHazardsForTelegraphedSimulation,
   getTelegraphedHazardLifecycle,
   stepTelegraphedHazardSimulation,
   type TelegraphedHazardSimulationState,
@@ -43,6 +42,7 @@ import {
   type VerticalFlightBounds,
 } from '../../src/systems/VerticalFlightSimulation';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
+import { getLethalHazardsForTelegraphedSimulation } from '../support/HazardContacts';
 import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 import {
   TEST_FLIGHT_TUNING,

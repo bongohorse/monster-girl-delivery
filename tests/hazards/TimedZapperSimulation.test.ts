@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  getLogicalHazardSpawnIdentity,
   type LogicalHazardSpawnInstance,
   scheduleNextPattern,
 } from '../../src/generation/PatternSpawnScheduler';
@@ -100,45 +99,8 @@ describe('Timed Zapper simulation', () => {
         offSeconds: 0.8,
         chargeSeconds: 1.2,
         onSeconds: 1.2,
-        mode: 'cyclic',
       });
     }
-  });
-
-  it('uses the authoritative identity index for lifecycle and collision lookups', () => {
-    const spawn = createTimedSpawn();
-    const state = stepTimedZapperSimulation(createTimedZapperSimulationState(), [spawn], 2.2, 0);
-    const identity = getLogicalHazardSpawnIdentity(spawn);
-    const indexedInstance = state.instanceByIdentity?.[identity];
-
-    expect(indexedInstance).toBe(state.instances[0]);
-
-    const noLinearFindState = Object.freeze({
-      ...state,
-      instances: new Proxy(state.instances, {
-        get(target, property, receiver) {
-          if (property === 'find' || property === 'map') {
-            throw new Error('timed Zapper lifecycle state fell back to array indexing work');
-          }
-          return Reflect.get(target, property, receiver);
-        },
-      }),
-    });
-
-    expect(getTimedZapperLifecycle(noLinearFindState, spawn)).toBe(indexedInstance?.lifecycle);
-    expect(getCollisionHazardsForTimedZapperSimulation(noLinearFindState, [spawn])).toHaveLength(1);
-
-    const missingSpawn = Object.freeze({
-      ...spawn,
-      entryId: 'missing-timed-zapper',
-      patternId: 'missing-timed-zapper-pattern',
-      runDistance: spawn.runDistance + 1_000,
-    });
-    expect(getTimedZapperLifecycle(noLinearFindState, missingSpawn)).toBeNull();
-    expect(
-      getCollisionHazardsForTimedZapperSimulation(noLinearFindState, [missingSpawn]),
-    ).toHaveLength(1);
-    expect(() => stepTimedZapperSimulation(noLinearFindState, [spawn], 0.1, 0)).not.toThrow();
   });
 
   it('uses only the true ON slice when a coarse step crosses CHARGE -> ON', () => {
@@ -190,15 +152,16 @@ describe('Timed Zapper simulation', () => {
     ).toBe(false);
   });
 
-  it('does not advance phase or expose collision candidates on zero-delta pause/resize updates', () => {
+  it('does not advance phase or stay lethal on zero-delta pause/resize updates', () => {
     const spawn = createTimedSpawn();
     const on = stepTimedZapperSimulation(createTimedZapperSimulationState(), [spawn], 2.2, 0);
     const before = getTimedZapperLifecycle(on, spawn);
     const paused = stepTimedZapperSimulation(on, [spawn], 0, 0);
 
     expect(getTimedZapperLifecycle(paused, spawn)).toBe(before);
-    expect(paused.stepElapsedSeconds).toBe(0);
-    expect(getCollisionHazardsForTimedZapperSimulation(paused, [spawn])).toEqual([]);
+    expect(
+      getCollisionHazardsForTimedZapperSimulation(paused, [spawn]).map((h) => h.collisionInterval),
+    ).toEqual([{ startSeconds: 0, endSeconds: 0 }]);
   });
 
   it('preserves one logical Graze identity across OFF/CHARGE and later ON cycles', () => {

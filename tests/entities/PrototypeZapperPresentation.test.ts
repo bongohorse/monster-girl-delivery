@@ -59,12 +59,11 @@ const timedState = (
   elapsedPhaseSeconds: number,
 ) => ({
   timedZappers: {
-    stepElapsedSeconds: elapsedPhaseSeconds,
     instances: [
       {
         spawnIdentity: `${spawn.patternId}:${spawn.patternEntryIndex}:${spawn.entryId}:${spawn.runDistance}`,
-        lethalIntervals: [],
-        lifecycle: { complete: false, elapsedPhaseSeconds, phase },
+        lethalInterval: null,
+        lifecycle: { elapsedPhaseSeconds, phase },
       },
     ],
   },
@@ -132,14 +131,12 @@ describe('PrototypeZapperPresentation', () => {
     });
     expect(
       resolvePrototypeZapperPresentationSample(timed, {
-        complete: false,
         elapsedPhaseSeconds: 0.3,
         phase: 'charge',
       }),
     ).toEqual({ chargeProgress: 0.25, state: 'charge' });
     expect(
       resolvePrototypeZapperPresentationSample(timed, {
-        complete: false,
         elapsedPhaseSeconds: 0.2,
         phase: 'on',
       }),

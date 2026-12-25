@@ -111,15 +111,13 @@ export const flyLiveCourse = (
         const at = startRunDistance + (durationSeconds - now.elapsedPhaseSeconds) * scrollSpeed;
         blinks.push({ at, patternId: spawn.patternId });
       }
-      for (const [index, { laserLethalIntervals }] of telegraphed.instances.entries()) {
+      for (const [index, { activeInterval }] of telegraphed.instances.entries()) {
         const spawn = lasers[index];
-        for (const { endSeconds, startSeconds } of laserLethalIntervals) {
-          if (!spawn) continue;
-          const from = startRunDistance + startSeconds * scrollSpeed;
-          const beam = beams.get(spawn) ?? { from, spawn, to: from };
-          beam.to = startRunDistance + endSeconds * scrollSpeed;
-          beams.set(spawn, beam);
-        }
+        if (!activeInterval || !spawn) continue;
+        const from = startRunDistance + activeInterval.startSeconds * scrollSpeed;
+        const beam = beams.get(spawn) ?? { from, spawn, to: from };
+        beam.to = startRunDistance + activeInterval.endSeconds * scrollSpeed;
+        beams.set(spawn, beam);
       }
       lasers = lasers.filter(
         (_, index) => telegraphed.instances[index]?.lifecycle.phase !== 'expired',

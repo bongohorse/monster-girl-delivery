@@ -87,12 +87,7 @@ export class GeneratedHazardPresentation {
           presentation = new PrototypeLaserPresentation(this.scene, spawn);
           this.laserActive.set(identity, presentation);
         }
-        presentation.render(
-          runState,
-          playerScreenX,
-          getTimedLaserLifecycle(telegraphedHazards, spawn),
-          verticalProjection,
-        );
+        presentation.render(getTimedLaserLifecycle(telegraphedHazards, spawn), verticalProjection);
         continue;
       }
 

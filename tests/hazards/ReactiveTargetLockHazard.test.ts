@@ -7,12 +7,14 @@ import { getHazardSweptHitbox } from '../../src/hazards/HazardArchetype';
 import {
   createTelegraphedHazardSimulationState,
   getCollisionHazardsForTelegraphedSimulation,
-  getLethalHazardsForTelegraphedSimulation,
   getTelegraphedHazardLifecycle,
   stepTelegraphedHazardSimulation,
   type TelegraphedHazardSimulationState,
 } from '../../src/hazards/TelegraphedHazardSimulation';
-import { isTouchingHazardNow } from '../support/HazardContacts';
+import {
+  getLethalHazardsForTelegraphedSimulation,
+  isTouchingHazardNow,
+} from '../support/HazardContacts';
 
 const createReactiveSpawn = () => {
   const schedule = scheduleNextPattern({
