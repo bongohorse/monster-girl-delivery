@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import { laser } from '../../src/generation/EncounterParts';
-import {
-  createEncounterExitStateEnvelope,
-  placeBeams,
-} from '../../src/generation/EncounterTransitionValidator';
+import { placeBeams } from '../../src/generation/EncounterTransitionValidator';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
@@ -375,10 +372,7 @@ describe('live encounter policy integration', () => {
     const baseState = createLiveEncounterPolicyState(6_400, TEST_FLIGHT_TUNING, M5_POLICY_CONFIG);
     const state: Readonly<LiveEncounterPolicyState> = Object.freeze({
       ...baseState,
-      exitEnvelope: createEncounterExitStateEnvelope({
-        runDistance: 6_400,
-        states: [{ positionY: 300, velocityY: 650 }],
-      }),
+      exitEnvelope: { runDistance: 6_400, states: [{ positionY: 300, velocityY: 650 }] },
     });
     const selection = selectLiveEncounterCandidates(
       [HIGH_ENTRY_PATTERN],

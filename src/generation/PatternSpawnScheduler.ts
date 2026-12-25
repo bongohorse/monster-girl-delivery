@@ -58,38 +58,11 @@ const LOGICAL_HAZARD_SPAWN_IDENTITY_CACHE = new WeakMap<
   string
 >();
 
-const LOGICAL_HAZARD_IDENTITY_KEYS = [
-  'patternId',
-  'patternEntryIndex',
-  'entryId',
-  'runDistance',
-] as const;
-
-const canCacheLogicalHazardSpawnIdentity = (
-  spawn: Readonly<LogicalHazardSpawnIdentityFields>,
-): boolean => {
-  if (!Object.isFrozen(spawn)) {
-    return false;
-  }
-
-  return LOGICAL_HAZARD_IDENTITY_KEYS.every((key) => {
-    const descriptor = Object.getOwnPropertyDescriptor(spawn, key);
-    return (
-      descriptor !== undefined &&
-      'value' in descriptor &&
-      descriptor.writable === false &&
-      descriptor.configurable === false
-    );
-  });
-};
-
 /**
  * Stable serializable identity shared by logical runtime state and Phaser presentation.
  *
- * Authoritative spawns and collision adapters publish frozen own data properties, so their
- * composite string is cached by object identity after the first request. Mutable carriers and frozen
- * accessor-based fixtures deliberately bypass caching so changing logical values cannot expose a
- * stale identity.
+ * Authoritative spawns are frozen, so their composite string is cached by object identity after the
+ * first request. Mutable carriers bypass the cache, so changing values cannot expose a stale identity.
  */
 export const getLogicalHazardSpawnIdentity = (
   spawn: Readonly<LogicalHazardSpawnIdentityFields>,
@@ -100,7 +73,7 @@ export const getLogicalHazardSpawnIdentity = (
   }
 
   const identity = `${spawn.patternId}:${spawn.patternEntryIndex}:${spawn.entryId}:${spawn.runDistance}`;
-  if (canCacheLogicalHazardSpawnIdentity(spawn)) {
+  if (Object.isFrozen(spawn)) {
     LOGICAL_HAZARD_SPAWN_IDENTITY_CACHE.set(spawn, identity);
   }
   return identity;
@@ -141,18 +114,12 @@ const mapPatternToAbsoluteSpawns = (
     pattern.entries
       .map((entry, patternEntryIndex) => {
         const left = patternStartDistance + entry.hitbox.left;
-        const right = patternStartDistance + entry.hitbox.right;
-
-        if (!Number.isFinite(left) || !Number.isFinite(right)) {
-          throw new RangeError('Mapped hazard run distances must remain finite.');
-        }
-
         const spawn = Object.freeze({
           behavior: entry.behavior,
           entryId: entry.id,
           hitbox: Object.freeze({
             left,
-            right,
+            right: patternStartDistance + entry.hitbox.right,
             top: entry.hitbox.top,
             bottom: entry.hitbox.bottom,
           }),
@@ -184,10 +151,6 @@ export const scheduleNextPattern = (
   request: Readonly<PatternSpawnScheduleRequest>,
 ): Readonly<PatternSpawnSchedule> => {
   const constraints = request.constraints ?? PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS;
-  if (!Number.isFinite(request.patternStartDistance) || request.patternStartDistance < 0) {
-    throw new RangeError('patternStartDistance must be a non-negative finite number.');
-  }
-
   let state = request.state;
   const rejections: Array<Readonly<RejectedPatternCandidate>> = [];
 
@@ -228,17 +191,11 @@ export const scheduleNextPattern = (
       }
     }
 
-    const nextPatternStartDistance = request.patternStartDistance + candidate.pattern.runLength;
-
-    if (!Number.isFinite(nextPatternStartDistance)) {
-      throw new RangeError('Next pattern start distance must remain finite.');
-    }
-
     return Object.freeze({
       status: 'accepted',
       transitionValidation,
       patternId: candidate.pattern.id,
-      nextPatternStartDistance,
+      nextPatternStartDistance: request.patternStartDistance + candidate.pattern.runLength,
       rejections: Object.freeze(rejections),
       spawns: mapPatternToAbsoluteSpawns(candidate.pattern, request.patternStartDistance),
       state,

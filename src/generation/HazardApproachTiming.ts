@@ -27,12 +27,7 @@ export const createHazardReactionWindow = (
     scrollSpeed,
   });
 
-/**
- * Produces viewport-independent timing data for one logical impact target.
- *
- * Callers can re-evaluate an immutable scheduled target with the current run distance and speed.
- * This makes a later speed increase observable without moving an already-scheduled hazard.
- */
+/** What a hazard at `targetRunDistance` leaves of the reaction time when it is admitted. */
 export const evaluateHazardApproachTiming = (
   targetRunDistance: number,
   observedAtRunDistance: number,

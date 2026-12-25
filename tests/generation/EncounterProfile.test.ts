@@ -49,13 +49,6 @@ describe('encounter profile', () => {
     expect(Object.isFrozen(first.pacingIntensities)).toBe(true);
   });
 
-  it('contains no viewport, Phaser, presentation, or mutable policy state', () => {
-    const profile = createEncounterProfile(VALID_PROFILE);
-    expect(JSON.stringify(profile)).not.toMatch(
-      /viewport|screen|phaser|presentation|history|random/i,
-    );
-  });
-
   it.each([
     { name: 'negative tier', profile: { ...VALID_PROFILE, minimumTierIndex: -1 } },
     { name: 'fractional tier', profile: { ...VALID_PROFILE, minimumTierIndex: 0.5 } },

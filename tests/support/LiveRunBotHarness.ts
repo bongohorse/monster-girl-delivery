@@ -15,7 +15,6 @@ import {
   planGeneratedHazardMotion,
   removeStreamHazards,
 } from '../../src/generation/GeneratedHazardStream';
-import { PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG } from '../../src/generation/M6MoltenSpikeTrial';
 import {
   getLogicalHazardSpawnIdentity,
   type LogicalHazardSpawnInstance,
@@ -494,7 +493,6 @@ export const runLiveBot = (
     collectibles = reconcileGeneratedCollectibles(
       collectibles,
       stream.spawns,
-      PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
       state.motion.distance,
     );
 

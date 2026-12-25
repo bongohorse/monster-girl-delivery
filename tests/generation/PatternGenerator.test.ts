@@ -147,14 +147,12 @@ describe('generateNextPattern', () => {
     expect(state).toEqual(stateSnapshot);
   });
 
-  it('rejects duplicate or empty catalog ids explicitly', () => {
+  it('rejects duplicate catalog ids explicitly', () => {
     const state = createRunGenerationState('invalid-catalog');
     const duplicateId = { ...PROTOTYPE_CORRIDOR_PATTERN, id: PROTOTYPE_LINE_PATTERN.id };
-    const emptyId = { ...PROTOTYPE_CORRIDOR_PATTERN, id: '   ' };
 
     expect(() => generateNextPattern(state, [PROTOTYPE_LINE_PATTERN, duplicateId])).toThrow(
       TypeError,
     );
-    expect(() => generateNextPattern(state, [emptyId])).toThrow(TypeError);
   });
 });

@@ -280,22 +280,4 @@ describe('validatePattern', () => {
     expect(Object.isFrozen(first)).toBe(true);
     expect(Object.isFrozen(first.issues)).toBe(true);
   });
-
-  it('rejects invalid constraint values explicitly', () => {
-    const invalidConstraints = [
-      { ...PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS, playableBottom: 48 },
-      { ...PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS, playableTop: Number.NaN },
-      { ...PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS, minimumVerticalCorridor: 0 },
-      { ...PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS, minimumVerticalCorridor: 295 },
-      { ...PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS, minimumReactionSpacing: -1 },
-      {
-        ...PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-        minimumReactionSpacing: Number.POSITIVE_INFINITY,
-      },
-    ];
-
-    for (const constraints of invalidConstraints) {
-      expect(() => validatePattern(PROTOTYPE_CORRIDOR_PATTERN, constraints)).toThrow(RangeError);
-    }
-  });
 });

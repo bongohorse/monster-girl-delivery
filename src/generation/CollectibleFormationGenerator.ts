@@ -60,10 +60,6 @@ const resamplePolyline = (
     cumulativeDistances.push(totalDistance);
   }
 
-  if (totalDistance <= 0) {
-    throw new RangeError('Collectible formation source must have positive path length.');
-  }
-
   const intervalCount = Math.max(1, Math.round(totalDistance / spacing));
   const result: Array<Readonly<CollectiblePathPoint>> = [];
   let segmentIndex = 1;
@@ -85,9 +81,8 @@ const resamplePolyline = (
       throw new Error('Collectible formation resampling lost its source segment.');
     }
 
-    const segmentLength = segmentEndDistance - segmentStartDistance;
     const progress =
-      segmentLength <= 0 ? 0 : (targetDistance - segmentStartDistance) / segmentLength;
+      (targetDistance - segmentStartDistance) / (segmentEndDistance - segmentStartDistance);
     result.push(
       Object.freeze({
         runDistance: start.runDistance + (end.runDistance - start.runDistance) * progress,

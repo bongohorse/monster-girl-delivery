@@ -1970,7 +1970,6 @@ export class Foundation extends Scene {
     this.collectibleSpawns = reconcileGeneratedCollectibles(
       this.collectibleSpawns,
       this.hazardStream.spawns,
-      PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
       runDistance,
     );
     this.collectibleScheduledPatternCount = this.hazardStream.scheduledPatternCount;

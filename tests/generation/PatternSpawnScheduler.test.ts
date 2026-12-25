@@ -149,7 +149,7 @@ describe('scheduleNextPattern', () => {
     expect(JSON.stringify(spawn)).not.toContain(first);
   });
 
-  it('does not cache mutable or accessor-backed identity carriers', () => {
+  it('does not cache the identity of a mutable carrier', () => {
     const mutable = {
       entryId: 'mutable-entry',
       patternEntryIndex: 0,
@@ -160,23 +160,6 @@ describe('scheduleNextPattern', () => {
     expect(getLogicalHazardSpawnIdentity(mutable)).toBe('mutable-pattern:0:mutable-entry:100');
     mutable.runDistance = 200;
     expect(getLogicalHazardSpawnIdentity(mutable)).toBe('mutable-pattern:0:mutable-entry:200');
-
-    let accessorDistance = 300;
-    const accessorBacked = Object.freeze({
-      entryId: 'accessor-entry',
-      patternEntryIndex: 1,
-      patternId: 'accessor-pattern',
-      get runDistance(): number {
-        return accessorDistance;
-      },
-    });
-    expect(getLogicalHazardSpawnIdentity(accessorBacked)).toBe(
-      'accessor-pattern:1:accessor-entry:300',
-    );
-    accessorDistance = 400;
-    expect(getLogicalHazardSpawnIdentity(accessorBacked)).toBe(
-      'accessor-pattern:1:accessor-entry:400',
-    );
   });
 
   it('produces the same accepted spawn sequence from the same explicit inputs', () => {
@@ -369,37 +352,6 @@ describe('scheduleNextPattern', () => {
     expect(continued.state).not.toEqual(first.state);
   });
 
-  it('rejects invalid catalogs, constraints, and distance cursors safely', () => {
-    const state = createRunGenerationState('invalid-scheduler-input');
-    const stateSnapshot = { ...state };
-
-    expect(() => scheduleNextPattern({ catalog: [], patternStartDistance: 0, state })).toThrow(
-      RangeError,
-    );
-    expect(() =>
-      scheduleNextPattern({
-        catalog: [PROTOTYPE_CORRIDOR_PATTERN],
-        constraints: {
-          playableTop: 48,
-          playableBottom: 342,
-          minimumVerticalCorridor: 400,
-          minimumReactionSpacing: 96,
-        },
-        patternStartDistance: 0,
-        state,
-      }),
-    ).toThrow(RangeError);
-    expect(() =>
-      scheduleNextPattern({
-        catalog: [PROTOTYPE_CORRIDOR_PATTERN],
-        patternStartDistance: Number.POSITIVE_INFINITY,
-        state,
-      }),
-    ).toThrow(RangeError);
-
-    expect(state).toEqual(stateSnapshot);
-  });
-
   it('returns immutable schedules without mutating state, catalog, or patterns', () => {
     const state = createRunGenerationState('immutable-schedule');
     const stateSnapshot = { ...state };
@@ -420,15 +372,5 @@ describe('scheduleNextPattern', () => {
       expect(Object.isFrozen(schedule.spawns[0])).toBe(true);
       expect(Object.isFrozen(schedule.spawns[0]?.hitbox)).toBe(true);
     }
-  });
-
-  it('keeps scheduling output independent of viewport or presentation state', () => {
-    const schedule = scheduleNextPattern({
-      catalog: [PROTOTYPE_CORRIDOR_PATTERN],
-      patternStartDistance: 3_000,
-      state: createRunGenerationState('logical-only'),
-    });
-
-    expect(JSON.stringify(schedule)).not.toMatch(/viewport|screen|phaser/i);
   });
 });

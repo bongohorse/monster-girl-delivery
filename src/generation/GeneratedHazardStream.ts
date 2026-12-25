@@ -6,7 +6,7 @@ import { isTelegraphedHazardBehavior } from '../hazards/HazardArchetype';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../systems/HazardCollision';
 import { EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE } from './EncounterReadabilityBudget';
 import type { EncounterStreamObservation } from './EncounterStreamObservation';
-import { createEncounterExitStateEnvelope, placeBeams } from './EncounterTransitionValidator';
+import { placeBeams } from './EncounterTransitionValidator';
 import { getEncounterStretch, stretchEncounterCatalog } from './EncounterVariants';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from './FlightReachability';
 import {
@@ -175,15 +175,7 @@ const getAdmissionLead = (schedulingWindow: Readonly<HazardReactionWindow>): num
 const getPatternSchedulingBoundary = (
   runDistance: number,
   schedulingWindow: Readonly<HazardReactionWindow>,
-): number => {
-  const boundary = runDistance + getAdmissionLead(schedulingWindow);
-
-  if (!Number.isFinite(boundary)) {
-    throw new RangeError('Hazard stream scheduling boundary must remain finite.');
-  }
-
-  return boundary;
-};
+): number => runDistance + getAdmissionLead(schedulingWindow);
 
 /** Where the courier is when the encounter at `nextPatternStartDistance` has to be decided. */
 const getAdmissionDistance = (
@@ -496,7 +488,7 @@ const reopenStream = (
     nextPatternStartDistance: reopensAt,
     policy: Object.freeze({
       ...state.policy,
-      exitEnvelope: createEncounterExitStateEnvelope({
+      exitEnvelope: Object.freeze({
         runDistance: reopensAt,
         states: state.policy.exitEnvelope.states,
       }),

@@ -38,7 +38,6 @@ import {
   stepEncounterReadabilityBudget,
 } from './EncounterReadabilityBudget';
 import {
-  createEncounterExitStateEnvelope,
   type EncounterExitStateEnvelope,
   leavesCorridorUnderBeams,
   lightsEveryGuide,
@@ -169,9 +168,9 @@ export const createLiveEncounterPolicyState = (
     beams: Object.freeze([]),
     flightTuning: scaleFlightTuningForDifficulty(baseFlightTuning, difficulty),
     difficulty,
-    exitEnvelope: createEncounterExitStateEnvelope({
+    exitEnvelope: Object.freeze({
       runDistance,
-      states: [PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState],
+      states: Object.freeze([PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState]),
     }),
     pacing: calculatePacing(runDistance, config.pacing),
     readability: EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE,
@@ -667,7 +666,7 @@ export const deriveLiveEncounterExitEnvelope = (
   }
   if (states.length === 0) return null;
 
-  return createEncounterExitStateEnvelope({
+  return Object.freeze({
     runDistance: targetRunDistance,
     states: selectRepresentativeExitStates(states),
   });
@@ -698,7 +697,7 @@ export const rebaseLiveEncounterExitEnvelope = (
     );
   }
   if (states.length === 0) return null;
-  return createEncounterExitStateEnvelope({
+  return Object.freeze({
     runDistance,
     states: selectRepresentativeExitStates(states),
   });

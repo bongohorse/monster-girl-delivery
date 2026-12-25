@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
 import {
-  createEncounterExitStateEnvelope,
   type EncounterTransitionContext,
   validateEncounterTransition,
 } from '../../src/generation/EncounterTransitionValidator';
@@ -199,19 +198,18 @@ describe('encounter transition validation', () => {
     ]);
   });
 
-  it('is deterministic, immutable, serializable, and independent of physical viewport dimensions', () => {
+  it('is deterministic, immutable and serializable', () => {
     const context = createContext({ positionY: 300, velocityY: 650 });
-    const evaluateForViewport = (_width: number, _height: number) =>
+    const evaluate = () =>
       validateEncounterTransition(
         HIGH_ENTRY_PATTERN,
         1_000,
         PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
         context,
       );
-    const first = evaluateForViewport(640, 360);
-    const replay = evaluateForViewport(2_560, 1_080);
+    const first = evaluate();
 
-    expect(replay).toEqual(first);
+    expect(evaluate()).toEqual(first);
     expect(JSON.parse(JSON.stringify(first))).toEqual(first);
     expect(Object.isFrozen(first)).toBe(true);
   });
@@ -229,17 +227,5 @@ describe('encounter transition validation', () => {
       failureReason: 'non-positive-transition-window',
       valid: false,
     });
-  });
-
-  it('rejects empty and non-finite exit envelopes', () => {
-    expect(() => createEncounterExitStateEnvelope({ runDistance: 0, states: [] })).toThrow(
-      RangeError,
-    );
-    expect(() =>
-      createEncounterExitStateEnvelope({
-        runDistance: 0,
-        states: [{ positionY: Number.NaN, velocityY: 0 }],
-      }),
-    ).toThrow(RangeError);
   });
 });

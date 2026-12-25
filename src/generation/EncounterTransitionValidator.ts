@@ -1,5 +1,4 @@
 import type { FlightTuningValues } from '../config/FlightTuningConfig';
-import { assertNonNegativeFinite } from '../config/NumberChecks';
 import {
   getHazardSweptHitbox,
   type HazardBehavior,
@@ -19,8 +18,6 @@ import {
 } from './FlightReachability';
 import type { HazardPattern, HazardPatternEntry } from './HazardPattern';
 import { getSafeVerticalCorridors, type PatternValidationConstraints } from './PatternValidator';
-
-const MAX_PROTOTYPE_EXIT_STATES = 64;
 
 /** Correlated representative states at the point where the previous encounter releases the player. */
 export interface EncounterExitStateEnvelope {
@@ -50,29 +47,6 @@ export interface EncounterTransitionValidationResult {
   readonly failureReason: EncounterTransitionFailureReason | null;
   readonly valid: boolean;
 }
-
-/** Validates and snapshots a bounded, deterministic set of correlated exit states. */
-export const createEncounterExitStateEnvelope = (
-  envelope: Readonly<EncounterExitStateEnvelope>,
-): Readonly<EncounterExitStateEnvelope> => {
-  assertNonNegativeFinite(envelope.runDistance, 'Encounter exit runDistance');
-
-  if (envelope.states.length === 0 || envelope.states.length > MAX_PROTOTYPE_EXIT_STATES) {
-    throw new RangeError(
-      `Encounter exit envelope must contain between 1 and ${MAX_PROTOTYPE_EXIT_STATES} states.`,
-    );
-  }
-
-  const states = envelope.states.map((state) => {
-    if (!Number.isFinite(state.positionY) || !Number.isFinite(state.velocityY)) {
-      throw new RangeError('Encounter exit flight states must be finite.');
-    }
-
-    return Object.freeze({ positionY: state.positionY, velocityY: state.velocityY });
-  });
-
-  return Object.freeze({ runDistance: envelope.runDistance, states: Object.freeze(states) });
-};
 
 const getEntryRequirement = (
   pattern: Readonly<HazardPattern>,

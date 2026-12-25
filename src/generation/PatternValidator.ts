@@ -71,35 +71,6 @@ interface HorizontalEncounterGroup {
   readonly start: number;
 }
 
-const assertValidPatternValidationConstraints = (
-  constraints: Readonly<PatternValidationConstraints>,
-): void => {
-  if (
-    !Number.isFinite(constraints.playableTop) ||
-    !Number.isFinite(constraints.playableBottom) ||
-    constraints.playableBottom <= constraints.playableTop
-  ) {
-    throw new RangeError('Pattern validation playable bounds must be finite and non-empty.');
-  }
-
-  if (
-    !Number.isFinite(constraints.minimumVerticalCorridor) ||
-    constraints.minimumVerticalCorridor <= 0 ||
-    constraints.minimumVerticalCorridor > constraints.playableBottom - constraints.playableTop
-  ) {
-    throw new RangeError(
-      'minimumVerticalCorridor must be positive, finite, and no larger than the playable band.',
-    );
-  }
-
-  if (
-    !Number.isFinite(constraints.minimumReactionSpacing) ||
-    constraints.minimumReactionSpacing < 0
-  ) {
-    throw new RangeError('minimumReactionSpacing must be a non-negative finite number.');
-  }
-};
-
 const createIssue = <Issue extends PatternValidationIssue>(issue: Issue): Readonly<Issue> =>
   Object.freeze({
     ...issue,
@@ -306,8 +277,6 @@ export const validatePattern = (
   constraints: Readonly<PatternValidationConstraints> = PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
   reachabilityContext: Readonly<PatternReachabilityContext> = PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
 ): Readonly<PatternValidationResult> => {
-  assertValidPatternValidationConstraints(constraints);
-
   const issues = Object.freeze([
     ...collectVerticalCorridorIssues(pattern, constraints, reachabilityContext),
     ...collectReactionSpacingIssues(pattern, constraints),

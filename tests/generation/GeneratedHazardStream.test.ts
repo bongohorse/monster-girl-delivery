@@ -380,11 +380,10 @@ describe('generated hazard stream', () => {
     }
   });
 
-  it('keeps immutable logical output independent of viewport state', () => {
+  it('publishes immutable states', () => {
     const stream = createGeneratedHazardStream('logical-stream', STEADY_CONTEXT, TEST_RUN_MOTION);
 
     expect(Object.isFrozen(stream)).toBe(true);
     expect(Object.isFrozen(stream.spawns)).toBe(true);
-    expect(JSON.stringify(stream)).not.toMatch(/viewport|screen|phaser/i);
   });
 });

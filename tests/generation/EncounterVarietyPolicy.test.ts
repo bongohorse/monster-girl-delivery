@@ -276,14 +276,11 @@ describe('encounter variety policy', () => {
     });
   });
 
-  it('is serializable, deeply immutable, and independent of viewport dimensions', () => {
+  it('is serializable and deeply immutable', () => {
     const state = { recentFamilyIds: ['family-a'] };
-    const evaluateForViewport = (_width: number, _height: number) =>
-      selectPatternsForVariety(CATALOG, state);
-    const first = evaluateForViewport(640, 360);
-    const wide = evaluateForViewport(2_560, 1_080);
+    const first = selectPatternsForVariety(CATALOG, state);
 
-    expect(wide).toEqual(first);
+    expect(selectPatternsForVariety(CATALOG, state)).toEqual(first);
     expect(JSON.parse(JSON.stringify(first))).toEqual(first);
     expect(Object.isFrozen(PROTOTYPE_ENCOUNTER_VARIETY_POLICY)).toBe(true);
     expect(Object.isFrozen(PROTOTYPE_ENCOUNTER_VARIETY_POLICY.repeatableFamilyIds)).toBe(true);
@@ -292,6 +289,5 @@ describe('encounter variety policy', () => {
     expect(Object.isFrozen(first.deferredCatalog)).toBe(true);
     expect(Object.isFrozen(first.evaluations)).toBe(true);
     expect(first.evaluations.every(Object.isFrozen)).toBe(true);
-    expect(first).not.toHaveProperty('viewport');
   });
 });

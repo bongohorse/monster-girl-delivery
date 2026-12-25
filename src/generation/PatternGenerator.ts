@@ -16,10 +16,6 @@ const assertValidPatternCatalog = (catalog: ReadonlyArray<Readonly<HazardPattern
   const patternIds = new Set<string>();
 
   for (const pattern of catalog) {
-    if (pattern === undefined || pattern === null || pattern.id.trim().length === 0) {
-      throw new TypeError('Pattern catalog entries must have non-empty ids.');
-    }
-
     if (patternIds.has(pattern.id)) {
       throw new TypeError(`Pattern catalog ids must be unique: ${pattern.id}`);
     }

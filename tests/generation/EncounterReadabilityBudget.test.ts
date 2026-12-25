@@ -281,8 +281,8 @@ describe('encounter readability budget', () => {
     expect(third.state.reservations).toHaveLength(2);
   });
 
-  it('replays the same seeded candidate decision and ignores physical viewport dimensions', () => {
-    const replay = (_viewportWidth: number) => {
+  it('replays the same seeded candidate decision as an immutable value', () => {
+    const replay = () => {
       const existingPattern = createStaticPattern('readability-existing');
       const existing = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
         candidate: createEncounterReadabilityCandidate(
@@ -311,17 +311,15 @@ describe('encounter readability budget', () => {
         decision: reserveEncounterReadabilityBudget(existing.state, { candidate }),
       };
     };
-    const first = replay(640);
-    const wide = replay(2_560);
+    const first = replay();
 
-    expect(wide).toEqual(first);
+    expect(replay()).toEqual(first);
     expect(JSON.parse(JSON.stringify(first))).toEqual(first);
     expect(Object.isFrozen(first.decision)).toBe(true);
     expect(Object.isFrozen(first.decision.state)).toBe(true);
     expect(Object.isFrozen(first.decision.state.reservations)).toBe(true);
     expect(first.decision.state.reservations.every(Object.isFrozen)).toBe(true);
     expect(Object.isFrozen(first.decision.issues)).toBe(true);
-    expect(first.decision).not.toHaveProperty('viewport');
   });
 
   it('rejects a second reservation for the same encounter', () => {

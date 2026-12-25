@@ -40,7 +40,7 @@ const readIngredients = (pattern: Readonly<HazardPattern>): ReadonlySet<Encounte
 
 const ingredientCache = new WeakMap<Readonly<HazardPattern>, ReadonlySet<EncounterIngredient>>();
 
-export const getEncounterIngredients = (
+const getEncounterIngredients = (
   pattern: Readonly<HazardPattern>,
 ): ReadonlySet<EncounterIngredient> => {
   let ingredients = ingredientCache.get(pattern);
