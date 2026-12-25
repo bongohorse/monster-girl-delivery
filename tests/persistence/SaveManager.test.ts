@@ -21,7 +21,7 @@ describe('SaveManager', () => {
   it('keeps the record and sound choice across sessions in a versioned payload', () => {
     const { read, storage } = createStorage();
     const first = new SaveManager(storage);
-    expect(first.recordRunDistance(1_250)).toBe(true);
+    first.recordRunDistance(1_250);
     first.setMuted(true);
     first.setSong('pop');
     first.setSoundSet('old');
@@ -35,28 +35,26 @@ describe('SaveManager', () => {
     expect(JSON.parse(read() ?? '')).toMatchObject({ version: SAVE_VERSION });
   });
 
-  it('only reports a record for a strictly longer finite run', () => {
+  it('only keeps a strictly longer finite run as the record', () => {
     const save = new SaveManager(createStorage().storage);
-    expect(save.recordRunDistance(500)).toBe(true);
-    expect(save.recordRunDistance(500)).toBe(false);
-    expect(save.recordRunDistance(499)).toBe(false);
-    expect(save.recordRunDistance(Number.NaN)).toBe(false);
-    expect(save.recordRunDistance(Number.POSITIVE_INFINITY)).toBe(false);
-    expect(save.getSnapshot().bestDistance).toBe(500);
+    for (const distance of [500, 500, 499, Number.NaN, Number.POSITIVE_INFINITY]) {
+      save.recordRunDistance(distance);
+      expect(save.getSnapshot().bestDistance).toBe(500);
+    }
   });
 
   it('never replaces a longer run that another open tab has saved', () => {
     const { storage } = createStorage();
     const [older, newer] = [new SaveManager(storage), new SaveManager(storage)];
-    expect(newer.recordRunDistance(12_000)).toBe(true);
+    newer.recordRunDistance(12_000);
     older.setSong('pop');
     expect(new SaveManager(storage).getSnapshot()).toMatchObject({
       bestDistance: 12_000,
       song: 'pop',
     });
 
-    expect(newer.recordRunDistance(15_000)).toBe(true);
-    expect(older.recordRunDistance(13_000)).toBe(false);
+    newer.recordRunDistance(15_000);
+    older.recordRunDistance(13_000);
     expect(older.getSnapshot().bestDistance).toBe(15_000);
     expect(new SaveManager(storage).getSnapshot().bestDistance).toBe(15_000);
   });
@@ -97,9 +95,11 @@ describe('SaveManager', () => {
       setItem,
     });
 
-    expect(save.recordRunDistance(300)).toBe(true);
+    save.recordRunDistance(300);
     expect(setItem).toHaveBeenCalledOnce();
     expect(save.getSnapshot().bestDistance).toBe(300);
-    expect(new SaveManager(null).recordRunDistance(10)).toBe(true);
+    const withoutStorage = new SaveManager(null);
+    withoutStorage.recordRunDistance(10);
+    expect(withoutStorage.getSnapshot().bestDistance).toBe(10);
   });
 });

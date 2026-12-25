@@ -53,8 +53,8 @@ export class Track {
   }
 }
 
-export type Wave = 'noise' | 'pulse' | 'saw' | 'sine' | 'square' | 'triangle';
-export type FilterKind = 'band' | 'high' | 'low';
+type Wave = 'noise' | 'pulse' | 'saw' | 'sine' | 'square' | 'triangle';
+type FilterKind = 'band' | 'high' | 'low';
 
 export interface Voice {
   readonly attack?: number;

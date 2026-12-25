@@ -66,11 +66,9 @@ export class SaveManager {
     return this.data;
   }
 
-  /** Returns whether the finished run set a new best; a first run always does. */
-  recordRunDistance(distance: number): boolean {
-    if (!Number.isFinite(distance) || distance <= this.data.bestDistance) return false;
+  recordRunDistance(distance: number): void {
+    if (!Number.isFinite(distance) || distance <= this.data.bestDistance) return;
     this.write({ ...this.data, bestDistance: distance });
-    return this.data.bestDistance === distance;
   }
 
   setMuted(muted: boolean): void {

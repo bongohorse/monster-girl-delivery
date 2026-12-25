@@ -2,172 +2,138 @@
   "effects": {
     "jet": {
       "duration": 5.08,
-      "loop": true,
       "start": 0.2
     },
     "hum": {
       "duration": 5.08,
-      "loop": true,
       "start": 5.58
     },
     "beam": {
       "duration": 5.08,
-      "loop": true,
       "start": 10.96
     },
     "coin": {
       "duration": 0.6088,
-      "loop": false,
       "start": 16.24
     },
     "gem": {
       "duration": 1.134,
-      "loop": false,
       "start": 16.9488
     },
     "ignite": {
       "duration": 0.4255,
-      "loop": false,
       "start": 18.1828
     },
     "step": {
       "duration": 0.2298,
-      "loop": false,
       "start": 18.7083
     },
     "land": {
       "duration": 0.3349,
-      "loop": false,
       "start": 19.0381
     },
     "graze": {
       "duration": 0.5676,
-      "loop": false,
       "start": 19.473
     },
     "pickup": {
       "duration": 0.8962,
-      "loop": false,
       "start": 20.1406
     },
     "delivered": {
       "duration": 1.5961,
-      "loop": false,
       "start": 21.1368
     },
     "missed": {
       "duration": 1.1085,
-      "loop": false,
       "start": 22.8329
     },
     "bonk": {
       "duration": 0.3244,
-      "loop": false,
       "start": 24.0415
     },
     "oink": {
       "duration": 0.5037,
-      "loop": false,
       "start": 24.4659
     },
     "jackpot": {
       "duration": 1.171,
-      "loop": false,
       "start": 25.0696
     },
     "warning": {
       "duration": 0.6705,
-      "loop": false,
       "start": 26.3407
     },
     "lock": {
       "duration": 0.4757,
-      "loop": false,
       "start": 27.1111
     },
     "launch": {
       "duration": 1.6221,
-      "loop": false,
       "start": 27.6869
     },
     "charge": {
       "duration": 0.85,
-      "loop": false,
       "start": 29.4089
     },
     "discharge": {
       "duration": 0.5838,
-      "loop": false,
       "start": 30.3589
     },
     "death": {
       "duration": 1.4741,
-      "loop": false,
       "start": 31.0427
     },
     "shield": {
       "duration": 1.1542,
-      "loop": false,
       "start": 32.6168
     },
     "mount": {
       "duration": 1.7751,
-      "loop": false,
       "start": 33.871
     },
     "blast": {
       "duration": 1.6362,
-      "loop": false,
       "start": 35.7461
     },
     "fire": {
       "duration": 0.8133,
-      "loop": false,
       "start": 37.4823
     },
     "burn": {
       "duration": 0.7691,
-      "loop": false,
       "start": 38.3956
     },
     "gate": {
       "duration": 1.0556,
-      "loop": false,
       "start": 39.2647
     },
     "speed-up": {
       "duration": 1.3599,
-      "loop": false,
       "start": 40.4203
     },
     "start": {
       "duration": 0.6507,
-      "loop": false,
       "start": 41.8802
     },
     "record": {
       "duration": 2.3207,
-      "loop": false,
       "start": 42.631
     },
     "count": {
       "duration": 0.0647,
-      "loop": false,
       "start": 45.0517
     },
     "tap": {
       "duration": 0.4832,
-      "loop": false,
       "start": 45.2164
     },
     "super-coin": {
       "duration": 1.2825,
-      "loop": false,
       "start": 45.7997
     },
     "super-oink": {
       "duration": 1.1113,
-      "loop": false,
       "start": 47.1822
     }
   },
