@@ -58,7 +58,7 @@ export const mirrorHazardPattern = (pattern: Readonly<HazardPattern>): Readonly<
  * PROTOTYPE share of a speed increase that also widens an encounter. At 1 every encounter would
  * leave exactly the authored time between its hazards; below 1 a fast run stays the harder one.
  */
-export const PROTOTYPE_ENCOUNTER_STRETCH_EXPONENT = 0.45;
+const PROTOTYPE_ENCOUNTER_STRETCH_EXPONENT = 0.45;
 
 /** PROTOTYPE speed, as a multiple of the opening one, beyond which encounters stop getting wider. */
 export const PROTOTYPE_ENCOUNTER_WIDEST_AT_SPEED = 2;
@@ -72,7 +72,7 @@ export const PROTOTYPE_ENCOUNTER_BASE_STRETCH = 1.2;
 /** How much wider encounters are at `scrollSpeed` than they were authored. */
 export const getEncounterStretch = (scrollSpeed: number): number => {
   const ratio = scrollSpeed / PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed;
-  if (!Number.isFinite(ratio) || ratio <= 1) return PROTOTYPE_ENCOUNTER_BASE_STRETCH;
+  if (ratio <= 1) return PROTOTYPE_ENCOUNTER_BASE_STRETCH;
   const stretch =
     PROTOTYPE_ENCOUNTER_BASE_STRETCH *
     Math.min(ratio, PROTOTYPE_ENCOUNTER_WIDEST_AT_SPEED) ** PROTOTYPE_ENCOUNTER_STRETCH_EXPONENT;
@@ -175,7 +175,6 @@ const stretchedCatalogs = new WeakMap<Catalog, Map<number, Catalog>>();
 
 /** Encounters widen about ten times in a run, always during a calm stretch; each result is kept. */
 export const stretchEncounterCatalog = (catalog: Catalog, stretch: number): Catalog => {
-  if (stretch === 1) return catalog;
   let results = stretchedCatalogs.get(catalog);
   if (!results) {
     results = new Map();
@@ -195,14 +194,9 @@ const FAMILY_STRIDE = 0x9e37_79b9;
  * Realizes one variant of every family for the next encounter, so a family with many variants is
  * not chosen more often than one with a single variant. Observes the PRNG state, never advances it.
  */
-export const selectEncounterVariants = (
-  catalog: Catalog,
-  prngState: number,
-  isEligible: (pattern: Readonly<HazardPattern>) => boolean = () => true,
-): Catalog => {
+export const selectEncounterVariants = (catalog: Catalog, prngState: number): Catalog => {
   const families = new Map<string, Array<Readonly<HazardPattern>>>();
   for (const pattern of catalog) {
-    if (!isEligible(pattern)) continue;
     const family = families.get(pattern.profile.varietyFamilyId);
     if (family) family.push(pattern);
     else families.set(pattern.profile.varietyFamilyId, [pattern]);

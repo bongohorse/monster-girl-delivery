@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import { getBlastPoints } from '../../src/entities/HazardPlaces';
 import { laser, missile, spike, zapper } from '../../src/generation/EncounterParts';
-import { ENDLESS_ENCOUNTER_SEGMENTS } from '../../src/generation/EndlessEncounterCatalog';
 import {
   createGeneratedHazardStream,
   type GeneratedHazardStreamState,
@@ -23,6 +22,7 @@ import {
   EMPTY_DRAGON_MOUNT_RUN_STATE,
   getDragonLanternDistance,
 } from '../../src/systems/DragonMount';
+import { LIVE_STREAM_CONTEXT } from '../support/TestStreamContext';
 
 const LANTERN = getDragonLanternDistance(1);
 const MOUNT = {
@@ -76,7 +76,7 @@ describe('DragonBlast', () => {
   it('takes hazards out of the stream without touching pacing or what follows', () => {
     const stream = createGeneratedHazardStream(
       7,
-      { catalog: ENDLESS_ENCOUNTER_SEGMENTS },
+      LIVE_STREAM_CONTEXT,
       PROTOTYPE_RUN_MOTION_DEFAULTS,
     );
     const later = spawnAt(spike('later', 0, 100), LANTERN + 2_000);

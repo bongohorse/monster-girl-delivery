@@ -33,7 +33,6 @@ const MINE_SEGMENTS: Patterns = [
       pacing: STEADY,
       pressure: 1,
       readability: 1,
-      tags: ['moving-barrier'],
       runLength: 440,
       entries: [driftingMine('mine', 220, 262, 58)],
       route: [
@@ -51,7 +50,6 @@ const MINE_SEGMENTS: Patterns = [
       pacing: RELAXED,
       pressure: 1,
       readability: 1,
-      tags: ['static-barrier'],
       runLength: 440,
       entries: [spike('low', 210, 342), spike('middle', 224, 288), spike('high', 210, 234)],
       route: [
@@ -69,7 +67,6 @@ const MINE_SEGMENTS: Patterns = [
       pacing: STEADY,
       pressure: 2,
       readability: 2,
-      tags: ['static-barrier'],
       runLength: 500,
       entries: [spike('first', 170, 338), spike('second', 216, 288), spike('third', 262, 238)],
       route: [
@@ -91,7 +88,6 @@ const MINE_SEGMENTS: Patterns = [
     pacing: PRESSURE,
     pressure: 2,
     readability: 2,
-    tags: ['moving-barrier'],
     runLength: 620,
     entries: [driftingMine('low', 160, 290, 46), driftingMine('high', 440, 100, 46, 0.5)],
     route: [
@@ -109,7 +105,6 @@ const MINE_SEGMENTS: Patterns = [
     pacing: PRESSURE,
     pressure: 2,
     readability: 2,
-    tags: ['moving-barrier'],
     runLength: 460,
     entries: [driftingMine('upper', 230, 78, 30), driftingMine('lower', 230, 312, 30, 0.5)],
     route: [
@@ -124,7 +119,6 @@ const MINE_SEGMENTS: Patterns = [
       pacing: PRESSURE,
       pressure: 2,
       readability: 2,
-      tags: ['static-barrier'],
       runLength: 700,
       entries: [
         spike('one', 110, 322),
@@ -153,7 +147,6 @@ const MINE_SEGMENTS: Patterns = [
       pacing: CLIMAX,
       pressure: 3,
       readability: 3,
-      tags: ['moving-barrier', 'static-barrier'],
       runLength: 660,
       entries: [
         spike('floor', 140, 330),
@@ -177,7 +170,6 @@ const MINE_SEGMENTS: Patterns = [
       pacing: PRESSURE,
       pressure: 2,
       readability: 2,
-      tags: ['static-barrier'],
       runLength: 600,
       entries: [zapper('gate', 150, 306, 90, medium), spike('mine', 420, 130)],
       route: [
@@ -203,7 +195,6 @@ const ZAPPER_SEGMENTS: Patterns = [
       pacing: PRESSURE,
       pressure: 2,
       readability: 2,
-      tags: ['static-barrier'],
       runLength: 480,
       entries: [zapper('wall', 250, 272, 90, long)],
       route: [
@@ -221,7 +212,6 @@ const ZAPPER_SEGMENTS: Patterns = [
       pacing: PRESSURE,
       pressure: 2,
       readability: 2,
-      tags: ['static-barrier'],
       runLength: 620,
       entries: [zapper('rise', 190, 300, -50, medium), zapper('fall', 420, 300, 50, medium)],
       route: [
@@ -240,7 +230,6 @@ const ZAPPER_SEGMENTS: Patterns = [
     pacing: PRESSURE,
     pressure: 2,
     readability: 2,
-    tags: ['static-barrier'],
     runLength: 520,
     entries: [zapper('roof', 250, 100, 0, long), zapper('ground', 250, 290, 0, long)],
     route: [
@@ -255,7 +244,6 @@ const ZAPPER_SEGMENTS: Patterns = [
       pacing: PRESSURE,
       pressure: 2,
       readability: 2,
-      tags: ['static-barrier'],
       runLength: 700,
       entries: [
         zapper('top', 130, 110, 0, short),
@@ -283,7 +271,6 @@ const ZAPPER_SEGMENTS: Patterns = [
       pacing: STEADY,
       pressure: 2,
       readability: 2,
-      tags: ['static-barrier'],
       runLength: 640,
       entries: [zapper('first', 160, 220, 0, medium), zapper('second', 470, 170, 0, medium)],
       route: [
@@ -301,7 +288,6 @@ const ZAPPER_SEGMENTS: Patterns = [
       pacing: RELAXED,
       pressure: 1,
       readability: 1,
-      tags: ['static-barrier'],
       runLength: 460,
       entries: [zapper('bar', 230, 92, 0, long)],
       route: [
@@ -326,7 +312,6 @@ const RESTLESS_SEGMENTS: Patterns = [
       pacing: STEADY,
       pressure: 2,
       readability: 2,
-      tags: ['moving-barrier'],
       runLength: 520,
       entries: [zapper('spinner', 260, 300, 0, medium, { rotation: 'slow' })],
       route: [
@@ -344,7 +329,6 @@ const RESTLESS_SEGMENTS: Patterns = [
       pacing: STEADY,
       pressure: 1,
       readability: 2,
-      tags: ['moving-barrier'],
       runLength: 480,
       entries: [zapper('gate', 240, 250, 90, medium, { timed: true })],
       route: [
@@ -361,7 +345,6 @@ const RESTLESS_SEGMENTS: Patterns = [
     pacing: PRESSURE,
     pressure: 2,
     readability: 3,
-    tags: ['moving-barrier'],
     runLength: 660,
     entries: [
       zapper('low', 180, 286, 90, medium, { timed: true }),
@@ -383,7 +366,6 @@ const RESTLESS_SEGMENTS: Patterns = [
       pacing: PRESSURE,
       pressure: 2,
       readability: 2,
-      tags: ['moving-barrier'],
       runLength: 680,
       entries: [
         zapper('low', 170, 292, 0, short, { rotation: 'medium' }),
@@ -406,7 +388,6 @@ const RESTLESS_SEGMENTS: Patterns = [
       pacing: PRESSURE,
       pressure: 2,
       readability: 2,
-      tags: ['moving-barrier', 'static-barrier'],
       runLength: 620,
       entries: [
         zapper('spinner', 180, 100, 0, short, { rotation: 'fast' }),
@@ -435,7 +416,6 @@ const LASER_SEGMENTS: Patterns = [
     pacing: STEADY,
     pressure: 2,
     readability: 2,
-    tags: ['timed-pulse'],
     runLength: 440,
     entries: [laser('floor-laser', 328)],
     route: [
@@ -450,7 +430,6 @@ const LASER_SEGMENTS: Patterns = [
     pacing: STEADY,
     pressure: 2,
     readability: 2,
-    tags: ['timed-pulse'],
     runLength: 440,
     entries: [laser('ceiling-laser', 62)],
     route: [
@@ -464,7 +443,6 @@ const LASER_SEGMENTS: Patterns = [
     pacing: PRESSURE,
     pressure: 2,
     readability: 3,
-    tags: ['timed-pulse'],
     runLength: 480,
     entries: [laser('middle-laser', 195)],
     route: [
@@ -483,7 +461,6 @@ const LASER_SEGMENTS: Patterns = [
       pacing: PRESSURE,
       pressure: 3,
       readability: 3,
-      tags: ['timed-pulse'],
       runLength: 620,
       entries: [laser('floor-laser', 328), laser('middle-laser', 226, 0.9)],
       route: [
@@ -500,7 +477,6 @@ const LASER_SEGMENTS: Patterns = [
       pacing: PRESSURE,
       pressure: 3,
       readability: 3,
-      tags: ['timed-pulse', 'static-barrier'],
       runLength: 700,
       entries: [laser('ceiling-laser', 62), spike('first', 320, 324), spike('second', 560, 300)],
       route: [
@@ -519,7 +495,6 @@ const LASER_SEGMENTS: Patterns = [
       pacing: PRESSURE,
       pressure: 3,
       readability: 3,
-      tags: ['timed-pulse', 'moving-barrier'],
       runLength: 640,
       entries: [
         laser('floor-laser', 336),
@@ -540,7 +515,6 @@ const LASER_SEGMENTS: Patterns = [
       pacing: CLIMAX,
       pressure: 3,
       readability: 3,
-      tags: ['timed-pulse', 'moving-barrier'],
       runLength: 560,
       entries: [laser('ceiling-laser', 54), zapper('gate', 380, 290, 90, medium, { timed: true })],
       route: [
@@ -560,7 +534,6 @@ const MISSILE_SEGMENTS: Patterns = [
     pacing: PRESSURE,
     pressure: 2,
     readability: 3,
-    tags: ['target-lock-strike'],
     runLength: 520,
     entries: [missile('first'), missile('second', 0.9)],
   }),
@@ -571,7 +544,6 @@ const MISSILE_SEGMENTS: Patterns = [
       pacing: CLIMAX,
       pressure: 3,
       readability: 3,
-      tags: ['target-lock-strike', 'moving-barrier'],
       runLength: 600,
       entries: [missile('missile'), zapper('spinner', 420, 296, 0, short, { rotation: 'slow' })],
       route: [
@@ -589,7 +561,6 @@ const MISSILE_SEGMENTS: Patterns = [
       pacing: PRESSURE,
       pressure: 3,
       readability: 3,
-      tags: ['target-lock-strike', 'moving-barrier'],
       runLength: 560,
       entries: [missile('missile'), driftingMine('mine', 380, 300, 34)],
       route: [
@@ -608,7 +579,6 @@ const MISSILE_SEGMENTS: Patterns = [
       pacing: PRESSURE,
       pressure: 3,
       readability: 3,
-      tags: ['target-lock-strike', 'timed-pulse'],
       runLength: 560,
       entries: [missile('missile'), laser('floor-laser', 336, 0.4)],
       route: [
@@ -624,7 +594,6 @@ const MISSILE_SEGMENTS: Patterns = [
     pacing: CLIMAX,
     pressure: 3,
     readability: 3,
-    tags: ['target-lock-strike', 'timed-pulse'],
     runLength: 560,
     entries: [missile('missile'), laser('middle-laser', 195, 0.6)],
     route: [

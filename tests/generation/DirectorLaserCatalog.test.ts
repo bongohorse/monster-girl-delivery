@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { DIRECTOR_LASER_VARIANTS } from '../../src/generation/DirectorLaserCatalog';
+import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
+import {
+  PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
+  validatePattern,
+} from '../../src/generation/PatternValidator';
 
 const getCenters = (variantIndex: number): ReadonlyArray<number> => {
   const variant = DIRECTOR_LASER_VARIANTS[variantIndex];
@@ -24,21 +29,27 @@ describe('DirectorLaserCatalog', () => {
       'SW-UP',
       'ALT',
     ]);
-    expect(DIRECTOR_LASER_VARIANTS.slice(0, 5).map((selection) => selection.laneId)).toEqual([
-      'low',
-      'mid-low',
-      'middle',
-      'mid-high',
-      'high',
-    ]);
-    expect(DIRECTOR_LASER_VARIANTS.slice(5).map((selection) => selection.groupId)).toEqual([
-      'bottom-stack',
-      'top-stack',
-      'center-corridor',
-      'sweep-down',
-      'sweep-up',
-      'alternating-pair',
-    ]);
+  });
+
+  it('keeps every single lane valid for an approaching courier', () => {
+    expect([0, 1, 2, 3, 4].map(getCenters)).toEqual([[294], [244], [195], [146], [96]]);
+    for (const { pattern } of DIRECTOR_LASER_VARIANTS.slice(0, 5)) {
+      expect(
+        validatePattern(
+          pattern,
+          PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
+          PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+        ),
+      ).toEqual({ valid: true, issues: [] });
+    }
+  });
+
+  it.each(['G-LOW', 'G-HIGH', 'G-MID', 'ALT'])('leaves a way past the beams of %s', (label) => {
+    const variant = DIRECTOR_LASER_VARIANTS.find((selection) => selection.label === label);
+    if (!variant) {
+      throw new Error(`Expected Director Laser variant ${label}.`);
+    }
+    expect(validatePattern(variant.pattern)).toEqual({ valid: true, issues: [] });
   });
 
   it('authors obvious simultaneous safe-corridor formations', () => {

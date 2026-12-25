@@ -4,19 +4,13 @@ import type { LifecycleListener } from '../../../src/core/LifecycleService';
 import { ViewportService } from '../../../src/core/ViewportService';
 import { DiagnosticsAccess } from '../../../src/devtools/DiagnosticsAccess';
 import { Foundation } from '../../../src/game/scenes/Foundation';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../../src/generation/FlightReachability';
 import {
   createGeneratedHazardStream,
   type GeneratedHazardStreamState,
   PROTOTYPE_LIVE_RUN_SEED,
 } from '../../../src/generation/GeneratedHazardStream';
-import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../../src/generation/LiveEncounterPolicy';
 import { scheduleNextPattern } from '../../../src/generation/PatternSpawnScheduler';
-import {
-  PROTOTYPE_LASER_PATTERN,
-  PROTOTYPE_MISSILE_PATTERN,
-} from '../../../src/generation/PrototypeHazardPatternFixtures';
-import { PROTOTYPE_TIMED_ZAPPER_PATTERN } from '../../../src/generation/PrototypeTimedZapperFixture';
+import { PROTOTYPE_MISSILE_PATTERN } from '../../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../../src/generation/RunGenerationState';
 import * as TelegraphedHazardSimulation from '../../../src/hazards/TelegraphedHazardSimulation';
 import {
@@ -36,8 +30,12 @@ import { createPrototypeRunResultSnapshot } from '../../../src/systems/Prototype
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
 import { createCityBackdropFake } from '../../support/CityBackdropFake';
 import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
-import { LIVE_HAZARD_CONTENT } from '../../support/LiveHazardContent';
+import {
+  PROTOTYPE_LASER_PATTERN,
+  PROTOTYPE_TIMED_ZAPPER_PATTERN,
+} from '../../support/HazardPatternSamples';
 import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
+import { LIVE_STREAM_CONTEXT } from '../../support/TestStreamContext';
 
 vi.mock('phaser', () => ({
   Input: {
@@ -57,19 +55,9 @@ const createHarness = () => {
   const services = createAppServices();
   const foundation = new Foundation(services, false);
   const viewportService = new ViewportService(400, 800);
-  const verticalDomain = LIVE_HAZARD_CONTENT;
   const streamContext = Object.freeze({
-    catalog: verticalDomain.catalog,
-    constraints: verticalDomain.constraints,
-    policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-    reachability: Object.freeze({
-      flightState: Object.freeze({
-        ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
-        positionY: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState.positionY,
-      }),
-      flightTuning: services.flightTuning.getSnapshot(),
-      playerExtents: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
-    }),
+    ...LIVE_STREAM_CONTEXT,
+    baseFlightTuning: services.flightTuning.getSnapshot(),
   });
   const hazardStream = createGeneratedHazardStream(
     PROTOTYPE_LIVE_RUN_SEED,

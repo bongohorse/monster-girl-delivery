@@ -16,7 +16,6 @@ import {
   createBitmapCollectiblePaths,
   createUniformPolylineCollectiblePath,
 } from './CollectibleFormationGenerator';
-import type { EncounterBehaviorTag } from './EncounterProfile';
 import {
   type CollectiblePathIntent,
   type CollectiblePathPoint,
@@ -37,8 +36,8 @@ const SHORTEST_PICTURE_LENGTH = 510;
 export const { short, medium, long } = PROTOTYPE_ZAPPER_LENGTHS;
 export const RELAXED: ReadonlyArray<PacingIntensity> = Object.freeze(['low', 'medium']);
 export const STEADY: ReadonlyArray<PacingIntensity> = Object.freeze(['low', 'medium', 'high']);
-export const PRESSURE: ReadonlyArray<PacingIntensity> = Object.freeze(['medium', 'high', 'peak']);
-export const CLIMAX: ReadonlyArray<PacingIntensity> = Object.freeze(['high', 'peak']);
+export const PRESSURE: ReadonlyArray<PacingIntensity> = Object.freeze(['medium', 'high']);
+export const CLIMAX: ReadonlyArray<PacingIntensity> = Object.freeze(['high']);
 
 export type RoutePoint = readonly [runDistance: number, y: number];
 
@@ -50,6 +49,7 @@ export const zapper = (
   length: number,
   options: Readonly<{
     rotation?: keyof typeof PROTOTYPE_ZAPPER_ROTATION_SPEEDS;
+    counterclockwise?: boolean;
     /** Switches off and on again; the pause is a chance, never the only way through. */
     timed?: boolean;
   }> = {},
@@ -61,7 +61,7 @@ export const zapper = (
       options.rotation === undefined
         ? undefined
         : {
-            direction: 'clockwise',
+            direction: options.counterclockwise ? 'counterclockwise' : 'clockwise',
             speedDegreesPerSecond: PROTOTYPE_ZAPPER_ROTATION_SPEEDS[options.rotation],
           },
     ),
@@ -167,7 +167,6 @@ export interface SegmentDefinition {
   readonly risk?: ReadonlyArray<RoutePoint>;
   readonly route?: ReadonlyArray<RoutePoint>;
   readonly runLength: number;
-  readonly tags: ReadonlyArray<EncounterBehaviorTag>;
 }
 
 export const segment = (definition: Readonly<SegmentDefinition>): Readonly<HazardPattern> =>
@@ -175,8 +174,7 @@ export const segment = (definition: Readonly<SegmentDefinition>): Readonly<Hazar
     id: `endless-${definition.id}`,
     runLength: definition.runLength,
     profile: {
-      behaviorTags: definition.tags,
-      difficultyTierRange: { minimumTierIndex: definition.minimumTier, maximumTierIndex: null },
+      minimumTierIndex: definition.minimumTier,
       pacingIntensities: definition.pacing,
       pressureCost: definition.pressure,
       readabilityCost: definition.readability,
@@ -202,8 +200,7 @@ export const coinShape = (
     id: `endless-coins-${id}`,
     runLength: Math.max(SHORTEST_PICTURE_LENGTH, originRunDistance + width + 40),
     profile: {
-      behaviorTags: ['static-barrier'],
-      difficultyTierRange: { minimumTierIndex: 0, maximumTierIndex: null },
+      minimumTierIndex: 0,
       pacingIntensities: RELAXED,
       pressureCost: 1,
       readabilityCost: 1,

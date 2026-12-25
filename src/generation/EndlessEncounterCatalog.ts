@@ -80,7 +80,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: RELAXED,
     pressure: 1,
     readability: 1,
-    tags: ['static-barrier'],
     runLength: 440,
     entries: [zapper('floor', 230, 292, 90, medium)],
     route: [
@@ -96,7 +95,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: RELAXED,
     pressure: 1,
     readability: 1,
-    tags: ['static-barrier'],
     runLength: 440,
     entries: [zapper('ceiling', 230, 98, 90, medium)],
     route: [
@@ -112,7 +110,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: RELAXED,
     pressure: 1,
     readability: 1,
-    tags: ['static-barrier'],
     runLength: 460,
     entries: [zapper('center', 230, 205, 0, medium)],
     route: [
@@ -130,7 +127,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: STEADY,
     pressure: 1,
     readability: 1,
-    tags: ['static-barrier'],
     runLength: 520,
     entries: [spike('first', 150, 340), spike('second', 390, 336)],
     route: [
@@ -151,7 +147,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: STEADY,
     pressure: 1,
     readability: 1,
-    tags: ['static-barrier'],
     runLength: 520,
     entries: [spike('high', 150, 66), spike('low', 390, 332)],
     route: [
@@ -173,7 +168,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: STEADY,
     pressure: 2,
     readability: 2,
-    tags: ['static-barrier'],
     runLength: 620,
     entries: [zapper('floor', 150, 306, 90, medium), zapper('ceiling', 450, 84, 90, medium)],
     route: [
@@ -195,7 +189,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: STEADY,
     pressure: 2,
     readability: 2,
-    tags: ['static-barrier'],
     runLength: 620,
     entries: [zapper('ceiling', 150, 84, 90, medium), zapper('floor', 450, 306, 90, medium)],
     route: [
@@ -217,7 +210,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: PRESSURE,
     pressure: 2,
     readability: 2,
-    tags: ['static-barrier'],
     runLength: 440,
     entries: [zapper('top', 230, 50, 90, short), zapper('bottom', 230, 332, 90, short)],
     route: [
@@ -231,7 +223,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: PRESSURE,
     pressure: 2,
     readability: 2,
-    tags: ['static-barrier'],
     runLength: 600,
     entries: [zapper('floor-bar', 160, 342, 0, medium), zapper('ceiling-bar', 440, 58, 0, medium)],
     route: [
@@ -247,7 +238,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: PRESSURE,
     pressure: 2,
     readability: 2,
-    tags: ['static-barrier'],
     runLength: 520,
     entries: [zapper('ramp', 240, 296, -45, medium)],
     route: [
@@ -267,7 +257,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: PRESSURE,
     pressure: 2,
     readability: 2,
-    tags: ['moving-barrier'],
     runLength: 480,
     entries: [zapper('spinner', 240, 290, 0, short, { rotation: 'medium' })],
     route: [
@@ -281,7 +270,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: PRESSURE,
     pressure: 2,
     readability: 2,
-    tags: ['moving-barrier'],
     runLength: 480,
     entries: [zapper('spinner', 240, 100, 0, short, { rotation: 'medium' })],
     route: [
@@ -301,7 +289,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: CLIMAX,
     pressure: 3,
     readability: 3,
-    tags: ['static-barrier'],
     runLength: 460,
     entries: [zapper('top', 230, 76, 90, medium), zapper('bottom', 230, 346, 90, short)],
     route: [
@@ -315,7 +302,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: CLIMAX,
     pressure: 3,
     readability: 3,
-    tags: ['static-barrier'],
     runLength: 660,
     entries: [spike('low', 120, 334), spike('middle', 320, 230), spike('high', 520, 70)],
     route: [
@@ -333,7 +319,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: PRESSURE,
     pressure: 2,
     readability: 3,
-    tags: ['timed-pulse'],
     runLength: 480,
     entries: [laser('floor-laser', 336)],
     route: [
@@ -347,7 +332,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: PRESSURE,
     pressure: 2,
     readability: 3,
-    tags: ['timed-pulse'],
     runLength: 480,
     entries: [laser('ceiling-laser', 58)],
     route: [
@@ -361,7 +345,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: CLIMAX,
     pressure: 3,
     readability: 3,
-    tags: ['timed-pulse', 'static-barrier'],
     runLength: 600,
     entries: [laser('floor-laser', 336), spike('spike', 460, 150)],
     route: [
@@ -375,7 +358,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: PRESSURE,
     pressure: 3,
     readability: 3,
-    tags: ['timed-pulse'],
     runLength: 480,
     entries: [laser('ceiling-laser', 62), laser('floor-laser', 330)],
     route: [
@@ -389,7 +371,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: STEADY,
     pressure: 2,
     readability: 2,
-    tags: ['target-lock-strike'],
     runLength: 420,
     entries: [missile('missile')],
   }),
@@ -399,7 +380,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: PRESSURE,
     pressure: 3,
     readability: 3,
-    tags: ['target-lock-strike', 'static-barrier'],
     runLength: 500,
     entries: [missile('missile'), spike('ceiling', 340, 72)],
     route: [
@@ -414,7 +394,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: PRESSURE,
     pressure: 3,
     readability: 3,
-    tags: ['target-lock-strike', 'static-barrier'],
     runLength: 500,
     entries: [missile('missile'), spike('floor', 340, 318)],
     route: [
@@ -429,7 +408,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: PRESSURE,
     pressure: 3,
     readability: 3,
-    tags: ['target-lock-strike', 'static-barrier'],
     runLength: 560,
     entries: [missile('missile'), zapper('floor', 400, 318, 90, short)],
     route: [
@@ -445,7 +423,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: CLIMAX,
     pressure: 3,
     readability: 3,
-    tags: ['static-barrier'],
     runLength: 700,
     entries: [
       zapper('first', 130, 318, 90, short),
@@ -470,7 +447,6 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     pacing: CLIMAX,
     pressure: 3,
     readability: 3,
-    tags: ['moving-barrier', 'static-barrier'],
     runLength: 660,
     entries: [
       zapper('spinner', 180, 290, 0, short, { rotation: 'fast' }),

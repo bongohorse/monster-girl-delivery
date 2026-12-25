@@ -14,8 +14,7 @@ const createSpawn = (): Readonly<LogicalHazardSpawnInstance> => {
     id: 'laser-graze-test',
     runLength: 600,
     profile: {
-      behaviorTags: ['timed-pulse'],
-      difficultyTierRange: { minimumTierIndex: 1, maximumTierIndex: null },
+      minimumTierIndex: 1,
       pacingIntensities: ['medium'],
       pressureCost: 1,
       readabilityCost: 3,

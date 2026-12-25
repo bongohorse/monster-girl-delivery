@@ -6,8 +6,7 @@ import {
 } from '../../src/generation/EncounterProfile';
 
 const VALID_PROFILE: Readonly<EncounterProfile> = Object.freeze({
-  behaviorTags: Object.freeze(['static-barrier'] as const),
-  difficultyTierRange: Object.freeze({ minimumTierIndex: 1, maximumTierIndex: 3 }),
+  minimumTierIndex: 1,
   pacingIntensities: Object.freeze(['low', 'medium', 'high'] as const),
   pressureCost: 3,
   readabilityCost: 2,
@@ -20,8 +19,7 @@ describe('encounter profile', () => {
     const repeated = createEncounterProfile(VALID_PROFILE);
 
     expect(first).toEqual({
-      behaviorTags: ['static-barrier'],
-      difficultyTierRange: { minimumTierIndex: 1, maximumTierIndex: 3 },
+      minimumTierIndex: 1,
       pacingIntensities: ['low', 'medium', 'high'],
       pressureCost: 3,
       readabilityCost: 2,
@@ -34,97 +32,27 @@ describe('encounter profile', () => {
 
   it('deeply snapshots mutable source data and preserves stable variety-family identity', () => {
     const source = {
-      behaviorTags: ['static-barrier'] as const,
-      difficultyTierRange: { minimumTierIndex: 0, maximumTierIndex: null },
-      pacingIntensities: ['breather', 'low'] as const,
+      minimumTierIndex: 0,
+      pacingIntensities: ['breather', 'low'] as Array<'breather' | 'low'>,
       pressureCost: 0,
       readabilityCost: MAX_PROTOTYPE_ENCOUNTER_COST,
       varietyFamilyId: 'stable-family',
     };
     const first = createEncounterProfile(source);
-    const repeated = createEncounterProfile({ ...source });
-    source.difficultyTierRange.minimumTierIndex = 2;
+    const repeated = createEncounterProfile(structuredClone(source));
+    source.pacingIntensities.length = 0;
 
     expect(first).toEqual(repeated);
     expect(first.varietyFamilyId).toBe('stable-family');
-    expect(first.difficultyTierRange.minimumTierIndex).toBe(0);
+    expect(first.pacingIntensities).toEqual(['breather', 'low']);
     expect(Object.isFrozen(first)).toBe(true);
-    expect(Object.isFrozen(first.behaviorTags)).toBe(true);
-    expect(Object.isFrozen(first.difficultyTierRange)).toBe(true);
     expect(Object.isFrozen(first.pacingIntensities)).toBe(true);
   });
 
-  it('supports open-ended and exact inclusive difficulty ranges', () => {
-    expect(
-      createEncounterProfile({
-        ...VALID_PROFILE,
-        difficultyTierRange: { minimumTierIndex: 0, maximumTierIndex: null },
-      }).difficultyTierRange,
-    ).toEqual({ minimumTierIndex: 0, maximumTierIndex: null });
-    expect(
-      createEncounterProfile({
-        ...VALID_PROFILE,
-        difficultyTierRange: { minimumTierIndex: 2, maximumTierIndex: 2 },
-      }).difficultyTierRange,
-    ).toEqual({ minimumTierIndex: 2, maximumTierIndex: 2 });
-  });
-
-  it('accepts the timed pulse tag for later difficulty and pacing eligibility', () => {
-    expect(
-      createEncounterProfile({ ...VALID_PROFILE, behaviorTags: ['timed-pulse'] }).behaviorTags,
-    ).toEqual(['timed-pulse']);
-  });
-
-  it('accepts the target-lock strike tag for later difficulty and pacing eligibility', () => {
-    expect(
-      createEncounterProfile({ ...VALID_PROFILE, behaviorTags: ['target-lock-strike'] })
-        .behaviorTags,
-    ).toEqual(['target-lock-strike']);
-  });
-
-  it('contains no viewport, Phaser, presentation, or mutable policy state', () => {
-    const profile = createEncounterProfile(VALID_PROFILE);
-    expect(JSON.stringify(profile)).not.toMatch(
-      /viewport|screen|phaser|presentation|history|random/i,
-    );
-  });
-
   it.each([
-    {
-      name: 'minimum tier',
-      profile: {
-        ...VALID_PROFILE,
-        difficultyTierRange: { minimumTierIndex: -1, maximumTierIndex: 3 },
-      },
-    },
-    {
-      name: 'fractional tier',
-      profile: {
-        ...VALID_PROFILE,
-        difficultyTierRange: { minimumTierIndex: 0.5, maximumTierIndex: 3 },
-      },
-    },
-    {
-      name: 'non-finite minimum tier',
-      profile: {
-        ...VALID_PROFILE,
-        difficultyTierRange: { minimumTierIndex: Number.NaN, maximumTierIndex: 3 },
-      },
-    },
-    {
-      name: 'non-finite maximum tier',
-      profile: {
-        ...VALID_PROFILE,
-        difficultyTierRange: { minimumTierIndex: 1, maximumTierIndex: Number.POSITIVE_INFINITY },
-      },
-    },
-    {
-      name: 'maximum below minimum',
-      profile: {
-        ...VALID_PROFILE,
-        difficultyTierRange: { minimumTierIndex: 3, maximumTierIndex: 2 },
-      },
-    },
+    { name: 'negative tier', profile: { ...VALID_PROFILE, minimumTierIndex: -1 } },
+    { name: 'fractional tier', profile: { ...VALID_PROFILE, minimumTierIndex: 0.5 } },
+    { name: 'non-finite tier', profile: { ...VALID_PROFILE, minimumTierIndex: Number.NaN } },
     { name: 'negative pressure', profile: { ...VALID_PROFILE, pressureCost: -1 } },
     { name: 'non-finite pressure', profile: { ...VALID_PROFILE, pressureCost: Number.NaN } },
     { name: 'fractional readability', profile: { ...VALID_PROFILE, readabilityCost: 0.5 } },
@@ -152,18 +80,6 @@ describe('encounter profile', () => {
     ).toThrow(TypeError);
     expect(() =>
       createEncounterProfile({ ...VALID_PROFILE, pacingIntensities: ['unknown' as 'low'] }),
-    ).toThrow(TypeError);
-    expect(() => createEncounterProfile({ ...VALID_PROFILE, behaviorTags: [] })).toThrow(
-      RangeError,
-    );
-    expect(() =>
-      createEncounterProfile({
-        ...VALID_PROFILE,
-        behaviorTags: ['static-barrier', 'static-barrier'],
-      }),
-    ).toThrow(TypeError);
-    expect(() =>
-      createEncounterProfile({ ...VALID_PROFILE, behaviorTags: ['unknown' as 'static-barrier'] }),
     ).toThrow(TypeError);
   });
 });

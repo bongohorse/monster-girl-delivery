@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { DIRECTOR_LASER_VARIANTS } from '../../src/generation/DirectorLaserCatalog';
 import type { LogicalHazardSpawnInstance } from '../../src/generation/PatternSpawnScheduler';
-import { PROTOTYPE_LASER_GROUP_PATTERNS } from '../../src/generation/PrototypeLaserLaneCatalog';
 import {
   createTelegraphedHazardSimulationState,
   getCollisionHazardsForTelegraphedSimulation,
@@ -29,7 +29,7 @@ const runOptions = Object.freeze({
 });
 
 const createSweepSpawns = (): ReadonlyArray<Readonly<LogicalHazardSpawnInstance>> => {
-  const pattern = PROTOTYPE_LASER_GROUP_PATTERNS[3];
+  const pattern = DIRECTOR_LASER_VARIANTS.find(({ label }) => label === 'SW-DN')?.pattern;
   if (!pattern) {
     throw new Error('Expected downward Laser sweep pattern.');
   }

@@ -1,15 +1,10 @@
-import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
   type GeneratedHazardSpawnInstance,
-  type GeneratedHazardStreamContext,
   planGeneratedHazardMotion,
 } from '../../src/generation/GeneratedHazardStream';
-import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/LiveEncounterPolicy';
-import { LIVE_PROTECTED_INTERVALS } from '../../src/generation/LiveProtectedIntervals';
 import type { SeedInput } from '../../src/generation/SeededPrng';
 import { isLaserHazardBehavior } from '../../src/hazards/HazardArchetype';
 import { isPrototypeZapperHazard } from '../../src/hazards/PrototypeZapperHazard';
@@ -23,16 +18,7 @@ import {
   stepTimedZapperSimulation,
 } from '../../src/hazards/TimedZapperSimulation';
 import { createFixedRateSchedule, type FrameSchedule } from './FramePartitionHarness';
-import { LIVE_HAZARD_CONTENT } from './LiveHazardContent';
-
-/** Everything a normal run feeds into the stream. */
-export const LIVE_STREAM_CONTEXT: Readonly<GeneratedHazardStreamContext> = Object.freeze({
-  ...LIVE_HAZARD_CONTENT,
-  baseFlightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-  policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-  protectedIntervals: LIVE_PROTECTED_INTERVALS,
-  reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
-});
+import { LIVE_STREAM_CONTEXT } from './TestStreamContext';
 
 export interface LiveCourseEncounter {
   readonly admittedAt: number;
@@ -127,7 +113,7 @@ export const flyLiveCourse = (
     }
     stream = advanceGeneratedHazardStream(
       plan.stream,
-      plan.endRunDistance,
+      plan.stream.runDistance,
       LIVE_STREAM_CONTEXT,
       motion,
     );

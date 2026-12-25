@@ -3,7 +3,6 @@ import { createAppServices } from '../../../src/core/AppServices';
 import { ViewportService } from '../../../src/core/ViewportService';
 import { PROTOTYPE_LOGICAL_FLIGHT_BOUNDS } from '../../../src/game/PrototypeFlightLayout';
 import { Foundation } from '../../../src/game/scenes/Foundation';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../../src/generation/FlightReachability';
 import {
   getLogicalCollectibleSpawnIdentity,
   type LogicalCollectibleSpawnInstance,
@@ -15,7 +14,6 @@ import {
   PROTOTYPE_LIVE_RUN_SEED,
 } from '../../../src/generation/GeneratedHazardStream';
 import { evaluateHazardApproachTiming } from '../../../src/generation/HazardApproachTiming';
-import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../../src/generation/LiveEncounterPolicy';
 import {
   createTelegraphedHazardSimulationState,
   type TelegraphedHazardSimulationState,
@@ -42,8 +40,8 @@ import { stepVerticalFlight } from '../../../src/systems/VerticalFlightSimulatio
 import { createCityBackdropFake } from '../../support/CityBackdropFake';
 import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../../support/FramePartitionHarness';
-import { LIVE_HAZARD_CONTENT } from '../../support/LiveHazardContent';
 import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
+import { LIVE_STREAM_CONTEXT } from '../../support/TestStreamContext';
 
 vi.mock('phaser', () => ({
   Scale: { Events: { RESIZE: 'resize' } },
@@ -139,22 +137,11 @@ const createHarness = () => {
 
   const foundation = new Foundation(services, false);
   const viewportService = new ViewportService(400, 800);
-  const verticalDomain = LIVE_HAZARD_CONTENT;
   const generatedStream = createGeneratedHazardStream(
     PROTOTYPE_LIVE_RUN_SEED,
     Object.freeze({
-      catalog: verticalDomain.catalog,
-      constraints: verticalDomain.constraints,
-      policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-      reachability: Object.freeze({
-        flightState: Object.freeze({
-          ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
-          positionY: PLAYER_Y,
-          velocityY: 0,
-        }),
-        flightTuning: services.flightTuning.getSnapshot(),
-        playerExtents: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
-      }),
+      ...LIVE_STREAM_CONTEXT,
+      baseFlightTuning: services.flightTuning.getSnapshot(),
     }),
     services.runMotion.getSnapshot(),
   );
@@ -164,7 +151,8 @@ const createHarness = () => {
       createStaticSpawn('graze-only', 0, GRAZE_HITBOX, generatedStream),
       createStaticSpawn('terminal-core', 1, LETHAL_HITBOX, generatedStream),
     ]),
-    status: 'exhausted',
+    // Nothing may join the two hazards of the test.
+    nextPatternStartDistance: 1_000_000,
   });
   const generatedCollectiblePresentation = { destroy: vi.fn(), sync: vi.fn() };
   const generatedHazardPresentation = {

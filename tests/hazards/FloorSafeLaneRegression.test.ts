@@ -10,17 +10,17 @@ import {
   validatePattern,
 } from '../../src/generation/PatternValidator';
 import {
-  PROTOTYPE_CORRIDOR_PATTERN,
-  PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
-  PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
-import {
   createPrototypePlayerHitbox,
   doLogicalHitboxesOverlap,
   isPlayerCollidingWithHazard,
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
 } from '../../src/systems/HazardCollision';
 import type { VerticalFlightState } from '../../src/systems/VerticalFlightSimulation';
+import {
+  PROTOTYPE_CORRIDOR_PATTERN,
+  PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
+  PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
+} from '../support/HazardPatternSamples';
 
 describe('Issue #177: permanent floor safe lane regression', () => {
   const corridorBottomHazard = PROTOTYPE_CORRIDOR_PATTERN.entries.find(

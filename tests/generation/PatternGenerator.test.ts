@@ -1,24 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { HazardPattern } from '../../src/generation/HazardPattern';
+import { generateNextPattern } from '../../src/generation/PatternGenerator';
 import {
-  generateNextPattern,
-  type PatternGenerationStep,
-} from '../../src/generation/PatternGenerator';
+  createRunGenerationState,
+  type RunGenerationState,
+} from '../../src/generation/RunGenerationState';
 import {
   PROTOTYPE_CORRIDOR_PATTERN,
   PROTOTYPE_HAZARD_PATTERN_FIXTURES,
   PROTOTYPE_LINE_PATTERN,
   PROTOTYPE_OFFSET_PAIR_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
-import {
-  createRunGenerationState,
-  type RunGenerationState,
-} from '../../src/generation/RunGenerationState';
+} from '../support/HazardPatternSamples';
 
 interface PatternSequence {
-  readonly choices: ReadonlyArray<
-    Pick<PatternGenerationStep, 'catalogIndex'> & { readonly patternId: string }
-  >;
+  readonly patternIds: ReadonlyArray<string>;
   readonly state: Readonly<RunGenerationState>;
 }
 
@@ -27,16 +22,16 @@ const collectPatternSequence = (
   catalog: ReadonlyArray<Readonly<HazardPattern>>,
   length: number,
 ): PatternSequence => {
-  const choices: Array<{ catalogIndex: number; patternId: string }> = [];
+  const patternIds: string[] = [];
   let state = initialState;
 
   for (let index = 0; index < length; index += 1) {
     const step = generateNextPattern(state, catalog);
-    choices.push({ catalogIndex: step.catalogIndex, patternId: step.pattern.id });
+    patternIds.push(step.pattern.id);
     state = step.state;
   }
 
-  return { choices, state };
+  return { patternIds, state };
 };
 
 describe('generateNextPattern', () => {
@@ -62,15 +57,15 @@ describe('generateNextPattern', () => {
       8,
     );
 
-    expect(sequence.choices).toEqual([
-      { catalogIndex: 0, patternId: 'prototype-line' },
-      { catalogIndex: 0, patternId: 'prototype-line' },
-      { catalogIndex: 0, patternId: 'prototype-line' },
-      { catalogIndex: 1, patternId: 'prototype-corridor' },
-      { catalogIndex: 1, patternId: 'prototype-corridor' },
-      { catalogIndex: 2, patternId: 'prototype-offset-pair' },
-      { catalogIndex: 2, patternId: 'prototype-offset-pair' },
-      { catalogIndex: 2, patternId: 'prototype-offset-pair' },
+    expect(sequence.patternIds).toEqual([
+      'prototype-line',
+      'prototype-line',
+      'prototype-line',
+      'prototype-corridor',
+      'prototype-corridor',
+      'prototype-offset-pair',
+      'prototype-offset-pair',
+      'prototype-offset-pair',
     ]);
   });
 
@@ -86,7 +81,7 @@ describe('generateNextPattern', () => {
       12,
     );
 
-    expect(second.choices).not.toEqual(first.choices);
+    expect(second.patternIds).not.toEqual(first.patternIds);
   });
 
   it('continues deterministically from saved explicit generation state', () => {
@@ -113,7 +108,6 @@ describe('generateNextPattern', () => {
     const second = generateNextPattern(first.state, [PROTOTYPE_LINE_PATTERN]);
 
     expect(first.pattern).toBe(PROTOTYPE_LINE_PATTERN);
-    expect(first.catalogIndex).toBe(0);
     expect(second.pattern).toBe(PROTOTYPE_LINE_PATTERN);
     expect(first.state.prngState).not.toBe(initialState.prngState);
     expect(second.state.prngState).not.toBe(first.state.prngState);
@@ -128,8 +122,9 @@ describe('generateNextPattern', () => {
       PROTOTYPE_LINE_PATTERN,
     ]);
 
-    expect(reordered.catalogIndex).toBe(original.catalogIndex);
-    expect(reordered.pattern.id).not.toBe(original.pattern.id);
+    // The same draw picks the same place in the catalog, where another pattern stands now.
+    expect(original.pattern).toBe(PROTOTYPE_OFFSET_PAIR_PATTERN);
+    expect(reordered.pattern).toBe(PROTOTYPE_LINE_PATTERN);
     expect(reordered.state).toEqual(original.state);
   });
 
@@ -152,14 +147,12 @@ describe('generateNextPattern', () => {
     expect(state).toEqual(stateSnapshot);
   });
 
-  it('rejects duplicate or empty catalog ids explicitly', () => {
+  it('rejects duplicate catalog ids explicitly', () => {
     const state = createRunGenerationState('invalid-catalog');
     const duplicateId = { ...PROTOTYPE_CORRIDOR_PATTERN, id: PROTOTYPE_LINE_PATTERN.id };
-    const emptyId = { ...PROTOTYPE_CORRIDOR_PATTERN, id: '   ' };
 
     expect(() => generateNextPattern(state, [PROTOTYPE_LINE_PATTERN, duplicateId])).toThrow(
       TypeError,
     );
-    expect(() => generateNextPattern(state, [emptyId])).toThrow(TypeError);
   });
 });

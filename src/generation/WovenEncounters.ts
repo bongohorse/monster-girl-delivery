@@ -66,7 +66,6 @@ const weave = (kind: WeaveKind, obstacles: number, seed: string): Readonly<Hazar
     pacing: obstacles === 2 ? STEADY : PRESSURE,
     pressure: obstacles === 2 ? 1 : 2,
     readability: obstacles === 2 ? 1 : 2,
-    tags: ['static-barrier'],
     runLength,
     entries,
     route,

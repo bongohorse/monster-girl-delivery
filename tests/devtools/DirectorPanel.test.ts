@@ -9,9 +9,10 @@ import {
 } from '../../src/devtools/DirectorPanel';
 import { createGeneratedHazardStream } from '../../src/generation/GeneratedHazardStream';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/LiveEncounterPolicy';
-import { PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createTelegraphedHazardSimulationState } from '../../src/hazards/TelegraphedHazardSimulation';
 import { InputService } from '../../src/input/InputService';
+import { PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES } from '../support/HazardPatternSamples';
+import { createTestStreamContext } from '../support/TestStreamContext';
 
 type Handler = (...args: unknown[]) => void;
 const objectFake = () => {
@@ -77,10 +78,9 @@ const setup = () => {
   const panel = new DirectorPanel(scene, input, pageLifecycle);
   const stream = createGeneratedHazardStream(
     3433278918,
-    {
-      catalog: PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
+    createTestStreamContext(PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES, {
       policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-    },
+    }),
     { baseScrollSpeed: 350 },
   );
   const viewport = new ViewportService(844, 390).getSnapshot();

@@ -12,7 +12,6 @@ import {
 import { getCorridorTop } from '../../../src/game/Stage';
 import { Foundation } from '../../../src/game/scenes/Foundation';
 import { createFirstDeliveryRoute } from '../../../src/generation/FirstDeliveryRoute';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
@@ -25,13 +24,6 @@ import type { HazardPattern } from '../../../src/generation/HazardPattern';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../../src/generation/LiveEncounterPolicy';
 import { LIVE_PROTECTED_INTERVALS } from '../../../src/generation/LiveProtectedIntervals';
 import { scheduleNextPattern } from '../../../src/generation/PatternSpawnScheduler';
-import {
-  PROTOTYPE_LINE_PATTERN,
-  PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
-  PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
-  PROTOTYPE_TIMED_PULSE_PATTERN,
-  PROTOTYPE_ZAPPER_PATTERN,
-} from '../../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../../src/generation/RunGenerationState';
 import { resolveHazardHitboxAtRunDistance } from '../../../src/hazards/HazardArchetype';
 import * as TelegraphedHazardSimulation from '../../../src/hazards/TelegraphedHazardSimulation';
@@ -49,7 +41,15 @@ import {
 } from '../../../src/systems/VerticalFlightSimulation';
 import { createCityBackdropFake } from '../../support/CityBackdropFake';
 import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
+import {
+  PROTOTYPE_LINE_PATTERN,
+  PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
+  PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
+  PROTOTYPE_TIMED_PULSE_PATTERN,
+  PROTOTYPE_ZAPPER_PATTERN,
+} from '../../support/HazardPatternSamples';
 import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
+import { createTestStreamContext } from '../../support/TestStreamContext';
 
 vi.mock('phaser', () => ({
   Scale: { Events: { RESIZE: 'resize' } },
@@ -73,14 +73,9 @@ const createTestHazardStreamContext = (
   services: ReturnType<typeof createAppServices>,
   catalog: ReadonlyArray<Readonly<HazardPattern>> = PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
 ) =>
-  Object.freeze({
-    catalog,
+  createTestStreamContext(catalog, {
+    baseFlightTuning: services.flightTuning.getSnapshot(),
     policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-    reachability: Object.freeze({
-      flightState: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
-      flightTuning: services.flightTuning.getSnapshot(),
-      playerExtents: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
-    }),
   });
 
 const createLowPhaseHazardStream = (services: ReturnType<typeof createAppServices>) => {
@@ -346,7 +341,7 @@ describe('Foundation scene gameplay orchestration', () => {
       );
       const committed = advanceGeneratedHazardStream(
         motionPlan.stream,
-        motionPlan.endRunDistance,
+        motionPlan.stream.runDistance,
         context,
         services.runMotion.getSnapshot(),
         0,
@@ -358,7 +353,7 @@ describe('Foundation scene gameplay orchestration', () => {
         break;
       }
       initial = committed;
-      distance = motionPlan.endRunDistance;
+      distance = motionPlan.stream.runDistance;
     }
 
     expect(admissionDistance).not.toBeNull();

@@ -3,12 +3,10 @@ import { createAppServices } from '../../../src/core/AppServices';
 import { ViewportService } from '../../../src/core/ViewportService';
 import { getPrototypePlayerX } from '../../../src/game/PrototypeFlightLayout';
 import { Foundation } from '../../../src/game/scenes/Foundation';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../../src/generation/FlightReachability';
 import {
   createGeneratedHazardStream,
   PROTOTYPE_LIVE_RUN_SEED,
 } from '../../../src/generation/GeneratedHazardStream';
-import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../../src/generation/LiveEncounterPolicy';
 import { scheduleNextPattern } from '../../../src/generation/PatternSpawnScheduler';
 import { PROTOTYPE_MISSILE_PATTERN } from '../../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../../src/generation/RunGenerationState';
@@ -22,7 +20,7 @@ import {
 } from '../../../src/hazards/TelegraphedHazardSimulation';
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
 import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
-import { LIVE_HAZARD_CONTENT } from '../../support/LiveHazardContent';
+import { LIVE_STREAM_CONTEXT } from '../../support/TestStreamContext';
 
 vi.mock('phaser', () => ({
   Scale: { Events: { RESIZE: 'resize' } },
@@ -43,19 +41,9 @@ describe('Foundation M5 Missile resize integration', () => {
     const services = createAppServices();
     const foundation = new Foundation(services, false);
     const viewportService = new ViewportService(400, 800);
-    const verticalDomain = LIVE_HAZARD_CONTENT;
     const stream = createGeneratedHazardStream(
       PROTOTYPE_LIVE_RUN_SEED,
-      Object.freeze({
-        catalog: verticalDomain.catalog,
-        constraints: verticalDomain.constraints,
-        policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-        reachability: Object.freeze({
-          flightState: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
-          flightTuning: services.flightTuning.getSnapshot(),
-          playerExtents: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
-        }),
-      }),
+      LIVE_STREAM_CONTEXT,
       services.runMotion.getSnapshot(),
     );
     const schedule = scheduleNextPattern({

@@ -4,11 +4,6 @@ import {
   type LogicalHazardSpawnInstance,
   scheduleNextPattern,
 } from '../../src/generation/PatternSpawnScheduler';
-import {
-  PROTOTYPE_M5_HAZARD_PATTERN_FIXTURES,
-  PROTOTYPE_ZAPPER_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
-import { PROTOTYPE_TIMED_ZAPPER_PATTERN } from '../../src/generation/PrototypeTimedZapperFixture';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import {
   applyHazardExternalEffect,
@@ -33,6 +28,7 @@ import {
 import type { RunMotionState } from '../../src/systems/RunMotionSimulation';
 import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
 import { STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
+import { PROTOTYPE_TIMED_ZAPPER_PATTERN } from '../support/HazardPatternSamples';
 
 const FLIGHT_TUNING = Object.freeze({
   gravity: 0,
@@ -89,27 +85,6 @@ const collides = (
   );
 
 describe('Timed Zapper simulation', () => {
-  it('keeps the timed fixture separate from the permanent-active live Zapper catalog slot', () => {
-    expect(PROTOTYPE_M5_HAZARD_PATTERN_FIXTURES).not.toContain(PROTOTYPE_TIMED_ZAPPER_PATTERN);
-
-    const liveBehavior = PROTOTYPE_ZAPPER_PATTERN.entries[0]?.behavior;
-    expect(liveBehavior?.kind).toBe('zapper');
-    if (liveBehavior?.kind === 'zapper') {
-      expect(liveBehavior.timing).toBeUndefined();
-    }
-
-    const timedBehavior = PROTOTYPE_TIMED_ZAPPER_PATTERN.entries[0]?.behavior;
-    expect(timedBehavior?.kind).toBe('zapper');
-    if (timedBehavior?.kind === 'zapper') {
-      expect(timedBehavior.timing).toEqual({
-        offSeconds: 0.8,
-        chargeSeconds: 1.2,
-        onSeconds: 1.2,
-        mode: 'cyclic',
-      });
-    }
-  });
-
   it('uses the authoritative identity index for lifecycle and collision lookups', () => {
     const spawn = createTimedSpawn();
     const state = stepTimedZapperSimulation(createTimedZapperSimulationState(), [spawn], 2.2, 0);

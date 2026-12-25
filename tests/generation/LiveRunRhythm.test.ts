@@ -13,6 +13,7 @@ import {
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
 } from '../../src/game/PrototypeFlightLayout';
 import { resolveStageSize } from '../../src/game/Stage';
+import { deriveLiveEncounterExitEnvelope } from '../../src/generation/EncounterExitSearch';
 import {
   getEncounterStretch,
   stretchEncounterCatalog,
@@ -28,21 +29,16 @@ import {
 } from '../../src/generation/GeneratedHazardStream';
 import {
   createLiveEncounterReadabilityReservation,
-  deriveLiveEncounterExitEnvelope,
   getEncounterRestSeconds,
   PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
 } from '../../src/generation/LiveEncounterPolicy';
 import { PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG } from '../../src/generation/M6MoltenSpikeTrial';
 import { getLogicalHazardSpawnIdentity } from '../../src/generation/PatternSpawnScheduler';
-import {
-  PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-  validatePattern,
-} from '../../src/generation/PatternValidator';
+import { validatePattern } from '../../src/generation/PatternValidator';
 import { combinesWaveIngredients, getWaveIngredients } from '../../src/generation/WaveIngredients';
 import { calculatePacing, PROTOTYPE_PACING_CONFIG } from '../../src/pacing/PacingSystem';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
 import { PROTOTYPE_PIGGY_BANK_TUNING } from '../../src/systems/PiggyBank';
-import { LIVE_STREAM_CONTEXT } from '../support/LiveCourseHarness';
 import {
   ceilingBot,
   createSkilledBot,
@@ -52,6 +48,7 @@ import {
   runLiveBot,
   TABLET_VIEWPORT,
 } from '../support/LiveRunBotHarness';
+import { LIVE_STREAM_CONTEXT } from '../support/TestStreamContext';
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
 
@@ -132,7 +129,7 @@ describe('Endless encounter vocabulary', () => {
   ])('attacks the %s lane from the very first tier', (_name, laneY) => {
     const attackers = ENDLESS_ENCOUNTER_SEGMENTS.filter(
       ({ entries, profile }) =>
-        profile.difficultyTierRange.minimumTierIndex === 0 &&
+        profile.minimumTierIndex === 0 &&
         profile.pacingIntensities.includes('low') &&
         entries.some(
           ({ hitbox }) =>
@@ -345,8 +342,7 @@ describe('Endless delivery waves', () => {
   });
 
   it('knows a way through and out of every encounter at every speed', () => {
-    const { flightState, playerExtents } = PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
-    const constraints = PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS;
+    const { flightState } = PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
     for (const { flightTuning, speed } of TIERS) {
       const start = 0.6 * speed;
       const blocked = stretchEncounterCatalog(
@@ -359,8 +355,8 @@ describe('Endless delivery waves', () => {
             pattern,
             start,
             speed,
-            { flightState, flightTuning, playerExtents },
-            constraints,
+            flightTuning,
+            [],
           ) === null,
       );
       expect(blocked.map(({ id }) => id)).toEqual([]);
@@ -377,7 +373,7 @@ describe('Endless delivery waves', () => {
       )
         .filter(
           ({ entries, profile }) =>
-            profile.difficultyTierRange.minimumTierIndex <= difficulty.tierIndex &&
+            profile.minimumTierIndex <= difficulty.tierIndex &&
             entries.some(({ behavior }) => behavior.kind === 'laser'),
         )
         .filter(({ collectiblePaths: _coins, ...pattern }) => {
@@ -401,7 +397,6 @@ describe('Endless delivery waves', () => {
   });
 
   it('counts no encounter as more simultaneous danger than its own pacing allows', () => {
-    const { playerExtents } = PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
     const { hardLimits } = PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG.readability;
     for (const pattern of PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG) {
       const { lethalWindows } = createLiveEncounterReadabilityReservation(
@@ -410,7 +405,6 @@ describe('Endless delivery waves', () => {
         1_000,
         0,
         PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed,
-        playerExtents,
       );
       const busiest = Math.max(
         ...lethalWindows.map(

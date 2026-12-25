@@ -5,13 +5,13 @@ import {
   validatePattern,
 } from '../../src/generation/PatternValidator';
 import {
-  PROTOTYPE_CORRIDOR_PATTERN,
-  PROTOTYPE_HAZARD_PATTERN_FIXTURES,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
-import {
   createPrototypeZapperBehavior,
   PROTOTYPE_ZAPPER_LENGTHS,
 } from '../../src/hazards/PrototypeZapperHazard';
+import {
+  PROTOTYPE_CORRIDOR_PATTERN,
+  PROTOTYPE_HAZARD_PATTERN_FIXTURES,
+} from '../support/HazardPatternSamples';
 import { TEST_FLIGHT_TUNING, TEST_REACHABILITY_CONTEXT } from '../support/SimulationTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
@@ -215,13 +215,6 @@ describe('validatePattern', () => {
     expect(unreachable.issues[0]).toMatchObject({
       code: 'vertical-corridor-unreachable',
       entryIds: ['lower-wall'],
-      reachability: {
-        availableReactionTimeSeconds: 0.1,
-        failureReason: 'safe-corridor-above-reachable-envelope',
-        reachable: false,
-        reachableCenterRange: { top: 265, bottom: 270 },
-        targetCenterRanges: [{ top: 72, bottom: 156 }],
-      },
       runStart: 100,
       runEnd: 148,
     });
@@ -259,13 +252,7 @@ describe('validatePattern', () => {
     });
 
     expect(result.valid).toBe(false);
-    expect(result.issues[0]).toMatchObject({
-      code: 'vertical-corridor-unreachable',
-      reachability: {
-        failureReason: 'safe-corridor-above-reachable-envelope',
-        targetCenterRanges: [{ top: 48, bottom: 180 }],
-      },
-    });
+    expect(result.issues[0]?.code).toBe('vertical-corridor-unreachable');
   });
 
   it('uses explicit configurable prototype values without changing the pattern', () => {
@@ -292,23 +279,5 @@ describe('validatePattern', () => {
     expect(repeated).toEqual(first);
     expect(Object.isFrozen(first)).toBe(true);
     expect(Object.isFrozen(first.issues)).toBe(true);
-  });
-
-  it('rejects invalid constraint values explicitly', () => {
-    const invalidConstraints = [
-      { ...PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS, playableBottom: 48 },
-      { ...PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS, playableTop: Number.NaN },
-      { ...PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS, minimumVerticalCorridor: 0 },
-      { ...PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS, minimumVerticalCorridor: 295 },
-      { ...PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS, minimumReactionSpacing: -1 },
-      {
-        ...PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-        minimumReactionSpacing: Number.POSITIVE_INFINITY,
-      },
-    ];
-
-    for (const constraints of invalidConstraints) {
-      expect(() => validatePattern(PROTOTYPE_CORRIDOR_PATTERN, constraints)).toThrow(RangeError);
-    }
   });
 });

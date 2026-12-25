@@ -55,7 +55,6 @@ import {
 } from '../../generation/DirectorZapperCatalog';
 import type { EncounterStreamObservation } from '../../generation/EncounterStreamObservation';
 import { createFirstDeliveryRoute } from '../../generation/FirstDeliveryRoute';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../generation/FlightReachability';
 import {
   getLogicalCollectibleSpawnIdentity,
   getNextGeneratedCollectiblePruneDistance,
@@ -77,13 +76,12 @@ import { LIVE_PROTECTED_INTERVALS } from '../../generation/LiveProtectedInterval
 import {
   M6_MOLTEN_SPIKE_TRIAL,
   PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
-  selectMoltenSpikeHeightCatalog,
+  placeMoltenSpike,
 } from '../../generation/M6MoltenSpikeTrial';
 import {
   getLogicalHazardSpawnIdentity,
   type LogicalHazardSpawnInstance,
 } from '../../generation/PatternSpawnScheduler';
-import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from '../../generation/PatternValidator';
 import { PROTOTYPE_MISSILE_PATTERN } from '../../generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState, stepRunGeneration } from '../../generation/RunGenerationState';
 import { isTelegraphedHazardBehavior } from '../../hazards/HazardArchetype';
@@ -212,15 +210,9 @@ const createLiveHazardStreamContext = (
   Object.freeze({
     baseFlightTuning: flightTuning,
     catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
-    constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
     observeEncounter,
     protectedIntervals: LIVE_PROTECTED_INTERVALS,
     policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-    reachability: Object.freeze({
-      flightState: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
-      flightTuning,
-      playerExtents: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
-    }),
   });
 
 const createDirectorManualSpawns = (
@@ -246,7 +238,6 @@ const createDirectorManualSpawns = (
         hitbox: Object.freeze({ ...entry.hitbox, left, right }),
         patternEntryIndex,
         patternId: `${pattern.id}:director-${serial}`,
-        ...(entry.reactionPolicy === undefined ? {} : { reactionPolicy: entry.reactionPolicy }),
         runDistance: left,
         type: entry.type,
       });
@@ -1577,12 +1568,7 @@ export class Foundation extends Scene {
     if (!this.viewportService || this.runState.phase !== 'running') {
       return;
     }
-    const pattern = selectMoltenSpikeHeightCatalog(
-      [M6_MOLTEN_SPIKE_TRIAL],
-      PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-      this.directorSpikeGeneration.prngState,
-    )[0];
-    if (!pattern) throw new Error('Director Spike pattern is missing.');
+    const pattern = placeMoltenSpike(M6_MOLTEN_SPIKE_TRIAL, this.directorSpikeGeneration.prngState);
     this.directorSpikeGeneration = stepRunGeneration(this.directorSpikeGeneration).state;
     this.spawnDirectorPattern(pattern, true);
   };
@@ -1983,7 +1969,6 @@ export class Foundation extends Scene {
     this.collectibleSpawns = reconcileGeneratedCollectibles(
       this.collectibleSpawns,
       this.hazardStream.spawns,
-      PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
       runDistance,
     );
     this.collectibleScheduledPatternCount = this.hazardStream.scheduledPatternCount;

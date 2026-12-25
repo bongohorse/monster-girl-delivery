@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import { laser } from '../../src/generation/EncounterParts';
-import {
-  createEncounterExitStateEnvelope,
-  placeBeams,
-} from '../../src/generation/EncounterTransitionValidator';
-import { createEncounterVarietyHistoryState } from '../../src/generation/EncounterVarietyPolicy';
+import { placeBeams } from '../../src/generation/EncounterTransitionValidator';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
@@ -14,7 +10,6 @@ import {
 import { createHazardPattern } from '../../src/generation/HazardPattern';
 import {
   createLiveEncounterPolicyState,
-  createLiveEncounterTransitionContext,
   evaluateLiveEncounterReadability,
   type LiveEncounterPolicyState,
   selectAdmissibleEncounters,
@@ -22,28 +17,22 @@ import {
 } from '../../src/generation/LiveEncounterPolicy';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from '../../src/generation/PatternValidator';
+import { createRunGenerationState } from '../../src/generation/RunGenerationState';
+import { calculatePacing } from '../../src/pacing/PacingSystem';
+import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
 import {
   PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
   PROTOTYPE_OFFSET_PAIR_PATTERN,
   PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
   PROTOTYPE_TIMED_PULSE_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
-import { createRunGenerationState } from '../../src/generation/RunGenerationState';
-import { calculatePacing } from '../../src/pacing/PacingSystem';
+} from '../support/HazardPatternSamples';
 import { M5_PACING_CONFIG, M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
+import { TEST_FLIGHT_TUNING } from '../support/SimulationTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
+import { createTestStreamContext } from '../support/TestStreamContext';
 
-const REACHABILITY = Object.freeze({
-  flightState: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
-  flightTuning: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightTuning,
-  playerExtents: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
-});
-
-const POLICY_CONTEXT = Object.freeze({
-  catalog: PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
-  policy: M5_POLICY_CONFIG,
-  reachability: REACHABILITY,
-});
+const GENERATION = createRunGenerationState('live-policy');
+const STREAM_CONTEXT = createTestStreamContext(PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES);
 
 const createVarietyPattern = (id: string, varietyFamilyId: string) =>
   createHazardPattern({
@@ -76,14 +65,14 @@ const HIGH_ENTRY_PATTERN = createHazardPattern({
 });
 
 const progressPolicyStream = (seed: string) => {
-  let state = createGeneratedHazardStream(seed, POLICY_CONTEXT, PROTOTYPE_RUN_MOTION_DEFAULTS);
+  let state = createGeneratedHazardStream(seed, STREAM_CONTEXT, PROTOTYPE_RUN_MOTION_DEFAULTS);
   while (state.runDistance < 8_000) {
     const speed = state.schedulingWindow.scrollSpeed;
     const nextDistance = Math.min(state.runDistance + speed * 0.05, 8_000);
     state = advanceGeneratedHazardStream(
       state,
       nextDistance,
-      POLICY_CONTEXT,
+      STREAM_CONTEXT,
       PROTOTYPE_RUN_MOTION_DEFAULTS,
       (nextDistance - state.runDistance) / speed,
     );
@@ -115,13 +104,12 @@ describe('live encounter policy integration', () => {
     const evaluateAt = (distance: number) =>
       evaluateLiveEncounterReadability(
         [PROTOTYPE_TIMED_PULSE_PATTERN],
-        createLiveEncounterPolicyState(distance, REACHABILITY, config),
+        createLiveEncounterPolicyState(distance, TEST_FLIGHT_TUNING, config),
         calculatePacing(800, config.pacing),
         0,
         800,
         distance,
         100,
-        REACHABILITY.playerExtents,
         config,
       )[0];
     expect(evaluateAt(725)?.decision.status).toBe('reserved');
@@ -164,13 +152,12 @@ describe('live encounter policy integration', () => {
     const evaluateAt = (distance: number) =>
       evaluateLiveEncounterReadability(
         [pulse],
-        createLiveEncounterPolicyState(distance, REACHABILITY, config),
+        createLiveEncounterPolicyState(distance, TEST_FLIGHT_TUNING, config),
         calculatePacing(1100, config.pacing),
         0,
         1100,
         distance,
         100,
-        REACHABILITY.playerExtents,
         config,
       )[0];
     expect(evaluateAt(900)).toMatchObject({
@@ -200,18 +187,20 @@ describe('live encounter policy integration', () => {
         ],
       },
     };
-    const state = createLiveEncounterPolicyState(2_999, REACHABILITY, config);
+    const state = createLiveEncounterPolicyState(2_999, TEST_FLIGHT_TUNING, config);
     const beforeBoundary = selectLiveEncounterCandidates(
       [PROTOTYPE_OFFSET_PAIR_PATTERN],
       2_999,
       state,
       config,
+      GENERATION,
     );
     const atBoundary = selectLiveEncounterCandidates(
       [PROTOTYPE_OFFSET_PAIR_PATTERN],
       3_000,
       state,
       config,
+      GENERATION,
     );
 
     expect(beforeBoundary).toMatchObject({
@@ -230,24 +219,27 @@ describe('live encounter policy integration', () => {
   });
 
   it('keeps capped difficulty compatible with a deterministic zero-pressure breather', () => {
-    const state = createLiveEncounterPolicyState(28_000, REACHABILITY, M5_POLICY_CONFIG);
+    const state = createLiveEncounterPolicyState(28_000, TEST_FLIGHT_TUNING, M5_POLICY_CONFIG);
     const first = selectLiveEncounterCandidates(
       PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
       28_000,
       state,
       M5_POLICY_CONFIG,
+      GENERATION,
     );
     const replay = selectLiveEncounterCandidates(
       PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
       28_000,
       state,
       M5_POLICY_CONFIG,
+      GENERATION,
     );
-    const peakPressure = selectLiveEncounterCandidates(
+    const highPressure = selectLiveEncounterCandidates(
       [PROTOTYPE_OFFSET_PAIR_PATTERN],
       39_100,
       state,
       M5_POLICY_CONFIG,
+      GENERATION,
     );
 
     expect(first).toEqual(replay);
@@ -258,9 +250,9 @@ describe('live encounter policy integration', () => {
       deferredCatalog: [],
       nextPolicyBoundaryDistance: 29_200,
     });
-    expect(peakPressure).toMatchObject({
+    expect(highPressure).toMatchObject({
       difficulty: { capped: true, tierIndex: 5 },
-      pacing: { intensity: 'peak' },
+      pacing: { intensity: 'high' },
       primaryCatalog: [PROTOTYPE_OFFSET_PAIR_PATTERN],
     });
   });
@@ -270,9 +262,8 @@ describe('live encounter policy integration', () => {
     const replay = progressPolicyStream('live-policy-replay');
 
     expect(replay).toEqual(first);
-    expect(first.policy).not.toBeNull();
-    expect(first.policy?.variety.recentFamilyIds.length).toBeGreaterThan(0);
-    expect(first.policy?.variety.recentFamilyIds.length).toBeLessThanOrEqual(
+    expect(first.policy.variety.recentFamilyIds.length).toBeGreaterThan(0);
+    expect(first.policy.variety.recentFamilyIds.length).toBeLessThanOrEqual(
       M5_POLICY_CONFIG.variety.recentFamilyWindowSize,
     );
     expect(JSON.parse(JSON.stringify(first))).toEqual(first);
@@ -281,13 +272,25 @@ describe('live encounter policy integration', () => {
   it('lets recent-family variety prefer a fresh family while retaining deterministic small-catalog fallback', () => {
     const recent = createVarietyPattern('recent-family-pattern', 'family-a');
     const fresh = createVarietyPattern('fresh-family-pattern', 'family-b');
-    const baseState = createLiveEncounterPolicyState(3_900, REACHABILITY, M5_POLICY_CONFIG);
+    const baseState = createLiveEncounterPolicyState(3_900, TEST_FLIGHT_TUNING, M5_POLICY_CONFIG);
     const state: Readonly<LiveEncounterPolicyState> = Object.freeze({
       ...baseState,
-      variety: createEncounterVarietyHistoryState(['family-a']),
+      variety: { recentFamilyIds: ['family-a'] },
     });
-    const varied = selectLiveEncounterCandidates([recent, fresh], 3_900, state, M5_POLICY_CONFIG);
-    const fallback = selectLiveEncounterCandidates([recent], 3_900, state, M5_POLICY_CONFIG);
+    const varied = selectLiveEncounterCandidates(
+      [recent, fresh],
+      3_900,
+      state,
+      M5_POLICY_CONFIG,
+      GENERATION,
+    );
+    const fallback = selectLiveEncounterCandidates(
+      [recent],
+      3_900,
+      state,
+      M5_POLICY_CONFIG,
+      GENERATION,
+    );
 
     expect(varied.primaryCatalog).toEqual([fresh]);
     expect(varied.deferredCatalog).toEqual([recent]);
@@ -296,7 +299,7 @@ describe('live encounter policy integration', () => {
   });
 
   it('defers overlapping readable candidates without making an individually safe candidate ineligible', () => {
-    const state = createLiveEncounterPolicyState(6_400, REACHABILITY, M5_POLICY_CONFIG);
+    const state = createLiveEncounterPolicyState(6_400, TEST_FLIGHT_TUNING, M5_POLICY_CONFIG);
     const pacing = calculatePacing(6_400, M5_PACING_CONFIG);
     const first = evaluateLiveEncounterReadability(
       [PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN],
@@ -306,7 +309,6 @@ describe('live encounter policy integration', () => {
       6_400,
       6_400,
       350,
-      REACHABILITY.playerExtents,
       M5_POLICY_CONFIG,
     )[0];
 
@@ -328,7 +330,6 @@ describe('live encounter policy integration', () => {
       6_400,
       6_400,
       350,
-      REACHABILITY.playerExtents,
       M5_POLICY_CONFIG,
     )[0];
     expect(second).toBeDefined();
@@ -352,7 +353,6 @@ describe('live encounter policy integration', () => {
       6_400,
       6_400,
       350,
-      REACHABILITY.playerExtents,
       M5_POLICY_CONFIG,
     )[0];
 
@@ -369,30 +369,33 @@ describe('live encounter policy integration', () => {
   });
 
   it('keeps transition-fairness rejection deterministic after policy eligibility filtering', () => {
-    const baseState = createLiveEncounterPolicyState(6_400, REACHABILITY, M5_POLICY_CONFIG);
+    const baseState = createLiveEncounterPolicyState(6_400, TEST_FLIGHT_TUNING, M5_POLICY_CONFIG);
     const state: Readonly<LiveEncounterPolicyState> = Object.freeze({
       ...baseState,
-      exitEnvelope: createEncounterExitStateEnvelope({
-        runDistance: 6_400,
-        states: [{ positionY: 300, velocityY: 650 }],
-      }),
+      exitEnvelope: { runDistance: 6_400, states: [{ positionY: 300, velocityY: 650 }] },
     });
     const selection = selectLiveEncounterCandidates(
       [HIGH_ENTRY_PATTERN],
       6_400,
       state,
       M5_POLICY_CONFIG,
+      GENERATION,
     );
     const request = {
       catalog: selection.primaryCatalog,
       constraints: selection.constraints,
       patternStartDistance: 6_400,
       reachability: {
-        ...REACHABILITY,
+        ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
         availableReactionTimeSeconds: selection.difficulty.minimumReactionTimeSeconds,
       },
       state: createRunGenerationState('live-policy-transition'),
-      transition: createLiveEncounterTransitionContext(state, REACHABILITY, 350),
+      transition: {
+        exitEnvelope: state.exitEnvelope,
+        flightTuning: state.flightTuning,
+        playerExtents: PROTOTYPE_PLAYER_COLLISION_EXTENTS,
+        scrollSpeed: 350,
+      },
     };
     const first = scheduleNextPattern(request);
     const replay = scheduleNextPattern(request);
@@ -400,7 +403,7 @@ describe('live encounter policy integration', () => {
     expect(replay).toEqual(first);
     expect(first.status).toBe('exhausted');
     expect(first.rejections.length).toBeGreaterThan(0);
-    expect(first.rejections.every((rejection) => rejection.reason === 'transition')).toBe(true);
+    expect(first.rejections.every((rejection) => rejection.issues.length === 0)).toBe(true);
     expect(
       first.rejections.every(
         (rejection) =>
@@ -413,13 +416,13 @@ describe('live encounter policy integration', () => {
   it('does not advance policy, readability, history, or generation on zero simulation delta', () => {
     const initial = createGeneratedHazardStream(
       'live-policy-zero-delta',
-      POLICY_CONTEXT,
+      STREAM_CONTEXT,
       PROTOTYPE_RUN_MOTION_DEFAULTS,
     );
     const paused = advanceGeneratedHazardStream(
       initial,
       0,
-      POLICY_CONTEXT,
+      STREAM_CONTEXT,
       PROTOTYPE_RUN_MOTION_DEFAULTS,
       0,
     );
@@ -427,16 +430,6 @@ describe('live encounter policy integration', () => {
     expect(paused).toBe(initial);
     expect(paused.policy).toBe(initial.policy);
     expect(paused.generationState).toBe(initial.generationState);
-  });
-
-  it('keeps the full policy stream independent of physical viewport dimensions', () => {
-    const evaluateForViewport = (_width: number, _height: number) =>
-      progressPolicyStream('live-policy-viewport-independent');
-    const narrow = evaluateForViewport(640, 360);
-    const wide = evaluateForViewport(2_560, 1_080);
-
-    expect(wide).toEqual(narrow);
-    expect(JSON.stringify(narrow)).not.toMatch(/viewport|screen|phaser/i);
   });
 
   it('admits nothing that a pending beam would close and prefers coins outside the beam', () => {
@@ -486,7 +479,7 @@ describe('live encounter policy integration', () => {
     const aboveBeam = createGuided('coins-above-beam', 100);
     const select = (beams: LiveEncounterPolicyState['beams'], ...catalog: Array<typeof gate>) => {
       const state = {
-        ...createLiveEncounterPolicyState(admissionDistance, REACHABILITY, M5_POLICY_CONFIG),
+        ...createLiveEncounterPolicyState(admissionDistance, TEST_FLIGHT_TUNING, M5_POLICY_CONFIG),
         beams,
       };
       const evaluations = evaluateLiveEncounterReadability(
@@ -497,7 +490,6 @@ describe('live encounter policy integration', () => {
         startDistance,
         admissionDistance,
         speed,
-        REACHABILITY.playerExtents,
         M5_POLICY_CONFIG,
       );
       return selectAdmissibleEncounters(
@@ -507,11 +499,10 @@ describe('live encounter policy integration', () => {
         startDistance,
         admissionDistance,
         speed,
-        REACHABILITY.playerExtents,
         constraints,
       ).map(({ pattern }) => pattern.id);
     };
-    const beams = placeBeams(beamPattern, admissionDistance, speed, REACHABILITY.playerExtents);
+    const beams = placeBeams(beamPattern, admissionDistance, speed);
 
     expect(select([], gate, throughBeam, aboveBeam)).toEqual([
       gate.id,

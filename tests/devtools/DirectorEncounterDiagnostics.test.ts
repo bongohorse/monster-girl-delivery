@@ -16,10 +16,11 @@ import {
   type LiveEncounterPolicyConfig,
   PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
 } from '../../src/generation/LiveEncounterPolicy';
-import { PROTOTYPE_TIMED_PULSE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createTelegraphedHazardSimulationState } from '../../src/hazards/TelegraphedHazardSimulation';
 import { InputService } from '../../src/input/InputService';
+import { PROTOTYPE_TIMED_PULSE_PATTERN } from '../support/HazardPatternSamples';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
+import { createTestStreamContext } from '../support/TestStreamContext';
 
 const motion = { baseScrollSpeed: PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed };
 /** Every encounter of a run at that speed is this much longer than it was authored. */
@@ -74,11 +75,10 @@ describe('authoritative encounter diagnostics', () => {
   it('observes real decisions without changing seeded gameplay and explains single-family fallback', () => {
     const diagnostics = new DirectorEncounterDiagnostics();
     const run = (observe = false) => {
-      const context = {
-        catalog: [pattern],
+      const context = createTestStreamContext([pattern], {
         policy,
         observeEncounter: observe ? diagnostics.observe : undefined,
-      };
+      });
       const initial = createGeneratedHazardStream('diagnostics', context, motion);
       const [distance, seconds] = advanceBy(600);
       return advanceGeneratedHazardStream(initial, distance, context, motion, seconds);
@@ -116,14 +116,20 @@ describe('authoritative encounter diagnostics', () => {
       });
     const initial = createGeneratedHazardStream(
       'transition',
-      { catalog: [wall('low', 48, 240)], policy, observeEncounter: diagnostics.observe },
+      createTestStreamContext([wall('low', 48, 240)], {
+        policy,
+        observeEncounter: diagnostics.observe,
+      }),
       motion,
     );
     const [distance, seconds] = advanceBy(300);
     const rejected = advanceGeneratedHazardStream(
       initial,
       distance,
-      { catalog: [wall('high', 150, 342)], policy, observeEncounter: diagnostics.observe },
+      createTestStreamContext([wall('high', 150, 342)], {
+        policy,
+        observeEncounter: diagnostics.observe,
+      }),
       motion,
       seconds,
     );
@@ -139,24 +145,18 @@ describe('authoritative encounter diagnostics', () => {
     const diagnostics = new DirectorEncounterDiagnostics();
     const stream = createGeneratedHazardStream(
       'accepted-evidence',
-      { catalog: [pattern], policy },
+      createTestStreamContext([pattern], { policy }),
       motion,
     );
     const schedule = Object.freeze({
       status: 'accepted' as const,
       transitionValidation: null,
-      attempts: 2,
-      catalogIndex: 1,
       patternId: 'accepted-pattern',
-      patternStartDistance: 600,
       nextPatternStartDistance: 1200,
       rejections: Object.freeze([
         Object.freeze({
-          attempt: 1,
-          catalogIndex: 0,
           issues: Object.freeze([]),
           patternId: 'rejected-pattern',
-          reason: 'pattern' as const,
           transitionValidation: null,
         }),
       ]),
@@ -186,11 +186,14 @@ describe('authoritative encounter diagnostics', () => {
       runLength: PROTOTYPE_TIMED_PULSE_PATTERN.runLength / getEncounterStretch(350),
       profile: {
         ...PROTOTYPE_TIMED_PULSE_PATTERN.profile,
-        difficultyTierRange: { minimumTierIndex: 0, maximumTierIndex: null },
+        minimumTierIndex: 0,
         pressureCost: 2,
       },
     });
-    const context = { catalog: [pulse], policy, observeEncounter: diagnostics.observe };
+    const context = createTestStreamContext([pulse], {
+      policy,
+      observeEncounter: diagnostics.observe,
+    });
     const initial = createGeneratedHazardStream('budget', context, faster);
     const deferred = advanceGeneratedHazardStream(initial, 640, context, faster, 640 / 350);
     expect(diagnostics.rejected?.kind).toBe('readability-deferred');

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TimeService } from '../../src/core/TimeService';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
-import { PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import { getHazardSweptHitbox } from '../../src/hazards/HazardArchetype';
 import {
@@ -13,6 +12,7 @@ import {
   type TelegraphedHazardSimulationState,
 } from '../../src/hazards/TelegraphedHazardSimulation';
 import { isPlayerCollidingWithHazard } from '../../src/systems/HazardCollision';
+import { PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN } from '../support/HazardPatternSamples';
 
 const createReactiveSpawn = () => {
   const schedule = scheduleNextPattern({
