@@ -475,7 +475,7 @@ Random paid rewards/gacha are not approved current roadmap requirements.
 
 ### PROTOTYPE — local record
 
-`SaveManager` stores the best run distance, the mute and the chosen sounds and song in local storage with a schema version. This is the small local-first record permitted in section 11, not the M7 meta architecture. A run that used god mode or switched AUTO hazards off at any point never counts.
+`SaveManager` stores the best run distance, the mute and the chosen sounds and song in local storage with a schema version. This is the small local-first record permitted in section 11, not the M7 meta architecture. The record is saved when a run ends or is interrupted by a pause. A run that used god mode, skipped ahead, cleared its hazards or switched AUTO hazards off at any point never counts.
 
 ### FUTURE
 
@@ -552,7 +552,7 @@ Visual references, scoped acceptance and working profiles live in [`docs/ART_DIR
 
 `AudioService` is the application-level audio boundary. It plays looping music, a jetpack loop, warnings for lasers and Missiles, the hum of nearby Zappers and one effect per game event. The music speeds up slightly with every difficulty tier. Sound starts after the first user gesture, pauses with the application and has a saved mute.
 
-The pause panel lets the player compare. `Sounds` switches all effects between `New`, recordings made with OpenAI's sound generation, and `Old`, the effects composed in code up to 0.5.16. `Music` offers `Swing`, `Folk`, `Pop` and `Funk`, each a generated song for the run that shares one calm menu song, and `Old`, the composed theme with its calm and driving layers. A choice is heard at once and saved. New players start with `New` and `Swing`; which sounds and songs stay is **TBD** until the Director has listened in play. [`assets/source/audio/README.md`](assets/source/audio/README.md) records where the recordings come from.
+The pause panel lets the player compare. `Sounds` switches all effects between `New`, recordings made with OpenAI's sound generation, and `Old`, the effects composed in code up to 0.5.16. `Music` offers `Swing`, `Folk`, `Pop` and `Funk`, each a generated song for the run that shares one calm menu song, and `Old`, the composed theme with its calm and driving layers. A choice is heard at once and saved; if it cannot be loaded, the picker goes back to what is still playing. New players start with `New` and `Swing`; which sounds and songs stay is **TBD** until the Director has listened in play. [`assets/source/audio/README.md`](assets/source/audio/README.md) records where the recordings come from.
 
 ### FUTURE
 
