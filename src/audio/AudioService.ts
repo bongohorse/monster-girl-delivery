@@ -65,21 +65,37 @@ export interface AudioEnvironment {
   readonly fetchFile: (url: string) => Promise<ArrayBuffer>;
 }
 
-/** A download that hangs has to fail some time, or no later run could ask for the file again. */
-const DOWNLOAD_TIMEOUT_MILLISECONDS = 60_000;
+/** Without a new byte for this long a download hangs and has to fail, so a later run can ask again. */
+const DOWNLOAD_STALL_MILLISECONDS = 30_000;
+
+const fetchFile = async (url: string): Promise<ArrayBuffer> => {
+  const line = new AbortController();
+  const hangUp = () => line.abort();
+  let stall = setTimeout(hangUp, DOWNLOAD_STALL_MILLISECONDS);
+  try {
+    const response = await fetch(url, { signal: line.signal });
+    if (!response.ok || !response.body) {
+      throw new Error(`Sound file ${url} answered ${response.status}.`);
+    }
+    const chunks: Uint8Array<ArrayBuffer>[] = [];
+    const reader = response.body.getReader();
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      chunks.push(part.value);
+      clearTimeout(stall);
+      stall = setTimeout(hangUp, DOWNLOAD_STALL_MILLISECONDS);
+    }
+    return await new Blob(chunks).arrayBuffer();
+  } finally {
+    clearTimeout(stall);
+  }
+};
 
 const browserEnvironment: AudioEnvironment = {
   createContext: () =>
     typeof window === 'undefined' || typeof window.AudioContext !== 'function'
       ? null
       : new window.AudioContext({ latencyHint: 'interactive' }),
-  fetchFile: async (url) => {
-    const response = await fetch(url, {
-      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MILLISECONDS),
-    });
-    if (!response.ok) throw new Error(`Sound file ${url} answered ${response.status}.`);
-    return response.arrayBuffer();
-  },
+  fetchFile,
 };
 
 /**

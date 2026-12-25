@@ -366,6 +366,20 @@ describe('RunShowcase', () => {
     );
   });
 
+  it('calls a run no record that another open tab has beaten since the pause', () => {
+    const { audio, save, showcase } = createShowcase();
+    showcase.beginRun(false);
+    showcase.saveRecord(1_000);
+    vi.spyOn(save, 'getSnapshot').mockReturnValue({ ...save.getSnapshot(), bestDistance: 5_000 });
+    const result = createPrototypeRunResultSnapshot(3_000);
+    showcase.endRun(result, 200, 195, true);
+    showcase.showResult(result, 0, true);
+    expect(latest(ResultPanel).show).toHaveBeenLastCalledWith(
+      expect.objectContaining({ newRecord: false, previousBest: 5_000 }),
+    );
+    expect(audio.play).not.toHaveBeenCalledWith('record');
+  });
+
   it('keeps a record that a pause has already saved a record until the run is over', () => {
     const { audio, save, showcase } = createShowcase();
     const effects = latest(RunEffects);

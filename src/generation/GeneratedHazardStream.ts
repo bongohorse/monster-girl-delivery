@@ -904,8 +904,9 @@ export const createGeneratedHazardStream = (
  * Unsafe speed increases retain the current applied speed. An accepted change or a larger horizon
  * pushes only the unscheduled cursor far enough to preserve the new minimum; existing positions and
  * timing snapshots stay immutable, while a smaller horizon keeps extra lead.
- * elapsedSeconds describes completed simulation time. A pre-step parameter-resolution pass
- * supplies zero elapsed time and disables scheduling; the post-step pass ages and fills once.
+ * elapsedSeconds describes completed simulation time. planGeneratedHazardMotion ages the stream and
+ * admits what comes due; a call without elapsed time only resolves parameters or, with scheduling,
+ * fills the space that a dragon blast has just made free.
  */
 export const advanceGeneratedHazardStream = (
   state: Readonly<GeneratedHazardStreamState>,
@@ -979,9 +980,16 @@ export const advanceGeneratedHazardStream = (
   }
 
   // A change may have waited for a late beam while the run passed the place where the next encounter
-  // was due. That encounter starts afresh ahead of the courier, never in view or behind her.
+  // was due, even if it was taken back meanwhile. That encounter starts afresh ahead of the courier,
+  // never in view or behind her.
+  const isOverdue =
+    policy !== null &&
+    !parametersDeferred &&
+    getAdmissionDistance(state.nextPatternStartDistance, state.schedulingWindow) <
+      state.runDistance;
   const startsAfresh =
     parametersApplied ||
+    isOverdue ||
     schedulingWindow.minimumReactionDistance > state.schedulingWindow.minimumReactionDistance;
   const adjustedNextPatternStartDistance = startsAfresh
     ? Math.max(

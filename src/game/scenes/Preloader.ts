@@ -87,6 +87,8 @@ export class Preloader extends Scene {
       this.offerRetry();
       return;
     }
+    // Hero and logo came only with this visit, so nobody has told the page yet that they can be seen.
+    if (!this.hero) this.reportPicture();
     this.rehearse();
     this.game.events.once(Core.Events.POST_RENDER, () => {
       for (const part of this.rehearsal ?? []) part.destroy();

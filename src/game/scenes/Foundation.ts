@@ -509,7 +509,7 @@ export class Foundation extends Scene {
         this.deathRetryState,
         simulationDeltaSeconds,
       );
-      // For the picture only: a rocket in the air flies on, a lit laser burns out, a zapper blinks on.
+      // For the picture only the world goes on: rockets fly, lasers burn out, zappers blink.
       const { flight, motion } = this.runState;
       const hazards = this.getActiveHazardSpawns();
       this.telegraphedHazardState = stepTelegraphedHazardSimulation(

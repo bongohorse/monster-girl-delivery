@@ -260,6 +260,20 @@ describe('loading scenes', () => {
     expect(offline.game.events.emit).toHaveBeenCalledExactlyOnceWith(PICTURE_SHOWN);
   });
 
+  it('reports its picture when hero and logo arrive only at the second attempt', () => {
+    const { finishLoading, game, preloader, start } = createPreloaderHarness(
+      1_040,
+      480,
+      1,
+      new Set(),
+    );
+    finishLoading();
+    expect(Reflect.get(preloader, 'retryText')).toBeUndefined();
+    for (const [, drawn] of game.events.once.mock.calls) drawn();
+    expect(game.events.emit).toHaveBeenCalledWith(PICTURE_SHOWN);
+    expect(start).toHaveBeenCalledWith('Foundation');
+  });
+
   it('offers the retry at once instead of waiting until every other file has failed, too', () => {
     const { load, preloader, texts } = createPreloaderHarness();
     preloader.preload();

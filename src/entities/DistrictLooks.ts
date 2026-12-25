@@ -215,7 +215,7 @@ const ROOFTOPS: DistrictLook = {
   buildings: {
     group: [1, 2],
     kinds: [
-      building('tank', 316, 207),
+      building('tank', 316, 182),
       building('greenhouse', 186, 380),
       building('birdhouse', 290, 159),
     ],

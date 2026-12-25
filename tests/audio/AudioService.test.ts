@@ -157,28 +157,30 @@ describe('AudioService', () => {
     expect(takeCues()).toHaveLength(1);
   });
 
-  it('gives up on a line that never answers', async () => {
+  it('gives up on a line that hangs, but never on one that is only slow', async () => {
     vi.useFakeTimers();
-    const signals: Array<AbortSignal | null | undefined> = [];
-    vi.stubGlobal('fetch', (_url: string, { signal }: RequestInit) => {
-      signals.push(signal);
-      return new Promise(() => undefined);
-    });
-    // A timeout signal runs on the clock of the browser, which the test replaces.
-    vi.spyOn(AbortSignal, 'timeout').mockImplementation((milliseconds) => {
-      const controller = new AbortController();
-      setTimeout(() => controller.abort(), milliseconds);
-      return controller.signal;
+    const lines: Array<{ body: ReadableStreamDefaultController<Uint8Array>; signal: AbortSignal }> =
+      [];
+    vi.stubGlobal('fetch', (_url: string, { signal }: { signal: AbortSignal }) => {
+      const stream = new ReadableStream<Uint8Array>({
+        start: (body) => void lines.push({ body, signal }),
+      });
+      return Promise.resolve(new Response(stream));
     });
     try {
       new AudioService().preload();
-      expect(signals.map((signal) => signal?.aborted)).toEqual([false, false, false]);
-      vi.advanceTimersByTime(120_000);
-      expect(signals.map((signal) => signal?.aborted)).toEqual([true, true, true]);
+      const [slow, ...hanging] = lines;
+      for (let seconds = 0; seconds < 120; seconds += 20) {
+        await vi.advanceTimersByTimeAsync(20_000);
+        slow?.body.enqueue(new Uint8Array(4));
+      }
+      expect(hanging.map(({ signal }) => signal.aborted)).toEqual([true, true]);
+      expect(slow?.signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(40_000);
+      expect(slow?.signal.aborted).toBe(true);
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();
-      vi.restoreAllMocks();
     }
   });
 

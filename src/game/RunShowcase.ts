@@ -277,7 +277,10 @@ export class RunShowcase {
 
   /** Keeps a best distance even if the app never comes back from a pause. */
   saveRecord(distance: number): void {
-    if (this.services.save.recordRunDistance(distance)) this.newRecord = true;
+    const { save } = this.services;
+    save.recordRunDistance(distance);
+    // Another open tab may have flown further since this run saved its record.
+    this.newRecord = distance > this.bestBeforeRun && distance >= save.getSnapshot().bestDistance;
   }
 
   endRun(
@@ -306,7 +309,9 @@ export class RunShowcase {
     this.placePicker.show('top');
     this.resultPanel.show({
       newRecord: this.newRecord,
-      previousBest: this.bestBeforeRun,
+      previousBest: this.newRecord
+        ? this.bestBeforeRun
+        : this.services.save.getSnapshot().bestDistance,
       result,
       retryReady,
       revealedDeliveries,
