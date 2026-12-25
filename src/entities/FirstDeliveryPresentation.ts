@@ -25,6 +25,7 @@ class CustomerStop {
   private readonly corners: ReadonlyArray<GameObjects.Image>;
   private readonly customer: GameObjects.Image;
   private readonly glow: GameObjects.Image;
+  private readonly images: ReadonlyArray<GameObjects.Image>;
   private readonly step: GameObjects.Image;
   private readonly wish: GameObjects.Image;
 
@@ -37,6 +38,7 @@ class CustomerStop {
     this.customer = addArt(scene, residentFrame(0, 'wave'), DELIVERY_DEPTH - 1);
     this.bubble = addArt(scene, 'bubble', DELIVERY_DEPTH - 1);
     this.wish = addArt(scene, 'parcel', DELIVERY_DEPTH);
+    this.images = [this.bubble, ...this.corners, this.customer, this.glow, this.step, this.wish];
     this.hide();
   }
 
@@ -83,15 +85,11 @@ class CustomerStop {
   }
 
   hide(): void {
-    for (const image of this.all()) image.setVisible(false);
+    for (const image of this.images) image.setVisible(false);
   }
 
   destroy(): void {
-    for (const image of this.all()) image.destroy();
-  }
-
-  private all(): ReadonlyArray<GameObjects.Image> {
-    return [this.bubble, ...this.corners, this.customer, this.glow, this.step, this.wish];
+    for (const image of this.images) image.destroy();
   }
 }
 

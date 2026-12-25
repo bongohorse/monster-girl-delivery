@@ -23,7 +23,6 @@ export interface RowPlacement {
   /** Part of the run that the row may cover, and where its plan begins. */
   readonly from: number;
   readonly origin: number;
-  readonly scaleAt: (rise: number) => number;
   readonly to: number;
 }
 
@@ -64,8 +63,7 @@ export class BuildingRowPresentation {
   ): void {
     for (const pool of this.pools) pool.begin();
     const middle = view.width / 2;
-    for (const { flipX, kind, size, tint, x } of buildings) {
-      const scale = place.scaleAt(kind.rise);
+    for (const { flipX, kind, scale, size, tint, x } of buildings) {
       const half = (kind.width * size) / 2;
       const reach = (middle + LARGEST_SHAKE + half) / scale;
       const lap = Math.max(0, Math.ceil((view.distance - reach - place.origin - x) / length));

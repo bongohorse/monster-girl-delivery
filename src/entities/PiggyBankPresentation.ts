@@ -66,6 +66,7 @@ export class PiggyBankPresentation {
   private readonly looseCoins: GameObjects.Image[] = [];
   private readonly superPig: SuperPigPresentation;
   private readonly wings: ReadonlyArray<GameObjects.Image>;
+  private shown = true;
 
   constructor(private readonly scene: Scene) {
     this.glow = addArt(scene, 'glow', BANK_DEPTH - 1).setTint(0xffd84a);
@@ -83,17 +84,13 @@ export class PiggyBankPresentation {
   render(frame: Readonly<PiggyBankFrame>): void {
     const { state } = frame;
     if (!state?.bank) {
-      this.hide();
+      if (this.shown) this.hide();
       return;
     }
+    this.shown = true;
     if (state.burst) this.hideBank();
     else this.renderBank(frame, state.bank);
     this.renderLooseCoins(frame);
-  }
-
-  hide(): void {
-    this.hideBank();
-    this.hideCoins();
   }
 
   destroy(): void {
@@ -108,6 +105,12 @@ export class PiggyBankPresentation {
     }
     this.superPig.destroy();
     this.looseCoins.length = 0;
+  }
+
+  private hide(): void {
+    this.shown = false;
+    this.hideBank();
+    this.hideCoins();
   }
 
   private hideCoins(): void {
