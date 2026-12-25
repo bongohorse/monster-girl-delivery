@@ -1,4 +1,5 @@
 import type { Scene } from 'phaser';
+import { LARGEST_SHAKE } from '../game/Stage';
 import { ART_UNIT, ArtPool, type District, districtAtlasKey, SCENERY_UNIT } from './GameArt';
 import type { StreetLights } from './StreetLights';
 import type { BuildingRow } from './StreetPlan';
@@ -65,7 +66,7 @@ export class BuildingRowPresentation {
     for (const { flipX, kind, size, tint, x } of buildings) {
       const scale = place.scaleAt(kind.rise);
       const half = (kind.width * size) / 2;
-      const reach = (middle + half) / scale;
+      const reach = (middle + LARGEST_SHAKE + half) / scale;
       const lap = Math.max(0, Math.ceil((view.distance - reach - place.origin - x) / length));
       const at = place.origin + x + lap * length;
       if (at > view.distance + reach) continue;

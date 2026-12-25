@@ -7,13 +7,14 @@ import {
   PAVEMENT_FRONT,
   STREET_BOTTOM,
   STREET_CAMERA,
+  STREET_MARGIN,
   WATER_HORIZON,
 } from '../../src/entities/StreetProjection';
 
 /** What a camera with these settings shows of a point on the ground, in units of the picture. */
 const project = (depth: number) => {
   const { fieldOfView, pitch, y, z } = STREET_CAMERA;
-  const height = PAVEMENT_BACK - STREET_BOTTOM;
+  const height = PAVEMENT_BACK - STREET_BOTTOM + STREET_MARGIN * 2;
   const focus = height / 2 / Math.tan((fieldOfView * Math.PI) / 360);
   const ahead = (z - depth) * Math.cos(pitch) - y * Math.sin(pitch);
   const up = -y * Math.cos(pitch) - (z - depth) * Math.sin(pitch);

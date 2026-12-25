@@ -1,4 +1,5 @@
 import type { GameObjects, Scene } from 'phaser';
+import { LARGEST_SHAKE } from '../game/Stage';
 import { GAME_TEXT } from '../ui/GameText';
 import { createGameText, UI_COLORS } from '../ui/GameTextStyle';
 import type { DragonMouth } from './DragonMountPresentation';
@@ -19,6 +20,15 @@ const FIRE_SPEED = 720;
 const FIRE_SPREAD = 8;
 /** Pack nozzle relative to the courier's position anchor. */
 const NOZZLE = { x: -20, y: 26 } as const;
+/** PROTOTYPE largest shift of the picture in logical units, sideways as well as up and down. */
+const SHAKES = {
+  blast: 11,
+  burn: 5,
+  death: 10,
+  jackpot: 13,
+  mountLost: 7,
+  superJackpot: LARGEST_SHAKE,
+} as const;
 /** The jet only stirs up the street while she flies this close to it. */
 const GROUND_EFFECT_HEIGHT = 150;
 
@@ -287,7 +297,7 @@ export class RunEffects {
       this.fireballs.explode(6, point.x, point.y);
       this.debris.explode(7, point.x, point.y);
     }
-    this.scene.cameras.main.shake(90, 0.003);
+    this.shake(90, SHAKES.burn);
   }
 
   /** Teaches the dragon once, in the free sky ahead of her. */
@@ -330,7 +340,7 @@ export class RunEffects {
     this.ring(x, y, 0xfff0a8, 9 * size, 420 * size, 0.55);
     this.ring(x, y, 0xffd84a, 4 * size);
     this.flare(x, y, 0xffd24a, 15 * size);
-    this.scene.cameras.main.shake(300 * size, 0.009 * size);
+    this.shake(300 * size, isSuper ? SHAKES.superJackpot : SHAKES.jackpot);
   }
 
   /** One of the giant coins; their number counts, so each one shows it. */
@@ -356,7 +366,7 @@ export class RunEffects {
       this.bursts.explode(12, point.x, point.y);
       this.debris.explode(8, point.x, point.y);
     }
-    this.scene.cameras.main.shake(260, 0.007);
+    this.shake(260, SHAKES.blast);
   }
 
   /** A flash that opens up and fades. */
@@ -381,7 +391,7 @@ export class RunEffects {
   mountLost(x: number, y: number): void {
     this.bursts.explode(38, x, y);
     this.ring(x, y, 0xffffff, 2.2);
-    this.scene.cameras.main.shake(180, 0.004);
+    this.shake(180, SHAKES.mountLost);
   }
 
   death(x: number, y: number): void {
@@ -389,7 +399,7 @@ export class RunEffects {
     this.bursts.explode(46, x, y);
     this.dustBursts.explode(16, x, y);
     this.ring(x, y, 0xffffff, 2.4);
-    this.scene.cameras.main.shake(320, 0.006);
+    this.shake(320, SHAKES.death);
     this.scene.cameras.main.flash(110, 255, 235, 220, false);
   }
 
@@ -439,6 +449,17 @@ export class RunEffects {
     const marks = [this.blaze, this.grazeMark, ...this.popups, ...this.rings];
     this.scene.tweens.killTweensOf(marks);
     for (const mark of marks) mark.destroy();
+  }
+
+  /** Shakes the picture by at most `units` in every direction, whatever the size of the screen. */
+  private shake(milliseconds: number, units: number): void {
+    const camera = this.scene.cameras.main;
+    const { height, shakeEffect, width, zoom } = camera;
+    // Phaser takes shares of the camera, which measures pixels, and applies the zoom on top.
+    const intensity = shakeEffect.intensity
+      .clone()
+      .set(units / (width * zoom), units / (height * zoom));
+    camera.shake(milliseconds, intensity);
   }
 
   private toggle(emitter: Emitter, active: boolean): void {

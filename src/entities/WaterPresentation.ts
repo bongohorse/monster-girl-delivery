@@ -84,7 +84,7 @@ void main ()
 `;
 
 export interface WaterView {
-  /** Bottom of the window. */
+  /** Bottom of the picture. */
   readonly bottom: number;
   /** Run distance in the middle of the screen, on the feet line. */
   readonly distance: number;
@@ -92,6 +92,8 @@ export interface WaterView {
   readonly edge: readonly [number, number, number, number];
   readonly feetY: number;
   readonly moon: Readonly<{ x: number; y: number }>;
+  /** Water beyond both sides of the screen, for a shaken picture. */
+  readonly overscan: number;
   readonly parallax: Readonly<{ far: number; mid: number }>;
   readonly seconds: number;
   readonly width: number;
@@ -178,7 +180,8 @@ export class WaterPresentation {
   }
 
   render(view: Readonly<WaterView>): void {
-    const { bottom, distance, edge, feetY, moon, parallax, seconds, width } = view;
+    const { bottom, distance, edge, feetY, moon, overscan, parallax, seconds, width } = view;
+    const fullWidth = width + overscan * 2;
     const top = feetY - WATER_HORIZON;
     const height = Math.max(1, bottom - top);
     const leftEdge = distance - width / 2;
@@ -193,7 +196,7 @@ export class WaterPresentation {
     };
     const [skyWidth, skyHeight] = measure(sky, 'far');
     const [shoreWidth, shoreHeight] = measure(shore, 'mid');
-    this.mirror.setPosition(0, top).setSize(width, height).setVisible(true);
+    this.mirror.setPosition(-overscan, top).setSize(fullWidth, height).setVisible(true);
     this.uniforms = {
       uBank: PAVEMENT_BACK,
       uEdge: edge,
@@ -205,7 +208,7 @@ export class WaterPresentation {
       uShoreMap: [(leftEdge * parallax.mid) % shoreWidth, shoreWidth, shoreHeight],
       uSky: 0,
       uSkyMap: [(leftEdge * parallax.far) % skyWidth, skyWidth, skyHeight],
-      uView: [0, width, height, WATER_HORIZON],
+      uView: [-overscan, fullWidth, height, WATER_HORIZON],
     };
   }
 

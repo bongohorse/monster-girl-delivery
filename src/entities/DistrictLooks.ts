@@ -10,6 +10,8 @@ export interface DistrictLook {
   /** Light on the pavement where no lamp reaches it. */
   readonly ambient: number;
   readonly buildings: RowPlan;
+  /** Leaves close the view upwards, so the frame continues them above a shaken picture. */
+  readonly canopy?: true;
   /** Solid extension of the picture on windows taller than the stage. */
   readonly frame: Readonly<{ ceiling: number; floor: number }>;
   /** Stands in front of the buildings, closer to the courier. */
@@ -111,6 +113,7 @@ const FOREST: DistrictLook = {
     open: [240, 760],
     sizes: [0.86, 1.08],
   },
+  canopy: true,
   frame: { ceiling: 0x123a2c, floor: 0x1c1626 },
   furniture: {
     group: [1, 2],

@@ -1,3 +1,5 @@
+import { LARGEST_SHAKE } from '../game/Stage';
+
 /**
  * The street seen from slightly above. The line her feet touch keeps the scale of the run; behind it
  * everything is drawn a little smaller and passes slower, in front of it larger and faster. All
@@ -21,9 +23,12 @@ const horizon = focus * Math.tan(pitch) + middle;
 /** Everything on the street shrinks towards this height above the feet line. */
 export const STREET_HORIZON = horizon;
 
-/** Camera for a picture that shows exactly the street, from its back edge to `STREET_BOTTOM`. */
+/** Shown beyond every edge of the street, for a shaken picture. */
+export const STREET_MARGIN = LARGEST_SHAKE + 1;
+/** Camera for a picture of the street from its back edge to `STREET_BOTTOM`, margins included. */
 export const STREET_CAMERA = Object.freeze({
-  fieldOfView: (2 * Math.atan((PAVEMENT_BACK - STREET_BOTTOM) / 2 / focus) * 180) / Math.PI,
+  fieldOfView:
+    (2 * Math.atan(((PAVEMENT_BACK - STREET_BOTTOM) / 2 + STREET_MARGIN) / focus) * 180) / Math.PI,
   pitch: -pitch,
   y: EYE.height,
   z: EYE.distance,

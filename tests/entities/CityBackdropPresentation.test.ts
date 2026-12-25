@@ -4,6 +4,7 @@ import { CityBackdropPresentation } from '../../src/entities/CityBackdropPresent
 import { DISTRICT_LOOKS } from '../../src/entities/DistrictLooks';
 import { resolveDistrictStretch } from '../../src/entities/DistrictPlan';
 import {
+  DISTRICTS,
   type District,
   type DistrictLayer,
   districtAtlasKey,
@@ -11,7 +12,7 @@ import {
   districtPavementKey,
 } from '../../src/entities/GameArt';
 import { StreetLights } from '../../src/entities/StreetLights';
-import { getStreetTop } from '../../src/game/Stage';
+import { getStreetTop, LARGEST_SHAKE } from '../../src/game/Stage';
 import { createDisplayScene } from '../support/DisplayObjectFake';
 
 const PHONE = new ViewportService(1_040, 480).getSnapshot();
@@ -65,6 +66,24 @@ describe('CityBackdropPresentation', () => {
     expect(pavement?.width).toBeGreaterThan(viewport.width);
     expect(things('oldtown').length).toBeGreaterThan(1);
     expect(things('oldtown').every(({ y }) => y < getStreetTop(viewport.height))).toBe(true);
+  });
+
+  it.each(DISTRICTS)('leaves no strip uncovered in the %s while the screen shakes', (district) => {
+    const { cover, objects, render, shown } = createBackdrop([district]);
+    render(1_000);
+    const { ground, layers } = DISTRICT_LOOKS[district];
+    for (const layer of layers) {
+      expect(cover(district, layer).left).toBeLessThanOrEqual(-LARGEST_SHAKE);
+      expect(cover(district, layer).right).toBeGreaterThanOrEqual(PHONE.width + LARGEST_SHAKE);
+    }
+    const [sky] = shown(districtLayerKey(district, 'far'));
+    expect(sky?.y).toBeLessThanOrEqual(-LARGEST_SHAKE);
+    const kind = ground === 'water' ? 'shader' : 'world3D';
+    const floor = objects.find((entry) => entry.kind === kind && entry.visible && entry.width > 1);
+    const { height = 0, width = 0, x = 0, y = 0 } = floor ?? {};
+    expect(x).toBeLessThanOrEqual(-LARGEST_SHAKE);
+    expect(x + width).toBeGreaterThanOrEqual(PHONE.width + LARGEST_SHAKE);
+    expect(y + height).toBeGreaterThanOrEqual(PHONE.height + LARGEST_SHAKE);
   });
 
   it('moves distant layers more slowly and jumps straight back for a retry', () => {

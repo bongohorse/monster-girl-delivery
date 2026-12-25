@@ -10,6 +10,11 @@ export const STAGE_MINIMUM_WIDTH = 1_000;
 export const CORRIDOR_HEIGHT = 390;
 /** Scenery always visible above the corridor. The rest of the stage height is street. */
 export const STAGE_HEADROOM = 26;
+/**
+ * The picture never shakes further than this. Everything that fills the screen reaches further
+ * beyond its edges, so a shake never uncovers the empty canvas.
+ */
+export const LARGEST_SHAKE = 15;
 /** Share of the extra height that a narrow window adds above the corridor. */
 const EXTRA_HEIGHT_ABOVE = 0.5;
 
