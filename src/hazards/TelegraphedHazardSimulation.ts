@@ -134,6 +134,18 @@ const createLaserCompatibilityLifecycle = (
   });
 };
 
+/**
+ * A frame ends a little after the distance at which an encounter was admitted. Its clock starts at
+ * the admission, so a beam or missile meets the same place of the run at every frame rate.
+ */
+const getSecondsSinceAdmission = (
+  { approachTiming }: Readonly<LogicalHazardSpawnInstance>,
+  runDistance: number,
+): number =>
+  approachTiming === undefined || approachTiming.scrollSpeed === 0
+    ? 0
+    : Math.max(0, runDistance - approachTiming.observedAtRunDistance) / approachTiming.scrollSpeed;
+
 const freezeInstance = (
   spawnIdentity: string,
   lifecycle: Readonly<TelegraphedHazardLifecycleState>,
@@ -209,12 +221,20 @@ export const stepTelegraphedHazardSimulation = (
     seenIdentities.add(spawnIdentity);
 
     const existing = existingByIdentity[spawnIdentity];
+    const secondsSinceAdmission = existing
+      ? 0
+      : getSecondsSinceAdmission(spawn, playerTarget.runDistance);
     const rawObservedTarget = getObservedTarget(spawn, playerTarget);
     const warningOriginTarget = existing?.warningOriginTarget ?? rawObservedTarget;
 
     if (isLaserHazardBehavior(spawn.behavior)) {
       const laserStep = stepTimedLaserLifecycle(
-        existing?.laserLifecycle ?? createTimedLaserLifecycleState(),
+        existing?.laserLifecycle ??
+          stepTimedLaserLifecycle(
+            createTimedLaserLifecycleState(),
+            secondsSinceAdmission,
+            spawn.behavior.lifecycle,
+          ).state,
         elapsedSeconds,
         spawn.behavior.lifecycle,
       );
@@ -249,7 +269,13 @@ export const stepTelegraphedHazardSimulation = (
           getLifecycleTarget(spawn, trackingOriginTarget, delta, resolvePlayerTargetAtDelta(delta))
       : undefined;
     const lifecycleStep = stepTelegraphedHazardLifecycle(
-      existing?.lifecycle ?? createTelegraphedHazardLifecycle(warningOriginTarget),
+      existing?.lifecycle ??
+        stepTelegraphedHazardLifecycle(
+          createTelegraphedHazardLifecycle(warningOriginTarget),
+          secondsSinceAdmission,
+          warningOriginTarget,
+          spawn.behavior.lifecycle,
+        ).state,
       elapsedSeconds,
       observedTarget,
       spawn.behavior.lifecycle,

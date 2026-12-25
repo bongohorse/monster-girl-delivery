@@ -601,6 +601,7 @@ export class Foundation extends Scene {
         hazardStreamContext,
         requestedRunMotion,
         simulationDeltaSeconds,
+        this.directorAutoHazardsEnabled,
       );
       let plannedStream = motionPlan.stream;
       let enteredDead = false;
@@ -750,8 +751,8 @@ export class Foundation extends Scene {
       }
 
       if (!enteredDead) {
-        // The planner already aged policy/readability through the completed frame without admitting
-        // encounters. Adopt that state, then perform one real end-of-frame scheduling commit at t=0.
+        // The planner already aged the stream through the completed frame and admitted what came due
+        // on the way. Adopt that state; the commit at t=0 fills what a blast has just made free.
         const generatedBeforeCommit = this.hazardStream.spawns;
         this.hazardStream = plannedStream;
         this.hazardStream = advanceGeneratedHazardStream(
