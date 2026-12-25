@@ -974,7 +974,6 @@ export class Foundation extends Scene {
     return {
       playerRunDistance: this.runState.motion.distance,
       playerScreenX: getPrototypePlayerX(viewport),
-      viewportLeft: 0,
       viewportRight: viewport.width,
     };
   }

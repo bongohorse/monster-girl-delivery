@@ -1,3 +1,4 @@
+import { assertPositiveFinite } from '../config/NumberChecks';
 import {
   createHazardBehavior,
   type HazardBehavior,
@@ -64,12 +65,6 @@ export interface HazardPatternDefinition
 const assertNonEmptyId = (id: string, name: string): void => {
   if (id.trim().length === 0) {
     throw new TypeError(`${name} must not be empty.`);
-  }
-};
-
-const assertValidRunLength = (runLength: number): void => {
-  if (!Number.isFinite(runLength) || runLength <= 0) {
-    throw new RangeError('Pattern runLength must be a positive finite number.');
   }
 };
 
@@ -160,7 +155,7 @@ export const createHazardPattern = (
   definition: Readonly<HazardPatternDefinition>,
 ): Readonly<HazardPattern> => {
   assertNonEmptyId(definition.id, 'Pattern id');
-  assertValidRunLength(definition.runLength);
+  assertPositiveFinite(definition.runLength, 'Pattern runLength');
 
   if (definition.entries.length === 0) {
     throw new RangeError('Pattern must contain at least one hazard entry.');

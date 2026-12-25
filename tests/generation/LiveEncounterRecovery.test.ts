@@ -11,10 +11,7 @@ import {
   planGeneratedHazardMotion,
 } from '../../src/generation/GeneratedHazardStream';
 import { createHazardPattern } from '../../src/generation/HazardPattern';
-import {
-  PROTOTYPE_TIMED_PULSE_PATTERN,
-  PROTOTYPE_ZAPPER_PATTERN,
-} from '../support/HazardPatternSamples';
+import { PROTOTYPE_LASER_PATTERN, PROTOTYPE_ZAPPER_PATTERN } from '../support/HazardPatternSamples';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 import {
   createSteadyPolicyConfig,
@@ -113,14 +110,14 @@ describe('live stream recovery regressions', () => {
   });
 
   it('resumes after readability expiry with a fresh minimum reaction horizon', () => {
-    const pulse = createHazardPattern({
-      ...PROTOTYPE_TIMED_PULSE_PATTERN,
+    const openingLaser = createHazardPattern({
+      ...PROTOTYPE_LASER_PATTERN,
       profile: {
-        ...PROTOTYPE_TIMED_PULSE_PATTERN.profile,
+        ...PROTOTYPE_LASER_PATTERN.profile,
         minimumTierIndex: 0,
       },
     });
-    const context = contextFor([pulse]);
+    const context = contextFor([openingLaser]);
     let state = createGeneratedHazardStream('readability-recovery', context, MOTION);
     expect(state.scheduledPatternCount).toBe(1);
     let blocked = false;

@@ -159,7 +159,7 @@ const readThreats = ({
       const lifecycle = getTelegraphedHazardLifecycle(telegraphed, hazard);
       const target = lifecycle?.lockedTarget;
       const { lifecycle: timing, missile } = hazard.behavior;
-      if (!target || !missile || lifecycle.phase === 'expired') return [];
+      if (!target || lifecycle.phase === 'expired') return [];
       const halfHeight = hazard.behavior.strikeHeight / 2;
       // Where the run will be when the incoming missile crosses the courier.
       const flightSeconds = (viewAhead + missile.offscreenPadding) / missile.travelSpeed;
@@ -366,7 +366,6 @@ export const runLiveBot = (
     const layout = {
       playerRunDistance: state.motion.distance,
       playerScreenX,
-      viewportLeft: 0,
       viewportRight: viewport.width,
     };
     const riding = state.mount?.riding ?? false;

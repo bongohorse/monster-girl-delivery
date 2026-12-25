@@ -61,7 +61,6 @@ export const getFlyingMissileHitbox = (
     {
       playerRunDistance: runDistance,
       playerScreenX: courierX,
-      viewportLeft: 0,
       viewportRight: width,
     },
     getPrototypeMissileLaunchRelativeLeft(telegraphed, hazard),

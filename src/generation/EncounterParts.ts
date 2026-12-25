@@ -138,7 +138,7 @@ export const missile = (id: string, delaySeconds = 0): HazardPatternEntryDefinit
     minimumTargetY: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.ceilingY,
     maximumTargetY: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.floorY,
     strikeHeight: 44,
-    missile: { launchSide: 'right', offscreenPadding: 48, trackingSpeed: 200, travelSpeed: 1_150 },
+    missile: { offscreenPadding: 48, trackingSpeed: 200, travelSpeed: 1_150 },
   },
   id,
   type: 'placeholder-barrier',

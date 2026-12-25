@@ -121,7 +121,6 @@ const resolveHazardBox = (
   const layout = {
     playerRunDistance: motion.distance,
     playerScreenX: getPrototypePlayerX(viewport),
-    viewportLeft: 0,
     viewportRight: viewport.width,
   };
   if (isPrototypeLaserHazard(spawn)) {

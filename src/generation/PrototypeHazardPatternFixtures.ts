@@ -34,7 +34,6 @@ export const PROTOTYPE_MISSILE_PATTERN = createHazardPattern({
         maximumTargetY: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.floorY,
         strikeHeight: 48,
         missile: {
-          launchSide: 'right',
           offscreenPadding: 48,
           trackingSpeed: 120,
           travelSpeed: 700,

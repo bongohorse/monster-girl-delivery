@@ -1,4 +1,4 @@
-import { getHazardSweptHitbox, isPlayerSeekingHazard } from '../hazards/HazardArchetype';
+import { getHazardSweptHitbox, isTargetLockStrikeHazardBehavior } from '../hazards/HazardArchetype';
 import type { LogicalHitbox } from '../systems/HazardCollision';
 import {
   type CollectiblePathValidationIssue,
@@ -109,7 +109,10 @@ export const getSafeVerticalCorridors = (
   return Object.freeze(corridors);
 };
 
-/** What closes part of the playable height, with all the room it sweeps. A missile seeks its target. */
+/**
+ * What closes part of the playable height, with all the room it sweeps. A missile commits to one
+ * height only when it locks, so the heights it might take are no wall: warning and lock keep it fair.
+ */
 export const getPatternWalls = (
   pattern: Readonly<HazardPattern>,
   constraints: Readonly<PatternValidationConstraints>,
@@ -117,7 +120,7 @@ export const getPatternWalls = (
   Readonly<{ entry: Readonly<HazardPatternEntry>; swept: Readonly<LogicalHitbox> }>
 > =>
   pattern.entries
-    .filter((entry) => !isPlayerSeekingHazard(entry))
+    .filter(({ behavior }) => !isTargetLockStrikeHazardBehavior(behavior))
     .map((entry) => ({ entry, swept: getHazardSweptHitbox(entry) }))
     .filter(
       ({ swept }) =>

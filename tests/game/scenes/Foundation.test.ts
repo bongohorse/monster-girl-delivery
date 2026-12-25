@@ -17,6 +17,7 @@ import {
 import type { HazardPattern } from '../../../src/generation/HazardPattern';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../../src/generation/LiveEncounterPolicy';
 import { LIVE_PROTECTED_INTERVALS } from '../../../src/generation/LiveProtectedIntervals';
+import { PROTOTYPE_MISSILE_PATTERN } from '../../../src/generation/PrototypeHazardPatternFixtures';
 import * as TelegraphedHazardSimulation from '../../../src/hazards/TelegraphedHazardSimulation';
 import {
   createTelegraphedHazardSimulationState,
@@ -34,9 +35,8 @@ import {
   scheduleHazard,
 } from '../../support/FoundationHarness';
 import {
+  PROTOTYPE_LASER_PATTERN,
   PROTOTYPE_LINE_PATTERN,
-  PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
-  PROTOTYPE_TIMED_PULSE_PATTERN,
   PROTOTYPE_ZAPPER_PATTERN,
 } from '../../support/HazardPatternSamples';
 import { createTestStreamContext } from '../../support/TestStreamContext';
@@ -160,7 +160,7 @@ describe('Foundation scene gameplay orchestration', () => {
     const harness = createFoundation();
     const { foundation, services, write } = harness;
     const context = Object.freeze({
-      ...createStreamContext(harness, [PROTOTYPE_TIMED_PULSE_PATTERN]),
+      ...createStreamContext(harness, [PROTOTYPE_LASER_PATTERN]),
       baseFlightTuning: services.flightTuning.getSnapshot(),
       protectedIntervals: LIVE_PROTECTED_INTERVALS,
     });
@@ -593,12 +593,12 @@ describe('Foundation scene gameplay orchestration', () => {
   it('samples the exact warning-to-lock target and preserves locked/active hazards across resize', () => {
     const harness = createFoundation();
     const { foundation, run, scene, stream, telegraphs, write } = harness;
-    const spawn = harness.place(PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN, 1_000, 100);
+    const spawn = harness.place(PROTOTYPE_MISSILE_PATTERN, 1_000, 100);
     // Ahead of the courier, so the stream keeps it.
     write('hazardStream', { ...stream(), spawns: [spawn] });
-    // The warning lasts 1.40 seconds, so the lock comes 0.02 seconds into the next frame.
-    const warningSeconds = 1.38;
-    const boundarySeconds = 1.4 - warningSeconds;
+    // The warning lasts 2.20 seconds, so the lock comes 0.02 seconds into the next frame.
+    const warningSeconds = 2.18;
+    const boundarySeconds = 2.2 - warningSeconds;
     write(
       'telegraphedHazardState',
       stepTelegraphedHazardSimulation(
@@ -637,7 +637,7 @@ describe('Foundation scene gameplay orchestration', () => {
 
     for (const phase of ['lock', 'active']) {
       if (phase === 'active') {
-        for (let frame = 0; frame < 8; frame += 1) foundation.update(0, 50);
+        for (let frame = 0; frame < 16; frame += 1) foundation.update(0, 50);
       }
       expect(lifecycle()?.phase).toBe(phase);
       expect(lifecycle()?.lockedTarget).toEqual(lockedTarget);

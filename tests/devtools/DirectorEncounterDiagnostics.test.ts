@@ -18,7 +18,7 @@ import {
 } from '../../src/generation/LiveEncounterPolicy';
 import { createTelegraphedHazardSimulationState } from '../../src/hazards/TelegraphedHazardSimulation';
 import { InputService } from '../../src/input/InputService';
-import { PROTOTYPE_TIMED_PULSE_PATTERN } from '../support/HazardPatternSamples';
+import { PROTOTYPE_LASER_PATTERN } from '../support/HazardPatternSamples';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 import { createTestStreamContext } from '../support/TestStreamContext';
 
@@ -181,16 +181,16 @@ describe('authoritative encounter diagnostics', () => {
     const diagnostics = new DirectorEncounterDiagnostics();
     // A little faster than the opening, and short enough that the next request meets the warning.
     const faster = { baseScrollSpeed: 350 };
-    const pulse = createHazardPattern({
-      ...PROTOTYPE_TIMED_PULSE_PATTERN,
-      runLength: PROTOTYPE_TIMED_PULSE_PATTERN.runLength / getEncounterStretch(350),
+    const shortLaser = createHazardPattern({
+      ...PROTOTYPE_LASER_PATTERN,
+      runLength: PROTOTYPE_LASER_PATTERN.runLength / getEncounterStretch(350),
       profile: {
-        ...PROTOTYPE_TIMED_PULSE_PATTERN.profile,
+        ...PROTOTYPE_LASER_PATTERN.profile,
         minimumTierIndex: 0,
         pressureCost: 2,
       },
     });
-    const context = createTestStreamContext([pulse], {
+    const context = createTestStreamContext([shortLaser], {
       policy,
       observeEncounter: diagnostics.observe,
     });

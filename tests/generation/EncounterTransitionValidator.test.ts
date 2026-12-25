@@ -12,7 +12,7 @@ import {
 } from '../../src/generation/PatternValidator';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
 import {
-  PROTOTYPE_TIMED_PULSE_PATTERN,
+  PROTOTYPE_LASER_PATTERN,
   PROTOTYPE_VERTICAL_PATROL_PATTERN,
 } from '../support/HazardPatternSamples';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
@@ -172,7 +172,7 @@ describe('encounter transition validation', () => {
       createContext({ positionY: 280, velocityY: 0 }),
     );
     const timed = validateEncounterTransition(
-      PROTOTYPE_TIMED_PULSE_PATTERN,
+      PROTOTYPE_LASER_PATTERN,
       1_500,
       PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
       createContext({ positionY: 195, velocityY: 0 }),
@@ -189,12 +189,12 @@ describe('encounter transition validation', () => {
     ).toContainEqual({ top: 243, bottom: 342 });
     expect(
       getSafeVerticalCorridors(
-        PROTOTYPE_TIMED_PULSE_PATTERN.entries,
+        PROTOTYPE_LASER_PATTERN.entries,
         PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
       ),
     ).toEqual([
-      { top: 48, bottom: 155 },
-      { top: 219, bottom: 342 },
+      { top: 48, bottom: 183 },
+      { top: 207, bottom: 342 },
     ]);
   });
 

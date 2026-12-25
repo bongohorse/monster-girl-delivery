@@ -1,4 +1,5 @@
 import { createHazardPattern } from '../../src/generation/HazardPattern';
+import { PROTOTYPE_MISSILE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createPrototypeLaserBehavior } from '../../src/hazards/PrototypeLaserHazard';
 import {
   createPrototypeZapperBehavior,
@@ -101,69 +102,19 @@ export const PROTOTYPE_VERTICAL_PATROL_PATTERN = createHazardPattern({
   ],
 });
 
-/** A one-shot pulse with a warning. */
-export const PROTOTYPE_TIMED_PULSE_PATTERN = createHazardPattern({
-  id: 'prototype-timed-pulse',
+/** One beam across the whole screen. */
+export const PROTOTYPE_LASER_PATTERN = createHazardPattern({
+  id: 'prototype-laser',
   runLength: 600,
   profile: {
     minimumTierIndex: 1,
     pacingIntensities: ['low', 'medium', 'high'],
     pressureCost: 1,
     readabilityCost: 3,
-    varietyFamilyId: 'timed-pulse',
+    varietyFamilyId: 'laser',
   },
   entries: [
-    {
-      ...barrier('timed-pulse-1', 120, 184, 155, 219),
-      behavior: {
-        archetype: 'timed',
-        kind: 'pulse',
-        lifecycle: {
-          durations: { warningSeconds: 1.6, lockSeconds: 0.25, activeSeconds: 0.9 },
-          warningGeometry: { leftOffset: -42, rightOffset: 42, topOffset: -42, bottomOffset: 42 },
-        },
-      },
-    },
-  ],
-});
-
-/** One beam across the whole screen. */
-export const PROTOTYPE_LASER_PATTERN = createHazardPattern({
-  ...PROTOTYPE_TIMED_PULSE_PATTERN,
-  entries: [
-    {
-      ...barrier('timed-pulse-1', 120, 184, 183, 207),
-      behavior: createPrototypeLaserBehavior(),
-    },
-  ],
-});
-
-/** A strike at the height where the courier was when it locked, without a flying missile. */
-export const PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN = createHazardPattern({
-  id: 'prototype-target-lock-strike',
-  runLength: 600,
-  profile: {
-    minimumTierIndex: 1,
-    pacingIntensities: ['low', 'medium', 'high'],
-    pressureCost: 2,
-    readabilityCost: 3,
-    varietyFamilyId: 'target-lock-strike',
-  },
-  entries: [
-    {
-      ...barrier('target-lock-strike-1', 120, 184, 171, 219),
-      behavior: {
-        archetype: 'reactive',
-        kind: 'target-lock-strike',
-        lifecycle: {
-          durations: { warningSeconds: 1.4, lockSeconds: 0.4, activeSeconds: 1 },
-          warningGeometry: { leftOffset: -44, rightOffset: 44, topOffset: -34, bottomOffset: 34 },
-        },
-        minimumTargetY: 72,
-        maximumTargetY: 222,
-        strikeHeight: 48,
-      },
-    },
+    { ...barrier('laser-1', 120, 184, 183, 207), behavior: createPrototypeLaserBehavior() },
   ],
 });
 
@@ -229,6 +180,6 @@ export const PROTOTYPE_HAZARD_PATTERN_FIXTURES = Object.freeze([
 export const PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES = Object.freeze([
   ...PROTOTYPE_HAZARD_PATTERN_FIXTURES,
   PROTOTYPE_VERTICAL_PATROL_PATTERN,
-  PROTOTYPE_TIMED_PULSE_PATTERN,
-  PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
+  PROTOTYPE_LASER_PATTERN,
+  PROTOTYPE_MISSILE_PATTERN,
 ]);

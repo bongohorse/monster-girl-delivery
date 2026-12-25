@@ -1,19 +1,17 @@
+import { assertNonNegativeFinite } from '../config/NumberChecks';
 import { getSecondsSinceAdmission } from '../generation/HazardApproachTiming';
 import {
   getLogicalHazardSpawnIdentity,
   type LogicalHazardSpawnInstance,
 } from '../generation/PatternSpawnScheduler';
 import {
+  clampToTargetBand,
   isLaserHazardBehavior,
-  isTargetLockStrikeHazardBehavior,
   isTelegraphedHazardBehavior,
-  resolveTargetLockStrikeHitbox,
+  type TargetLockStrikeHazardBehavior,
 } from './HazardArchetype';
 import { resolvePrototypeLaserHitbox } from './PrototypeLaserHazard';
 import {
-  getPrototypeMissileRelativeVelocityX,
-  isPrototypeMissileBehavior,
-  type PrototypeMissileBehavior,
   type PrototypeMissileHorizontalLayout,
   resolvePrototypeMissileLaunchRelativeLeft,
   resolvePrototypeMissileTrackingTarget,
@@ -69,18 +67,12 @@ const createFixedHazardTarget = (
   });
 
 const getObservedTarget = (
-  spawn: Readonly<LogicalHazardSpawnInstance>,
-  playerTarget: Readonly<TelegraphedHazardTarget>,
-): Readonly<TelegraphedHazardTarget> => {
-  if (!isTargetLockStrikeHazardBehavior(spawn.behavior)) {
-    return createFixedHazardTarget(spawn);
-  }
-  const targetHitbox = resolveTargetLockStrikeHitbox(spawn, playerTarget.positionY);
-  return {
-    positionY: (targetHitbox.top + targetHitbox.bottom) / 2,
-    runDistance: playerTarget.runDistance,
-  };
-};
+  behavior: Readonly<TargetLockStrikeHazardBehavior>,
+  { positionY, runDistance }: Readonly<TelegraphedHazardTarget>,
+): Readonly<TelegraphedHazardTarget> => ({
+  positionY: clampToTargetBand(behavior, positionY),
+  runDistance,
+});
 
 const createLaserCompatibilityLifecycle = (
   laserLifecycle: Readonly<TimedLaserLifecycleState>,
@@ -103,8 +95,8 @@ const createLaserCompatibilityLifecycle = (
 
 /**
  * Synchronizes all lifecycle-owned hazards to the generated spawn window. The M5 Laser uses its own
- * five-phase lifecycle inside this existing retention authority; Missile/pulse behavior keeps the
- * established telegraphed lifecycle. All timing advances only from normalized simulation delta.
+ * five-phase lifecycle inside this existing retention authority; a Missile keeps the established
+ * telegraphed lifecycle. All timing advances only from normalized simulation delta.
  */
 export const stepTelegraphedHazardSimulation = (
   state: Readonly<TelegraphedHazardSimulationState>,
@@ -114,9 +106,7 @@ export const stepTelegraphedHazardSimulation = (
   resolvePlayerTargetAtDelta?: TelegraphedHazardTargetResolver,
   missileLayout?: Readonly<PrototypeMissileHorizontalLayout>,
 ): Readonly<TelegraphedHazardSimulationState> => {
-  if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
-    throw new RangeError('Telegraphed hazard elapsedSeconds must be non-negative and finite.');
-  }
+  assertNonNegativeFinite(elapsedSeconds, 'Telegraphed hazard elapsedSeconds');
 
   const instances: Array<Readonly<TelegraphedHazardLifecycleInstance>> = [];
   let changed = false;
@@ -166,15 +156,15 @@ export const stepTelegraphedHazardSimulation = (
     }
 
     const trackingOriginTarget =
-      existing?.lifecycle.latestObservedTarget ?? getObservedTarget(spawn, playerTarget);
+      existing?.lifecycle.latestObservedTarget ?? getObservedTarget(behavior, playerTarget);
     const trackTarget = (
       target: Readonly<TelegraphedHazardTarget>,
       deltaSeconds: number,
     ): Readonly<TelegraphedHazardTarget> =>
       resolvePrototypeMissileTrackingTarget(
-        spawn,
+        behavior.missile,
         trackingOriginTarget,
-        getObservedTarget(spawn, target),
+        getObservedTarget(behavior, target),
         deltaSeconds,
       );
     const { activeInterval, state: lifecycle } = stepTelegraphedHazardLifecycle(
@@ -203,11 +193,8 @@ export const stepTelegraphedHazardSimulation = (
       lifecycle,
       missileLaunchRelativeLeft:
         existing?.missileLaunchRelativeLeft ??
-        (lifecycle.phase === 'active' &&
-        missileLayout &&
-        isTargetLockStrikeHazardBehavior(behavior) &&
-        isPrototypeMissileBehavior(behavior)
-          ? resolvePrototypeMissileLaunchRelativeLeft(spawn.hitbox, behavior.missile, missileLayout)
+        (lifecycle.phase === 'active' && missileLayout
+          ? resolvePrototypeMissileLaunchRelativeLeft(behavior.missile, missileLayout)
           : null),
       spawnIdentity,
     });
@@ -222,7 +209,7 @@ export const stepTelegraphedHazardSimulation = (
  * linear path backward to t=0, then the Active interval clips lethality until the true launch time.
  */
 const getMissileTrajectoryElapsedAtStepStart = (
-  behavior: Readonly<PrototypeMissileBehavior>,
+  behavior: Readonly<TargetLockStrikeHazardBehavior>,
   lifecycle: Readonly<TelegraphedHazardLifecycleState>,
   { endSeconds, endsPhase }: Readonly<LethalInterval>,
 ): number =>
@@ -237,7 +224,7 @@ const getMissileTrajectoryElapsedAtStepStart = (
 export const getCollisionHazardsForTelegraphedSimulation = (
   state: Readonly<TelegraphedHazardSimulationState>,
   spawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>,
-  missileContext?: Readonly<PrototypeMissileCollisionContext>,
+  missileContext: Readonly<PrototypeMissileCollisionContext>,
 ): ReadonlyArray<Readonly<LogicalHazardSpawnInstance>> => {
   const collisionHazards: Array<Readonly<LogicalHazardSpawnInstance>> = [];
 
@@ -254,37 +241,23 @@ export const getCollisionHazardsForTelegraphedSimulation = (
     }
 
     const { activeInterval, lifecycle, missileLaunchRelativeLeft } = instance;
-    let { hitbox } = spawn;
-    let horizontalVelocity: number | undefined;
-    if (isLaserHazardBehavior(behavior)) {
-      if (!missileContext) {
-        continue;
-      }
-      hitbox = resolvePrototypeLaserHitbox(spawn.hitbox, behavior, missileContext);
-      horizontalVelocity = missileContext.scrollSpeed;
-    } else if (isTargetLockStrikeHazardBehavior(behavior)) {
-      const target = lifecycle.lockedTarget ?? lifecycle.latestObservedTarget;
-      if (isPrototypeMissileBehavior(behavior) && missileContext) {
-        hitbox = resolvePrototypeMissileTravelHitbox(
-          spawn,
-          target,
-          getMissileTrajectoryElapsedAtStepStart(behavior, lifecycle, activeInterval),
-          missileContext,
-          missileLaunchRelativeLeft,
-        );
-        horizontalVelocity =
-          missileContext.scrollSpeed + getPrototypeMissileRelativeVelocityX(behavior);
-      } else {
-        hitbox = resolveTargetLockStrikeHitbox(spawn, target.positionY);
-      }
-    }
-
+    const isLaser = isLaserHazardBehavior(behavior);
     collisionHazards.push({
       ...spawn,
       collisionEndsAtIntervalEnd: activeInterval.endsPhase,
       collisionInterval: activeInterval,
-      hitbox,
-      horizontalVelocity,
+      hitbox: isLaser
+        ? resolvePrototypeLaserHitbox(spawn.hitbox, behavior, missileContext)
+        : resolvePrototypeMissileTravelHitbox(
+            spawn,
+            lifecycle.lockedTarget ?? lifecycle.latestObservedTarget,
+            getMissileTrajectoryElapsedAtStepStart(behavior, lifecycle, activeInterval),
+            missileContext,
+            missileLaunchRelativeLeft,
+          ),
+      horizontalVelocity: isLaser
+        ? missileContext.scrollSpeed
+        : missileContext.scrollSpeed - behavior.missile.travelSpeed,
     });
   }
 

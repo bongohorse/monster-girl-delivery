@@ -1,4 +1,5 @@
 import type { FlightTuningValues } from '../config/FlightTuningConfig';
+import { assertNonNegativeFinite } from '../config/NumberChecks';
 import type { RunMotionValues } from '../config/RunMotionConfig';
 import { scaleFlightTuningForDifficulty } from '../difficulty/DifficultySystem';
 import { BEHIND_COURIER_DISTANCE } from '../game/PrototypeFlightLayout';
@@ -133,12 +134,6 @@ const flightTuningChanged = (
     state.flightTuning.maxFallVelocity !== expected.maxFallVelocity ||
     state.flightTuning.maxRiseVelocity !== expected.maxRiseVelocity
   );
-};
-
-const assertValidRunDistance = (runDistance: number): void => {
-  if (!Number.isFinite(runDistance) || runDistance < 0) {
-    throw new RangeError('Hazard stream runDistance must be a non-negative finite number.');
-  }
 };
 
 /**
@@ -526,13 +521,10 @@ export const advanceGeneratedHazardStream = (
   elapsedSeconds = 0,
   scheduleEncounters = true,
 ): Readonly<GeneratedHazardStreamState> => {
-  assertValidRunDistance(runDistance);
-
+  assertNonNegativeFinite(runDistance, 'Hazard stream runDistance');
+  assertNonNegativeFinite(elapsedSeconds, 'Hazard stream elapsedSeconds');
   if (runDistance < state.runDistance) {
     throw new RangeError('Hazard stream runDistance cannot move backward; create a restart state.');
-  }
-  if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
-    throw new RangeError('Hazard stream elapsedSeconds must be non-negative and finite.');
   }
   let policy = stepLiveEncounterPolicyState(
     state.policy,
@@ -680,9 +672,7 @@ export const planGeneratedHazardMotion = (
   elapsedSeconds: number,
   scheduleEncounters = true,
 ): Readonly<GeneratedHazardMotionPlan> => {
-  if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
-    throw new RangeError('Generated hazard motion elapsedSeconds must be non-negative and finite.');
-  }
+  assertNonNegativeFinite(elapsedSeconds, 'Generated hazard motion elapsedSeconds');
 
   // Aging the stream to a segment boundary is internal. Only real admissions may reach the observer.
   const planningContext = context.observeEncounter

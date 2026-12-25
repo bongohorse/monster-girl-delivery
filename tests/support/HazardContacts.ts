@@ -1,7 +1,6 @@
 import type { LogicalHazardSpawnInstance } from '../../src/generation/PatternSpawnScheduler';
 import {
   isTargetLockStrikeHazardBehavior,
-  resolveTargetLockStrikeHitbox,
   type ZapperRotationMotion,
 } from '../../src/hazards/HazardArchetype';
 import {
@@ -87,25 +86,23 @@ export const isTouchingHazardNow = (
     { ...hazard, collisionInterval: undefined },
   );
 
-/** The pulses, strikes and missiles that are lethal at the end of the last step, where they are. */
+/** The missiles that are lethal at the end of the last step, where they are. */
 export const getLethalHazardsForTelegraphedSimulation = (
   state: Readonly<TelegraphedHazardSimulationState>,
   spawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>,
-  missileLayout?: Readonly<PrototypeMissileHorizontalLayout>,
+  missileLayout: Readonly<PrototypeMissileHorizontalLayout>,
 ): ReadonlyArray<Readonly<LogicalHazardSpawnInstance>> =>
   spawns.flatMap((spawn) => {
     const lifecycle = getTelegraphedHazardLifecycle(state, spawn);
-    if (lifecycle?.phase !== 'active') return [];
-    if (!isTargetLockStrikeHazardBehavior(spawn.behavior)) return [spawn];
-    const target = lifecycle.lockedTarget ?? lifecycle.latestObservedTarget;
-    const hitbox = missileLayout
-      ? resolvePrototypeMissileTravelHitbox(
-          spawn,
-          target,
-          lifecycle.elapsedPhaseSeconds,
-          missileLayout,
-          getPrototypeMissileLaunchRelativeLeft(state, spawn),
-        )
-      : resolveTargetLockStrikeHitbox(spawn, target.positionY);
+    if (lifecycle?.phase !== 'active' || !isTargetLockStrikeHazardBehavior(spawn.behavior)) {
+      return [];
+    }
+    const hitbox = resolvePrototypeMissileTravelHitbox(
+      spawn,
+      lifecycle.lockedTarget ?? lifecycle.latestObservedTarget,
+      lifecycle.elapsedPhaseSeconds,
+      missileLayout,
+      getPrototypeMissileLaunchRelativeLeft(state, spawn),
+    );
     return [{ ...spawn, hitbox }];
   });

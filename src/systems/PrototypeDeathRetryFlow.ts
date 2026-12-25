@@ -1,3 +1,4 @@
+import { assertNonNegativeFinite } from '../config/NumberChecks';
 import type { PrototypeRunResultSnapshot } from './PrototypeRunResult';
 
 /** PROTOTYPE aftermath before retry is accepted: she slides to a halt, then the card has counted. */
@@ -35,9 +36,7 @@ export const stepPrototypeDeathRetryState = (
   state: Readonly<PrototypeDeathRetryState>,
   elapsedSeconds: number,
 ): Readonly<PrototypeDeathRetryState> => {
-  if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
-    throw new RangeError('Death/retry elapsedSeconds must be non-negative and finite.');
-  }
+  assertNonNegativeFinite(elapsedSeconds, 'Death/retry elapsedSeconds');
 
   if (state.phase !== 'fail-state' || elapsedSeconds === 0) {
     return state;

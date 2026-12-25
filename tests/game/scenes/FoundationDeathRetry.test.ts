@@ -22,7 +22,6 @@ import {
 import {
   PROTOTYPE_LASER_PATTERN,
   PROTOTYPE_LINE_PATTERN,
-  PROTOTYPE_TIMED_PULSE_PATTERN,
   PROTOTYPE_TIMED_ZAPPER_PATTERN,
 } from '../../support/HazardPatternSamples';
 
@@ -219,30 +218,30 @@ describe('Foundation M5 death-to-retry flow', () => {
     const { foundation, place, services, stream, telegraphs, write } = harness;
     stubSeed(0x7654_3210);
     const wall = place(PROTOTYPE_LINE_PATTERN, 1_400);
-    const pulse = place(PROTOTYPE_TIMED_PULSE_PATTERN, 10_000);
-    write('hazardStream', { ...stream(), spawns: [wall, pulse], status: 'exhausted' });
+    const beam = place(PROTOTYPE_LASER_PATTERN, 10_000);
+    write('hazardStream', { ...stream(), spawns: [wall, beam], status: 'exhausted' });
     write(
       'telegraphedHazardState',
-      stepTelegraphedHazardSimulation(createTelegraphedHazardSimulationState(), [wall, pulse], 0, {
+      stepTelegraphedHazardSimulation(createTelegraphedHazardSimulationState(), [wall, beam], 0, {
         positionY: 195,
         runDistance: 1_000,
       }),
     );
     const warnings = () => telegraphs().instances.map(({ spawnIdentity }) => spawnIdentity);
-    expect(warnings()).toEqual([getLogicalHazardSpawnIdentity(pulse)]);
+    expect(warnings()).toEqual([getLogicalHazardSpawnIdentity(beam)]);
     endRun(harness, 1_000);
     pass(harness, FRAMES_UNTIL_RETRY);
-    expect(warnings()).toEqual([getLogicalHazardSpawnIdentity(pulse)]);
+    expect(warnings()).toEqual([getLogicalHazardSpawnIdentity(beam)]);
 
     services.input.setSpaceHeld(true);
     foundation.update(0, 0);
 
     expect(stream().generationState.seed).toBe(0x7654_3210);
     const identities = stream().spawns.map(getLogicalHazardSpawnIdentity);
-    for (const old of [wall, pulse]) {
+    for (const old of [wall, beam]) {
       expect(identities).not.toContain(getLogicalHazardSpawnIdentity(old));
     }
-    expect(warnings()).not.toContain(getLogicalHazardSpawnIdentity(pulse));
+    expect(warnings()).not.toContain(getLogicalHazardSpawnIdentity(beam));
   });
 
   it.each([

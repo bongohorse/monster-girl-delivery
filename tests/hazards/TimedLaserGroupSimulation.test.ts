@@ -13,7 +13,6 @@ const collisionContext = Object.freeze({
   playerRunDistance: 100,
   playerScreenX: 80,
   scrollSpeed: 240,
-  viewportLeft: 0,
   viewportRight: 800,
 });
 

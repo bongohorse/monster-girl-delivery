@@ -1,4 +1,4 @@
-import { assertPositiveFinite } from '../config/NumberChecks';
+import { assertNonNegativeFinite, assertPositiveFinite } from '../config/NumberChecks';
 import type { LogicalHazard, LogicalHitbox } from '../systems/HazardCollision';
 import {
   createTelegraphedHazardLifecycleConfig,
@@ -52,13 +52,6 @@ export interface VerticalPatrolHazardBehavior {
   readonly phaseOffset: number;
 }
 
-/** PROTOTYPE one-shot pulse that is safe while warning/locked and lethal only while active. */
-export interface TimedPulseHazardBehavior {
-  readonly archetype: 'timed';
-  readonly kind: 'pulse';
-  readonly lifecycle: Readonly<TelegraphedHazardLifecycleConfig>;
-}
-
 /** M5 timing hazard: one beam across the whole screen at the height of the authored hitbox. */
 export interface LaserHazardBehavior {
   readonly archetype: 'timed';
@@ -67,20 +60,15 @@ export interface LaserHazardBehavior {
   readonly lifecycle: Readonly<TimedLaserLifecycleConfig>;
 }
 
-/**
- * Optional M5 Missile motion layered onto the generic target-lock interaction. The current authored
- * Missile launches from the right and travels left, but launch side is data so later content is not
- * coupled to one permanent direction. Curved/homing trajectories remain future behavior work.
- */
+/** A Missile launches beyond the right edge of the screen and flies left in a straight line. */
 export interface TargetLockMissileMotion {
-  readonly launchSide: 'left' | 'right';
   readonly offscreenPadding: number;
   /** Maximum vertical warning-marker chase speed in logical pixels per second. */
   readonly trackingSpeed: number;
   readonly travelSpeed: number;
 }
 
-/** PROTOTYPE warning-track, lock, then fixed-height strike with no post-lock tracking. */
+/** PROTOTYPE warning-track, lock, then a Missile at that fixed height with no post-lock tracking. */
 export interface TargetLockStrikeHazardBehavior {
   readonly archetype: 'reactive';
   readonly kind: 'target-lock-strike';
@@ -88,14 +76,13 @@ export interface TargetLockStrikeHazardBehavior {
   readonly maximumTargetY: number;
   readonly minimumTargetY: number;
   readonly strikeHeight: number;
-  readonly missile?: Readonly<TargetLockMissileMotion>;
+  readonly missile: Readonly<TargetLockMissileMotion>;
 }
 
 export type HazardBehavior =
   | LaserHazardBehavior
   | StaticGeometricHazardBehavior
   | TargetLockStrikeHazardBehavior
-  | TimedPulseHazardBehavior
   | VerticalPatrolHazardBehavior
   | ZapperHazardBehavior;
 
@@ -113,7 +100,6 @@ export const STATIC_GEOMETRIC_HAZARD_BEHAVIOR: Readonly<StaticGeometricHazardBeh
 
 const ARCHETYPE_OF_KIND: Readonly<Record<HazardBehavior['kind'], HazardArchetype>> = {
   laser: 'timed',
-  pulse: 'timed',
   static: 'geometric',
   'target-lock-strike': 'reactive',
   'vertical-patrol': 'geometric',
@@ -169,11 +155,6 @@ export const createHazardBehavior = (
         throw new RangeError('Hazard vertical-patrol phaseOffset must be in [0, 1).');
       }
       return Object.freeze({ ...definition });
-    case 'pulse':
-      return Object.freeze({
-        ...definition,
-        lifecycle: createTelegraphedHazardLifecycleConfig(definition.lifecycle),
-      });
     case 'laser':
       assertPositiveFinite(definition.lethalThickness, 'Hazard Laser lethalThickness');
       return Object.freeze({
@@ -193,20 +174,13 @@ export const createHazardBehavior = (
       }
 
       const { missile } = definition;
-      if (missile) {
-        assertPositiveFinite(missile.trackingSpeed, 'Hazard Missile trackingSpeed');
-        if (missile.launchSide !== 'left' && missile.launchSide !== 'right') {
-          throw new TypeError('Hazard Missile launchSide must be left or right.');
-        }
-        assertPositiveFinite(missile.travelSpeed, 'Hazard Missile travelSpeed');
-        if (!Number.isFinite(missile.offscreenPadding) || missile.offscreenPadding < 0) {
-          throw new RangeError('Hazard Missile offscreenPadding must be non-negative and finite.');
-        }
-      }
+      assertPositiveFinite(missile.trackingSpeed, 'Hazard Missile trackingSpeed');
+      assertPositiveFinite(missile.travelSpeed, 'Hazard Missile travelSpeed');
+      assertNonNegativeFinite(missile.offscreenPadding, 'Hazard Missile offscreenPadding');
       return Object.freeze({
         ...definition,
         lifecycle: createTelegraphedHazardLifecycleConfig(definition.lifecycle),
-        ...(missile ? { missile: Object.freeze({ ...missile }) } : {}),
+        missile: Object.freeze({ ...missile }),
       });
     }
   }
@@ -226,12 +200,8 @@ export const isZapperHazardBehavior = (
 
 export const isTelegraphedHazardBehavior = (
   behavior: Readonly<HazardBehavior>,
-): behavior is Readonly<
-  LaserHazardBehavior | TargetLockStrikeHazardBehavior | TimedPulseHazardBehavior
-> =>
-  isLaserHazardBehavior(behavior) ||
-  behavior.kind === 'pulse' ||
-  isTargetLockStrikeHazardBehavior(behavior);
+): behavior is Readonly<LaserHazardBehavior | TargetLockStrikeHazardBehavior> =>
+  isLaserHazardBehavior(behavior) || isTargetLockStrikeHazardBehavior(behavior);
 
 export const isBehavioralLogicalHazard = (
   hazard: Readonly<LogicalHazard>,
@@ -279,6 +249,12 @@ export const resolveHazardHitboxAtRunDistance = (
   };
 };
 
+/** The height within the authored target band that a Missile aims at for a courier at `positionY`. */
+export const clampToTargetBand = (
+  { maximumTargetY, minimumTargetY }: Readonly<TargetLockStrikeHazardBehavior>,
+  positionY: number,
+): number => Math.min(maximumTargetY, Math.max(minimumTargetY, positionY));
+
 /** Resolves the reactive strike at a sampled or locked target height without mutating spawn data. */
 export const resolveTargetLockStrikeHitbox = (
   hazard: Readonly<BehavioralLogicalHazard>,
@@ -287,10 +263,7 @@ export const resolveTargetLockStrikeHitbox = (
   if (!isTargetLockStrikeHazardBehavior(hazard.behavior)) {
     return hazard.hitbox;
   }
-  const targetY = Math.min(
-    hazard.behavior.maximumTargetY,
-    Math.max(hazard.behavior.minimumTargetY, targetPositionY),
-  );
+  const targetY = clampToTargetBand(hazard.behavior, targetPositionY);
   const halfHeight = hazard.behavior.strikeHeight / 2;
 
   return Object.freeze({
@@ -300,15 +273,6 @@ export const resolveTargetLockStrikeHitbox = (
     bottom: targetY + halfHeight,
   });
 };
-
-/**
- * A Missile commits to one height and then crosses horizontally. Its possible heights exclude each
- * other, so its swept range is not a wall: route checks must skip it and rely on warning and lock.
- */
-export const isPlayerSeekingHazard = (
-  hazard: Readonly<Pick<BehavioralLogicalHazard, 'behavior'>>,
-): boolean =>
-  isTargetLockStrikeHazardBehavior(hazard.behavior) && hazard.behavior.missile !== undefined;
 
 /** Conservative authored extent used by the existing geometry/reachability validator. */
 export const getHazardSweptHitbox = (

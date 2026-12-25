@@ -1,3 +1,4 @@
+import { assertNonNegativeFinite } from '../config/NumberChecks';
 import { getSecondsSinceAdmission } from '../generation/HazardApproachTiming';
 import {
   getLogicalHazardSpawnIdentity,
@@ -49,9 +50,7 @@ export const stepTimedZapperSimulation = (
   elapsedSeconds: number,
   runDistance: number,
 ): Readonly<TimedZapperSimulationState> => {
-  if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
-    throw new RangeError('Timed Zapper simulation elapsedSeconds must be non-negative and finite.');
-  }
+  assertNonNegativeFinite(elapsedSeconds, 'Timed Zapper simulation elapsedSeconds');
 
   const instances: TimedZapperLifecycleInstance[] = [];
   for (const spawn of spawns) {

@@ -37,6 +37,7 @@ const createReactiveBehavior = () => {
     },
     maximumTargetY: 222,
     minimumTargetY: 72,
+    missile: { offscreenPadding: 48, trackingSpeed: 120, travelSpeed: 700 },
     strikeHeight: 48,
   });
   if (behavior.kind !== 'target-lock-strike') {
@@ -75,29 +76,29 @@ describe('geometric hazard archetype', () => {
     expect(Object.isFrozen(behavior)).toBe(true);
   });
 
-  it('deeply snapshots a serializable timed pulse behavior identity', () => {
-    const source = {
+  it('deeply snapshots a serializable timed laser behavior identity', () => {
+    const createSource = () => ({
       archetype: 'timed' as const,
-      kind: 'pulse' as const,
+      kind: 'laser' as const,
+      lethalThickness: 24,
       lifecycle: {
-        durations: { warningSeconds: 1, lockSeconds: 0.25, activeSeconds: 0.75 },
-        warningGeometry: { leftOffset: -32, rightOffset: 32, topOffset: -32, bottomOffset: 32 },
-      },
-    };
-    const behavior = createHazardBehavior(source);
-    source.lifecycle.durations.warningSeconds = 10;
-
-    expect(behavior).toEqual({
-      archetype: 'timed',
-      kind: 'pulse',
-      lifecycle: {
-        durations: { warningSeconds: 1, lockSeconds: 0.25, activeSeconds: 0.75 },
-        warningGeometry: { leftOffset: -32, rightOffset: 32, topOffset: -32, bottomOffset: 32 },
+        chargeSeconds: 0.25,
+        durations: { warningSeconds: 1.5, lockSeconds: 0.25, activeSeconds: 0.75 },
+        offSeconds: 0.5,
+        onSeconds: 0.75,
+        recoverySeconds: 0.5,
+        telegraphSeconds: 1,
       },
     });
+    const source = createSource();
+    const behavior = createHazardBehavior(source);
+    source.lifecycle.chargeSeconds = 10;
+    source.lifecycle.durations.warningSeconds = 10;
+
+    expect(behavior).toEqual(createSource());
     expect(JSON.parse(JSON.stringify(behavior))).toEqual(behavior);
     expect(Object.isFrozen(behavior)).toBe(true);
-    if (behavior.kind === 'pulse') {
+    if (behavior.kind === 'laser') {
       expect(Object.isFrozen(behavior.lifecycle)).toBe(true);
       expect(Object.isFrozen(behavior.lifecycle.durations)).toBe(true);
     }
@@ -113,11 +114,13 @@ describe('geometric hazard archetype', () => {
       },
       maximumTargetY: 222,
       minimumTargetY: 72,
+      missile: { offscreenPadding: 48, trackingSpeed: 120, travelSpeed: 700 },
       strikeHeight: 48,
     };
     const behavior = createHazardBehavior(source);
     source.lifecycle.durations.warningSeconds = 10;
     source.maximumTargetY = 300;
+    source.missile.travelSpeed = 7_000;
 
     expect(behavior).toEqual(REACTIVE_HAZARD.behavior);
     expect(JSON.parse(JSON.stringify(behavior))).toEqual(behavior);
@@ -125,6 +128,7 @@ describe('geometric hazard archetype', () => {
     if (behavior.kind === 'target-lock-strike') {
       expect(Object.isFrozen(behavior.lifecycle)).toBe(true);
       expect(Object.isFrozen(behavior.lifecycle.durations)).toBe(true);
+      expect(Object.isFrozen(behavior.missile)).toBe(true);
     }
 
     expect(resolveTargetLockStrikeHitbox(REACTIVE_HAZARD, 200)).toEqual({
@@ -239,6 +243,14 @@ describe('geometric hazard archetype', () => {
       { ...MOVING_HAZARD.behavior, phaseOffset: 1 },
       { ...REACTIVE_HAZARD.behavior, strikeHeight: 0 },
       { ...REACTIVE_HAZARD.behavior, maximumTargetY: 72 },
+      {
+        ...REACTIVE_HAZARD.behavior,
+        missile: { ...REACTIVE_HAZARD.behavior.missile, travelSpeed: 0 },
+      },
+      {
+        ...REACTIVE_HAZARD.behavior,
+        missile: { ...REACTIVE_HAZARD.behavior.missile, offscreenPadding: -1 },
+      },
       {
         ...REACTIVE_HAZARD.behavior,
         lifecycle: {
