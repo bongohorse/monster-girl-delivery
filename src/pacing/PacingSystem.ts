@@ -1,3 +1,5 @@
+import { validateOnce } from '../config/ValidateOnce';
+
 export type PacingIntensity = 'breather' | 'low' | 'medium' | 'high' | 'peak';
 
 export const PACING_INTENSITIES: ReadonlyArray<PacingIntensity> = Object.freeze([
@@ -100,7 +102,7 @@ export const assertValidPacingPressureLimits = (limits: Readonly<PacingPressureL
   }
 };
 
-export const assertValidPacingConfig = (config: Readonly<PacingConfig>): void => {
+export const assertValidPacingConfig = validateOnce<PacingConfig>((config) => {
   if (!config.phases.some((phase) => phase.intensity === 'breather')) {
     throw new RangeError('Pacing config must contain an explicit breather phase.');
   }
@@ -123,7 +125,7 @@ export const assertValidPacingConfig = (config: Readonly<PacingConfig>): void =>
       throw new RangeError('Pacing cycle length must remain a safe integer.');
     }
   }
-};
+});
 
 /**
  * Derives pacing solely from authoritative logical progress and explicit configuration.
