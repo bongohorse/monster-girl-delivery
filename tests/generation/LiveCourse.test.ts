@@ -65,7 +65,7 @@ const findTightSpots = ({ beams, encounters }: Readonly<LiveCourse>): ReadonlyAr
 describe('course of a live run', () => {
   // Admitted wherever the frame happened to end, these seeds took another turn after a few encounters.
   it.each([39_595, 55_433, 71_271])('is the same at every frame rate for seed %s', (seed) => {
-    const fly = (schedule = createFixedRateSchedule('20hz', 20)) => {
+    const fly = (schedule = createFixedRateSchedule(20)) => {
       const { beams, blinks, encounters } = flyLiveCourse(seed, 12_000, schedule);
       return {
         beams: beams.map(({ from, spawn, to }) => ({

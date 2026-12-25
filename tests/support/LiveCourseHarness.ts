@@ -65,7 +65,7 @@ const isBlinking = (spawn: Readonly<GeneratedHazardSpawnInstance>): boolean =>
 export const flyLiveCourse = (
   seed: SeedInput,
   distance: number,
-  schedule: FrameSchedule = createFixedRateSchedule('20hz', 20),
+  schedule: FrameSchedule = createFixedRateSchedule(20),
 ): Readonly<LiveCourse> => {
   const encounters = new Map<number, LiveCourseEncounter>();
   const beams = new Map<Readonly<GeneratedHazardSpawnInstance>, LiveCourseBeam>();

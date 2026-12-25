@@ -32,17 +32,18 @@ import {
   stepTelegraphedHazardSimulation,
   type TelegraphedHazardSimulationState,
 } from '../../src/hazards/TelegraphedHazardSimulation';
-import {
-  createPrototypeRunState,
-  type PrototypeRunState,
-  stepPrototypeRun,
-} from '../../src/systems/PrototypeRunSimulation';
+import { createPrototypeRunState } from '../../src/systems/PrototypeRunSimulation';
 import { stepRunMotion } from '../../src/systems/RunMotionSimulation';
 import {
   stepVerticalFlight,
   type VerticalFlightBounds,
 } from '../../src/systems/VerticalFlightSimulation';
-import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
+import {
+  type FrameSchedule,
+  runPartitionedSimulation,
+  type ScriptedInputTransition,
+  STANDARD_FRAME_SCHEDULES,
+} from '../support/FramePartitionHarness';
 import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 import {
   TEST_FLIGHT_TUNING,
@@ -95,165 +96,40 @@ const runTelegraphedPartitionToTime = (
   return simState;
 };
 
-interface ScriptedInputTransition {
-  readonly thrustHeld: boolean;
-  readonly time: number;
-}
-
-interface ScriptedTelegraphedRunOptions {
-  readonly flightBounds: Readonly<VerticalFlightBounds>;
-  readonly initialRunState: Readonly<PrototypeRunState>;
-  readonly inputScript?: ReadonlyArray<ScriptedInputTransition>;
-  readonly schedule: FrameSchedule;
-  readonly telegraphedSpawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>;
-  readonly totalDuration: number;
-}
-
-interface ScriptedTelegraphedRunResult {
-  readonly deathRecordedAtDistance: number | null;
-  readonly deathRecordedAtTime: number | null;
-  readonly finalRunState: Readonly<PrototypeRunState>;
-}
-
-/**
- * Scenario-local runner for telegraphed hazards with exact input-transition frame splitting.
- * If a frame spans across an input transition timestamp, the step is subdivided at the exact
- * transition time so input application remains frame-rate independent.
- */
-const runScriptedTelegraphedSimulation = (
-  options: ScriptedTelegraphedRunOptions,
-): ScriptedTelegraphedRunResult => {
-  const {
-    flightBounds,
-    initialRunState,
-    inputScript = [],
-    schedule,
-    telegraphedSpawns,
-    totalDuration,
-  } = options;
-
-  const sortedScript = [...inputScript].sort((a, b) => a.time - b.time);
-  let scriptIndex = 0;
-  let currentThrustHeld = false;
-
-  while (scriptIndex < sortedScript.length && sortedScript[scriptIndex].time <= EPSILON) {
-    currentThrustHeld = sortedScript[scriptIndex].thrustHeld;
-    scriptIndex += 1;
-  }
-
-  let runState = initialRunState;
-  let telegraphedState = createTelegraphedHazardSimulationState();
-  let currentSimulatedTime = 0;
-  let logicalFrames = 0;
-  let deathRecordedAtTime: number | null = null;
-  let deathRecordedAtDistance: number | null = null;
-
-  while (currentSimulatedTime < totalDuration - EPSILON) {
-    const nominalDelta = schedule.getNextDelta(currentSimulatedTime, logicalFrames);
-    logicalFrames += 1;
-    const frameEndTime = Math.min(totalDuration, currentSimulatedTime + nominalDelta);
-
-    while (currentSimulatedTime < frameEndTime - EPSILON) {
-      let nextTargetTime = frameEndTime;
-      let transitionToApply: ScriptedInputTransition | null = null;
-
-      if (
-        scriptIndex < sortedScript.length &&
-        sortedScript[scriptIndex].time < frameEndTime - EPSILON
-      ) {
-        nextTargetTime = sortedScript[scriptIndex].time;
-        transitionToApply = sortedScript[scriptIndex];
-      }
-
-      const stepDelta = nextTargetTime - currentSimulatedTime;
-      if (stepDelta > EPSILON) {
-        // Pre-step player target observation matching live Foundation ordering
-        const preStepTarget = {
-          positionY: runState.flight.positionY,
-          runDistance: runState.motion.distance,
-        };
-
-        const initialFlight = runState.flight;
-        const initialMotion = runState.motion;
-        const resolvePlayerTargetAtDelta = (delta: number) => {
-          const subMotion = stepRunMotion(initialMotion, delta, TEST_RUN_MOTION);
-          const subFlight = stepVerticalFlight(
-            initialFlight,
+/** Flies a scripted course past telegraphed hazards, which observe the courier like in the scene. */
+const flyPastTelegraphs = (
+  schedule: FrameSchedule,
+  totalDuration: number,
+  spawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>,
+  inputScript: ReadonlyArray<ScriptedInputTransition>,
+) => {
+  let telegraphed = createTelegraphedHazardSimulationState();
+  return runPartitionedSimulation({
+    flightBounds: FLIGHT_BOUNDS,
+    hazards: ({ flight, motion }, stepDelta, thrustHeld) => {
+      telegraphed = stepTelegraphedHazardSimulation(
+        telegraphed,
+        spawns,
+        stepDelta,
+        { positionY: flight.positionY, runDistance: motion.distance },
+        (delta) => ({
+          positionY: stepVerticalFlight(
+            flight,
             delta,
-            currentThrustHeld,
+            thrustHeld,
             TEST_FLIGHT_TUNING,
-            flightBounds,
-          );
-          return {
-            positionY: subFlight.positionY,
-            runDistance: subMotion.distance,
-          };
-        };
-
-        telegraphedState = stepTelegraphedHazardSimulation(
-          telegraphedState,
-          telegraphedSpawns,
-          stepDelta,
-          preStepTarget,
-          resolvePlayerTargetAtDelta,
-        );
-
-        const lethalHazards = getCollisionHazardsForTelegraphedSimulation(
-          telegraphedState,
-          telegraphedSpawns,
-        );
-
-        const stepResult = stepPrototypeRun(runState, stepDelta, {
-          flightBounds,
-          flightTuning: TEST_FLIGHT_TUNING,
-          hazards: lethalHazards,
-          runMotionTuning: TEST_RUN_MOTION,
-          thrustHeld: currentThrustHeld,
-        });
-
-        runState = stepResult.state;
-        currentSimulatedTime = nextTargetTime;
-
-        if (stepResult.enteredDead && deathRecordedAtTime === null) {
-          deathRecordedAtTime = currentSimulatedTime;
-          deathRecordedAtDistance = runState.motion.distance;
-          break;
-        }
-      } else {
-        currentSimulatedTime = nextTargetTime;
-      }
-
-      if (transitionToApply !== null) {
-        currentThrustHeld = transitionToApply.thrustHeld;
-        scriptIndex += 1;
-        while (
-          scriptIndex < sortedScript.length &&
-          Math.abs(sortedScript[scriptIndex].time - currentSimulatedTime) <= EPSILON
-        ) {
-          currentThrustHeld = sortedScript[scriptIndex].thrustHeld;
-          scriptIndex += 1;
-        }
-      }
-    }
-
-    if (deathRecordedAtTime !== null) {
-      break;
-    }
-
-    while (
-      scriptIndex < sortedScript.length &&
-      Math.abs(sortedScript[scriptIndex].time - currentSimulatedTime) <= EPSILON
-    ) {
-      currentThrustHeld = sortedScript[scriptIndex].thrustHeld;
-      scriptIndex += 1;
-    }
-  }
-
-  return {
-    deathRecordedAtDistance,
-    deathRecordedAtTime,
-    finalRunState: runState,
-  };
+            FLIGHT_BOUNDS,
+          ).positionY,
+          runDistance: stepRunMotion(motion, delta, TEST_RUN_MOTION).distance,
+        }),
+      );
+      return getCollisionHazardsForTelegraphedSimulation(telegraphed, spawns);
+    },
+    initialState: createPrototypeRunState(FLIGHT_BOUNDS),
+    inputScript,
+    schedule,
+    totalDuration,
+  });
 };
 
 describe('system frame partition evidence', () => {
@@ -766,35 +642,28 @@ describe('system frame partition evidence', () => {
       const results = Object.fromEntries(
         SCHEDULE_ENTRIES.map(([name, schedule]) => [
           name,
-          runScriptedTelegraphedSimulation({
-            flightBounds: FLIGHT_BOUNDS,
-            initialRunState: createPrototypeRunState(FLIGHT_BOUNDS),
-            inputScript,
-            schedule,
-            telegraphedSpawns: scheduleResult.spawns,
-            totalDuration,
-          }),
+          flyPastTelegraphs(schedule, totalDuration, scheduleResult.spawns, inputScript),
         ]),
       );
 
       const baseline = results['60hz'];
-      expect(baseline.finalRunState.phase).toBe('running');
+      expect(baseline.finalState.phase).toBe('running');
       expect(baseline.deathRecordedAtTime).toBeNull();
 
       for (const [_name, result] of Object.entries(results)) {
-        expect(result.finalRunState.phase).toBe('running');
+        expect(result.finalState.phase).toBe('running');
         expect(result.deathRecordedAtTime).toBeNull();
         expect(result.deathRecordedAtDistance).toBeNull();
 
         // Exact trajectory assertions (distance, positionY, velocityY):
         expect(
-          Math.abs(result.finalRunState.motion.distance - baseline.finalRunState.motion.distance),
+          Math.abs(result.finalState.motion.distance - baseline.finalState.motion.distance),
         ).toBeLessThanOrEqual(FLOATING_POINT_TOLERANCE);
         expect(
-          Math.abs(result.finalRunState.flight.positionY - baseline.finalRunState.flight.positionY),
+          Math.abs(result.finalState.flight.positionY - baseline.finalState.flight.positionY),
         ).toBeLessThanOrEqual(FLOATING_POINT_TOLERANCE);
         expect(
-          Math.abs(result.finalRunState.flight.velocityY - baseline.finalRunState.flight.velocityY),
+          Math.abs(result.finalState.flight.velocityY - baseline.finalState.flight.velocityY),
         ).toBeLessThanOrEqual(FLOATING_POINT_TOLERANCE);
       }
     });
@@ -824,20 +693,13 @@ describe('system frame partition evidence', () => {
       const results = Object.fromEntries(
         SCHEDULE_ENTRIES.map(([name, schedule]) => [
           name,
-          runScriptedTelegraphedSimulation({
-            flightBounds: FLIGHT_BOUNDS,
-            initialRunState: createPrototypeRunState(FLIGHT_BOUNDS),
-            inputScript,
-            schedule,
-            telegraphedSpawns: scheduleResult.spawns,
-            totalDuration,
-          }),
+          flyPastTelegraphs(schedule, totalDuration, scheduleResult.spawns, inputScript),
         ]),
       );
 
       // All schedules detect collision during the active window:
       for (const [_name, result] of Object.entries(results)) {
-        expect(result.finalRunState.phase).toBe('dead');
+        expect(result.finalState.phase).toBe('dead');
         expect(result.deathRecordedAtTime).not.toBeNull();
         if (result.deathRecordedAtTime !== null) {
           expect(result.deathRecordedAtTime).toBeGreaterThanOrEqual(1.85);

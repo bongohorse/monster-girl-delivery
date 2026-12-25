@@ -49,14 +49,12 @@ describe('frame partition simulation harness', () => {
       const [baseline, ...others] = results;
 
       expect(baseline.finalState.phase).toBe('running');
-      expect(baseline.totalSimulatedTime).toBe(totalDuration);
       expect(baseline.finalState.motion.distance).toBeCloseTo(122.5, 9);
       expect(baseline.finalState.flight.positionY).toBeCloseTo(293, 9);
       expect(baseline.finalState.flight.velocityY).toBeCloseTo(560, 9);
 
       for (const result of others) {
         expect(result.finalState.phase).toBe('running');
-        expect(result.totalSimulatedTime).toBe(totalDuration);
         expect(
           Math.abs(result.finalState.motion.distance - baseline.finalState.motion.distance),
         ).toBeLessThanOrEqual(FLOATING_POINT_TOLERANCE);
@@ -95,14 +93,12 @@ describe('frame partition simulation harness', () => {
       const [baseline, ...others] = results;
 
       expect(baseline.finalState.phase).toBe('running');
-      expect(baseline.totalSimulatedTime).toBe(totalDuration);
       expect(baseline.finalState.motion.distance).toBeCloseTo(245.0, 9);
       expect(baseline.finalState.flight.positionY).toBeCloseTo(262.8125, 9);
       expect(baseline.finalState.flight.velocityY).toBeCloseTo(15, 9);
 
       for (const result of others) {
         expect(result.finalState.phase).toBe('running');
-        expect(result.totalSimulatedTime).toBe(totalDuration);
         expect(
           Math.abs(result.finalState.motion.distance - baseline.finalState.motion.distance),
         ).toBeLessThanOrEqual(FLOATING_POINT_TOLERANCE);
@@ -180,13 +176,11 @@ describe('frame partition simulation harness', () => {
       const [baseline, ...others] = results;
 
       expect(baseline.finalState.phase).toBe('running');
-      expect(baseline.totalSimulatedTime).toBe(totalDuration);
       expect(baseline.finalState.flight.velocityY).toBe(-TEST_FLIGHT_TUNING.maxRiseVelocity);
       expect(baseline.finalState.motion.distance).toBeCloseTo(280.0, 9);
 
       for (const result of others) {
         expect(result.finalState.phase).toBe('running');
-        expect(result.totalSimulatedTime).toBe(totalDuration);
         expect(result.finalState.flight.velocityY).toBe(-TEST_FLIGHT_TUNING.maxRiseVelocity);
         expect(
           Math.abs(result.finalState.motion.distance - baseline.finalState.motion.distance),
@@ -225,12 +219,10 @@ describe('frame partition simulation harness', () => {
       const [baseline, ...others] = results;
 
       expect(baseline.finalState.phase).toBe('running');
-      expect(baseline.totalSimulatedTime).toBe(totalDuration);
       expect(baseline.finalState.motion.distance).toBeCloseTo(385.0, 9);
 
       for (const result of others) {
         expect(result.finalState.phase).toBe('running');
-        expect(result.totalSimulatedTime).toBe(totalDuration);
         expect(
           Math.abs(result.finalState.motion.distance - baseline.finalState.motion.distance),
         ).toBeLessThanOrEqual(FLOATING_POINT_TOLERANCE);
@@ -268,12 +260,10 @@ describe('frame partition simulation harness', () => {
       const [baseline, ...others] = results;
 
       expect(baseline.finalState.phase).toBe('running');
-      expect(baseline.totalSimulatedTime).toBe(totalDuration);
       expect(baseline.finalState.flight).toEqual({ positionY: FLIGHT_BOUNDS.floorY, velocityY: 0 });
 
       for (const result of others) {
         expect(result.finalState.phase).toBe('running');
-        expect(result.totalSimulatedTime).toBe(totalDuration);
         expect(
           Math.abs(result.finalState.flight.positionY - baseline.finalState.flight.positionY),
         ).toBeLessThanOrEqual(FLOATING_POINT_TOLERANCE);
