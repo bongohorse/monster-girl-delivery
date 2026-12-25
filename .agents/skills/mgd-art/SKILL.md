@@ -23,7 +23,7 @@ On a missing input or tool/check failure, report the cause and affected delivera
 
 1. Keep the original in `assets/source/painted`. A replacement takes the place of the old original under the same name.
 2. Name it in `scripts/art`: small sprites go into the shared atlas (`painted.ts`), a place has its own folder, and only a picture that must not be compressed twice gets a file of its own, like the Missile.
-3. Render only that part, for example `bun run art:build atlas`, and commit original and result together. Look at the result for halos, crop and size before going on.
+3. Render only that part, for example `bun run art:build atlas`, and commit original and result together. A painting of a place is also in the small place pictures of the atlas, so it needs both: `bun run art:build rooftops atlas`. Look at the result for halos, crop and size before going on.
 4. New files and texture keys are named in `src/entities/GameArt.ts` only. Look at the picture in the running game at its real size; a rendered file alone does not prove that it is shown.
 
 ## Supplied images and JPG backgrounds

@@ -250,6 +250,8 @@ bun run art:build            # or: art:build atlas | missile | title | <district
 bun run audio:build          # or: audio:build composed | generated; needs ffmpeg on the PATH or in FFMPEG
 ```
 
+The atlas also holds a small picture of every place. After changing a painting of a place, render both, for example `bun run art:build rooftops atlas`.
+
 ## 12. Deployment and packaging targets
 
 Product platform priority is owned by [MASTER_SPEC §2](MASTER_SPEC.md#2-platform-strategy). Browser tooling remains available for development/preview; its checks do not replace app/device acceptance.
