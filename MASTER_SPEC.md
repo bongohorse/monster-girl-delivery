@@ -56,7 +56,7 @@ MGD uses milestone-aligned pre-release versions: M0=`0.0`, M1=`0.1`, continuing 
 
 The visible product version tracks the latest **completed** milestone. Package metadata uses the SemVer-compatible three-component equivalent (`0.4.0`, `0.5.0`, …, `1.0.0`). Work toward a milestone does not claim that milestone's version before its exit gate passes. A patch release such as `0.5.1` delivers an in-progress build for testing and claims no milestone.
 
-By M10 / `1.0`, the core game and core arcade loop must be clean, coherent, stable, and release-ready. M10 is a final release gate, not a new large feature-expansion milestone. Detailed sequencing and milestone scope remain owned by [`docs/ROADMAP.md`](docs/ROADMAP.md).
+By M10 / `1.0`, the core game and core arcade loop must be clean, coherent, stable, and release-ready. M10 is a final release gate, not a new large feature-expansion milestone. Detailed sequencing and milestone scope remain owned by [`docs/ROADMAP_NEU.md`](docs/ROADMAP_NEU.md).
 
 ---
 
@@ -327,7 +327,7 @@ Graze is optional skill/risk. A pattern must not require Graze merely to satisfy
 
 Exact hitbox dimensions, score/reward values, and presentation remain **PROTOTYPE / non-final** and may still be tuned through M5 acceptance.
 
-Scheduling belongs in [`docs/ROADMAP.md`](docs/ROADMAP.md) and parent Issue #197.
+Scheduling belongs in [`docs/ROADMAP_NEU.md`](docs/ROADMAP_NEU.md) and parent Issue #197.
 
 ---
 
@@ -409,7 +409,7 @@ Values live in `PROTOTYPE_DRAGON_MOUNT_TUNING`, `PROTOTYPE_PIGGY_BANK_TUNING` an
 
 Difficulty and pacing values must be tuned through playtesting. Live encounter integration should realize readable pressure/recovery rather than permanent maximum intensity, keeping pacing separate from the difficulty tier.
 
-Scheduling belongs in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+Scheduling belongs in [`docs/ROADMAP_NEU.md`](docs/ROADMAP_NEU.md).
 
 ---
 
@@ -439,7 +439,7 @@ M5 requirements:
 
 Final economy, progression, shop, gacha, battle-pass, daily-mission, cloud-profile, and monetization behavior are outside M5.
 
-Scheduling belongs in [`docs/ROADMAP.md`](docs/ROADMAP.md) and parent Issue #197.
+Scheduling belongs in [`docs/ROADMAP_NEU.md`](docs/ROADMAP_NEU.md) and parent Issue #197.
 
 ---
 
@@ -489,7 +489,7 @@ Requirements when implemented:
 - development export/import/reset support;
 - gameplay systems do not access browser/platform storage directly.
 
-Exact schema remains **TBD**. Scheduling belongs in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+Exact schema remains **TBD**. Scheduling belongs in [`docs/ROADMAP_NEU.md`](docs/ROADMAP_NEU.md).
 
 ---
 

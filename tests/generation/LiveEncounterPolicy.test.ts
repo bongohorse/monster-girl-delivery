@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import { laser } from '../../src/generation/EncounterParts';
 import { placeBeams } from '../../src/generation/EncounterTransitionValidator';
+import { RECENT_FAMILY_WINDOW_SIZE } from '../../src/generation/EncounterVarietyPolicy';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
@@ -264,7 +265,7 @@ describe('live encounter policy integration', () => {
     expect(replay).toEqual(first);
     expect(first.policy.variety.recentFamilyIds.length).toBeGreaterThan(0);
     expect(first.policy.variety.recentFamilyIds.length).toBeLessThanOrEqual(
-      M5_POLICY_CONFIG.variety.recentFamilyWindowSize,
+      RECENT_FAMILY_WINDOW_SIZE,
     );
     expect(JSON.parse(JSON.stringify(first))).toEqual(first);
   });

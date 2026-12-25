@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY_ENCOUNTER_VARIETY_HISTORY,
   type EncounterVarietyHistoryState,
-  PROTOTYPE_ENCOUNTER_VARIETY_POLICY,
+  RECENT_FAMILY_WINDOW_SIZE,
   recordAcceptedEncounterForVariety,
   selectPatternsForVariety,
 } from '../../src/generation/EncounterVarietyPolicy';
@@ -37,7 +37,6 @@ const createPattern = (
     })),
   });
 
-const WINDOW = PROTOTYPE_ENCOUNTER_VARIETY_POLICY.recentFamilyWindowSize;
 const FAMILY_A_PATTERN = createPattern('family-a-pattern', 'family-a');
 const FAMILY_A_ALTERNATIVE = createPattern('family-a-alternative', 'family-a');
 const FAMILY_B_PATTERN = createPattern('family-b-pattern', 'family-b');
@@ -109,11 +108,7 @@ describe('encounter variety policy', () => {
 
     expect(immediate.candidateCatalog).toEqual([FAMILY_B_PATTERN]);
     expect(immediate.deferredCatalog).toEqual([FAMILY_A_PATTERN, FAMILY_A_ALTERNATIVE]);
-    expect(immediate.evaluations).toEqual([
-      { preferred: false, recentlyUsed: true, repeatable: false },
-      { preferred: false, recentlyUsed: true, repeatable: false },
-      { preferred: true, recentlyUsed: false, repeatable: false },
-    ]);
+    expect(immediate.recentlyUsedCount).toBe(2);
     expect(nearImmediate.candidateCatalog).toEqual([FAMILY_C_PATTERN]);
     expect(nearImmediate.deferredCatalog).toEqual([FAMILY_A_PATTERN, FAMILY_B_PATTERN]);
   });
@@ -135,7 +130,9 @@ describe('encounter variety policy', () => {
     for (let index = 0; index < 100; index += 1) {
       repeated = recordAcceptedEncounterForVariety(repeated, FAMILY_A_PATTERN);
     }
-    expect(repeated.recentFamilyIds).toEqual(Array.from({ length: WINDOW }, () => 'family-a'));
+    expect(repeated.recentFamilyIds).toEqual(
+      Array.from({ length: RECENT_FAMILY_WINDOW_SIZE }, () => 'family-a'),
+    );
   });
 
   it('prefers a fresh family over the most recent accepted ones', () => {
@@ -146,7 +143,7 @@ describe('encounter variety policy', () => {
     );
 
     // Three waves pass before an encounter may return.
-    expect(WINDOW).toBeGreaterThanOrEqual(12);
+    expect(RECENT_FAMILY_WINDOW_SIZE).toBeGreaterThanOrEqual(12);
     expect(selection.candidateCatalog).toEqual([FAMILY_E_PATTERN]);
     expect(selection.deferredCatalog).toEqual([
       FAMILY_A_PATTERN,
@@ -198,7 +195,7 @@ describe('encounter variety policy', () => {
       expect(first.patternIds[index]).not.toBe(first.patternIds[index - 1]);
       expect(first.patternIds[index]).not.toBe(first.patternIds[index - 2]);
     }
-    expect(first.variety.recentFamilyIds).toHaveLength(WINDOW);
+    expect(first.variety.recentFamilyIds).toHaveLength(RECENT_FAMILY_WINDOW_SIZE);
   });
 
   it('never reintroduces pacing-ineligible content and defers repetition behind hard fairness', () => {
@@ -249,30 +246,12 @@ describe('encounter variety policy', () => {
     ).toEqual(['family-a', 'family-a']);
   });
 
-  it('preserves explicitly allowed family recurrence as a primary choice', () => {
-    const policy = { recentFamilyWindowSize: 2, repeatableFamilyIds: ['family-a'] };
-    const selection = selectPatternsForVariety(
-      [FAMILY_A_PATTERN, FAMILY_B_PATTERN],
-      { recentFamilyIds: ['family-a'] },
-      policy,
-    );
-
-    expect(selection.candidateCatalog).toEqual([FAMILY_A_PATTERN, FAMILY_B_PATTERN]);
-    expect(selection.deferredCatalog).toEqual([]);
-    expect(selection.fallbackUsed).toBe(false);
-    expect(selection.evaluations[0]).toMatchObject({
-      preferred: true,
-      recentlyUsed: true,
-      repeatable: true,
-    });
-  });
-
   it('handles an empty upstream catalog without relaxing requirements', () => {
     expect(selectPatternsForVariety([], EMPTY_ENCOUNTER_VARIETY_HISTORY)).toEqual({
       candidateCatalog: [],
       deferredCatalog: [],
-      evaluations: [],
       fallbackUsed: false,
+      recentlyUsedCount: 0,
     });
   });
 
@@ -282,12 +261,8 @@ describe('encounter variety policy', () => {
 
     expect(selectPatternsForVariety(CATALOG, state)).toEqual(first);
     expect(JSON.parse(JSON.stringify(first))).toEqual(first);
-    expect(Object.isFrozen(PROTOTYPE_ENCOUNTER_VARIETY_POLICY)).toBe(true);
-    expect(Object.isFrozen(PROTOTYPE_ENCOUNTER_VARIETY_POLICY.repeatableFamilyIds)).toBe(true);
     expect(Object.isFrozen(first)).toBe(true);
     expect(Object.isFrozen(first.candidateCatalog)).toBe(true);
     expect(Object.isFrozen(first.deferredCatalog)).toBe(true);
-    expect(Object.isFrozen(first.evaluations)).toBe(true);
-    expect(first.evaluations.every(Object.isFrozen)).toBe(true);
   });
 });

@@ -408,7 +408,6 @@ const fillSpawnWindow = (
       acceptedEvaluation.decision,
       exitEnvelope,
       beams,
-      policyConfig,
     );
     nextPatternStartDistance = nextStartDistance;
     scheduledPatternCount += 1;

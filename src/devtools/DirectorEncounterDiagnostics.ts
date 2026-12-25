@@ -83,7 +83,7 @@ export class DirectorEncounterDiagnostics {
         return [
           `Seed: ${stream.generationState.seed}`,
           `PRNG: ${stream.generationState.prngState}`,
-          `Distance: ${number(stream.runDistance)} | active`,
+          `Distance: ${number(stream.runDistance)}`,
           `Applied speed: ${number(stream.schedulingWindow.scrollSpeed)}`,
           `Tier: ${policy.difficulty.tierId}${policy.difficulty.capped ? ' (cap)' : ''}`,
           `Pacing: ${policy.pacing.intensity} / ${policy.pacing.cycleIndex}`,
@@ -162,8 +162,7 @@ export class DirectorEncounterDiagnostics {
           `Last accepted fallback: ${this.accepted?.fallbackUsed ? 'yes' : 'no'}`,
           `Family latest: ${policy.variety.recentFamilyIds[policy.variety.recentFamilyIds.length - 1] ?? 'none'}`,
           `Family previous: ${policy.variety.recentFamilyIds[policy.variety.recentFamilyIds.length - 2] ?? 'none'}`,
-          `Recent suppressed: ${this.selection?.variety.evaluations.filter((value) => value.recentlyUsed && !value.preferred).length ?? 0}`,
-          `Repeat exemptions: ${this.selection?.variety.evaluations.filter((value) => value.repeatable).length ?? 0}`,
+          `Recent suppressed: ${this.selection?.variety.recentlyUsedCount ?? 0}`,
         ];
       case 4: {
         const reservations = policy.readability.reservations;

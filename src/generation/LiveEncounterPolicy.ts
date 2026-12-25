@@ -44,9 +44,7 @@ import { selectEncounterVariants } from './EncounterVariants';
 import {
   EMPTY_ENCOUNTER_VARIETY_HISTORY,
   type EncounterVarietyHistoryState,
-  type EncounterVarietyPolicy,
   type EncounterVarietySelection,
-  PROTOTYPE_ENCOUNTER_VARIETY_POLICY,
   recordAcceptedEncounterForVariety,
   selectPatternsForVariety,
 } from './EncounterVarietyPolicy';
@@ -68,7 +66,6 @@ export interface LiveEncounterPolicyConfig {
   readonly restSeconds: number;
   /** Beyond this speed the rest shrinks: a long run gets denser as well as faster. */
   readonly fullRestSpeedMultiplier: number;
-  readonly variety: Readonly<EncounterVarietyPolicy>;
 }
 
 export const PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG: Readonly<LiveEncounterPolicyConfig> =
@@ -78,7 +75,6 @@ export const PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG: Readonly<LiveEncounterPolic
     readability: PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG,
     restSeconds: 0.35,
     fullRestSpeedMultiplier: 2,
-    variety: PROTOTYPE_ENCOUNTER_VARIETY_POLICY,
   });
 
 /** Free seconds after an encounter at the speed of `difficulty`; under half of it at triple speed. */
@@ -225,7 +221,6 @@ export const selectLiveEncounterCandidates = (
   const variety = selectPatternsForVariety(
     selectEncounterVariants(pacingEligible, generation.prngState),
     state.variety,
-    config.variety,
   );
   const ingredients = getWaveIngredients(generation.seed, patternStartDistance);
   const fitting = variety.fallbackUsed
@@ -435,12 +430,11 @@ export const recordAcceptedLiveEncounter = (
   readability: Readonly<EncounterReadabilityBudgetDecision>,
   exitEnvelope: Readonly<EncounterExitStateEnvelope>,
   beams: ReadonlyArray<PlacedHazard>,
-  config: Readonly<LiveEncounterPolicyConfig>,
 ): Readonly<LiveEncounterPolicyState> =>
   Object.freeze({
     ...state,
     beams: Object.freeze([...beams]),
     exitEnvelope,
     readability: readability.state,
-    variety: recordAcceptedEncounterForVariety(state.variety, pattern, config.variety),
+    variety: recordAcceptedEncounterForVariety(state.variety, pattern),
   });

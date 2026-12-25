@@ -1,6 +1,6 @@
 # Architecture — Monster Girl Delivery
 
-This document owns the project's **technical stack and architecture boundaries**. Product/game rules belong in [`MASTER_SPEC.md`](MASTER_SPEC.md); milestone sequencing belongs in [`docs/ROADMAP.md`](docs/ROADMAP.md); commands and workflow belong in [`DEVELOPMENT.md`](DEVELOPMENT.md).
+This document owns the project's **technical stack and architecture boundaries**. Product/game rules belong in [`MASTER_SPEC.md`](MASTER_SPEC.md); milestone sequencing belongs in [`docs/ROADMAP_NEU.md`](docs/ROADMAP_NEU.md); commands and workflow belong in [`DEVELOPMENT.md`](DEVELOPMENT.md).
 
 ## 1. Architecture goals
 
@@ -216,7 +216,7 @@ The pacing adapter requests entry/density limits and a maximum pattern span. For
 
 Each logical hazard pattern owns a required immutable encounter profile. This policy-only metadata records the first difficulty tier that may use it, allowed pacing intensities, a stable variety-family identity, and bounded **PROTOTYPE** whole-unit pressure/readability costs. The constructor validates and snapshots every nested field without importing Phaser or viewport state. Every authored encounter declares its values explicitly. The generator itself remains unchanged and profiles consume no random state; combined live policy integration landed in #120.
 
-M4 variety selection uses a separate pure policy over the catalog already admitted by difficulty and pacing. Its explicit serializable state retains the twelve most recently accepted variety-family identities under the default **PROTOTYPE** policy; rejected candidates never enter history. Fresh families remain primary candidates, while recent families are deferred in authored order for deterministic fallback if required content is scarce or primary candidates cannot pass hard fairness. Explicit policy data may exempt deliberately repeatable families. The state is strictly bounded, the selection consumes no random values, and no fallback may reintroduce a candidate excluded by an upstream requirement. Live state ownership and orchestration landed in #120.
+M4 variety selection uses a separate pure policy over the catalog already admitted by difficulty and pacing. Its explicit serializable state retains the twelve most recently accepted variety-family identities (**PROTOTYPE**); rejected candidates never enter history. Fresh families remain primary candidates, while recent families are deferred in authored order for deterministic fallback if required content is scarce or primary candidates cannot pass hard fairness. The state is strictly bounded, the selection consumes no random values, and no fallback may reintroduce a candidate excluded by an upstream requirement. Live state ownership and orchestration landed in #120.
 
 Three pure steps shape the live catalog before that selection. `EncounterVariants.ts` moves the hazards of an encounter apart for the current speed and offers one variant per family, observing the PRNG state without advancing it. `WaveIngredients.ts` derives the pair of danger kinds of a wave from seed and distance. `WovenEncounters.ts` builds a fixed catalog from constant seeds at module load. All results pass through the same validation as authored patterns.
 
