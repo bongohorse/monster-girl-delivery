@@ -12,7 +12,7 @@ const FRAME = 1 / 60;
 
 const createCourier = () => {
   const display = createDisplayScene();
-  const courier = new PrototypePlayerPresentation(display.scene, 120, 240);
+  const courier = new PrototypePlayerPresentation(display.scene);
   const container = display.objects.find(({ kind }) => kind === 'container');
   if (!container) throw new Error('The courier is one container.');
   const animate = (seconds: number, motion: Partial<CourierMotion> = {}): void => {

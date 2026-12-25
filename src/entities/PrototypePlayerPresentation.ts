@@ -95,14 +95,14 @@ export class PrototypePlayerPresentation {
   private stride = 0;
   private winkSeconds = 0;
 
-  constructor(scene: Scene, x: number, y: number) {
+  constructor(scene: Scene) {
     this.flameGlow = addArt(scene, 'glow', 0).setTint(0xff9a3c).setAlpha(0);
     this.flame = addArt(scene, 'flame-0', 0).setOrigin(0.5, 0.06).setAlpha(0);
     this.parts = COURIER_PART_ORDER.map((name) => addArt(scene, `courier-${name}`, 0));
     this.cargo = addArt(scene, 'parcel', 0).setVisible(false);
     // Only the near hand reaches over the parcel; everything else stays behind it.
     const nearArm = COURIER_PART_ORDER.indexOf('nearArm');
-    this.container = scene.add.container(x, y, [
+    this.container = scene.add.container(0, 0, [
       this.flameGlow,
       this.flame,
       ...this.parts.slice(0, nearArm),

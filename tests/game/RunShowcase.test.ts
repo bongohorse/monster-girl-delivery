@@ -79,7 +79,7 @@ const createShowcase = (save = new SaveManager(null)) => {
   };
   const showcase = new RunShowcase(
     {} as Scene,
-    { audio: audio as unknown as AudioService, haptics: new Haptics({}), save },
+    { audio: audio as unknown as AudioService, haptics: new Haptics(), save },
     { onPauseToggle: vi.fn(), onPlaceChoice: vi.fn() },
   );
   showcase.layout(new ViewportService(1_040, 480).getSnapshot(), 1);
@@ -149,7 +149,7 @@ describe('RunShowcase', () => {
     });
     new RunShowcase(
       {} as Scene,
-      { audio, haptics: new Haptics({}), save: new SaveManager(null) },
+      { audio, haptics: new Haptics(), save: new SaveManager(null) },
       { onPauseToggle: () => audio.setPaused(true), onPlaceChoice: vi.fn() },
     );
     audio.unlock();

@@ -1,11 +1,11 @@
-export interface SafeAreaInsets {
+interface SafeAreaInsets {
   readonly bottom: number;
   readonly left: number;
   readonly right: number;
   readonly top: number;
 }
 
-export type ViewportOrientation = 'landscape' | 'portrait';
+type ViewportOrientation = 'landscape' | 'portrait';
 
 export interface ViewportSnapshot {
   readonly height: number;
@@ -64,20 +64,14 @@ export class ViewportService {
   }
 }
 
-const parseInset = (value: string): number => sanitizeDimension(Number.parseFloat(value));
-
 export const readSafeAreaInsets = (element: HTMLElement | null): SafeAreaInsets => {
-  if (!element) {
-    return { ...ZERO_SAFE_AREA };
-  }
-
+  if (!element) return ZERO_SAFE_AREA;
   const style = window.getComputedStyle(element);
-
   return {
-    top: parseInset(style.paddingTop),
-    right: parseInset(style.paddingRight),
-    bottom: parseInset(style.paddingBottom),
-    left: parseInset(style.paddingLeft),
+    top: Number.parseFloat(style.paddingTop),
+    right: Number.parseFloat(style.paddingRight),
+    bottom: Number.parseFloat(style.paddingBottom),
+    left: Number.parseFloat(style.paddingLeft),
   };
 };
 
@@ -85,12 +79,6 @@ export const readSafeAreaInsets = (element: HTMLElement | null): SafeAreaInsets 
  * Reports changed insets when the browser really applies them. That may be after the rotation events,
  * and turning a phone by 180 degrees changes nothing else.
  */
-export const watchSafeAreaInsets = (
-  element: HTMLElement | null,
-  onChange: () => void,
-): (() => void) => {
-  if (!element || typeof ResizeObserver === 'undefined') return () => undefined;
-  const observer = new ResizeObserver(onChange);
-  observer.observe(element);
-  return () => observer.disconnect();
+export const watchSafeAreaInsets = (element: HTMLElement | null, onChange: () => void): void => {
+  if (element) new ResizeObserver(onChange).observe(element);
 };

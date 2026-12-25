@@ -1,83 +1,51 @@
-export interface TimeServiceOptions {
-  maxDeltaSeconds?: number;
-  frameClockMilliseconds?: (() => number) | null;
+interface TimeServiceOptions {
+  readonly maxDeltaSeconds?: number;
+  /** Null takes the frame lengths of the engine as they are, for tests without a browser. */
+  readonly frameClockMilliseconds?: (() => number) | null;
 }
 
-export const DEFAULT_MAX_SIMULATION_DELTA_SECONDS = 0.05;
+const MAX_SIMULATION_DELTA_SECONDS = 0.05;
 
-const getDefaultFrameClockMilliseconds = (): (() => number) | null => {
-  if (
-    typeof window === 'undefined' ||
-    typeof performance === 'undefined' ||
-    typeof performance.now !== 'function'
-  ) {
-    return null;
-  }
-
-  return () => performance.now();
-};
+const getBrowserClock = (): (() => number) | null =>
+  typeof window === 'undefined' ? null : () => performance.now();
 
 /** Owns authoritative simulation elapsed time and prevents inactive frames from reaching gameplay. */
 export class TimeService {
   private readonly maxDeltaSeconds: number;
   private readonly frameClockMilliseconds: (() => number) | null;
-  private previousFrameClockMilliseconds: number | null = null;
+  private previousClockMilliseconds: number | null = null;
   private paused = false;
   private discardNextDelta = false;
-  private simulationDeltaSeconds = 0;
   private frameSeconds = 0;
 
-  constructor(options: TimeServiceOptions = {}) {
-    const maxDeltaSeconds = options.maxDeltaSeconds ?? DEFAULT_MAX_SIMULATION_DELTA_SECONDS;
-
-    if (!Number.isFinite(maxDeltaSeconds) || maxDeltaSeconds <= 0) {
-      throw new RangeError('maxDeltaSeconds must be a positive finite number.');
-    }
-
+  constructor({
+    maxDeltaSeconds = MAX_SIMULATION_DELTA_SECONDS,
+    frameClockMilliseconds = getBrowserClock(),
+  }: TimeServiceOptions = {}) {
     this.maxDeltaSeconds = maxDeltaSeconds;
-    this.frameClockMilliseconds =
-      options.frameClockMilliseconds === undefined
-        ? getDefaultFrameClockMilliseconds()
-        : options.frameClockMilliseconds;
+    this.frameClockMilliseconds = frameClockMilliseconds;
   }
 
+  /** Returns how far the simulation has to move in this frame. */
   update(frameDeltaMilliseconds: number): number {
-    const effectiveDeltaMilliseconds = this.resolveFrameDeltaMilliseconds(frameDeltaMilliseconds);
-    this.frameSeconds = effectiveDeltaMilliseconds / 1_000;
-
+    this.frameSeconds = this.measureFrameMilliseconds(frameDeltaMilliseconds) / 1_000;
     if (this.paused || this.discardNextDelta) {
-      this.simulationDeltaSeconds = 0;
       this.discardNextDelta = false;
-      return this.simulationDeltaSeconds;
+      return 0;
     }
-
-    this.simulationDeltaSeconds = Math.min(
-      effectiveDeltaMilliseconds / 1_000,
-      this.maxDeltaSeconds,
-    );
-
-    return this.simulationDeltaSeconds;
+    return Math.min(this.frameSeconds, this.maxDeltaSeconds);
   }
 
   pause(): void {
     this.paused = true;
-    this.previousFrameClockMilliseconds = null;
-    this.simulationDeltaSeconds = 0;
+    this.previousClockMilliseconds = null;
   }
 
   resume(): void {
-    if (!this.paused) {
-      return;
-    }
-
+    if (!this.paused) return;
     this.paused = false;
-    this.previousFrameClockMilliseconds = null;
+    this.previousClockMilliseconds = null;
     this.discardNextDelta = true;
-    this.simulationDeltaSeconds = 0;
-  }
-
-  isPaused(): boolean {
-    return this.paused;
   }
 
   /** Real length of the latest frame, also while paused. For presentation only, never for gameplay. */
@@ -85,32 +53,11 @@ export class TimeService {
     return this.frameSeconds;
   }
 
-  getDeltaSeconds(): number {
-    return this.simulationDeltaSeconds;
-  }
-
-  private resolveFrameDeltaMilliseconds(frameDeltaMilliseconds: number): number {
-    const fallbackDeltaMilliseconds =
-      Number.isFinite(frameDeltaMilliseconds) && frameDeltaMilliseconds > 0
-        ? frameDeltaMilliseconds
-        : 0;
-    const clock = this.frameClockMilliseconds;
-    if (!clock) {
-      return fallbackDeltaMilliseconds;
-    }
-
-    const currentFrameClockMilliseconds = clock();
-    if (!Number.isFinite(currentFrameClockMilliseconds)) {
-      this.previousFrameClockMilliseconds = null;
-      return fallbackDeltaMilliseconds;
-    }
-
-    const previousFrameClockMilliseconds = this.previousFrameClockMilliseconds;
-    this.previousFrameClockMilliseconds = currentFrameClockMilliseconds;
-    if (previousFrameClockMilliseconds === null) {
-      return fallbackDeltaMilliseconds;
-    }
-
-    return Math.max(0, currentFrameClockMilliseconds - previousFrameClockMilliseconds);
+  private measureFrameMilliseconds(engineDeltaMilliseconds: number): number {
+    const previous = this.previousClockMilliseconds;
+    const now = this.frameClockMilliseconds?.() ?? null;
+    this.previousClockMilliseconds = now;
+    // The clock has nothing to compare with in the first frame and after a pause.
+    return now === null || previous === null ? engineDeltaMilliseconds : now - previous;
   }
 }

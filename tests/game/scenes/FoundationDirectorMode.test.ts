@@ -1,262 +1,29 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAppServices } from '../../../src/core/AppServices';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ViewportService } from '../../../src/core/ViewportService';
-import { getLogicalHazardSpawnIdentity } from '../../../src/generation/PatternSpawnScheduler';
-
-const directorPanelConstructed = vi.hoisted(() => vi.fn());
-const directorPerformanceHudConstructed = vi.hoisted(() => vi.fn());
-const directorPerformanceHudDestroyed = vi.hoisted(() => vi.fn());
-const directorPerformanceHudLayout = vi.hoisted(() => vi.fn());
-const directorPerformanceHudUpdate = vi.hoisted(() => vi.fn());
-const directorControlsConstructed = vi.hoisted(() => vi.fn());
-const directorControlsDestroyed = vi.hoisted(() => vi.fn());
-const directorRunControlsConstructed = vi.hoisted(() => vi.fn());
-const directorRunControlsDestroyed = vi.hoisted(() => vi.fn());
-const setFpsLimit = vi.hoisted(() => vi.fn());
-
-vi.mock('phaser', () => {
-  const createText = () => ({
-    setFontSize() {
-      return this;
-    },
-    setOrigin() {
-      return this;
-    },
-    setPosition() {
-      return this;
-    },
-    setResolution() {
-      return this;
-    },
-    setText() {
-      return this;
-    },
-    setWordWrapWidth() {
-      return this;
-    },
-  });
-
-  class Scene {
-    readonly add = { text: () => createText() };
-    readonly cameras = {
-      main: {
-        setBackgroundColor: () => undefined,
-        setOrigin() {
-          return this;
-        },
-        setZoom() {
-          return this;
-        },
-      },
-      resize: () => undefined,
-    };
-    readonly events = { once: () => undefined };
-    readonly game = { loop: { actualFps: 165, rawDelta: 6.06, setFPSLimit: setFpsLimit } };
-    readonly scale = {
-      height: 450,
-      off: () => undefined,
-      on: () => undefined,
-      width: 800,
-      zoom: 1,
-    };
-  }
-
-  return {
-    Scale: { Events: { RESIZE: 'resize' } },
-    Scene,
-    Scenes: { Events: { SHUTDOWN: 'shutdown' } },
-  };
-});
-
-vi.mock('../../../src/core/PhaserLifecycleAdapter', () => ({
-  PhaserLifecycleAdapter: class {
-    destroy() {}
-  },
-}));
-
-vi.mock('../../../src/input/PhaserInputAdapter', () => ({
-  PhaserInputAdapter: class {
-    destroy() {}
-  },
-}));
-
-vi.mock('../../../src/entities/PrototypePlayerPresentation', async () => {
-  const { createCourierPresentationFake } = await import('../../support/CourierPresentationFake');
-  return {
-    PrototypePlayerPresentation: class {
-      constructor() {
-        Object.assign(this, createCourierPresentationFake());
-      }
-    },
-  };
-});
-
-vi.mock('../../../src/entities/PiggyBankPresentation', () => ({
-  PiggyBankPresentation: class {
-    destroy() {}
-    render() {}
-  },
-  resolveBankCoinPlacement: () => ({ offsetX: 0, offsetY: 0, visible: true }),
-}));
-
-vi.mock('../../../src/entities/CrashPresentation', () => ({
-  CrashPresentation: class {
-    destroy() {}
-    hide() {}
-    render() {
-      return false;
-    }
-  },
-}));
-
-vi.mock('../../../src/entities/StreetLifePresentation', () => ({
-  StreetLifePresentation: class {
-    destroy() {}
-    render() {}
-  },
-}));
-
-vi.mock('../../../src/entities/DragonMountPresentation', () => ({
-  DragonMountPresentation: class {
-    destroy() {}
-    render() {}
-    reset() {}
-  },
-}));
-
-vi.mock('../../../src/entities/GeneratedCollectiblePresentation', () => ({
-  GeneratedCollectiblePresentation: class {
-    destroy() {}
-    sync() {}
-  },
-}));
-
-vi.mock('../../../src/entities/FirstDeliveryPresentation', () => ({
-  FirstDeliveryPresentation: class {
-    destroy() {}
-    render() {}
-  },
-}));
-
-vi.mock('../../../src/entities/GeneratedHazardPresentation', () => ({
-  GeneratedHazardPresentation: class {
-    destroy() {}
-    getNozzles() {
-      return [];
-    }
-    sync() {}
-  },
-}));
-
-vi.mock('../../../src/entities/CityBackdropPresentation', async () => {
-  const { createCityBackdropFake } = await import('../../support/CityBackdropFake');
-  return {
-    CityBackdropPresentation: class {
-      constructor() {
-        Object.assign(this, createCityBackdropFake());
-      }
-    },
-  };
-});
-
-vi.mock('../../../src/game/RunShowcase', async () => {
-  const { createRunShowcaseFake } = await import('../../support/RunShowcaseFake');
-  return {
-    RunShowcase: class {
-      constructor() {
-        Object.assign(this, createRunShowcaseFake());
-      }
-    },
-  };
-});
-
-vi.mock('../../../src/devtools/DirectorPanel', () => ({
-  DirectorPanel: class {
-    constructor() {
-      directorPanelConstructed();
-    }
-    destroy() {}
-    reset() {}
-    layout() {}
-    update() {}
-  },
-}));
-
-vi.mock('../../../src/devtools/DirectorPerformanceHud', () => ({
-  DirectorPerformanceHud: class {
-    constructor(...args: unknown[]) {
-      directorPerformanceHudConstructed(...args);
-    }
-    destroy() {
-      directorPerformanceHudDestroyed();
-    }
-    layout(...args: unknown[]) {
-      directorPerformanceHudLayout(...args);
-    }
-    update(...args: unknown[]) {
-      directorPerformanceHudUpdate(...args);
-    }
-  },
-}));
-
-vi.mock('../../../src/devtools/DirectorTuningControls', () => ({
-  DirectorTuningControls: class {
-    constructor(...args: unknown[]) {
-      directorControlsConstructed(...args);
-    }
-    destroy() {
-      directorControlsDestroyed();
-    }
-    layout() {}
-  },
-}));
-
-vi.mock('../../../src/devtools/DirectorRunControls', () => ({
-  DirectorRunControls: class {
-    constructor(...args: unknown[]) {
-      directorRunControlsConstructed(...args);
-    }
-    destroy() {
-      directorRunControlsDestroyed();
-    }
-    layout() {}
-  },
-}));
-
 import { getPrototypePlayerX } from '../../../src/game/PrototypeFlightLayout';
-import { Foundation } from '../../../src/game/scenes/Foundation';
+import {
+  getLogicalHazardSpawnIdentity,
+  type LogicalHazardSpawnInstance,
+} from '../../../src/generation/PatternSpawnScheduler';
+import { getTimedLaserLifecycle } from '../../../src/hazards/TelegraphedHazardSimulation';
+import { createFoundation, type FoundationHarness } from '../../support/FoundationHarness';
 
-interface DirectorTestControls {
-  clearHazards?: () => void;
-  exportPerformanceEvidence?: (...args: unknown[]) => void;
-  readRuntimeMetrics?: () => unknown;
-  setAutoHazardsEnabled?: (enabled: boolean) => void;
-  setFpsLimit?: (limit: number) => void;
-  setGodModeEnabled?: (enabled: boolean) => void;
-  startNormalPerformancePreset?: () => void;
-  startZapperPerformancePreset?: () => void;
-  spawnMissile?: () => void;
-  spawnSpike?: () => void;
-  spawnZapper?: () => void;
-  spawnZapperGroup?: () => void;
-}
+const LASER = 'Spawn Timed Laser';
+const NORMAL_BENCHMARK = 'Run 60 FPS normal benchmark';
+const SPIKE = 'Spawn Spike';
+const ZAPPER = 'Spawn next deterministic Zapper variant';
+const ZAPPER_BENCHMARK = 'Run 60 FPS Zapper benchmark';
 
-beforeEach(() => {
-  directorPanelConstructed.mockClear();
-  directorPerformanceHudConstructed.mockClear();
-  directorPerformanceHudDestroyed.mockClear();
-  directorPerformanceHudLayout.mockClear();
-  directorPerformanceHudUpdate.mockClear();
-  directorControlsConstructed.mockClear();
-  directorControlsDestroyed.mockClear();
-  directorRunControlsConstructed.mockClear();
-  directorRunControlsDestroyed.mockClear();
-  setFpsLimit.mockClear();
-  const gameContainer = {};
-  vi.stubGlobal('document', {
-    getElementById: (id: string) => (id === 'game-container' ? gameContainer : null),
-  });
-});
+const centerY = ({ hitbox }: Readonly<LogicalHazardSpawnInstance>): number =>
+  (hitbox.top + hitbox.bottom) / 2;
+
+const screenLeft = (
+  { run, viewportService }: FoundationHarness,
+  spawn: Readonly<LogicalHazardSpawnInstance> | undefined,
+): number =>
+  getPrototypePlayerX(viewportService.getSnapshot()) +
+  (spawn?.hitbox.left ?? 0) -
+  run().motion.distance;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -264,93 +31,54 @@ afterEach(() => {
 
 describe('Foundation Director mode boundary', () => {
   it('spawns a real Missile from the Director HUD independently of the AUTO catalog', () => {
-    const foundation = new Foundation(createAppServices(), true);
-    foundation.create();
-    const controls = directorPerformanceHudConstructed.mock.calls[0]?.[3] as
-      | DirectorTestControls
-      | undefined;
-
-    expect(() => controls?.spawnMissile?.()).not.toThrow();
-    expect(Reflect.get(foundation, 'directorManualHazards')).toMatchObject([
+    const { click, manualHazards } = createFoundation({ director: true });
+    click('Spawn Missile');
+    expect(manualHazards()).toMatchObject([
       { behavior: { kind: 'target-lock-strike', missile: { launchSide: 'right' } } },
     ]);
   });
 
   it('spawns the selected static Spike through the Director HUD independently of AUTO', () => {
-    const foundation = new Foundation(createAppServices(), true);
-    foundation.create();
-    const controls = directorPerformanceHudConstructed.mock.calls[0]?.[3] as
-      | DirectorTestControls
-      | undefined;
-
-    expect(controls?.spawnSpike).toBeTypeOf('function');
-    controls?.spawnSpike?.();
-    const hazards = Reflect.get(foundation, 'directorManualHazards') as ReadonlyArray<{
-      behavior: { kind: string };
-      hitbox: { left: number };
-      type: string;
-    }>;
+    const harness = createFoundation({ director: true });
+    harness.click(SPIKE);
+    const hazards = harness.manualHazards();
     expect(hazards).toHaveLength(1);
-    expect(hazards[0]).toMatchObject({
-      behavior: { kind: 'static' },
-      type: 'molten-spike',
-    });
-    const viewport = (
-      Reflect.get(foundation, 'viewportService') as {
-        getSnapshot: () => ReturnType<
-          typeof import('../../../src/core/ViewportService').ViewportService.prototype.getSnapshot
-        >;
-      }
-    ).getSnapshot();
-    const distance = (Reflect.get(foundation, 'runState') as { motion: { distance: number } })
-      .motion.distance;
-    expect(
-      getPrototypePlayerX(viewport) + (hazards[0]?.hitbox.left ?? 0) - distance,
-    ).toBeGreaterThan(viewport.width);
+    expect(hazards[0]).toMatchObject({ behavior: { kind: 'static' }, type: 'molten-spike' });
+    expect(screenLeft(harness, hazards[0])).toBeGreaterThan(
+      harness.viewportService.getSnapshot().width,
+    );
   });
 
   it('keeps a spawned hazard until it has left the screen', () => {
-    const foundation = new Foundation(createAppServices(), true);
-    foundation.create();
-    const controls = directorPerformanceHudConstructed.mock.lastCall?.[3] as DirectorTestControls;
-    controls.setGodModeEnabled?.(true);
-    controls.setAutoHazardsEnabled?.(false);
-    controls.spawnSpike?.();
-    const getHazards = () =>
-      Reflect.get(foundation, 'directorManualHazards') as ReadonlyArray<{
-        hitbox: { right: number };
-      }>;
-    const right = getHazards()[0]?.hitbox.right ?? 0;
+    const { click, foundation, manualHazards, run, write } = createFoundation({ director: true });
+    click('Godmode');
+    click('Automatic encounter');
+    click(SPIKE);
+    const right = manualHazards()[0]?.hitbox.right ?? 0;
     const flyPast = (distanceBehind: number) => {
-      const runState = Reflect.get(foundation, 'runState') as object;
-      Reflect.set(foundation, 'runState', {
-        ...runState,
+      write('runState', {
+        ...run(),
         motion: { distance: right + distanceBehind, simulationSeconds: 0 },
       });
       foundation.update(0, 16);
     };
     // Its right edge is still 20 units inside the left edge of the widest stage.
     flyPast(getPrototypePlayerX(new ViewportService(1_040, 480).getSnapshot()) - 20);
-    expect(getHazards()).toHaveLength(1);
+    expect(manualHazards()).toHaveLength(1);
     flyPast(500);
-    expect(getHazards()).toHaveLength(0);
+    expect(manualHazards()).toHaveLength(0);
   });
 
   it('varies SP heights deterministically without consuming AUTO generation state', () => {
     const collect = () => {
-      const foundation = new Foundation(createAppServices(), true);
-      foundation.create();
-      const controls = directorPerformanceHudConstructed.mock.lastCall?.[3] as DirectorTestControls;
-      const streamBefore = Reflect.get(foundation, 'hazardStream');
-      for (let index = 0; index < 8; index += 1) controls.spawnSpike?.();
-      expect(Reflect.get(foundation, 'hazardStream')).toBe(streamBefore);
-      const hazards = Reflect.get(foundation, 'directorManualHazards') as ReadonlyArray<{
-        hitbox: { top: number; bottom: number };
-        behavior: { kind: string };
-      }>;
+      const { click, manualHazards, stream } = createFoundation({ director: true });
+      const streamBefore = stream();
+      for (let index = 0; index < 8; index += 1) click(SPIKE);
+      expect(stream()).toBe(streamBefore);
+      const hazards = manualHazards();
       expect(hazards).toHaveLength(8);
-      expect(hazards.every((hazard) => hazard.behavior.kind === 'static')).toBe(true);
-      return hazards.map((hazard) => hazard.hitbox.top);
+      expect(hazards.every(({ behavior }) => behavior.kind === 'static')).toBe(true);
+      return hazards.map(({ hitbox }) => hitbox.top);
     };
     const heights = collect();
     expect(heights).toEqual(collect());
@@ -358,366 +86,224 @@ describe('Foundation Director mode boundary', () => {
   });
 
   it('does not construct Director tooling when Director mode is disabled', () => {
-    const services = createAppServices();
+    const { container, foundation, read, run, scene, services } = createFoundation();
     const getLifecycleSnapshot = vi.spyOn(services.lifecycle, 'getSnapshot');
     const runMotionBefore = services.runMotion.getSnapshot();
-    const foundation = new Foundation(services, false);
 
-    foundation.create();
     foundation.update(0, 16);
 
-    expect(directorPanelConstructed).not.toHaveBeenCalled();
-    expect(directorPerformanceHudConstructed).not.toHaveBeenCalled();
-    expect(directorControlsConstructed).not.toHaveBeenCalled();
-    expect(directorRunControlsConstructed).not.toHaveBeenCalled();
-    expect(Reflect.get(foundation, 'directorDebugOverlay')).toBeUndefined();
-    expect(Reflect.get(foundation, 'directorPanel')).toBeUndefined();
-    expect(Reflect.get(foundation, 'directorPerformanceHud')).toBeUndefined();
-    expect(Reflect.get(foundation, 'directorBroadphaseWorkCounters')).toBeUndefined();
-    expect(Reflect.get(foundation, 'directorZapperCollisionWorkCounters')).toBeUndefined();
-    expect(Reflect.get(foundation, 'directorRunControls')).toBeUndefined();
-    expect(Reflect.get(foundation, 'directorTuningControls')).toBeUndefined();
-    expect(services.time.getDeltaSeconds()).toBeCloseTo(0.016);
+    expect(container.children).toEqual([]);
+    expect(scene.texts).toEqual([]);
+    expect(read('directorTools')).toBeUndefined();
+    expect(run().motion.simulationSeconds).toBeCloseTo(0.016);
     expect(services.input.getSnapshot().gameplayBlocked).toBe(false);
     expect(services.runMotion.getSnapshot()).toEqual(runMotionBefore);
     expect(getLifecycleSnapshot).not.toHaveBeenCalled();
-
-    const handleShutdown: unknown = Reflect.get(foundation, 'handleShutdown');
-    expect(handleShutdown).toBeTypeOf('function');
-    if (typeof handleShutdown !== 'function') {
-      throw new TypeError('Foundation shutdown handler is unavailable.');
-    }
-
-    handleShutdown();
-
-    expect(directorControlsDestroyed).not.toHaveBeenCalled();
-    expect(directorPerformanceHudDestroyed).not.toHaveBeenCalled();
-    expect(Reflect.get(foundation, 'directorBroadphaseWorkCounters')).toBeUndefined();
-    expect(Reflect.get(foundation, 'directorZapperCollisionWorkCounters')).toBeUndefined();
-    expect(directorRunControlsDestroyed).not.toHaveBeenCalled();
-    expect(services.input.getSnapshot().gameplayBlocked).toBe(false);
   });
 
   it('keeps Director tooling enabled when Director mode is enabled', () => {
-    const services = createAppServices();
-    const foundation = new Foundation(services, true);
+    const { container, foundation, readTool, scene } = createFoundation({ director: true });
 
-    foundation.create();
-
-    expect(directorPanelConstructed).toHaveBeenCalledOnce();
-    expect(directorPerformanceHudConstructed).toHaveBeenCalledWith(
-      expect.any(Object),
-      services.input,
-      undefined,
-      expect.objectContaining({
-        exportPerformanceEvidence: expect.any(Function),
-        readRuntimeMetrics: expect.any(Function),
-        resetWorkCounters: expect.any(Function),
-        setFpsLimit: expect.any(Function),
-        startNormalPerformancePreset: expect.any(Function),
-        startZapperPerformancePreset: expect.any(Function),
-        setWireframesEnabled: expect.any(Function),
-        spawnZapper: expect.any(Function),
-        spawnSpike: expect.any(Function),
-        spawnZapperGroup: expect.any(Function),
-      }),
-      expect.objectContaining({
-        broadphaseRejectedCallCount: 0,
-        candidateSampleCount: 0,
-        collisionCallCount: 0,
-        evaluatedSampleCount: 0,
-        geometryResolutionCount: 0,
-        primaryNarrowphaseCheckCount: 0,
-        secondaryNarrowphaseCheckCount: 0,
-      }),
+    expect(container.children).toHaveLength(1);
+    expect(scene.texts.map(({ label }) => label)).toEqual(
+      expect.arrayContaining(['Restart same seed', 'New random seed']),
     );
-    expect(directorControlsConstructed).toHaveBeenCalledWith(
-      foundation,
-      services.flightTuning,
-      services.runMotion,
-      services.input,
-    );
-    expect(directorRunControlsConstructed).toHaveBeenCalledWith(
-      foundation,
-      services.input,
-      expect.any(Function),
-      expect.any(Function),
-    );
-    expect(directorPerformanceHudLayout).toHaveBeenCalledOnce();
-
-    const performanceControls = directorPerformanceHudConstructed.mock.calls[0]?.[3] as
-      | DirectorTestControls
-      | undefined;
-    const broadphaseWorkCounters = Reflect.get(foundation, 'directorBroadphaseWorkCounters');
-    expect(broadphaseWorkCounters).toMatchObject({
+    expect(readTool('broadphaseWork')).toMatchObject({
       collectibleCandidateCount: 0,
       collectibleRetainedCount: 0,
       hazardCandidateCount: 0,
       hazardRetainedCount: 0,
     });
-    const zapperWorkCounters = Reflect.get(foundation, 'directorZapperCollisionWorkCounters');
-    expect(zapperWorkCounters).toBe(directorPerformanceHudConstructed.mock.calls[0]?.[4]);
-    performanceControls?.setFpsLimit?.(90);
-    expect(setFpsLimit).toHaveBeenCalledWith(90);
+    expect(readTool('zapperWork')).toMatchObject({
+      broadphaseRejectedCallCount: 0,
+      candidateSampleCount: 0,
+      collisionCallCount: 0,
+      evaluatedSampleCount: 0,
+      geometryResolutionCount: 0,
+      primaryNarrowphaseCheckCount: 0,
+      secondaryNarrowphaseCheckCount: 0,
+    });
+    for (let step = 0; step < 3; step += 1) container.find('FPS limit').dispatch('click');
+    expect(scene.game.loop.setFPSLimit).toHaveBeenLastCalledWith(90);
 
+    const update = vi.spyOn(readTool<{ update: () => void }>('hud'), 'update');
     foundation.update(1_000, 16);
-    expect(directorPerformanceHudUpdate).toHaveBeenCalledWith(1_000, false, false);
+    expect(update).toHaveBeenCalledWith(1_000, true);
   });
 
   it('uses Director Z to start the deterministic Zapper cycle fully beyond the right viewport edge', () => {
-    const services = createAppServices();
-    const foundation = new Foundation(services, true);
-    foundation.create();
-
-    const performanceControls = directorPerformanceHudConstructed.mock.calls[0]?.[3] as
-      | DirectorTestControls
-      | undefined;
-    expect(performanceControls?.spawnZapper).toBeTypeOf('function');
-    performanceControls?.spawnZapper?.();
-
-    const manualHazards = Reflect.get(foundation, 'directorManualHazards') as ReadonlyArray<{
-      behavior: { angleDegrees?: number; kind: string; length?: number };
-      hitbox: { left: number };
-    }>;
-    const viewportService = Reflect.get(foundation, 'viewportService') as {
-      getSnapshot: () => ReturnType<
-        typeof import('../../../src/core/ViewportService').ViewportService.prototype.getSnapshot
-      >;
-    };
-    const runState = Reflect.get(foundation, 'runState') as { motion: { distance: number } };
-    const viewport = viewportService.getSnapshot();
-    const spawn = manualHazards[0];
-
-    expect(manualHazards).toHaveLength(1);
-    expect(spawn?.behavior).toMatchObject({ kind: 'zapper', angleDegrees: 0, length: 80 });
-    if (!spawn) {
-      throw new Error('Expected Director Zapper spawn.');
-    }
-    const screenLeft = getPrototypePlayerX(viewport) + spawn.hitbox.left - runState.motion.distance;
-    expect(screenLeft).toBeGreaterThan(viewport.width);
-    expect(screenLeft).toBeCloseTo(viewport.width + 24, 9);
+    const harness = createFoundation({ director: true });
+    harness.click(ZAPPER);
+    const hazards = harness.manualHazards();
+    expect(hazards).toHaveLength(1);
+    expect(hazards[0]?.behavior).toMatchObject({ kind: 'zapper', angleDegrees: 0, length: 80 });
+    expect(screenLeft(harness, hazards[0])).toBeCloseTo(
+      harness.viewportService.getSnapshot().width + 24,
+      9,
+    );
   });
 
   it('cycles all eight real Zapper variants in the approved order and registers TIMED authority', () => {
-    const services = createAppServices();
-    const foundation = new Foundation(services, true);
-    foundation.create();
-    const controls = directorPerformanceHudConstructed.mock.calls[0]?.[3] as
-      | DirectorTestControls
-      | undefined;
+    const { click, manualHazards, read } = createFoundation({ director: true });
+    for (let index = 0; index < 9; index += 1) click(ZAPPER);
 
-    for (let index = 0; index < 8; index += 1) {
-      controls?.spawnZapper?.();
-    }
+    const hazards = manualHazards();
+    expect(hazards.map(({ behavior }) => behavior)).toMatchObject([
+      { kind: 'zapper', angleDegrees: 0, length: 80 },
+      { kind: 'zapper', angleDegrees: 0, length: 200 },
+      { kind: 'zapper', angleDegrees: 90, length: 80 },
+      { kind: 'zapper', angleDegrees: -45, length: 80 },
+      { kind: 'zapper', angleDegrees: 45, length: 80 },
+      { kind: 'zapper', rotation: { direction: 'clockwise', speedDegreesPerSecond: 30 } },
+      { kind: 'zapper', rotation: { direction: 'counterclockwise', speedDegreesPerSecond: 30 } },
+      { kind: 'zapper', timing: { offSeconds: 0.8, chargeSeconds: 1.2, onSeconds: 1.2 } },
+      { kind: 'zapper', angleDegrees: 0, length: 80 },
+    ]);
 
-    const hazards = Reflect.get(foundation, 'directorManualHazards') as ReadonlyArray<{
-      behavior: {
-        angleDegrees?: number;
-        kind: string;
-        length?: number;
-        rotation?: { direction: string; speedDegreesPerSecond: number };
-        timing?: { offSeconds: number; chargeSeconds: number; onSeconds: number };
-      };
-    }>;
-    expect(hazards).toHaveLength(8);
-    expect(hazards.map((hazard) => hazard.behavior.kind)).toEqual(Array(8).fill('zapper'));
-    expect(hazards[0]?.behavior).toMatchObject({ angleDegrees: 0, length: 80 });
-    expect(hazards[1]?.behavior).toMatchObject({ angleDegrees: 0, length: 200 });
-    expect(hazards[2]?.behavior).toMatchObject({ angleDegrees: 90, length: 80 });
-    expect(hazards[3]?.behavior).toMatchObject({ angleDegrees: -45, length: 80 });
-    expect(hazards[4]?.behavior).toMatchObject({ angleDegrees: 45, length: 80 });
-    expect(hazards[5]?.behavior.rotation).toEqual({
-      direction: 'clockwise',
-      speedDegreesPerSecond: 30,
-    });
-    expect(hazards[6]?.behavior.rotation).toEqual({
-      direction: 'counterclockwise',
-      speedDegreesPerSecond: 30,
-    });
-    expect(hazards[7]?.behavior.timing).toMatchObject({
-      offSeconds: 0.8,
-      chargeSeconds: 1.2,
-      onSeconds: 1.2,
-    });
-
-    const timedState = Reflect.get(foundation, 'timedZapperState') as {
+    const { instances } = read<{
       instances: ReadonlyArray<{ lifecycle: { phase: string }; spawnIdentity: string }>;
-    };
+    }>('timedZapperState');
+    const timed = hazards[7];
+    if (!timed) throw new Error('Expected the timed Zapper.');
     // The generated run may bring a blinking Zapper of its own.
-    const manual = timedState.instances.filter(
-      ({ spawnIdentity }) => spawnIdentity === getLogicalHazardSpawnIdentity(hazards[7] as never),
+    const manual = instances.filter(
+      ({ spawnIdentity }) => spawnIdentity === getLogicalHazardSpawnIdentity(timed),
     );
     expect(manual).toHaveLength(1);
     expect(manual[0]?.lifecycle.phase).toBe('off');
-
-    controls?.spawnZapper?.();
-    const wrappedHazards = Reflect.get(foundation, 'directorManualHazards') as typeof hazards;
-    expect(wrappedHazards[8]?.behavior).toMatchObject({ angleDegrees: 0, length: 80 });
   });
 
   it('uses ZG for deterministic multi-Zapper groups and CLR resets both cycles', () => {
-    const services = createAppServices();
-    const foundation = new Foundation(services, true);
-    foundation.create();
-    const controls = directorPerformanceHudConstructed.mock.calls[0]?.[3] as
-      | DirectorTestControls
-      | undefined;
+    const { click, manualHazards } = createFoundation({ director: true });
+    click('Spawn next deterministic Zapper test group');
+    const [upper, lower, ...rest] = manualHazards();
+    expect(rest).toEqual([]);
+    for (const hazard of [upper, lower]) {
+      expect(hazard?.behavior).toMatchObject({ angleDegrees: 0, length: 140 });
+    }
+    if (!upper || !lower) throw new Error('Expected two Zappers.');
+    expect(centerY(upper)).not.toBe(centerY(lower));
 
-    controls?.spawnZapperGroup?.();
-    let hazards = Reflect.get(foundation, 'directorManualHazards') as ReadonlyArray<{
-      behavior: { angleDegrees?: number; length?: number };
-      hitbox: { left: number; top: number; bottom: number };
-    }>;
-    expect(hazards).toHaveLength(2);
-    expect(hazards[0]?.behavior).toMatchObject({ angleDegrees: 0, length: 140 });
-    expect(hazards[1]?.behavior).toMatchObject({ angleDegrees: 0, length: 140 });
-    expect((hazards[0]?.hitbox.top ?? 0) + (hazards[0]?.hitbox.bottom ?? 0)).not.toBe(
-      (hazards[1]?.hitbox.top ?? 0) + (hazards[1]?.hitbox.bottom ?? 0),
-    );
+    click(ZAPPER);
+    click(ZAPPER);
+    click('Clear active test hazards');
+    expect(manualHazards()).toEqual([]);
 
-    controls?.spawnZapper?.();
-    controls?.spawnZapper?.();
-    controls?.clearHazards?.();
-    expect(Reflect.get(foundation, 'directorManualHazards')).toEqual([]);
+    click(ZAPPER);
+    expect(manualHazards()).toHaveLength(1);
+    expect(manualHazards()[0]?.behavior).toMatchObject({ angleDegrees: 0, length: 80 });
+  });
 
-    controls?.spawnZapper?.();
-    hazards = Reflect.get(foundation, 'directorManualHazards') as typeof hazards;
-    expect(hazards).toHaveLength(1);
-    expect(hazards[0]?.behavior).toMatchObject({ angleDegrees: 0, length: 80 });
+  it('cycles from single lanes into multi-Laser groups and registers every lifecycle', () => {
+    const { click, manualHazards, telegraphs } = createFoundation({ director: true });
+    for (let index = 0; index < 6; index += 1) click(LASER);
+
+    const hazards = manualHazards();
+    expect(hazards.map(centerY)).toEqual([294, 244, 195, 146, 96, 294, 244, 195]);
+    for (const hazard of hazards) {
+      expect(hazard.behavior.kind).toBe('laser');
+      expect(getTimedLaserLifecycle(telegraphs(), hazard)).toMatchObject({
+        complete: false,
+        elapsedPhaseSeconds: 0,
+        phase: 'off',
+      });
+    }
+  });
+
+  it('resets the Laser lane/group cycle to LOW when Director hazards are cleared', () => {
+    const { click, manualHazards } = createFoundation({ director: true });
+    for (let index = 0; index < 7; index += 1) click(LASER);
+    click('Clear active test hazards');
+    expect(manualHazards()).toEqual([]);
+
+    click(LASER);
+    expect(manualHazards()).toHaveLength(1);
+    expect(manualHazards().map(centerY)).toEqual([294]);
   });
 
   it('restarts one fixed normal generated run and records its preset identity', () => {
-    const services = createAppServices();
-    const foundation = new Foundation(services, true);
-    foundation.create();
-    const controls = directorPerformanceHudConstructed.mock.calls[0]?.[3] as
-      | DirectorTestControls
-      | undefined;
+    const { click, collectibles, foundation, manualHazards, read, readTool, run, stream } =
+      createFoundation({
+        director: true,
+      });
+    click(NORMAL_BENCHMARK);
+    const first = { collectibles: collectibles(), stream: stream() };
 
-    expect(controls?.startNormalPerformancePreset).toBeTypeOf('function');
-    controls?.setGodModeEnabled?.(true);
-    controls?.setAutoHazardsEnabled?.(true);
-    controls?.startNormalPerformancePreset?.();
-
-    const firstStream = Reflect.get(foundation, 'hazardStream') as {
-      generationState: { seed: number };
-      spawns: ReadonlyArray<unknown>;
+    const expectFreshPreset = () => {
+      expect(manualHazards()).toEqual([]);
+      expect(readTool('presetId')).toBe('normal-run-v1');
+      expect(read('directorGodModeEnabled')).toBe(true);
+      expect(read('directorAutoHazardsEnabled')).toBe(true);
+      expect(run()).toMatchObject({ motion: { distance: 0 } });
     };
-    const firstHazards = structuredClone(firstStream.spawns);
-    const firstCollectibles = structuredClone(
-      Reflect.get(foundation, 'collectibleSpawns') as ReadonlyArray<unknown>,
-    );
-
-    expect(Reflect.get(foundation, 'directorManualHazards')).toEqual([]);
-    expect(Reflect.get(foundation, 'directorPerformancePresetId')).toBe('normal-run-v1');
-    expect(Reflect.get(foundation, 'directorGodModeEnabled')).toBe(true);
-    expect(Reflect.get(foundation, 'directorAutoHazardsEnabled')).toBe(true);
-    expect(Reflect.get(foundation, 'runState')).toMatchObject({ motion: { distance: 0 } });
+    expectFreshPreset();
 
     foundation.update(0, 250);
-    controls?.startNormalPerformancePreset?.();
+    click(NORMAL_BENCHMARK);
 
-    const restartedStream = Reflect.get(foundation, 'hazardStream') as typeof firstStream;
-    expect(restartedStream.generationState.seed).toBe(firstStream.generationState.seed);
-    expect(restartedStream.spawns).toEqual(firstHazards);
-    expect(Reflect.get(foundation, 'collectibleSpawns')).toEqual(firstCollectibles);
-    expect(Reflect.get(foundation, 'runState')).toMatchObject({ motion: { distance: 0 } });
-    expect(Reflect.get(foundation, 'directorPerformancePresetId')).toBe('normal-run-v1');
+    expectFreshPreset();
+    expect(stream().generationState.seed).toBe(first.stream.generationState.seed);
+    expect(stream().spawns).toEqual(first.stream.spawns);
+    expect(collectibles()).toEqual(first.collectibles);
 
-    controls?.spawnZapper?.();
-    expect(Reflect.get(foundation, 'directorPerformancePresetId')).toBeNull();
+    click(ZAPPER);
+    expect(readTool('presetId')).toBeNull();
   });
 
   it('restarts one fixed Zapper performance workload and records its preset identity', () => {
-    const services = createAppServices();
-    const foundation = new Foundation(services, true);
-    foundation.create();
-    const controls = directorPerformanceHudConstructed.mock.calls[0]?.[3] as
-      | DirectorTestControls
-      | undefined;
+    const { click, foundation, manualHazards, read, readTool, run } = createFoundation({
+      director: true,
+    });
+    click(ZAPPER_BENCHMARK);
 
-    expect(controls?.startZapperPerformancePreset).toBeTypeOf('function');
-    controls?.setGodModeEnabled?.(true);
-    controls?.setAutoHazardsEnabled?.(false);
-    controls?.startZapperPerformancePreset?.();
-
-    const firstHazards = structuredClone(
-      Reflect.get(foundation, 'directorManualHazards') as ReadonlyArray<{
-        behavior: {
-          kind: string;
-          rotation?: { speedDegreesPerSecond: number };
-          timing?: { mode: string };
-        };
-        patternId: string;
-      }>,
+    const first = manualHazards();
+    expect(first).toHaveLength(14);
+    const behaviors = first.map(({ behavior }) => {
+      if (behavior.kind !== 'zapper') throw new Error('Expected only Zappers.');
+      return behavior;
+    });
+    expect(new Set(first.map(({ patternId }) => patternId))).toEqual(
+      new Set(['director-zapper-performance-v1:director-1']),
     );
-    expect(firstHazards).toHaveLength(14);
-    expect(firstHazards.every((hazard) => hazard.behavior.kind === 'zapper')).toBe(true);
     expect(
-      firstHazards.every(
-        (hazard) => hazard.patternId === 'director-zapper-performance-v1:director-1',
-      ),
-    ).toBe(true);
-    expect(
-      new Set(
-        firstHazards.flatMap((hazard) =>
-          hazard.behavior.rotation ? [hazard.behavior.rotation.speedDegreesPerSecond] : [],
-        ),
-      ),
+      new Set(behaviors.flatMap(({ rotation }) => rotation?.speedDegreesPerSecond ?? [])),
     ).toEqual(new Set([30, 60, 90]));
-    expect(firstHazards.some((hazard) => hazard.behavior.timing !== undefined)).toBe(true);
-    expect(Reflect.get(foundation, 'directorPerformancePresetId')).toBe('zapper-heavy-v1');
-    expect(Reflect.get(foundation, 'directorGodModeEnabled')).toBe(true);
-    expect(Reflect.get(foundation, 'directorAutoHazardsEnabled')).toBe(false);
-    expect(Reflect.get(foundation, 'runState')).toMatchObject({ motion: { distance: 0 } });
+    expect(behaviors.some(({ timing }) => timing !== undefined)).toBe(true);
+
+    const expectFreshPreset = () => {
+      expect(manualHazards()).toEqual(first);
+      expect(readTool('presetId')).toBe('zapper-heavy-v1');
+      expect(read('directorGodModeEnabled')).toBe(true);
+      expect(read('directorAutoHazardsEnabled')).toBe(false);
+      expect(run()).toMatchObject({ motion: { distance: 0 } });
+    };
+    expectFreshPreset();
 
     foundation.update(0, 250);
-    controls?.startZapperPerformancePreset?.();
+    click(ZAPPER_BENCHMARK);
+    expectFreshPreset();
 
-    expect(Reflect.get(foundation, 'directorManualHazards')).toEqual(firstHazards);
-    expect(Reflect.get(foundation, 'runState')).toMatchObject({ motion: { distance: 0 } });
-    expect(Reflect.get(foundation, 'directorPerformancePresetId')).toBe('zapper-heavy-v1');
-
-    controls?.spawnZapper?.();
-    expect(Reflect.get(foundation, 'directorPerformancePresetId')).toBeNull();
+    click(ZAPPER);
+    expect(readTool('presetId')).toBeNull();
   });
 
   it('starts explicit new seeds and makes each one the same-seed restart authority', () => {
-    const entropySeeds: number[] = [];
-    const getRandomValues = vi.fn((values: Uint32Array) => {
-      const seed = entropySeeds.shift();
-      if (seed === undefined) throw new Error('Expected a test seed.');
-      values[0] = seed;
-      return values;
+    const { foundation, run, services, stream, tap, telegraphs } = createFoundation({
+      director: true,
     });
-    vi.stubGlobal('crypto', { getRandomValues });
-    const services = createAppServices();
-    const foundation = new Foundation(services, true);
-    foundation.create();
-    const initialHazardStream = Reflect.get(foundation, 'hazardStream') as {
-      generationState: { seed: number };
-    };
-    const firstNewSeed = (initialHazardStream.generationState.seed + 1) >>> 0;
+    const firstNewSeed = (stream().generationState.seed + 1) >>> 0;
     const secondNewSeed = (firstNewSeed + 1) >>> 0;
-    entropySeeds.push(firstNewSeed, firstNewSeed);
-    const restartSameSeed = directorRunControlsConstructed.mock.calls[0]?.[2];
-    const startNewSeed = directorRunControlsConstructed.mock.calls[0]?.[3];
-
-    expect(restartSameSeed).toBeTypeOf('function');
-    expect(startNewSeed).toBeTypeOf('function');
-    if (typeof restartSameSeed !== 'function' || typeof startNewSeed !== 'function') {
-      throw new TypeError('Director run callbacks are unavailable.');
-    }
+    // The same number twice: the second run still has to be a new one.
+    const getRandomValues = vi.fn((values: Uint32Array) => values.fill(firstNewSeed));
+    vi.stubGlobal('crypto', { getRandomValues });
 
     foundation.update(0, 50);
     services.input.pressPointer(7, 'touch');
-    startNewSeed();
+    tap('New random seed');
 
-    const firstNewRunState = structuredClone(Reflect.get(foundation, 'runState'));
-    const firstNewHazardStream = Reflect.get(foundation, 'hazardStream');
-    const firstNewTelegraphState = Reflect.get(foundation, 'telegraphedHazardState');
-    expect(firstNewHazardStream).toMatchObject({ generationState: { seed: firstNewSeed } });
-    expect(Reflect.get(foundation, 'runState')).toMatchObject({ motion: { distance: 0 } });
+    const first = { run: run(), stream: stream(), telegraphs: telegraphs() };
+    expect(first.stream.generationState.seed).toBe(firstNewSeed);
+    expect(first.run.motion.distance).toBe(0);
     expect(services.input.getSnapshot()).toMatchObject({
       activePointerId: null,
       gameplayBlocked: false,
@@ -726,25 +312,17 @@ describe('Foundation Director mode boundary', () => {
     });
     expect(services.input.consumePrimaryActionPress()).toBe(false);
 
-    foundation.update(0, 50);
-    restartSameSeed();
+    for (let repeat = 0; repeat < 2; repeat += 1) {
+      foundation.update(0, 50);
+      tap('Restart same seed');
+      expect(run()).toEqual(first.run);
+      expect(stream()).toEqual(first.stream);
+      expect(telegraphs()).toEqual(first.telegraphs);
+    }
 
-    expect(Reflect.get(foundation, 'runState')).toEqual(firstNewRunState);
-    expect(Reflect.get(foundation, 'hazardStream')).toEqual(firstNewHazardStream);
-    expect(Reflect.get(foundation, 'telegraphedHazardState')).toEqual(firstNewTelegraphState);
-
-    foundation.update(0, 50);
-    restartSameSeed();
-
-    expect(Reflect.get(foundation, 'runState')).toEqual(firstNewRunState);
-    expect(Reflect.get(foundation, 'hazardStream')).toEqual(firstNewHazardStream);
-    expect(Reflect.get(foundation, 'telegraphedHazardState')).toEqual(firstNewTelegraphState);
-
-    startNewSeed();
-    expect(Reflect.get(foundation, 'hazardStream')).toMatchObject({
-      generationState: { seed: secondNewSeed },
-    });
-    expect(Reflect.get(foundation, 'runState')).toEqual(firstNewRunState);
+    tap('New random seed');
+    expect(stream().generationState.seed).toBe(secondNewSeed);
+    expect(run()).toEqual(first.run);
     expect(getRandomValues).toHaveBeenCalledTimes(2);
     expect(services.input.getSnapshot().gameplayBlocked).toBe(false);
     expect(services.input.isThrustHeld()).toBe(false);
@@ -752,16 +330,198 @@ describe('Foundation Director mode boundary', () => {
   });
 
   it('gates raw samples during pause and on the first resume frame', () => {
-    const services = createAppServices();
-    const foundation = new Foundation(services, true);
-    foundation.create();
+    const { foundation, readTool, services } = createFoundation({ director: true });
+    const update = vi.spyOn(readTool<{ update: () => void }>('hud'), 'update');
 
     services.lifecycle.pause('hidden');
     foundation.update(1_000, 5_000);
-    expect(directorPerformanceHudUpdate).toHaveBeenLastCalledWith(1_000, true, false);
+    expect(update).toHaveBeenLastCalledWith(1_000, false);
 
     services.lifecycle.resume('hidden');
     foundation.update(6_000, 5_000);
-    expect(directorPerformanceHudUpdate).toHaveBeenLastCalledWith(6_000, false, true);
+    expect(update).toHaveBeenLastCalledWith(6_000, false);
+
+    foundation.update(6_016, 16);
+    expect(update).toHaveBeenLastCalledWith(6_016, true);
   });
+});
+
+describe('Foundation evidence', () => {
+  /** What a browser offers the export, with the order in which it is used. */
+  const stubBrowser = () => {
+    const steps: string[] = [];
+    const stored = new Map<string, string>();
+    const writeText = vi.fn(async (_text: string) => undefined);
+    const anchor = {
+      click: vi.fn(() => steps.push(`download ${Reflect.get(anchor, 'download')}`)),
+      remove: vi.fn(),
+    };
+    vi.stubGlobal('__MGD_BUILD_COMMIT__', '0123456789abcdef');
+    vi.stubGlobal('navigator', { clipboard: { writeText }, userAgent: 'test browser' });
+    vi.stubGlobal('window', {
+      addEventListener: vi.fn(),
+      devicePixelRatio: 2,
+      localStorage: {
+        setItem: (key: string, value: string) => {
+          steps.push(`store ${key}`);
+          stored.set(key, value);
+        },
+      },
+      removeEventListener: vi.fn(),
+      setTimeout: vi.fn(),
+    });
+    vi.stubGlobal('document', {
+      body: { append: vi.fn() },
+      createElement: () => anchor,
+      getElementById: () => null,
+    });
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:evidence');
+    return { steps, stored, writeText };
+  };
+
+  it('keeps and copies performance evidence on request', () => {
+    const { click, foundation, services, stream } = createFoundation({ director: true });
+    const { steps, stored, writeText } = stubBrowser();
+    for (let frame = 1; frame <= 11; frame += 1) foundation.update(frame * 20, 20);
+
+    click('Copy structured performance evidence JSON');
+
+    expect(steps).toEqual(['store mgd:last-performance-evidence']);
+    const text = stored.get('mgd:last-performance-evidence') ?? '';
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(text);
+    const report = JSON.parse(text);
+    expect(Object.keys(report)).toEqual([
+      'build',
+      'capture',
+      'context',
+      'display',
+      'capturedAtIso',
+      'schemaVersion',
+    ]);
+    expect(report).toMatchObject({
+      build: { commit: '0123456789abcdef', mode: 'development' },
+      capture: {
+        fpsLimit: 0,
+        frameTime: { sampleCount: 10 },
+        runtime: { broadphaseWork: { hazardCandidateCount: expect.any(Number) } },
+        targetSampleCount: null,
+        trigger: 'manual',
+        zapperWork: { collisionCallCount: expect.any(Number) },
+      },
+      context: {
+        directorAutoHazardsEnabled: true,
+        directorGodModeEnabled: false,
+        performancePresetId: null,
+        runSeed: stream().generationState.seed,
+        tuning: {
+          baseScrollSpeed: services.runMotion.getSnapshot().baseScrollSpeed,
+          effectiveScrollSpeed: stream().schedulingWindow.scrollSpeed,
+          flightGravity: services.flightTuning.getSnapshot().gravity,
+          flightThrust: services.flightTuning.getSnapshot().thrust,
+        },
+      },
+      display: { canvasBackingHeight: 800, canvasBackingWidth: 400, devicePixelRatio: 2 },
+      schemaVersion: 7,
+    });
+    expect(report.capture.measuredFps).toBeCloseTo(50);
+    expect(Object.keys(report.context).sort()).toEqual([
+      'diagnosticsEnabled',
+      'directorAutoHazardsEnabled',
+      'directorGodModeEnabled',
+      'directorSimulationFrozen',
+      'performancePresetId',
+      'runDistance',
+      'runSeed',
+      'tuning',
+      'wireframesEnabled',
+    ]);
+  });
+
+  it('saves a full benchmark as a file, after storing it for the app', () => {
+    const { click, foundation } = createFoundation({ director: true });
+    const { steps, stored } = stubBrowser();
+    click(NORMAL_BENCHMARK);
+    for (let frame = 1; frame <= 310; frame += 1) foundation.update(frame * 16, 16);
+
+    expect(steps).toEqual([
+      'store mgd:last-performance-evidence',
+      expect.stringMatching(/^download mgd-performance-normal-run-v1-0123456789ab-[\dTZ-]+\.json$/),
+    ]);
+    expect(JSON.parse(stored.get('mgd:last-performance-evidence') ?? '')).toMatchObject({
+      capture: { fpsLimit: 60, targetSampleCount: 300, trigger: 'auto-window-full' },
+      context: { directorGodModeEnabled: true, performancePresetId: 'normal-run-v1' },
+    });
+  });
+
+  it('measures the heap for a minute without a finger and saves the result', () => {
+    const { click, container, foundation, readTool, stream } = createFoundation({ director: true });
+    const { steps, stored } = stubBrowser();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const button = () => container.find('Run 60-second no-thrust heap').textContent;
+    click('Run 60-second no-thrust heap');
+    expect(button()).toBe('MEM 0s');
+    expect(readTool('presetId')).toBe('allocation-long-run-v1');
+
+    for (let frame = 1; frame <= 605; frame += 1) {
+      now.mockReturnValue(frame * 100);
+      foundation.update(frame * 100, 50);
+      if (frame === 300) expect(button()).toMatch(/^MEM (29|30)s$/);
+    }
+
+    expect(button()).toBe('MEM✓');
+    expect(steps).toEqual([
+      'store mgd:last-memory-evidence',
+      expect.stringMatching(
+        /^download mgd-memory-allocation-long-run-v1-0123456789ab-[\dTZ-]+\.json$/,
+      ),
+    ]);
+    const report = JSON.parse(stored.get('mgd:last-memory-evidence') ?? '');
+    expect(Object.keys(report)).toEqual([
+      'benchmark',
+      'build',
+      'capturedAtIso',
+      'context',
+      'display',
+      'schemaVersion',
+    ]);
+    expect(Object.keys(report.context).sort()).toEqual([
+      'diagnosticsEnabled',
+      'endRuntime',
+      'heapDropInterpretation',
+      'heapTrendInterpretation',
+      'inputProtocol',
+      'performancePresetId',
+      'runDistance',
+      'runSeed',
+      'startRuntime',
+    ]);
+    expect(report).toMatchObject({
+      benchmark: { id: 'allocation-long-run-v1', schemaVersion: expect.any(Number) },
+      context: {
+        performancePresetId: 'allocation-long-run-v1',
+        runSeed: stream().generationState.seed,
+      },
+      schemaVersion: 1,
+    });
+  });
+
+  it.each(['thrust', 'resize', 'tuning'])(
+    'gives up the heap measurement after a change: %s',
+    (change) => {
+      const { click, container, foundation, scene, services } = createFoundation({
+        director: true,
+      });
+      stubBrowser();
+      click('Run 60-second no-thrust heap');
+      foundation.update(16, 16);
+      const button = container.find('Run 60-second no-thrust heap');
+      expect(button.textContent).toBe('MEM 0s');
+
+      if (change === 'thrust') services.input.setSpaceHeld(true);
+      if (change === 'resize') scene.scale.emit('resize', { width: 844, height: 390 });
+      if (change === 'tuning') services.flightTuning.update({ gravity: 900 });
+      for (let frame = 2; frame <= 30; frame += 1) foundation.update(frame * 16, 16);
+      expect(button.textContent).toBe('MEM');
+    },
+  );
 });

@@ -1,10 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Haptics } from '../../src/core/Haptics';
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('Haptics', () => {
   it('vibrates only while the game is not muted', () => {
     const vibrate = vi.fn(() => true);
-    const haptics = new Haptics({ vibrate });
+    vi.stubGlobal('navigator', { vibrate });
+    const haptics = new Haptics();
     haptics.play('crash');
     expect(vibrate).toHaveBeenCalledOnce();
     haptics.setMuted(true);
@@ -13,6 +16,7 @@ describe('Haptics', () => {
   });
 
   it('stays quiet on a device that cannot vibrate', () => {
-    expect(() => new Haptics({}).play('crash')).not.toThrow();
+    vi.stubGlobal('navigator', {});
+    expect(() => new Haptics().play('crash')).not.toThrow();
   });
 });

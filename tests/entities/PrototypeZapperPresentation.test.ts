@@ -72,7 +72,7 @@ const timedState = (
   instances: [
     {
       spawnIdentity: `${spawn.patternId}:${spawn.patternEntryIndex}:${spawn.entryId}:${spawn.runDistance}`,
-      lethalIntervals: [],
+      lethalInterval: null,
       lifecycle: { elapsedPhaseSeconds, phase },
     },
   ],

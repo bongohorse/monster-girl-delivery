@@ -8,9 +8,9 @@ const PERFORMANCE_HUD_TOP_MARGIN = 8;
 const PERFORMANCE_HUD_SIDE_MARGIN = 8;
 const PERFORMANCE_HUD_GAP = 8;
 
-export const DIRECTOR_DIAGNOSTICS_PANEL_HEIGHT = 204;
-export const DIRECTOR_PERFORMANCE_HUD_HEIGHT = 28;
-export const DIRECTOR_TUNING_CONTROLS_PANEL_HEIGHT = 230;
+const DIAGNOSTICS_PANEL_HEIGHT = 204;
+const PERFORMANCE_HUD_HEIGHT = 28;
+const TUNING_CONTROLS_PANEL_HEIGHT = 230;
 
 export interface DirectorPanelPlacement {
   height: number;
@@ -19,17 +19,12 @@ export interface DirectorPanelPlacement {
   y: number;
 }
 
-export interface DirectorResponsiveLayout {
-  diagnostics: DirectorPanelPlacement;
-  performanceHud: DirectorPanelPlacement;
-  tuningControls: DirectorPanelPlacement;
-  sideBySide: boolean;
-}
-
 /** Keeps temporary Director tooling inside the safe viewport without preferring an orientation. */
 export const createDirectorResponsiveLayout = (
-  viewport: ViewportSnapshot,
-): DirectorResponsiveLayout => {
+  viewport: Readonly<ViewportSnapshot>,
+): Readonly<
+  Record<'diagnostics' | 'performanceHud' | 'tuningControls', DirectorPanelPlacement>
+> => {
   const safeLeft = Math.min(viewport.width, viewport.safeArea.left);
   const safeRight = Math.min(viewport.width - safeLeft, viewport.safeArea.right);
   const safeWidth = Math.max(0, viewport.width - safeLeft - safeRight);
@@ -47,7 +42,7 @@ export const createDirectorResponsiveLayout = (
     x: safeLeft + PERFORMANCE_HUD_SIDE_MARGIN,
     y: safeTop + PERFORMANCE_HUD_TOP_MARGIN,
     width: Math.max(0, safeWidth - PERFORMANCE_HUD_SIDE_MARGIN * 2),
-    height: DIRECTOR_PERFORMANCE_HUD_HEIGHT,
+    height: PERFORMANCE_HUD_HEIGHT,
   };
   const y = performanceHud.y + performanceHud.height + PERFORMANCE_HUD_GAP;
 
@@ -56,15 +51,14 @@ export const createDirectorResponsiveLayout = (
       x,
       y,
       width: panelWidth,
-      height: DIRECTOR_DIAGNOSTICS_PANEL_HEIGHT,
+      height: DIAGNOSTICS_PANEL_HEIGHT,
     },
     performanceHud,
     tuningControls: {
       x: sideBySide ? x + panelWidth + PANEL_GAP : x,
-      y: sideBySide ? y : y + DIRECTOR_DIAGNOSTICS_PANEL_HEIGHT + PANEL_GAP,
+      y: sideBySide ? y : y + DIAGNOSTICS_PANEL_HEIGHT + PANEL_GAP,
       width: panelWidth,
-      height: DIRECTOR_TUNING_CONTROLS_PANEL_HEIGHT,
+      height: TUNING_CONTROLS_PANEL_HEIGHT,
     },
-    sideBySide,
   };
 };

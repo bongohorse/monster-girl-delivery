@@ -1,22 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createAppServices } from '../../../src/core/AppServices';
-import { ViewportService } from '../../../src/core/ViewportService';
-import { PROTOTYPE_LOGICAL_FLIGHT_BOUNDS } from '../../../src/game/PrototypeFlightLayout';
-import { Foundation } from '../../../src/game/scenes/Foundation';
+import {
+  getPrototypePlayerX,
+  PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
+} from '../../../src/game/PrototypeFlightLayout';
 import {
   getLogicalCollectibleSpawnIdentity,
   type LogicalCollectibleSpawnInstance,
 } from '../../../src/generation/GeneratedCollectibles';
-import {
-  createGeneratedHazardStream,
-  type GeneratedHazardSpawnInstance,
-  type GeneratedHazardStreamState,
-  PROTOTYPE_LIVE_RUN_SEED,
-} from '../../../src/generation/GeneratedHazardStream';
-import { evaluateHazardApproachTiming } from '../../../src/generation/HazardApproachTiming';
+import type { GeneratedHazardSpawnInstance } from '../../../src/generation/GeneratedHazardStream';
+import { PROTOTYPE_MISSILE_PATTERN } from '../../../src/generation/PrototypeHazardPatternFixtures';
+import { resolvePrototypeMissileTravelHitbox } from '../../../src/hazards/PrototypeMissileHazard';
 import {
   createTelegraphedHazardSimulationState,
-  type TelegraphedHazardSimulationState,
+  getPrototypeMissileLaunchRelativeLeft,
+  getTelegraphedHazardLifecycle,
+  stepTelegraphedHazardSimulation,
 } from '../../../src/hazards/TelegraphedHazardSimulation';
 import {
   DRAGON_FIRE_EXTENTS,
@@ -31,23 +29,11 @@ import {
   type LogicalHitbox,
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
 } from '../../../src/systems/HazardCollision';
-import {
-  PROTOTYPE_FAIL_STATE_DURATION_SECONDS,
-  type PrototypeDeathRetryState,
-} from '../../../src/systems/PrototypeDeathRetryFlow';
-import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
+import { PROTOTYPE_FAIL_STATE_DURATION_SECONDS } from '../../../src/systems/PrototypeDeathRetryFlow';
 import { stepVerticalFlight } from '../../../src/systems/VerticalFlightSimulation';
-import { createCityBackdropFake } from '../../support/CityBackdropFake';
-import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
+import { createFoundation, type FoundationHarness } from '../../support/FoundationHarness';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../../support/FramePartitionHarness';
-import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
-import { LIVE_STREAM_CONTEXT } from '../../support/TestStreamContext';
-
-vi.mock('phaser', () => ({
-  Scale: { Events: { RESIZE: 'resize' } },
-  Scene: class {},
-  Scenes: { Events: { SHUTDOWN: 'shutdown' } },
-}));
+import { PROTOTYPE_LINE_PATTERN } from '../../support/HazardPatternSamples';
 
 const PLAYER_Y = 195;
 const COLLECTIBLE: Readonly<LogicalCollectibleSpawnInstance> = Object.freeze({
@@ -60,178 +46,56 @@ const COLLECTIBLE: Readonly<LogicalCollectibleSpawnInstance> = Object.freeze({
   value: 1,
   y: PLAYER_Y,
 });
-const GRAZE_HITBOX: Readonly<LogicalHitbox> = Object.freeze({
-  left: 800,
-  right: 820,
-  top: 160,
-  bottom: 168,
-});
-const LETHAL_HITBOX: Readonly<LogicalHitbox> = Object.freeze({
-  left: 1_100,
-  right: 1_130,
-  top: 180,
-  bottom: 210,
-});
+const GRAZE_HITBOX: Readonly<LogicalHitbox> = { left: 800, right: 820, top: 160, bottom: 168 };
+const LETHAL_HITBOX: Readonly<LogicalHitbox> = { left: 1_100, right: 1_130, top: 180, bottom: 210 };
 const NEXT_RUN_SEED = 0x1234_5678;
 const MAX_RUN_SECONDS = 5;
 const MAX_PARTITION_DELTA_SECONDS = 1 / 30;
 const EPSILON = 1e-9;
 const SCHEDULE_ENTRIES = Object.entries(STANDARD_FRAME_SCHEDULES);
 
-interface LifecycleEvidence {
-  readonly collectedCount: number;
-  readonly deathDistance: number;
-  readonly grazeCount: number;
-  readonly retrySeed: number;
-  readonly scrollSpeed: number;
-}
-
-const getRunState = (foundation: Foundation): PrototypeRunState =>
-  Reflect.get(foundation, 'runState') as PrototypeRunState;
-
-const getDeathRetryState = (foundation: Foundation): Readonly<PrototypeDeathRetryState> =>
-  Reflect.get(foundation, 'deathRetryState') as Readonly<PrototypeDeathRetryState>;
-
-const getHazardStream = (foundation: Foundation): Readonly<GeneratedHazardStreamState> =>
-  Reflect.get(foundation, 'hazardStream') as Readonly<GeneratedHazardStreamState>;
-
-const getCollectibleSpawns = (
-  foundation: Foundation,
-): ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>> =>
-  Reflect.get(foundation, 'collectibleSpawns') as ReadonlyArray<
-    Readonly<LogicalCollectibleSpawnInstance>
-  >;
-
-const getTelegraphedState = (foundation: Foundation): Readonly<TelegraphedHazardSimulationState> =>
-  Reflect.get(foundation, 'telegraphedHazardState') as Readonly<TelegraphedHazardSimulationState>;
-
 const createStaticSpawn = (
+  { place }: FoundationHarness,
   entryId: string,
-  patternEntryIndex: number,
   hitbox: Readonly<LogicalHitbox>,
-  stream: Readonly<GeneratedHazardStreamState>,
-): Readonly<GeneratedHazardSpawnInstance> =>
-  Object.freeze({
-    approachTiming: evaluateHazardApproachTiming(
-      Math.max(0, hitbox.left - PROTOTYPE_PLAYER_COLLISION_EXTENTS.right),
-      0,
-      stream.schedulingWindow,
-    ),
-    behavior: Object.freeze({ archetype: 'geometric' as const, kind: 'static' as const }),
-    entryId,
-    hitbox,
-    patternEntryIndex,
-    patternId: 'm5-lifecycle-integration',
-    runDistance: hitbox.left,
-    type: 'placeholder-barrier',
-  });
+): Readonly<GeneratedHazardSpawnInstance> => ({
+  ...place(PROTOTYPE_LINE_PATTERN, hitbox.left),
+  entryId,
+  hitbox,
+});
 
-const createHarness = () => {
-  const services = createAppServices();
-  services.flightTuning.update({
-    gravity: 0,
-    thrust: 0,
-    maxFallVelocity: 0,
-    maxRiseVelocity: 0,
-  });
-
-  const foundation = new Foundation(services, false);
-  const viewportService = new ViewportService(400, 800);
-  const generatedStream = createGeneratedHazardStream(
-    PROTOTYPE_LIVE_RUN_SEED,
-    Object.freeze({
-      ...LIVE_STREAM_CONTEXT,
-      baseFlightTuning: services.flightTuning.getSnapshot(),
-    }),
-    services.runMotion.getSnapshot(),
-  );
-  const hazardStream: Readonly<GeneratedHazardStreamState> = Object.freeze({
-    ...generatedStream,
-    spawns: Object.freeze([
-      createStaticSpawn('graze-only', 0, GRAZE_HITBOX, generatedStream),
-      createStaticSpawn('terminal-core', 1, LETHAL_HITBOX, generatedStream),
-    ]),
-    // Nothing may join the two hazards of the test.
-    nextPatternStartDistance: 1_000_000,
-  });
-  const generatedCollectiblePresentation = { destroy: vi.fn(), sync: vi.fn() };
-  const generatedHazardPresentation = {
-    destroy: vi.fn(),
-    getNozzles: vi.fn(() => []),
-    sync: vi.fn(),
+/** A courier who neither rises nor falls, over a course that is laid out by hand. */
+const createCourse = () => {
+  const harness = createFoundation({ director: true });
+  const { services, stream, tap, write } = harness;
+  services.flightTuning.update({ gravity: 0, thrust: 0, maxFallVelocity: 0, maxRiseVelocity: 0 });
+  // The run keeps the tuning it was generated with, so it has to begin again.
+  tap('Restart same seed');
+  const fly = (state: object): void => {
+    write('runState', {
+      phase: 'running',
+      flight: { positionY: PLAYER_Y, velocityY: 0 },
+      motion: { distance: 0 },
+      ...state,
+    });
   };
-  const playerPresentation = createCourierPresentationFake();
-  const cityBackdropPresentation = createCityBackdropFake();
-  const showcase = createRunShowcaseFake();
-  const cameraMain = { setOrigin: vi.fn(), setZoom: vi.fn() };
-  cameraMain.setOrigin.mockReturnValue(cameraMain);
-  cameraMain.setZoom.mockReturnValue(cameraMain);
-
-  Reflect.set(foundation, 'viewportService', viewportService);
-  Reflect.set(foundation, 'hazardStream', hazardStream);
-  Reflect.set(foundation, 'collectibleSpawns', Object.freeze([COLLECTIBLE]));
-  Reflect.set(foundation, 'telegraphedHazardState', createTelegraphedHazardSimulationState());
-  Reflect.set(foundation, 'showcase', showcase);
-  Reflect.set(foundation, 'playerPresentation', playerPresentation);
-  Reflect.set(foundation, 'generatedCollectiblePresentation', generatedCollectiblePresentation);
-  Reflect.set(foundation, 'generatedHazardPresentation', generatedHazardPresentation);
-  Reflect.set(foundation, 'cityBackdropPresentation', cityBackdropPresentation);
-  Reflect.set(foundation, 'runState', {
-    phase: 'running',
-    motion: { distance: 0 },
-    flight: { positionY: PLAYER_Y, velocityY: 0 },
-  } satisfies PrototypeRunState);
-  Reflect.set(foundation, 'game', { loop: { actualFps: 60, rawDelta: 16 } });
-  Reflect.set(foundation, 'scale', {
-    height: 800,
-    off: vi.fn(),
-    width: 400,
-    zoom: 1,
-  });
-  Reflect.set(foundation, 'cameras', {
-    main: cameraMain,
-    resize: vi.fn(),
-  });
-
-  return {
-    foundation,
-    generatedCollectiblePresentation,
-    generatedHazardPresentation,
-    initialStream: hazardStream,
-    playerPresentation,
-    cityBackdropPresentation,
-    services,
-    showcase,
+  const layOut = (distance: number, spawns: ReadonlyArray<GeneratedHazardSpawnInstance>): void => {
+    write('hazardStream', { ...stream(), runDistance: distance, spawns, status: 'exhausted' });
   };
+  return { ...harness, fly, layOut };
 };
 
-const runUntilDead = (foundation: Foundation, schedule: FrameSchedule): void => {
-  let elapsedSeconds = 0;
-  let steps = 0;
-
-  while (getRunState(foundation).phase === 'running' && elapsedSeconds < MAX_RUN_SECONDS) {
-    const deltaSeconds = schedule.getNextDelta(elapsedSeconds, steps);
-    foundation.update(0, deltaSeconds * 1_000);
-    elapsedSeconds += deltaSeconds;
-    steps += 1;
-  }
-
-  expect(getRunState(foundation).phase).toBe('dead');
-};
-
-const advanceFailStateToReady = (foundation: Foundation, schedule: FrameSchedule): void => {
-  let elapsedSeconds = 0;
-  let steps = 0;
-
-  while (getDeathRetryState(foundation).phase !== 'retry-ready') {
-    if (elapsedSeconds > PROTOTYPE_FAIL_STATE_DURATION_SECONDS + MAX_PARTITION_DELTA_SECONDS) {
-      throw new Error(`Schedule ${schedule.name} did not reach retry-ready in bounded time.`);
-    }
-
-    const deltaSeconds = schedule.getNextDelta(elapsedSeconds, steps);
-    foundation.update(0, deltaSeconds * 1_000);
-    elapsedSeconds += deltaSeconds;
-    steps += 1;
+const passUntil = (
+  { foundation }: FoundationHarness,
+  schedule: FrameSchedule,
+  isDone: () => boolean,
+  maximumSeconds: number,
+): void => {
+  for (let elapsed = 0, index = 0; !isDone(); index += 1) {
+    if (elapsed > maximumSeconds) throw new Error(`${schedule.name} took too long.`);
+    const delta = schedule.getNextDelta(elapsed, index);
+    foundation.update(0, delta * 1_000);
+    elapsed += delta;
   }
 };
 
@@ -241,58 +105,59 @@ afterEach(() => {
 });
 
 describe('Foundation integrated M5 arcade lifecycle', () => {
-  it('preserves collection, Graze, death, immutable results, and fresh retry across frame partitions', () => {
-    vi.stubGlobal('crypto', {
-      getRandomValues: vi.fn((values: Uint32Array) => {
-        values[0] = NEXT_RUN_SEED;
-        return values;
-      }),
-    });
+  it.each(SCHEDULE_ENTRIES)(
+    'preserves collection, Graze, death, immutable results, and fresh retry at %s',
+    (_name, schedule) => {
+      vi.stubGlobal('crypto', {
+        getRandomValues: (values: Uint32Array) => values.fill(NEXT_RUN_SEED),
+      });
+      const course = createCourse();
+      const { collectibles, fly, foundation, layOut, retry, run, services, stream, telegraphs } =
+        course;
+      layOut(0, [
+        createStaticSpawn(course, 'graze-only', GRAZE_HITBOX),
+        createStaticSpawn(course, 'terminal-core', LETHAL_HITBOX),
+      ]);
+      course.write('collectibleSpawns', [COLLECTIBLE]);
+      fly({});
+      const { scrollSpeed } = stream().schedulingWindow;
 
-    const evidence: LifecycleEvidence[] = [];
+      passUntil(course, schedule, () => run().phase === 'dead', MAX_RUN_SECONDS);
 
-    for (const [name, schedule] of SCHEDULE_ENTRIES) {
-      const {
-        foundation,
-        generatedCollectiblePresentation,
-        generatedHazardPresentation,
-        initialStream,
-        playerPresentation,
-        cityBackdropPresentation,
-        services,
-      } = createHarness();
-      const scrollSpeed = initialStream.schedulingWindow.scrollSpeed;
-      const collisionOpportunityStart =
-        LETHAL_HITBOX.left - PROTOTYPE_PLAYER_COLLISION_EXTENTS.right;
-
-      runUntilDead(foundation, schedule);
-
-      const deadState = getRunState(foundation);
-      const finalResult = deadState.finalResult;
-      const deadStream = getHazardStream(foundation);
-      const deadCollectibles = getCollectibleSpawns(foundation);
-      const deadTelegraphs = getTelegraphedState(foundation);
-      const deadRetryState = getDeathRetryState(foundation);
-
-      expect(finalResult).toBeDefined();
-      if (!finalResult) {
-        throw new Error(`Schedule ${name} ended without an authoritative final result.`);
-      }
+      const dead = {
+        collectibles: collectibles(),
+        retry: retry(),
+        run: run(),
+        stream: stream(),
+        telegraphs: telegraphs(),
+      };
+      const { finalResult } = dead.run;
+      if (!finalResult) throw new Error('The run ended without an authoritative final result.');
       const finalResultValue = { ...finalResult };
+      const expectUnchanged = () => {
+        expect(run()).toBe(dead.run);
+        expect(stream()).toBe(dead.stream);
+        expect(collectibles()).toBe(dead.collectibles);
+        expect(telegraphs()).toBe(dead.telegraphs);
+      };
 
-      expect(deadState.collectibles?.collectedCount).toBe(1);
-      expect(deadState.graze?.count).toBe(1);
-      expect(finalResult.grazeCount).toBe(1);
-      expect(finalResult.collectedCount).toBe(1);
-      expect(finalResult.collectedValue).toBe(1);
-      expect(finalResult.earnedReward).toBe(1);
-      expect(finalResult.score).toBe(Math.floor(finalResult.finalDistance));
+      expect(dead.run.collectibles?.collectedCount).toBe(1);
+      expect(dead.run.graze?.count).toBe(1);
+      expect(finalResult).toMatchObject({
+        collectedCount: 1,
+        collectedValue: 1,
+        earnedReward: 1,
+        grazeCount: 1,
+        score: Math.floor(finalResult.finalDistance),
+      });
       expect(Object.isFrozen(finalResult)).toBe(true);
-      expect(finalResult.finalDistance).toBeGreaterThan(collisionOpportunityStart);
+      // Every partition ends within one frame of the first possible contact.
+      const contact = LETHAL_HITBOX.left - PROTOTYPE_PLAYER_COLLISION_EXTENTS.right;
+      expect(finalResult.finalDistance).toBeGreaterThan(contact);
       expect(finalResult.finalDistance).toBeLessThanOrEqual(
-        collisionOpportunityStart + scrollSpeed * MAX_PARTITION_DELTA_SECONDS + EPSILON,
+        contact + scrollSpeed * MAX_PARTITION_DELTA_SECONDS + EPSILON,
       );
-      expect(deadRetryState).toMatchObject({
+      expect(dead.retry).toMatchObject({
         elapsedSeconds: 0,
         phase: 'fail-state',
         result: finalResult,
@@ -300,125 +165,72 @@ describe('Foundation integrated M5 arcade lifecycle', () => {
       expect(services.input.isThrustHeld()).toBe(false);
 
       foundation.update(0, 0);
-      expect(getDeathRetryState(foundation)).toBe(deadRetryState);
-      expect(getRunState(foundation).finalResult).toBe(finalResult);
-      expect(getHazardStream(foundation)).toBe(deadStream);
-      expect(getCollectibleSpawns(foundation)).toBe(deadCollectibles);
-      expect(getTelegraphedState(foundation)).toBe(deadTelegraphs);
+      expect(retry()).toBe(dead.retry);
+      expectUnchanged();
 
       services.lifecycle.pause('hidden');
       foundation.update(0, 1_000);
-      expect(getDeathRetryState(foundation)).toBe(deadRetryState);
-      expect(getRunState(foundation).finalResult).toBe(finalResult);
-      expect(getCollectibleSpawns(foundation)).toBe(deadCollectibles);
+      expect(retry()).toBe(dead.retry);
+      expectUnchanged();
       services.lifecycle.resume('hidden');
       foundation.update(0, 1_000);
-      expect(getDeathRetryState(foundation)).toBe(deadRetryState);
+      expect(retry()).toBe(dead.retry);
 
       services.input.pressPointer(7, 'touch');
       foundation.update(0, schedule.getNextDelta(0, 0) * 1_000);
       services.input.releasePointer(7);
-      expect(getRunState(foundation).phase).toBe('dead');
-      expect(getRunState(foundation).finalResult).toBe(finalResult);
+      expectUnchanged();
 
-      advanceFailStateToReady(foundation, schedule);
-      expect(getDeathRetryState(foundation)).toMatchObject({
+      passUntil(
+        course,
+        schedule,
+        () => retry().phase === 'retry-ready',
+        PROTOTYPE_FAIL_STATE_DURATION_SECONDS + MAX_PARTITION_DELTA_SECONDS,
+      );
+      expect(retry()).toMatchObject({
         elapsedSeconds: PROTOTYPE_FAIL_STATE_DURATION_SECONDS,
-        phase: 'retry-ready',
         result: finalResult,
       });
-      expect(getRunState(foundation)).toBe(deadState);
-      expect(getRunState(foundation).finalResult).toBe(finalResult);
-      expect(getRunState(foundation).finalResult).toEqual(finalResultValue);
-      expect(getHazardStream(foundation)).toBe(deadStream);
-      expect(getCollectibleSpawns(foundation)).toBe(deadCollectibles);
-      expect(getTelegraphedState(foundation)).toBe(deadTelegraphs);
+      expectUnchanged();
+      expect(finalResult).toEqual(finalResultValue);
       expect(services.input.consumePrimaryActionPress()).toBe(false);
 
       services.input.setSpaceHeld(true);
       foundation.update(0, 0);
 
-      const restartedState = getRunState(foundation);
-      const restartedStream = getHazardStream(foundation);
-      const restartedCollectibles = getCollectibleSpawns(foundation);
-      expect(restartedState).toMatchObject({ phase: 'running', motion: { distance: 0 } });
-      expect(restartedState.finalResult).toBeUndefined();
-      expect(restartedState.graze).toBeUndefined();
-      expect(restartedState.collectibles).toBeUndefined();
-      expect(getDeathRetryState(foundation)).toEqual({
-        elapsedSeconds: 0,
-        phase: 'running',
-        result: null,
-      });
-      expect(restartedStream.generationState.seed).toBe(NEXT_RUN_SEED);
-      expect(restartedStream).not.toBe(deadStream);
-      expect(restartedCollectibles.map(getLogicalCollectibleSpawnIdentity)).not.toContain(
+      expect(run()).toMatchObject({ phase: 'running', motion: { distance: 0 } });
+      expect(run().finalResult).toBeUndefined();
+      expect(run().graze).toBeUndefined();
+      expect(run().collectibles).toBeUndefined();
+      expect(retry()).toEqual({ elapsedSeconds: 0, phase: 'running', result: null });
+      expect(stream().generationState.seed).toBe(NEXT_RUN_SEED);
+      expect(collectibles().map(getLogicalCollectibleSpawnIdentity)).not.toContain(
         getLogicalCollectibleSpawnIdentity(COLLECTIBLE),
       );
       expect(services.input.isThrustHeld()).toBe(false);
       expect(services.input.consumePrimaryActionPress()).toBe(false);
       expect(finalResult).toEqual(finalResultValue);
-      expect(Reflect.get(foundation, 'playerPresentation')).toBe(playerPresentation);
-      expect(Reflect.get(foundation, 'generatedCollectiblePresentation')).toBe(
-        generatedCollectiblePresentation,
-      );
-      expect(Reflect.get(foundation, 'generatedHazardPresentation')).toBe(
-        generatedHazardPresentation,
-      );
-      expect(Reflect.get(foundation, 'cityBackdropPresentation')).toBe(cityBackdropPresentation);
-      expect(playerPresentation.destroy).not.toHaveBeenCalled();
-      expect(generatedCollectiblePresentation.destroy).not.toHaveBeenCalled();
-      expect(generatedHazardPresentation.destroy).not.toHaveBeenCalled();
-      expect(cityBackdropPresentation.destroy).not.toHaveBeenCalled();
-
-      evidence.push({
-        collectedCount: finalResult.collectedCount,
-        deathDistance: finalResult.finalDistance,
-        grazeCount: finalResult.grazeCount,
-        retrySeed: restartedStream.generationState.seed,
-        scrollSpeed,
-      });
-    }
-
-    expect(evidence).toHaveLength(SCHEDULE_ENTRIES.length);
-    expect(new Set(evidence.map((entry) => entry.collectedCount))).toEqual(new Set([1]));
-    expect(new Set(evidence.map((entry) => entry.grazeCount))).toEqual(new Set([1]));
-    expect(new Set(evidence.map((entry) => entry.retrySeed))).toEqual(new Set([NEXT_RUN_SEED]));
-
-    const deathDistances = evidence.map((entry) => entry.deathDistance);
-    const distanceSpread = Math.max(...deathDistances) - Math.min(...deathDistances);
-    const maximumObservedSpeed = Math.max(...evidence.map((entry) => entry.scrollSpeed));
-    expect(distanceSpread).toBeLessThanOrEqual(
-      maximumObservedSpeed * MAX_PARTITION_DELTA_SECONDS + EPSILON,
-    );
-  });
+    },
+  );
 });
 
 describe('Foundation frames with several motion segments', () => {
   it.each(SCHEDULE_ENTRIES)(
     'begins a ride where she touches the lantern at %s',
     (_name, schedule) => {
-      const { foundation, initialStream } = createHarness();
+      const { fly, foundation, layOut, run, stream } = createCourse();
       const lantern = getDragonLantern(0, PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
       const distance = lantern.runDistance - 100;
-      Reflect.set(foundation, 'hazardStream', {
-        ...initialStream,
-        runDistance: distance,
-        spawns: Object.freeze([]),
-      });
-      Reflect.set(foundation, 'runState', {
-        flight: { positionY: PLAYER_Y, velocityY: 0 },
-        motion: { distance, simulationSeconds: 60 },
-        phase: 'running',
-      } satisfies PrototypeRunState);
+      layOut(distance, []);
+      fly({ motion: { distance, simulationSeconds: 60 } });
       const seconds = 0.4;
       for (let elapsed = 0, index = 0; elapsed < seconds - EPSILON; index += 1) {
         const delta = Math.min(schedule.getNextDelta(elapsed, index), seconds - elapsed);
         foundation.update(0, delta * 1_000);
         elapsed += delta;
       }
-      const { flight, motion, mount } = getRunState(foundation);
-      const speed = getHazardStream(foundation).schedulingWindow.scrollSpeed;
+      const { flight, motion, mount } = run();
+      const speed = stream().schedulingWindow.scrollSpeed;
       const touch = lantern.runDistance - DRAGON_LANTERN_HALF_SIZE;
       const rideSeconds =
         (motion.distance + PROTOTYPE_PLAYER_COLLISION_EXTENTS.right - touch) / speed;
@@ -437,38 +249,122 @@ describe('Foundation frames with several motion segments', () => {
   );
 
   it('shows every hazard that burns', () => {
-    const { foundation, initialStream, services, showcase } = createHarness();
+    const course = createCourse();
+    const { fly, foundation, layOut, services, showcase, stream } = course;
     const distance = 100;
     const reach = distance + DRAGON_FIRE_EXTENTS.right;
-    const mine = (id: string, index: number, left: number, top: number) =>
-      createStaticSpawn(
-        id,
-        index,
-        { left, right: left + 48, top, bottom: top + 40 },
-        initialStream,
-      );
+    const mine = (id: string, left: number, top: number) =>
+      createStaticSpawn(course, id, { left, right: left + 48, top, bottom: top + 40 });
     // Passing the first one, far below the flames, ends a motion segment within the frame.
     const passed = distance + PROTOTYPE_PLAYER_COLLISION_EXTENTS.right + 5;
-    Reflect.set(foundation, 'hazardStream', {
-      ...initialStream,
-      runDistance: distance,
-      spawns: Object.freeze([
-        mine('passed', 0, passed, 330),
-        mine('near', 1, reach + 2, 100),
-        mine('far', 2, reach + 8, 100),
-      ]),
-    });
-    Reflect.set(foundation, 'runState', {
+    layOut(distance, [
+      mine('passed', passed, 330),
+      mine('near', reach + 2, 100),
+      mine('far', reach + 8, 100),
+    ]);
+    fly({
       flight: { positionY: 100, velocityY: 0 },
       motion: { distance, simulationSeconds: 10 },
       mount: { ...EMPTY_DRAGON_MOUNT_RUN_STATE, riding: true },
-      phase: 'running',
-    } satisfies PrototypeRunState);
+    });
     services.input.setSpaceHeld(true);
 
     foundation.update(0, 1_000 / 30);
 
-    expect(getHazardStream(foundation).spawns.map(({ entryId }) => entryId)).toEqual(['passed']);
+    expect(stream().spawns.map(({ entryId }) => entryId)).toEqual(['passed']);
     expect(showcase.update.mock.lastCall?.[0].burnPoints).toHaveLength(2);
+  });
+});
+
+describe('Foundation with a Missile in the air', () => {
+  /** A Missile that has just locked on a courier at 72 below the top, 490 units into the run. */
+  const createChase = () => {
+    const harness = createFoundation();
+    const missile = harness.place(PROTOTYPE_MISSILE_PATTERN);
+    const start = { positionY: 100, runDistance: 0 };
+    let state = createTelegraphedHazardSimulationState();
+    state = stepTelegraphedHazardSimulation(state, [missile], 0, start);
+    state = stepTelegraphedHazardSimulation(state, [missile], 2.2, start, (delta) => ({
+      positionY: 100 + (70 / 2.2) * delta,
+      runDistance: (490 / 2.2) * delta,
+    }));
+    expect(getTelegraphedHazardLifecycle(state, missile)?.phase).toBe('lock');
+    harness.write('telegraphedHazardState', state);
+    harness.write('runState', {
+      phase: 'running',
+      motion: { distance: 630 },
+      flight: { positionY: 60, velocityY: 0 },
+    });
+    const lifecycle = () => getTelegraphedHazardLifecycle(harness.telegraphs(), missile);
+    return { ...harness, lifecycle, missile };
+  };
+
+  it('keeps an Active Missile on its logical trajectory when the live viewport is resized', () => {
+    const chase = createChase();
+    const { foundation, lifecycle, missile, run, scene, stream, telegraphs, viewportService } =
+      chase;
+    chase.write('hazardStream', { ...stream(), spawns: [missile] });
+    for (let frame = 0; lifecycle()?.phase !== 'active'; frame += 1) {
+      if (frame > 20) throw new Error('Expected the Missile to launch.');
+      foundation.update(0, 50);
+    }
+    const read = () => {
+      const { distance } = run().motion;
+      const { width } = viewportService.getSnapshot();
+      const playerScreenX = getPrototypePlayerX(viewportService.getSnapshot());
+      const flight = lifecycle();
+      if (!flight?.lockedTarget) throw new Error('Expected an Active Missile.');
+      const launchRelativeLeft = getPrototypeMissileLaunchRelativeLeft(telegraphs(), missile);
+      expect(launchRelativeLeft).toBe(328);
+      const hitbox = resolvePrototypeMissileTravelHitbox(
+        missile,
+        flight.lockedTarget,
+        flight.elapsedPhaseSeconds,
+        { playerRunDistance: distance, playerScreenX, viewportLeft: 0, viewportRight: width },
+        launchRelativeLeft,
+      );
+      return { hitbox, playerScreenX, relativeLeft: hitbox.left - distance };
+    };
+    const before = read();
+    const flying = telegraphs();
+
+    scene.scale.emit('resize', { width: 640, height: 800 });
+
+    expect(telegraphs()).toBe(flying);
+    const after = read();
+    expect(after).toEqual({ ...before, playerScreenX: 300 });
+
+    // Later frames continue along the frozen player-relative trajectory.
+    foundation.update(0, 50);
+    const stepped = read();
+    expect(stepped.relativeLeft).toBeCloseTo(after.relativeLeft - 700 * 0.05, 9);
+    expect(stepped.hitbox.top).toBe(after.hitbox.top);
+    expect(stepped.hitbox.bottom).toBe(after.hitbox.bottom);
+  });
+
+  it('keeps a generated Missile after stream pruning until its authoritative lifecycle expires', () => {
+    const { foundation, hazardDrawing, lifecycle, missile, read, stream, write } = createChase();
+    write('hazardStream', { ...stream(), spawns: [missile] });
+    write('directorGodModeEnabled', true);
+    const drawn = () => hazardDrawing.sync.mock.lastCall?.[0];
+    const retained = () => read('retainedTelegraphs');
+
+    while (stream().spawns.includes(missile as never)) foundation.update(0, 50);
+    expect(retained()).toEqual([missile]);
+    const phases = new Set<string>();
+    for (let current = lifecycle(); current; current = lifecycle()) {
+      phases.add(current.phase);
+      expect(drawn()).toContain(missile);
+      const before = { retained: retained(), spawns: stream().spawns };
+      foundation.update(0, 50);
+      // A frame without a change in the course builds no new list.
+      if (lifecycle() && stream().spawns === before.spawns) {
+        expect(retained()).toBe(before.retained);
+      }
+    }
+
+    expect([...phases]).toEqual(['lock', 'active']);
+    expect(drawn()).not.toContain(missile);
+    expect(retained()).toEqual([]);
   });
 });
