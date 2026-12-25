@@ -25,6 +25,8 @@ const CATCH_DISTANCE = 44;
 const MAXIMUM_CATCHES = 24;
 const CATCH_DEPTH = 1;
 const COIN_DEPTH = -40;
+/** Beyond this a coin is out of sight, even while the picture shakes. */
+const OFFSCREEN_MARGIN = 60;
 
 export interface CoinCatcher {
   readonly riding: boolean;
@@ -90,13 +92,17 @@ export class GeneratedCollectiblePresentation {
     }
 
     const { distance } = runState;
+    const { width, zoom } = this.scene.cameras.main;
+    const end = width / zoom + OFFSCREEN_MARGIN;
     const visiblePull = catcher?.riding ? VISIBLE_PULL.riding : VISIBLE_PULL.afoot;
     this.presented.forEach((spawn, index) => {
       const image = this.pool[index];
       if (!image) return;
       image.x = playerScreenX + spawn.runDistance - distance;
+      const visible = image.x > -OFFSCREEN_MARGIN && image.x < end && (isDrawn?.(spawn) ?? true);
+      image.setVisible(visible);
+      if (!visible) return;
       image.y = projectLogicalYToScreen(spawn.y, offsetY);
-      if (isDrawn) image.setVisible(isDrawn(spawn));
       if (catcher) {
         const pullX = playerScreenX - image.x;
         const pullY = catcher.screenY - image.y;
@@ -185,8 +191,7 @@ export class GeneratedCollectiblePresentation {
       image
         .setFrame(precious ? GEM_FRAME : COIN_FRAMES[0])
         .setScale(precious ? GEM_SCALE : COIN_SCALE)
-        .setRotation(0)
-        .setVisible(true);
+        .setRotation(0);
     });
     for (let index = this.presented.length; index < this.pool.length; index += 1) {
       this.pool[index]?.setVisible(false);
