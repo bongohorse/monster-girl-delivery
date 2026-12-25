@@ -233,6 +233,29 @@ describe('CityBackdropPresentation', () => {
     expect(readGate(BORDER + 1_500)).toHaveLength(0);
   });
 
+  it('never lets the lamp of the front pillar shine over a danger', () => {
+    const { backdrop, render, shown } = createBackdrop();
+    render(BORDER - 200);
+    const glow = () => {
+      const front = shown('glow').find(({ depth }) => depth > 20);
+      if (!front) throw new Error('Expected the glow of the front lamp.');
+      return front;
+    };
+    const { x, y } = glow();
+    const shine = (away: number) => {
+      const mine = { x: x + away, y };
+      backdrop.openGate(() => [{ from: mine, radius: 30, to: mine }]);
+      return glow().alpha;
+    };
+    const [full, ...nearer] = [400, 70, 50, 30, 0].map(shine);
+    expect(full).toBe(0.6);
+    expect(nearer).toEqual([...nearer].sort((first, second) => second - first));
+    expect(nearer[0]).toBeLessThan(0.6);
+    expect(nearer[3]).toBe(0);
+    backdrop.openGate(() => []);
+    expect(glow().alpha).toBe(0.6);
+  });
+
   it('starts a run in the chosen district', () => {
     const { backdrop, render, shown } = createBackdrop();
     render(0);

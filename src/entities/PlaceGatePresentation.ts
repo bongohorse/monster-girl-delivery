@@ -14,6 +14,7 @@ import {
   GATE_OPENING_EDGE,
   GATE_OPENING_LIMIT,
   type GateOpenings,
+  getGapToSpans,
   resolveGateOpenings,
 } from './GateOpenings';
 import type { HazardSpan } from './HazardPlaces';
@@ -76,6 +77,9 @@ const HALF_HEIGHT = 263;
 const PIXELS = { maximum: 3, minimum: 2 } as const;
 /** Reaches from the border to both ends of the gate at the edge of the screen. */
 const REACH = 90;
+
+/** Halo of a lamp in its own light. The front one gives way to a danger this close to it. */
+const GLOW = { alpha: 0.6, reach: 70 } as const;
 
 const SHADOW = { height: 26, width: 104 } as const;
 
@@ -301,17 +305,17 @@ export class PlaceGatePresentation {
     }
   }
 
-  /** Opens the front pillar where something passes behind it. Asks only while it is in sight. */
+  /**
+   * Opens the front pillar where something passes behind it and keeps the halo of its lamp off
+   * there. Asks only while the pillar is in sight.
+   */
   open(getSpans: () => ReadonlyArray<Readonly<HazardSpan>>): void {
-    const { picture } = this.sides[1] as GateSide;
+    const { glow, picture } = this.sides[1] as GateSide;
     if (!picture.visible) return;
+    const spans = getSpans();
+    glow.setAlpha(GLOW.alpha * Math.min(1, getGapToSpans(glow, spans) / GLOW.reach));
     const right = picture.x + picture.displayWidth;
-    this.openings = resolveGateOpenings(
-      getSpans(),
-      picture.x,
-      right,
-      picture.y + picture.displayHeight,
-    );
+    this.openings = resolveGateOpenings(spans, picture.x, right, picture.y + picture.displayHeight);
   }
 
   hide(): void {
@@ -397,7 +401,7 @@ export class PlaceGatePresentation {
       glow
         .setTint(color)
         .setScale(ART_UNIT * 1.1)
-        .setAlpha(0.6);
+        .setAlpha(GLOW.alpha);
     }
   }
 }
