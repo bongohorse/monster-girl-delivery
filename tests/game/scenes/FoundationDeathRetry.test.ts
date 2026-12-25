@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAppServices } from '../../../src/core/AppServices';
+import type { LifecycleListener } from '../../../src/core/LifecycleService';
 import { ViewportService } from '../../../src/core/ViewportService';
 import { DiagnosticsAccess } from '../../../src/devtools/DiagnosticsAccess';
 import { Foundation } from '../../../src/game/scenes/Foundation';
@@ -582,6 +583,45 @@ describe('Foundation M5 death-to-retry flow', () => {
     (Reflect.get(foundation, 'handleDirectorDeath') as () => void)();
     expect(getRunState(foundation).phase).toBe('dead');
     expect(showcase.endRun).toHaveBeenCalledOnce();
+  });
+
+  it.each(['user', 'hidden', 'suspended'] as const)(
+    'saves how far she got once when the run is interrupted (%s), unless a tool helped',
+    (reason) => {
+      const { foundation, services, showcase } = createHarness();
+      services.lifecycle.setListener(
+        Reflect.get(foundation, 'handleLifecycleChange') as LifecycleListener,
+      );
+      foundation.update(0, 16);
+      expect(showcase.saveRecord).not.toHaveBeenCalled();
+      services.lifecycle.pause(reason);
+      foundation.update(0, 16);
+      expect(showcase.saveRecord).toHaveBeenCalledExactlyOnceWith(
+        getRunState(foundation).motion.distance,
+      );
+
+      services.lifecycle.resume(reason);
+      services.lifecycle.resume('user');
+      Reflect.set(foundation, 'directorGodModeEnabled', true);
+      foundation.update(0, 16);
+      foundation.update(0, 16);
+      showcase.saveRecord.mockClear();
+      services.lifecycle.pause(reason);
+      expect(showcase.saveRecord).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps a run out of the records once its hazards were cleared', () => {
+    const { foundation, showcase } = createHarness();
+    (Reflect.get(foundation, 'clearDirectorHazards') as () => void)();
+    foundation.update(0, 16);
+    (Reflect.get(foundation, 'handleDirectorDeath') as () => void)();
+    expect(showcase.endRun.mock.lastCall?.[3]).toBe(false);
+
+    (Reflect.get(foundation, 'handleRestartSameSeed') as () => void)();
+    foundation.update(0, 16);
+    (Reflect.get(foundation, 'handleDirectorDeath') as () => void)();
+    expect(showcase.endRun.mock.lastCall?.[3]).toBe(true);
   });
 
   it.each(['directorGodModeEnabled', 'directorAutoHazardsEnabled'])(

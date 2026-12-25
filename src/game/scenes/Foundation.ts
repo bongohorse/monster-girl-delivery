@@ -144,6 +144,7 @@ import {
 import { type RunMotionState, stepRunMotion } from '../../systems/RunMotionSimulation';
 import { stepVerticalFlight } from '../../systems/VerticalFlightSimulation';
 import {
+  BEHIND_COURIER_DISTANCE,
   getPrototypePlayerX,
   getPrototypeVerticalProjection,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
@@ -1470,6 +1471,7 @@ export class Foundation extends Scene {
   }
 
   private readonly clearDirectorHazards = (): void => {
+    this.assistedRun = true;
     this.directorPerformancePresetId = null;
     this.retainedGeneratedTelegraphedHazards = Object.freeze([]);
     this.directorManualHazards = Object.freeze([]);
@@ -1715,7 +1717,7 @@ export class Foundation extends Scene {
       return;
     }
 
-    const cutoff = this.runState.motion.distance - 160;
+    const cutoff = this.runState.motion.distance - BEHIND_COURIER_DISTANCE;
     const retained = this.directorManualHazards.filter((spawn) => {
       const lifecycle = getTelegraphedHazardLifecycle(this.telegraphedHazardState, spawn);
       if (lifecycle && lifecycle.phase !== 'expired') {
@@ -1771,7 +1773,6 @@ export class Foundation extends Scene {
       ...this.runState,
       motion: { ...motion, distance: motion.distance + DIRECTOR_SKIP_DISTANCE },
     };
-    this.assistedRun = true;
     this.clearDirectorHazards();
   };
 
@@ -2301,6 +2302,9 @@ export class Foundation extends Scene {
     // Every further interruption ends a count that is already running.
     this.resumeBeats = null;
     this.services.audio.setPaused(paused);
+    if (paused && running && !this.assistedRun) {
+      this.showcase?.saveRecord(this.runState.motion.distance);
+    }
     this.showcase?.setPaused(running && this.services.lifecycle.isPausedBy('user'));
   };
 

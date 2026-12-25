@@ -198,8 +198,23 @@ describe('DirectorPanel', () => {
     expect(button.setText).toHaveBeenLastCalledWith('M5 Encounters 2/8 ›');
     expect(input.isThrustHeld()).toBe(false);
     expect(input.consumePrimaryActionPress()).toBe(false);
-    expect(stop).toHaveBeenCalledTimes(3);
+    expect(stop).toHaveBeenCalledTimes(2);
     click();
+    panel.destroy();
+  });
+  it('lets a hold that ends on its buttons end the thrust', () => {
+    const { panel, input, button, visibilityButton } = setup();
+    for (const [id, released] of [button, visibilityButton].entries()) {
+      input.pressPointer(id, 'touch');
+      // Phaser hands a release on to the scene unless a button has stopped it.
+      let stopped = false;
+      const stopPropagation = () => {
+        stopped = true;
+      };
+      released.handlers.get('pointerup')?.({ id }, 0, 0, { stopPropagation });
+      if (!stopped) input.releasePointer(id);
+      expect(input.isThrustHeld()).toBe(false);
+    }
     panel.destroy();
   });
   it('cancels on pointer cancellation, resize, blur, hidden, and pagehide and owns cleanup', () => {

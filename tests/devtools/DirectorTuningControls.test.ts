@@ -131,6 +131,38 @@ describe('DirectorTuningControls', () => {
     expect(runMotion.getSnapshot()).toEqual(runBefore);
   });
 
+  it('keeps the run moving however often its speed is turned down', () => {
+    const { objects, scene } = createSceneFake();
+    const runMotion = new RunMotionConfig();
+    const controls = new DirectorTuningControls(
+      scene,
+      new FlightTuningConfig(),
+      runMotion,
+      new InputService(),
+    );
+    // The last row holds its label, minus and plus.
+    const minus = objects.slice(-2)[0];
+    for (let tap = 0; tap < 20; tap += 1) minus?.handlers.get('pointerdown')?.();
+    expect(runMotion.getSnapshot().baseScrollSpeed).toBe(25);
+    expect(controls.setValue('baseScrollSpeed', 0)).toBe(false);
+    expect(runMotion.getSnapshot().baseScrollSpeed).toBe(25);
+  });
+
+  it('lets a hold that ends on the eye control end the thrust', () => {
+    const { objects, scene } = createSceneFake();
+    const input = new InputService();
+    new DirectorTuningControls(scene, new FlightTuningConfig(), new RunMotionConfig(), input);
+    input.pressPointer(5, 'touch');
+    // Phaser hands a release on to the scene unless a button has stopped it.
+    let stopped = false;
+    const stopPropagation = () => {
+      stopped = true;
+    };
+    objects[2]?.handlers.get('pointerup')?.({ id: 5 }, undefined, undefined, { stopPropagation });
+    if (!stopped) input.releasePointer(5);
+    expect(input.isThrustHeld()).toBe(false);
+  });
+
   it('blocks gameplay during UI interaction and stops the UI pointer event', () => {
     const { objects, scene } = createSceneFake();
     const tuning = new FlightTuningConfig();
