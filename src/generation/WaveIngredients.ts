@@ -3,7 +3,7 @@ import type { HazardPattern } from './HazardPattern';
 import { stepSeededPrng } from './SeededPrng';
 
 /** Kinds of danger a wave is made of. `restless` are zappers that turn or switch on and off. */
-export type EncounterIngredient = 'laser' | 'mine' | 'missile' | 'restless' | 'zapper';
+type EncounterIngredient = 'laser' | 'mine' | 'missile' | 'restless' | 'zapper';
 
 type Pair = readonly [EncounterIngredient, EncounterIngredient];
 

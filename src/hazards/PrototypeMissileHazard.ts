@@ -16,7 +16,8 @@ export interface PrototypeMissileHorizontalLayout {
 
 /** Presentation-only blink cadence. Gameplay timing remains owned by the lifecycle. */
 export const PROTOTYPE_MISSILE_WARNING_BLINK_SECONDS = 0.16;
-export const PROTOTYPE_MISSILE_WARNING_EDGE_MARGIN = 10;
+/** The warning sign: its size and how far its middle stands from the right edge of the screen. */
+export const PROTOTYPE_MISSILE_SIGN = Object.freeze({ edgeInset: 38, height: 44, width: 36 });
 
 /**
  * Moves the warning marker toward the observed player position at a bounded vertical speed.

@@ -20,7 +20,7 @@ import {
 import { createFixedRateSchedule, type FrameSchedule } from './FramePartitionHarness';
 import { LIVE_STREAM_CONTEXT } from './TestStreamContext';
 
-export interface LiveCourseEncounter {
+interface LiveCourseEncounter {
   readonly admittedAt: number;
   readonly patternId: string;
   readonly spawns: Array<Readonly<GeneratedHazardSpawnInstance>>;
@@ -28,7 +28,7 @@ export interface LiveCourseEncounter {
 }
 
 /** Where the courier is while a beam is on. */
-export interface LiveCourseBeam {
+interface LiveCourseBeam {
   from: number;
   readonly spawn: Readonly<GeneratedHazardSpawnInstance>;
   to: number;

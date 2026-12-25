@@ -56,7 +56,7 @@ interface CoinHop {
   readonly y: number;
 }
 
-export type LooseCoinKind = 'coin' | 'gem' | 'super';
+type LooseCoinKind = 'coin' | 'gem' | 'super';
 
 export interface LooseCoin {
   /** From the burst to the last bounce; the last entry is the place where it rests. */

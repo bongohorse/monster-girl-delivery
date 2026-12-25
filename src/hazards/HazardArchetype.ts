@@ -13,14 +13,14 @@ import {
   type TimedZapperLifecycleConfig,
 } from './TimedZapperLifecycle';
 
-export type HazardArchetype = 'geometric' | 'reactive' | 'timed';
+type HazardArchetype = 'geometric' | 'reactive' | 'timed';
 
 export interface StaticGeometricHazardBehavior {
   readonly archetype: 'geometric';
   readonly kind: 'static';
 }
 
-export type ZapperRotationDirection = 'clockwise' | 'counterclockwise';
+type ZapperRotationDirection = 'clockwise' | 'counterclockwise';
 
 export interface ZapperRotationMotion {
   readonly direction: ZapperRotationDirection;

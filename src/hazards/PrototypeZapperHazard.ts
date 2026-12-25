@@ -28,7 +28,7 @@ export interface LogicalPoint {
   y: number;
 }
 
-export interface LogicalCircle {
+interface LogicalCircle {
   readonly center: LogicalPoint;
   radius: number;
 }

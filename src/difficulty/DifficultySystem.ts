@@ -7,7 +7,7 @@ import {
   PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
 } from '../generation/PatternValidator';
 
-export interface DifficultyParameters {
+interface DifficultyParameters {
   readonly maximumHazardsPer1000Distance: number;
   readonly maximumPatternEntries: number;
   readonly minimumReactionSpacing: number;
@@ -16,7 +16,7 @@ export interface DifficultyParameters {
   readonly scrollSpeedMultiplier: number;
 }
 
-export interface DifficultyTierDefinition extends DifficultyParameters {
+interface DifficultyTierDefinition extends DifficultyParameters {
   readonly id: string;
   readonly startDistance: number;
 }

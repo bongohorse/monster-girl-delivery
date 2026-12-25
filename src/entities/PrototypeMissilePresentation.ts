@@ -6,8 +6,8 @@ import {
   resolveTargetLockStrikeHitbox,
 } from '../hazards/HazardArchetype';
 import {
+  PROTOTYPE_MISSILE_SIGN,
   PROTOTYPE_MISSILE_WARNING_BLINK_SECONDS,
-  PROTOTYPE_MISSILE_WARNING_EDGE_MARGIN,
 } from '../hazards/PrototypeMissileHazard';
 import {
   getTelegraphedHazardLifecycle,
@@ -24,8 +24,6 @@ const MISSILE_WIDTH_SCALE = 1.75;
 const MISSILE_HEIGHT_SCALE = 1.25;
 /** In front of parcels and customers, which enter from the same edge. */
 const WARNING_DEPTH = 30;
-/** Moves the sign away from the screen edge, so it stays complete when it locks and trembles. */
-const WARNING_INSET = 10;
 const FLAME_FRAMES = 4;
 
 /** Warning sign, rocket and exhaust of one missile. It always comes from the right. */
@@ -80,10 +78,8 @@ export class PrototypeMissilePresentation {
       this.fly(x, y, right - left, bottom - top, elapsedPhaseSeconds);
     } else if (phase !== 'expired') {
       const { bottom, top } = resolveTargetLockStrikeHitbox(this.hazard, target.positionY);
-      const { leftOffset, rightOffset } = behavior.lifecycle.warningGeometry;
-      const edge = PROTOTYPE_MISSILE_WARNING_EDGE_MARGIN + (rightOffset - leftOffset) / 2;
       this.warn(
-        viewWidth - edge - WARNING_INSET,
+        viewWidth - PROTOTYPE_MISSILE_SIGN.edgeInset,
         projectLogicalYToScreen((top + bottom) / 2, offsetY),
         phase === 'lock',
         elapsedPhaseSeconds,

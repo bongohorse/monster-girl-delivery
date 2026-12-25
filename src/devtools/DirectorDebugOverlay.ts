@@ -22,7 +22,7 @@ import {
   resolvePrototypeLaserHitbox,
 } from '../hazards/PrototypeLaserHazard';
 import {
-  PROTOTYPE_MISSILE_WARNING_EDGE_MARGIN,
+  PROTOTYPE_MISSILE_SIGN,
   resolvePrototypeMissileTravelHitbox,
 } from '../hazards/PrototypeMissileHazard';
 import { resolvePrototypeZapperGeometry } from '../hazards/PrototypeZapperHazard';
@@ -149,14 +149,17 @@ const resolveHazardBox = (
     return { hitbox, lethal: true };
   }
   // Until it flies there is only its sign at the edge of the screen.
+  const { edgeInset, height, width } = PROTOTYPE_MISSILE_SIGN;
   const aim = resolveTargetLockStrikeHitbox(spawn, target.positionY);
   const y = (aim.top + aim.bottom) / 2;
-  const sign = behavior.lifecycle.warningGeometry;
-  const right =
-    motion.distance + viewport.width - PROTOTYPE_MISSILE_WARNING_EDGE_MARGIN - layout.playerScreenX;
-  const left = right - (sign.rightOffset - sign.leftOffset);
+  const x = motion.distance + viewport.width - edgeInset - layout.playerScreenX;
   return {
-    hitbox: { bottom: y + sign.bottomOffset, left, right, top: y + sign.topOffset },
+    hitbox: {
+      bottom: y + height / 2,
+      left: x - width / 2,
+      right: x + width / 2,
+      top: y - height / 2,
+    },
     lethal: false,
   };
 };

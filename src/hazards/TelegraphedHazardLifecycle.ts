@@ -1,25 +1,16 @@
 import { assertPositiveFinite } from '../config/NumberChecks';
 import type { LethalInterval } from './TimedPhases';
 
-export type TelegraphedHazardPhase = 'warning' | 'lock' | 'active' | 'expired';
+type TelegraphedHazardPhase = 'warning' | 'lock' | 'active' | 'expired';
 
-export interface TelegraphedHazardPhaseDurations {
+interface TelegraphedHazardPhaseDurations {
   readonly activeSeconds: number;
   readonly lockSeconds: number;
   readonly warningSeconds: number;
 }
 
-/** Logical target-relative warning bounds; presentation decides how to draw them. */
-export interface TelegraphedHazardWarningGeometry {
-  readonly bottomOffset: number;
-  readonly leftOffset: number;
-  readonly rightOffset: number;
-  readonly topOffset: number;
-}
-
 export interface TelegraphedHazardLifecycleConfig {
   readonly durations: Readonly<TelegraphedHazardPhaseDurations>;
-  readonly warningGeometry: Readonly<TelegraphedHazardWarningGeometry>;
 }
 
 /** Minimal logical player/target information sampled during warning and frozen at lock. */
@@ -56,23 +47,6 @@ const PHASE_AFTER: Readonly<
   active: 'expired',
 });
 
-const assertValidWarningGeometry = (geometry: Readonly<TelegraphedHazardWarningGeometry>): void => {
-  if (
-    !Number.isFinite(geometry.leftOffset) ||
-    !Number.isFinite(geometry.rightOffset) ||
-    !Number.isFinite(geometry.topOffset) ||
-    !Number.isFinite(geometry.bottomOffset)
-  ) {
-    throw new RangeError('Telegraphed hazard warning offsets must be finite.');
-  }
-
-  if (geometry.rightOffset <= geometry.leftOffset || geometry.bottomOffset <= geometry.topOffset) {
-    throw new RangeError(
-      'Telegraphed hazard warning geometry must have positive width and height.',
-    );
-  }
-};
-
 /** Validates and snapshots authorable logical lifecycle tuning. */
 export const createTelegraphedHazardLifecycleConfig = (
   definition: Readonly<TelegraphedHazardLifecycleConfig>,
@@ -80,12 +54,8 @@ export const createTelegraphedHazardLifecycleConfig = (
   assertPositiveFinite(definition.durations.warningSeconds, 'Hazard warningSeconds');
   assertPositiveFinite(definition.durations.lockSeconds, 'Hazard lockSeconds');
   assertPositiveFinite(definition.durations.activeSeconds, 'Hazard activeSeconds');
-  assertValidWarningGeometry(definition.warningGeometry);
 
-  return Object.freeze({
-    durations: Object.freeze({ ...definition.durations }),
-    warningGeometry: Object.freeze({ ...definition.warningGeometry }),
-  });
+  return Object.freeze({ durations: Object.freeze({ ...definition.durations }) });
 };
 
 const snapshotTarget = (

@@ -43,21 +43,21 @@ export interface EncounterReadabilityBudgetRequest {
   readonly requestedLimits?: Readonly<EncounterReadabilityLimits>;
 }
 
-export type EncounterReadabilityBudgetIssueCode =
+type EncounterReadabilityBudgetIssueCode =
   | 'active-pressure-budget-exceeded'
   | 'active-readability-budget-exceeded'
   | 'warning-concurrency-exceeded'
   | 'lethal-concurrency-exceeded'
   | 'tracked-encounter-capacity-exceeded';
 
-export interface EncounterReadabilityBudgetIssue {
+interface EncounterReadabilityBudgetIssue {
   readonly actual: number;
   readonly atSeconds: number;
   readonly code: EncounterReadabilityBudgetIssueCode;
   readonly limit: number;
 }
 
-export interface EncounterReadabilityMetricUsage {
+interface EncounterReadabilityMetricUsage {
   readonly actual: number;
   readonly atSeconds: number;
   readonly limit: number;

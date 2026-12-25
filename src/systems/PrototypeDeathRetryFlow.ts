@@ -4,7 +4,7 @@ import type { PrototypeRunResultSnapshot } from './PrototypeRunResult';
 /** PROTOTYPE aftermath before retry is accepted: she slides to a halt, then the card has counted. */
 export const PROTOTYPE_FAIL_STATE_DURATION_SECONDS = 1.85;
 
-export type PrototypeDeathRetryPhase = 'running' | 'fail-state' | 'retry-ready';
+type PrototypeDeathRetryPhase = 'running' | 'fail-state' | 'retry-ready';
 
 export interface PrototypeDeathRetryState {
   readonly elapsedSeconds: number;

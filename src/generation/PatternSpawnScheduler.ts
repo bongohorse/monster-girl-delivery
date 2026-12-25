@@ -79,7 +79,7 @@ export const getLogicalHazardSpawnIdentity = (
   return identity;
 };
 
-export interface RejectedPatternCandidate {
+interface RejectedPatternCandidate {
   readonly issues: ReadonlyArray<Readonly<PatternValidationIssue>>;
   readonly patternId: string;
   readonly transitionValidation: Readonly<EncounterTransitionValidationResult> | null;
@@ -91,7 +91,7 @@ interface PatternSpawnScheduleBase {
   readonly state: Readonly<RunGenerationState>;
 }
 
-export interface AcceptedPatternSpawnSchedule extends PatternSpawnScheduleBase {
+interface AcceptedPatternSpawnSchedule extends PatternSpawnScheduleBase {
   readonly transitionValidation: Readonly<EncounterTransitionValidationResult> | null;
   readonly nextPatternStartDistance: number;
   readonly patternId: string;
@@ -99,7 +99,7 @@ export interface AcceptedPatternSpawnSchedule extends PatternSpawnScheduleBase {
   readonly status: 'accepted';
 }
 
-export interface ExhaustedPatternSpawnSchedule extends PatternSpawnScheduleBase {
+interface ExhaustedPatternSpawnSchedule extends PatternSpawnScheduleBase {
   readonly status: 'exhausted';
 }
 

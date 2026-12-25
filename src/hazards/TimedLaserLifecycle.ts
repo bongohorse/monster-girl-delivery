@@ -1,7 +1,7 @@
 import { assertPositiveFinite } from '../config/NumberChecks';
 import { type LethalInterval, stepTimedPhases } from './TimedPhases';
 
-export type TimedLaserPhase = 'off' | 'telegraph' | 'charge' | 'on' | 'recovery';
+type TimedLaserPhase = 'off' | 'telegraph' | 'charge' | 'on' | 'recovery';
 
 export interface TimedLaserLifecycleConfigDefinition {
   readonly chargeSeconds: number;

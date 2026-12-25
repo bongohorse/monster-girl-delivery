@@ -7,7 +7,7 @@ export interface CollectiblePathValidationBounds {
   readonly playableTop: number;
 }
 
-export type CollectiblePathValidationIssueCode =
+type CollectiblePathValidationIssueCode =
   'collectible-path-intersects-hazard' | 'collectible-path-outside-playable-band';
 
 export interface CollectiblePathValidationIssue {

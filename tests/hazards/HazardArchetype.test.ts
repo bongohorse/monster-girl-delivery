@@ -32,10 +32,7 @@ const createReactiveBehavior = () => {
   const behavior = createHazardBehavior({
     archetype: 'reactive',
     kind: 'target-lock-strike',
-    lifecycle: {
-      durations: { warningSeconds: 1.4, lockSeconds: 0.4, activeSeconds: 1 },
-      warningGeometry: { leftOffset: -44, rightOffset: 44, topOffset: -34, bottomOffset: 34 },
-    },
+    lifecycle: { durations: { warningSeconds: 1.4, lockSeconds: 0.4, activeSeconds: 1 } },
     maximumTargetY: 222,
     minimumTargetY: 72,
     missile: { offscreenPadding: 48, trackingSpeed: 120, travelSpeed: 700 },
@@ -109,10 +106,7 @@ describe('geometric hazard archetype', () => {
     const source = {
       archetype: 'reactive' as const,
       kind: 'target-lock-strike' as const,
-      lifecycle: {
-        durations: { warningSeconds: 1.4, lockSeconds: 0.4, activeSeconds: 1 },
-        warningGeometry: { leftOffset: -44, rightOffset: 44, topOffset: -34, bottomOffset: 34 },
-      },
+      lifecycle: { durations: { warningSeconds: 1.4, lockSeconds: 0.4, activeSeconds: 1 } },
       maximumTargetY: 222,
       minimumTargetY: 72,
       missile: { offscreenPadding: 48, trackingSpeed: 120, travelSpeed: 700 },

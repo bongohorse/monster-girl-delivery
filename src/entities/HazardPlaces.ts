@@ -5,7 +5,10 @@ import {
   isTargetLockStrikeHazardBehavior,
   resolveHazardHitboxAtRunDistance,
 } from '../hazards/HazardArchetype';
-import { resolvePrototypeMissileTravelHitbox } from '../hazards/PrototypeMissileHazard';
+import {
+  PROTOTYPE_MISSILE_SIGN,
+  resolvePrototypeMissileTravelHitbox,
+} from '../hazards/PrototypeMissileHazard';
 import {
   isPrototypeZapperHazard,
   resolvePrototypeZapperGeometry,
@@ -39,8 +42,8 @@ export interface HazardStage {
   readonly width: number;
 }
 
-/** Where warning signs and beam emitters sit, measured from the screen edge. */
-const EDGE_INSET = 34;
+/** Where beam emitters sit, measured from the screen edge. */
+const EMITTER_INSET = 34;
 const OFFSCREEN_MARGIN = 40;
 /** Drawn size of each hazard compared with its forgiving hitbox. */
 const DRAWN = { mine: 1.7, missile: 1.35, zapper: 1.5 } as const;
@@ -83,14 +86,21 @@ const getVisibleSpan = (
     // Nothing of it is drawn before its emitters slide in and after they are gone.
     if (!laser || laser.complete || laser.phase === 'off') return null;
     const y = projectLogicalYToScreen((hitbox.top + hitbox.bottom) / 2, projection);
-    return { from: { x: EDGE_INSET, y }, radius: EMITTER_RADIUS, to: { x: width - EDGE_INSET, y } };
+    return {
+      from: { x: EMITTER_INSET, y },
+      radius: EMITTER_RADIUS,
+      to: { x: width - EMITTER_INSET, y },
+    };
   }
   if (isTargetLockStrikeHazardBehavior(behavior)) {
     const lifecycle = getTelegraphedHazardLifecycle(telegraphed, hazard);
     if (!lifecycle || lifecycle.phase === 'expired') return null;
     if (lifecycle.phase !== 'active') {
       const { positionY } = lifecycle.lockedTarget ?? lifecycle.latestObservedTarget;
-      const sign = { x: width - EDGE_INSET, y: projectLogicalYToScreen(positionY, projection) };
+      const sign = {
+        x: width - PROTOTYPE_MISSILE_SIGN.edgeInset,
+        y: projectLogicalYToScreen(positionY, projection),
+      };
       return { from: sign, radius: 0, to: sign };
     }
     const { bottom, left, right, top } = getFlyingMissileHitbox(

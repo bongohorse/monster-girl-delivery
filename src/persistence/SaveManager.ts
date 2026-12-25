@@ -48,7 +48,7 @@ export const migrateSave = (stored: unknown): Readonly<SaveData> => {
 
 const resolveBrowserStorage = (): SaveStorage | null => {
   try {
-    return typeof window === 'undefined' ? null : window.localStorage;
+    return window.localStorage;
   } catch {
     // Storage access itself throws when the browser blocks site data.
     return null;

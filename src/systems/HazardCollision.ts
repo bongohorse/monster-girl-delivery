@@ -99,23 +99,6 @@ export const PROTOTYPE_PLAYER_COLLISION_EXTENTS: Readonly<PrototypePlayerCollisi
     bottom: 24,
   });
 
-export const assertValidPlayerCollisionExtents = (
-  extents: Readonly<PrototypePlayerCollisionExtents>,
-): void => {
-  if (
-    !Number.isFinite(extents.left) ||
-    extents.left < 0 ||
-    !Number.isFinite(extents.right) ||
-    extents.right < 0 ||
-    !Number.isFinite(extents.top) ||
-    extents.top < 0 ||
-    !Number.isFinite(extents.bottom) ||
-    extents.bottom < 0
-  ) {
-    throw new RangeError('Player collision extents must be finite and non-negative.');
-  }
-};
-
 /** Creates the player's world-space logical hitbox from deterministic run and flight state. */
 export const createPrototypePlayerHitbox = (
   runState: Readonly<RunMotionState>,

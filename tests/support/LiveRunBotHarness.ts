@@ -66,7 +66,7 @@ import {
 } from '../../src/systems/VerticalFlightSimulation';
 import { LIVE_STREAM_CONTEXT } from './TestStreamContext';
 
-export interface BotView {
+interface BotView {
   readonly bounds: Readonly<VerticalFlightBounds>;
   readonly collectibles: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>>;
   readonly deliveryRoute: Readonly<ParcelDeliveryRoute>;
@@ -180,32 +180,16 @@ const readThreats = ({
     return [getHazardSweptHitbox(hazard)];
   });
 
-/** What separates a thumb on a phone from a planner that acts at once and hits every lane. */
-export interface BotLimits {
-  /** Largest miss of the lane it steers toward, in logical units. */
-  readonly aimError: number;
-  /** Time between two decisions, and between seeing something and acting on it. */
-  readonly decisionSeconds: number;
-  readonly reactionSeconds: number;
-}
-
-const ATTENTIVE_LIMITS: Readonly<BotLimits> = {
-  aimError: 0,
-  decisionSeconds: 0.12,
-  reactionSeconds: 0,
-};
-/** Somebody who plays well, but with ordinary eyes and hands. */
-export const HUMAN_LIMITS: Readonly<BotLimits> = {
-  aimError: 18,
-  decisionSeconds: 0.2,
-  reactionSeconds: 0.32,
-};
+/** Shortest time between two decisions of the attentive player. */
+const DECISION_SECONDS = 0.12;
+/** Room it keeps above and below itself, in logical units. */
+const AIM_MARGIN = 10;
 
 /**
  * Attentive: it re-plans several times per second, only steers toward a lane, and sees nothing the
  * screen does not show. It is evidence for solvability, not a perfect player.
  */
-export const createSkilledBot = (skillSeed: number, limits = ATTENTIVE_LIMITS): BotPolicy => {
+export const createSkilledBot = (skillSeed: number): BotPolicy => {
   let noise = skillSeed * 48_271 + 11;
   const random = (): number => {
     noise = (noise * 48_271) % 2_147_483_647;
@@ -213,7 +197,6 @@ export const createSkilledBot = (skillSeed: number, limits = ATTENTIVE_LIMITS): 
   };
   let nextDecisionSeconds = 0;
   let targetY = 195;
-  let decided = { fromSeconds: 0, targetY };
   const holdFor = (positionY: number, velocityY: number, target: number): boolean =>
     positionY + velocityY * 0.13 > target;
 
@@ -227,9 +210,8 @@ export const createSkilledBot = (skillSeed: number, limits = ATTENTIVE_LIMITS): 
       scrollSpeed,
       state,
     } = view;
-    if (elapsedSeconds >= decided.fromSeconds) targetY = decided.targetY;
-    if (elapsedSeconds >= nextDecisionSeconds && targetY === decided.targetY) {
-      nextDecisionSeconds = elapsedSeconds + limits.decisionSeconds * (1 + random());
+    if (elapsedSeconds >= nextDecisionSeconds) {
+      nextDecisionSeconds = elapsedSeconds + DECISION_SECONDS * (1 + random());
       const visibleUntil = state.motion.distance + view.viewAhead;
       const threats = readThreats(view).filter(
         ({ left, right }) => left < visibleUntil && right > state.motion.distance - 100,
@@ -241,29 +223,21 @@ export const createSkilledBot = (skillSeed: number, limits = ATTENTIVE_LIMITS): 
           bounds.ceilingY + ((bounds.floorY - bounds.ceilingY) * lane) / (LANE_COUNT - 1);
         let flight = state.flight;
         let score = -Math.abs(candidate - 195) / 400;
-        // Hands do not change their mind between two equally good ways around a hazard.
-        if (limits.reactionSeconds > 0) score -= Math.abs(candidate - targetY) / 100;
         for (let time = 0; time < PLANNING_SECONDS; time += PLANNING_STEP_SECONDS) {
           flight = stepVerticalFlight(
             flight,
             PLANNING_STEP_SECONDS,
-            holdFor(
-              flight.positionY,
-              flight.velocityY,
-              // It knows its own delay and plans with it.
-              time < limits.reactionSeconds ? targetY : candidate,
-            ),
+            holdFor(flight.positionY, flight.velocityY, candidate),
             flightTuning,
             bounds,
           );
           const distance = state.motion.distance + scrollSpeed * (time + PLANNING_STEP_SECONDS);
-          const margin = 10 + limits.aimError;
           const blocked = threats.some(
             (threat) =>
               threat.right > distance - extents.left &&
               threat.left < distance + extents.right &&
-              threat.bottom > flight.positionY - extents.top - margin &&
-              threat.top < flight.positionY + extents.bottom + margin,
+              threat.bottom > flight.positionY - extents.top - AIM_MARGIN &&
+              threat.top < flight.positionY + extents.bottom + AIM_MARGIN,
           );
           if (blocked) {
             score -= 100 * (1 + PLANNING_SECONDS - time);
@@ -286,14 +260,9 @@ export const createSkilledBot = (skillSeed: number, limits = ATTENTIVE_LIMITS): 
         }
         if (score > bestScore) {
           bestScore = score;
-          decided = {
-            fromSeconds: elapsedSeconds + limits.reactionSeconds,
-            targetY: candidate,
-          };
+          targetY = candidate;
         }
       }
-      decided.targetY += (random() * 2 - 1) * limits.aimError;
-      if (limits.reactionSeconds === 0) targetY = decided.targetY;
     }
     return holdFor(state.flight.positionY, state.flight.velocityY, targetY);
   };

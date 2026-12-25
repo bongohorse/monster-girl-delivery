@@ -417,7 +417,7 @@ Scheduling belongs in [`docs/ROADMAP_NEU.md`](docs/ROADMAP_NEU.md).
 
 ### DECIDED M5 direction — implemented prototype foundation
 
-M5 provides the current minimal score/result/basic-reward model needed for the arcade loop. Issue #198 owns the authoritative score/result snapshot and basic reward foundation; #85 consumes that immutable result data for fail/results/retry presentation.
+M5 provides the current minimal result/basic-reward model needed for the arcade loop; the game neither calculates nor shows a separate score at present. Issue #198 owns the authoritative score/result snapshot and basic reward foundation; #85 consumes that immutable result data for fail/results/retry presentation.
 
 Score may reflect approved authoritative skill signals such as:
 

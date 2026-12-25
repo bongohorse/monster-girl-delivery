@@ -46,7 +46,7 @@ import {
   type VerticalFlightState,
 } from './VerticalFlightSimulation';
 
-export type PrototypeRunPhase = 'running' | 'dead';
+type PrototypeRunPhase = 'running' | 'dead';
 
 export interface PrototypeRunState {
   collectibles: Readonly<PrototypeCollectibleRunState>;

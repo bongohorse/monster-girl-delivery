@@ -15,12 +15,6 @@ const CONFIG = createTelegraphedHazardLifecycleConfig({
     lockSeconds: 0.25,
     activeSeconds: 0.75,
   },
-  warningGeometry: {
-    leftOffset: -20,
-    rightOffset: 20,
-    topOffset: -30,
-    bottomOffset: 30,
-  },
 });
 const INITIAL_TARGET = Object.freeze({ runDistance: 100, positionY: 180 });
 
@@ -183,22 +177,16 @@ describe('telegraphed hazard lifecycle', () => {
     expect(JSON.parse(JSON.stringify(replay()))).toEqual(replay());
   });
 
-  it('deeply snapshots configurable PROTOTYPE durations and warning geometry', () => {
-    const mutable = {
-      durations: { warningSeconds: 1, lockSeconds: 0.5, activeSeconds: 2 },
-      warningGeometry: { leftOffset: -10, rightOffset: 10, topOffset: -20, bottomOffset: 20 },
-    };
+  it('deeply snapshots configurable PROTOTYPE durations', () => {
+    const mutable = { durations: { warningSeconds: 1, lockSeconds: 0.5, activeSeconds: 2 } };
     const config = createTelegraphedHazardLifecycleConfig(mutable);
     mutable.durations.warningSeconds = 10;
-    mutable.warningGeometry.leftOffset = -100;
 
     expect(config).toEqual({
       durations: { warningSeconds: 1, lockSeconds: 0.5, activeSeconds: 2 },
-      warningGeometry: { leftOffset: -10, rightOffset: 10, topOffset: -20, bottomOffset: 20 },
     });
     expect(Object.isFrozen(config)).toBe(true);
     expect(Object.isFrozen(config.durations)).toBe(true);
-    expect(Object.isFrozen(config.warningGeometry)).toBe(true);
   });
 
   it.each(['warningSeconds', 'lockSeconds', 'activeSeconds'] as const)(
@@ -207,28 +195,12 @@ describe('telegraphed hazard lifecycle', () => {
       for (const value of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
         expect(() =>
           createTelegraphedHazardLifecycleConfig({
-            ...CONFIG,
             durations: { ...CONFIG.durations, [duration]: value },
           }),
         ).toThrow(RangeError);
       }
     },
   );
-
-  it('rejects non-finite, zero-area, and inverted warning geometry', () => {
-    const invalidGeometry = [
-      { ...CONFIG.warningGeometry, leftOffset: Number.NaN },
-      { ...CONFIG.warningGeometry, rightOffset: Number.POSITIVE_INFINITY },
-      { ...CONFIG.warningGeometry, rightOffset: CONFIG.warningGeometry.leftOffset },
-      { ...CONFIG.warningGeometry, bottomOffset: CONFIG.warningGeometry.topOffset - 1 },
-    ];
-
-    for (const warningGeometry of invalidGeometry) {
-      expect(() => createTelegraphedHazardLifecycleConfig({ ...CONFIG, warningGeometry })).toThrow(
-        RangeError,
-      );
-    }
-  });
 
   it('samples target at exact boundary delta when transitioning warning -> lock', () => {
     // CONFIG warning duration is 0.5s.

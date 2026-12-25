@@ -40,7 +40,7 @@ interface EncounterEntryRequirement {
   readonly safeCorridors: ReadonlyArray<Readonly<VerticalCorridor>>;
 }
 
-export type EncounterTransitionFailureReason =
+type EncounterTransitionFailureReason =
   'non-positive-transition-window' | 'next-entry-unreachable-from-exit-envelope';
 
 export interface EncounterTransitionValidationResult {

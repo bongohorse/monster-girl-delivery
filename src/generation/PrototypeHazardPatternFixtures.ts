@@ -23,12 +23,6 @@ export const PROTOTYPE_MISSILE_PATTERN = createHazardPattern({
             lockSeconds: 0.8,
             activeSeconds: 3.2,
           },
-          warningGeometry: {
-            leftOffset: -18,
-            rightOffset: 18,
-            topOffset: -22,
-            bottomOffset: 22,
-          },
         },
         minimumTargetY: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.ceilingY,
         maximumTargetY: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.floorY,

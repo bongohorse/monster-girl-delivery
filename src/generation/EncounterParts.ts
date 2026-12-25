@@ -133,7 +133,6 @@ export const missile = (id: string, delaySeconds = 0): HazardPatternEntryDefinit
     kind: 'target-lock-strike',
     lifecycle: {
       durations: { warningSeconds: 1.5 + delaySeconds, lockSeconds: 0.6, activeSeconds: 1.4 },
-      warningGeometry: { leftOffset: -18, rightOffset: 18, topOffset: -22, bottomOffset: 22 },
     },
     minimumTargetY: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.ceilingY,
     maximumTargetY: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.floorY,

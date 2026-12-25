@@ -11,7 +11,7 @@ export const PACING_INTENSITIES: ReadonlyArray<PacingIntensity> = Object.freeze(
 ]);
 
 /** Pressure ceilings narrow allowed content; they never raise difficulty or waive fairness. */
-export interface PacingPressureLimits {
+interface PacingPressureLimits {
   readonly maximumHazardsPer1000Distance: number;
   readonly maximumPatternEntries: number;
 }

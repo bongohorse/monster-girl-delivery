@@ -29,7 +29,7 @@ export const PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS: Readonly<PatternValidatio
     minimumReactionSpacing: 96,
   });
 
-export type PatternValidationIssueCode =
+type PatternValidationIssueCode =
   | CollectiblePathValidationIssue['code']
   | 'insufficient-reaction-spacing'
   | 'vertical-corridor-too-narrow'
@@ -43,7 +43,7 @@ interface PatternValidationIssueBase {
   readonly runStart: number;
 }
 
-export interface PatternThresholdValidationIssue extends PatternValidationIssueBase {
+interface PatternThresholdValidationIssue extends PatternValidationIssueBase {
   readonly actual: number;
   readonly code: Exclude<
     PatternValidationIssueCode,
@@ -52,7 +52,7 @@ export interface PatternThresholdValidationIssue extends PatternValidationIssueB
   readonly required: number;
 }
 
-export interface PatternReachabilityValidationIssue extends PatternValidationIssueBase {
+interface PatternReachabilityValidationIssue extends PatternValidationIssueBase {
   readonly code: 'vertical-corridor-unreachable';
 }
 
