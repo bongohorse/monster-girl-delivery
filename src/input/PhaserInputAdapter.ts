@@ -46,6 +46,11 @@ export class PhaserInputAdapter {
   };
 
   private readonly handlePointerUp = (pointer: Phaser.Input.Pointer): void => {
+    // All mouse buttons share one pointer; only the left one flies.
+    if (pointer.button !== 0) {
+      return;
+    }
+
     if (pointer.wasCanceled) {
       this.inputService.cancelPointer(pointer.id);
       return;

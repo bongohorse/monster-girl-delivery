@@ -236,7 +236,8 @@ Supported sources:
 Requirements:
 
 - touch/pointer handling tracks active pointer identity where needed;
-- cancellation/lifecycle interruption releases held input safely;
+- thrust lasts as long as any finger is down that began on the game, so a player can change thumbs;
+- cancellation/lifecycle interruption releases held input safely, and neither starts or repeats a run;
 - UI/debug interaction can block gameplay input explicitly;
 - gameplay entities do not create parallel raw device-input paths.
 

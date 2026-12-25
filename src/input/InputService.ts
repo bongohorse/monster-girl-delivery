@@ -10,37 +10,38 @@ export interface InputSnapshot {
   thrustHeld: boolean;
 }
 
+interface PrimaryAction {
+  readonly pointerId: number | null;
+  readonly source: PrimaryActionSource;
+}
+
 /** Converts device state into gameplay intent without exposing Phaser input objects. */
 export class InputService {
-  private activePointerId: number | null = null;
-  private activePointerSource: PointerSource | null = null;
   private gameplayBlocked = false;
-  private primaryActionPressed = false;
-  private primaryActionSource: PrimaryActionSource | null = null;
+  /** Every accepted pointer that is still down, oldest first. The oldest one is the active pointer. */
+  private readonly heldPointers = new Map<number, PointerSource>();
+  /** A fresh press that nobody has consumed yet. */
+  private primaryAction: PrimaryAction | null = null;
   private spaceHeld = false;
 
   pressPointer(pointerId: number, source: PointerSource): void {
-    if (this.gameplayBlocked || this.activePointerId !== null) {
+    if (this.gameplayBlocked || this.heldPointers.has(pointerId)) {
       return;
     }
 
-    this.activePointerId = pointerId;
-    this.activePointerSource = source;
-    this.primaryActionPressed = true;
-    this.primaryActionSource = source;
+    // A further finger only takes the thrust over; it never counts as a press of its own.
+    if (this.heldPointers.size === 0) this.primaryAction = { pointerId, source };
+    this.heldPointers.set(pointerId, source);
   }
 
   releasePointer(pointerId: number): void {
-    if (pointerId !== this.activePointerId) {
-      return;
-    }
-
-    this.activePointerId = null;
-    this.activePointerSource = null;
+    this.heldPointers.delete(pointerId);
   }
 
+  /** The system took the touch away, so a press that nobody has consumed yet was not meant for us. */
   cancelPointer(pointerId: number): void {
     this.releasePointer(pointerId);
+    if (this.primaryAction?.pointerId === pointerId) this.primaryAction = null;
   }
 
   setSpaceHeld(held: boolean): void {
@@ -51,8 +52,7 @@ export class InputService {
 
     if (!this.gameplayBlocked) {
       if (!this.spaceHeld) {
-        this.primaryActionPressed = true;
-        this.primaryActionSource = 'keyboard';
+        this.primaryAction = { pointerId: null, source: 'keyboard' };
       }
       this.spaceHeld = true;
     }
@@ -65,13 +65,8 @@ export class InputService {
 
   /** Returns the accepted action source so run-end touch retry can wait for pointer release. */
   consumePrimaryActionPressSource(): PrimaryActionSource | null {
-    if (!this.primaryActionPressed) {
-      return null;
-    }
-
-    const source = this.primaryActionSource;
-    this.primaryActionPressed = false;
-    this.primaryActionSource = null;
+    const source = this.primaryAction?.source ?? null;
+    this.primaryAction = null;
     return source;
   }
 
@@ -88,23 +83,23 @@ export class InputService {
   }
 
   releaseAll(): void {
-    this.activePointerId = null;
-    this.activePointerSource = null;
-    this.primaryActionPressed = false;
-    this.primaryActionSource = null;
+    this.heldPointers.clear();
+    this.primaryAction = null;
     this.spaceHeld = false;
   }
 
   isThrustHeld(): boolean {
-    return !this.gameplayBlocked && (this.activePointerId !== null || this.spaceHeld);
+    return !this.gameplayBlocked && (this.heldPointers.size > 0 || this.spaceHeld);
   }
 
   getSnapshot(): InputSnapshot {
+    const [activePointerId = null] = this.heldPointers.keys();
+    const [pointerSource = null] = this.heldPointers.values();
     return {
-      activePointerId: this.activePointerId,
+      activePointerId,
       gameplayBlocked: this.gameplayBlocked,
-      pointerHeld: this.activePointerId !== null,
-      pointerSource: this.activePointerSource,
+      pointerHeld: this.heldPointers.size > 0,
+      pointerSource,
       spaceHeld: this.spaceHeld,
       thrustHeld: this.isThrustHeld(),
     };
