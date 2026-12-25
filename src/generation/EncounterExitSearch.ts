@@ -95,20 +95,18 @@ const clearsWalls = (
     Math.max(-flightTuning.maxRiseVelocity, initial.velocityY),
   );
   const turningTime = startSeconds - initialVelocity / acceleration;
+  const getHeight = (time: number): number =>
+    stepVerticalFlight(initial, time - startSeconds, thrust, flightTuning, FLIGHT_BOUNDS).positionY;
   return walls.every((wall) => {
     const from = Math.max(startSeconds, wall.startSeconds);
     const to = Math.min(endSeconds, wall.endSeconds);
     if (to <= from) return true;
-    const times = [from, to];
-    if (turningTime > from && turningTime < to) times.push(turningTime);
-    const positions = times.map(
-      (time) =>
-        stepVerticalFlight(initial, time - startSeconds, thrust, flightTuning, FLIGHT_BOUNDS)
-          .positionY,
-    );
+    const first = getHeight(from);
+    const last = getHeight(to);
+    const turn = turningTime > from && turningTime < to ? getHeight(turningTime) : first;
     return (
-      Math.max(...positions) + PROTOTYPE_PLAYER_COLLISION_EXTENTS.bottom <= wall.top ||
-      Math.min(...positions) - PROTOTYPE_PLAYER_COLLISION_EXTENTS.top >= wall.bottom
+      Math.max(first, last, turn) + PROTOTYPE_PLAYER_COLLISION_EXTENTS.bottom <= wall.top ||
+      Math.min(first, last, turn) - PROTOTYPE_PLAYER_COLLISION_EXTENTS.top >= wall.bottom
     );
   });
 };
@@ -135,10 +133,11 @@ const flyWithOneSwitch = (
   flightTuning: Readonly<FlightTuningValues>,
 ): ReadonlyArray<Readonly<VerticalFlightState>> => {
   const ends: Array<Readonly<VerticalFlightState>> = [];
-  for (let index = 0; index <= 32; index += 1) {
-    const switchSeconds = (seconds * index) / 32;
-    for (const thrust of [true, false]) {
-      if (!clearsWalls(start, 0, switchSeconds, thrust, walls, flightTuning)) continue;
+  for (const thrust of [true, false]) {
+    for (let index = 0; index <= 32; index += 1) {
+      const switchSeconds = (seconds * index) / 32;
+      // Flying on longer before the switch meets the same wall again.
+      if (!clearsWalls(start, 0, switchSeconds, thrust, walls, flightTuning)) break;
       const turned = stepVerticalFlight(start, switchSeconds, thrust, flightTuning, FLIGHT_BOUNDS);
       if (clearsWalls(turned, switchSeconds, seconds, !thrust, walls, flightTuning)) {
         ends.push(

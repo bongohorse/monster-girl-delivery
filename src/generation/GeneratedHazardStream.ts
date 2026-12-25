@@ -86,9 +86,6 @@ const resolveProtectedPatternWindow = (
   nextPatternStartDistance: number,
   catalog: ReadonlyArray<Readonly<HazardPattern>>,
 ): Readonly<ProtectedPatternWindow> => {
-  if (intervals.length === 0) {
-    return { afterProtection: null, maximumRunLength: Number.POSITIVE_INFINITY };
-  }
   const shortestPattern = catalog.reduce(
     (length, pattern) => Math.min(length, pattern.runLength),
     Number.POSITIVE_INFINITY,
@@ -96,17 +93,6 @@ const resolveProtectedPatternWindow = (
   let nearestStart = Number.POSITIVE_INFINITY;
   let nearestEnd = Number.POSITIVE_INFINITY;
   for (const interval of intervals) {
-    if (
-      !Number.isFinite(interval.start) ||
-      !Number.isFinite(interval.end) ||
-      interval.start < 0 ||
-      interval.end < interval.start ||
-      (interval.repeatDistance !== undefined &&
-        (!Number.isFinite(interval.repeatDistance) ||
-          interval.repeatDistance <= interval.end - interval.start))
-    ) {
-      throw new RangeError('Protected run interval must have finite ordered non-negative bounds.');
-    }
     const repeatIndex =
       interval.repeatDistance === undefined
         ? 0
@@ -126,14 +112,6 @@ const resolveProtectedPatternWindow = (
     ? { afterProtection: null, maximumRunLength }
     : { afterProtection: nearestEnd + 1, maximumRunLength };
 };
-
-const filterPatternsBeforeProtection = (
-  catalog: ReadonlyArray<Readonly<HazardPattern>>,
-  protectedWindow: Readonly<ProtectedPatternWindow>,
-): ReadonlyArray<Readonly<HazardPattern>> =>
-  protectedWindow.maximumRunLength === Number.POSITIVE_INFINITY
-    ? catalog
-    : catalog.filter((pattern) => pattern.runLength < protectedWindow.maximumRunLength);
 
 /** The exit of an encounter lies behind its last hazard, so nothing is ahead once this is false. */
 const hasPendingPolicyContent = (
@@ -206,7 +184,10 @@ const fillSpawnWindow = (
     context.catalog,
     getEncounterStretch(schedulingWindow.scrollSpeed),
   );
-  const windowEnd = getPatternSchedulingBoundary(runDistance, schedulingWindow);
+  /** Where to look again once nothing can be admitted here: one reaction further on. */
+  const retryDistance =
+    getPatternSchedulingBoundary(runDistance, schedulingWindow) +
+    Math.max(1, schedulingWindow.minimumReactionDistance);
   let generationState = state.generationState;
   let nextPatternStartDistance = state.nextPatternStartDistance;
   let policyState = state.policy;
@@ -232,8 +213,10 @@ const fillSpawnWindow = (
     policyIterations += 1;
 
     const { prngState } = generationState;
-    const fittingCatalog = filterPatternsBeforeProtection(catalog, protectedWindow)
-      .filter(({ id }) => !withoutExit.has(id))
+    const fittingCatalog = catalog
+      .filter(
+        ({ id, runLength }) => runLength < protectedWindow.maximumRunLength && !withoutExit.has(id),
+      )
       .map((pattern) =>
         pattern.id === M6_MOLTEN_SPIKE_TRIAL.id ? placeMoltenSpike(pattern, prngState) : pattern,
       );
@@ -244,9 +227,10 @@ const fillSpawnWindow = (
       policyConfig,
       generationState,
     );
-    const evaluateCatalog = (catalog: ReadonlyArray<Readonly<HazardPattern>>) =>
-      evaluateLiveEncounterReadability(
-        catalog,
+    const pendingWalls = spawns.filter(({ behavior }) => !isTelegraphedHazardBehavior(behavior));
+    const assess = (candidates: ReadonlyArray<Readonly<HazardPattern>>) => {
+      const evaluations = evaluateLiveEncounterReadability(
+        candidates,
         policyState,
         selection.pacing,
         scheduledPatternCount,
@@ -255,31 +239,7 @@ const fillSpawnWindow = (
         schedulingWindow.scrollSpeed,
         policyConfig,
       );
-    const primaryEvaluations = evaluateCatalog(selection.primaryCatalog);
-    const deferredEvaluations = evaluateCatalog(selection.deferredCatalog);
-    const allEvaluations = [...primaryEvaluations, ...deferredEvaluations];
-    const intrinsicallyEligible = allEvaluations.filter(
-      (evaluation) => evaluation.intrinsicallyEligible,
-    );
-
-    if (intrinsicallyEligible.length === 0 && withoutExit.size > 0) {
-      nextPatternStartDistance = windowEnd + Math.max(1, schedulingWindow.minimumReactionDistance);
-      break;
-    }
-    if (intrinsicallyEligible.length === 0) {
-      context.observeEncounter?.({
-        kind: 'no-content',
-        runDistance,
-        patternStartDistance: nextPatternStartDistance,
-        selection,
-      });
-      nextPatternStartDistance = selection.nextPolicyBoundaryDistance;
-      continue;
-    }
-
-    const pendingWalls = spawns.filter(({ behavior }) => !isTelegraphedHazardBehavior(behavior));
-    const selectAdmissible = (evaluations: typeof primaryEvaluations) =>
-      selectAdmissibleEncounters(
+      const admissible = selectAdmissibleEncounters(
         evaluations,
         policyState,
         pendingWalls,
@@ -288,20 +248,43 @@ const fillSpawnWindow = (
         schedulingWindow.scrollSpeed,
         selection.constraints,
       );
-    const availablePrimary = selectAdmissible(primaryEvaluations);
-    const availableDeferred = selectAdmissible(deferredEvaluations);
+      return { admissible, evaluations };
+    };
+    const primary = assess(selection.primaryCatalog);
+    // Most of the catalog waits here, so it is only looked at when the primary encounters fail.
+    let deferred: ReturnType<typeof assess> | undefined;
 
-    // Existing active reservations can clear only through normalized simulation time.
-    if (availablePrimary.length === 0 && availableDeferred.length === 0) {
-      context.observeEncounter?.({
-        kind: 'readability-deferred',
-        runDistance,
-        patternStartDistance: nextPatternStartDistance,
-        selection,
-        readability: intrinsicallyEligible[0]?.decision,
-      });
-      nextPatternStartDistance = windowEnd + Math.max(1, schedulingWindow.minimumReactionDistance);
-      break;
+    if (primary.admissible.length === 0) {
+      deferred = assess(selection.deferredCatalog);
+      const intrinsicallyEligible = [...primary.evaluations, ...deferred.evaluations].filter(
+        (evaluation) => evaluation.intrinsicallyEligible,
+      );
+      if (intrinsicallyEligible.length === 0 && withoutExit.size > 0) {
+        nextPatternStartDistance = retryDistance;
+        break;
+      }
+      if (intrinsicallyEligible.length === 0) {
+        context.observeEncounter?.({
+          kind: 'no-content',
+          runDistance,
+          patternStartDistance: nextPatternStartDistance,
+          selection,
+        });
+        nextPatternStartDistance = selection.nextPolicyBoundaryDistance;
+        continue;
+      }
+      // Existing active reservations can clear only through normalized simulation time.
+      if (deferred.admissible.length === 0) {
+        context.observeEncounter?.({
+          kind: 'readability-deferred',
+          runDistance,
+          patternStartDistance: nextPatternStartDistance,
+          selection,
+          readability: intrinsicallyEligible[0]?.decision,
+        });
+        nextPatternStartDistance = retryDistance;
+        break;
+      }
     }
 
     const reachability = Object.freeze({
@@ -315,46 +298,41 @@ const fillSpawnWindow = (
       playerExtents: PROTOTYPE_PLAYER_COLLISION_EXTENTS,
       scrollSpeed: schedulingWindow.scrollSpeed,
     });
-    let acceptedSchedule: ReturnType<typeof scheduleNextPattern> | null = null;
-    let fallbackUsed = selection.variety.fallbackUsed;
-
-    for (const evaluations of [availablePrimary, availableDeferred]) {
-      if (evaluations.length === 0) {
-        continue;
-      }
-      const schedule = scheduleNextPattern({
-        catalog: evaluations.map((evaluation) => evaluation.pattern),
+    const schedule = (admissible: typeof primary.admissible) => {
+      if (admissible.length === 0) return null;
+      const result = scheduleNextPattern({
+        catalog: admissible.map(({ pattern }) => pattern),
         constraints: selection.constraints,
         patternStartDistance: nextPatternStartDistance,
         reachability,
         state: generationState,
         transition,
       });
-      generationState = schedule.state;
-      if (schedule.status === 'accepted') {
-        fallbackUsed ||= evaluations === availableDeferred;
-        acceptedSchedule = schedule;
-        break;
-      }
+      generationState = result.state;
+      if (result.status === 'accepted') return result;
       context.observeEncounter?.({
         kind: 'scheduler-rejected',
         runDistance,
         patternStartDistance: nextPatternStartDistance,
         selection,
-        schedule,
+        schedule: result,
       });
-    }
-
+      return null;
+    };
+    let admissible = primary.admissible;
+    let acceptedSchedule = schedule(admissible);
+    let { fallbackUsed } = selection.variety;
     if (acceptedSchedule === null) {
-      nextPatternStartDistance = windowEnd + Math.max(1, schedulingWindow.minimumReactionDistance);
-      break;
+      deferred ??= assess(selection.deferredCatalog);
+      admissible = deferred.admissible;
+      acceptedSchedule = schedule(admissible);
+      fallbackUsed = true;
     }
-
-    const acceptedEvaluation = allEvaluations.find(
-      (evaluation) => evaluation.pattern.id === acceptedSchedule.patternId,
-    );
-    if (acceptedEvaluation === undefined || acceptedEvaluation.decision.status !== 'reserved') {
-      throw new TypeError('Accepted live encounter must have a reserved readability decision.');
+    const acceptedId = acceptedSchedule?.patternId;
+    const acceptedEvaluation = admissible.find(({ pattern }) => pattern.id === acceptedId);
+    if (acceptedSchedule === null || acceptedEvaluation === undefined) {
+      nextPatternStartDistance = retryDistance;
+      break;
     }
 
     const beams = [
@@ -410,7 +388,7 @@ const fillSpawnWindow = (
         selection,
         schedule: acceptedSchedule,
       });
-      nextPatternStartDistance = windowEnd + Math.max(1, schedulingWindow.minimumReactionDistance);
+      nextPatternStartDistance = retryDistance;
       break;
     }
     withoutExit.clear();
