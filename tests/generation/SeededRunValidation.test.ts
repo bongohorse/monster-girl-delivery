@@ -9,13 +9,13 @@ import {
 } from '../../src/generation/GeneratedHazardStream';
 import { createHazardPattern } from '../../src/generation/HazardPattern';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
-import {
-  PROTOTYPE_CORRIDOR_PATTERN,
-  PROTOTYPE_HAZARD_PATTERN_FIXTURES,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import type { SeedInput } from '../../src/generation/SeededPrng';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
+import {
+  PROTOTYPE_CORRIDOR_PATTERN,
+  PROTOTYPE_HAZARD_PATTERN_FIXTURES,
+} from '../support/HazardPatternSamples';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
 interface AcceptedPatternTrace {

@@ -10,11 +10,11 @@ import {
   PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
   validatePattern,
 } from '../../src/generation/PatternValidator';
+import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
 import {
   PROTOTYPE_TIMED_PULSE_PATTERN,
   PROTOTYPE_VERTICAL_PATROL_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
-import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
+} from '../support/HazardPatternSamples';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
 const HIGH_ENTRY_PATTERN = createHazardPattern({

@@ -1,5 +1,6 @@
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../systems/HazardCollision';
 import { createUniformPolylineCollectiblePath } from './CollectibleFormationGenerator';
+import { spike } from './EncounterParts';
 import { ENDLESS_ENCOUNTER_SEGMENTS } from './EndlessEncounterCatalog';
 import { createHazardPattern, type HazardPattern } from './HazardPattern';
 import { M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS } from './M5AuthoredPressureEncounterSegments';
@@ -18,14 +19,7 @@ export const M6_MOLTEN_SPIKE_TRIAL = createHazardPattern({
     readabilityCost: 2,
     varietyFamilyId: 'm6-trial-molten-spike',
   },
-  entries: [
-    {
-      behavior: { archetype: 'geometric', kind: 'static' },
-      id: 'molten-spike-upper',
-      type: 'molten-spike',
-      hitbox: { left: 256, right: 304, top: 86, bottom: 134 },
-    },
-  ],
+  entries: [spike('molten-spike-upper', 280, 110)],
   collectiblePaths: [
     createUniformPolylineCollectiblePath({
       id: 'spike-lower-safe-guide',
@@ -39,10 +33,7 @@ export const M6_MOLTEN_SPIKE_TRIAL = createHazardPattern({
   ],
 });
 
-/**
- * Live Endless catalog. The M5 single-hazard segments stay available to focused tests and Director
- * tools, but none of them reaches the floor or ceiling lane, so they no longer fill a normal run.
- */
+/** Everything a run can choose from. */
 export const PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG = Object.freeze([
   ...ENDLESS_ENCOUNTER_SEGMENTS,
   ...M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS,
@@ -50,7 +41,7 @@ export const PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG = Object.freeze([
 ]);
 
 /** Realizes only the automatic trial slot; authored/editor patterns remain untouched.
- * Observes the existing seeded state, like Laser lane selection, without adding generator draws.
+ * Observes the existing seeded state without adding generator draws.
  * Height is chosen before pacing, readability, geometry and transition validation. The existing
  * safe-guide route stays fixed, so exclude its player-sized clearance from the spawn band.
  */

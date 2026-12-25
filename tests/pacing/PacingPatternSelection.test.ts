@@ -6,11 +6,6 @@ import {
 import { createHazardPattern } from '../../src/generation/HazardPattern';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import { validatePattern } from '../../src/generation/PatternValidator';
-import {
-  PROTOTYPE_HAZARD_PATTERN_FIXTURES,
-  PROTOTYPE_LINE_PATTERN,
-  PROTOTYPE_OFFSET_PAIR_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import {
   createPacingPatternRequest,
@@ -18,6 +13,11 @@ import {
   filterPatternsForPacing,
 } from '../../src/pacing/PacingPatternSelection';
 import { calculatePacing } from '../../src/pacing/PacingSystem';
+import {
+  PROTOTYPE_HAZARD_PATTERN_FIXTURES,
+  PROTOTYPE_LINE_PATTERN,
+  PROTOTYPE_OFFSET_PAIR_PATTERN,
+} from '../support/HazardPatternSamples';
 import { M5_DIFFICULTY_CONFIG, M5_PACING_CONFIG } from '../support/M5PolicyTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 

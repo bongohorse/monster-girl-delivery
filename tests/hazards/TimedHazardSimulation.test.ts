@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TimeService } from '../../src/core/TimeService';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
-import { PROTOTYPE_TIMED_PULSE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import {
   createTelegraphedHazardSimulationState as createTimedHazardSimulationState,
@@ -13,6 +12,7 @@ import {
 } from '../../src/hazards/TelegraphedHazardSimulation';
 import { isPlayerCollidingWithHazard } from '../../src/systems/HazardCollision';
 import { stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
+import { PROTOTYPE_TIMED_PULSE_PATTERN } from '../support/HazardPatternSamples';
 
 const createTimedSpawn = () => {
   const schedule = scheduleNextPattern({

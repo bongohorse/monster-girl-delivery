@@ -16,7 +16,7 @@ import type { LiveEncounterPolicyConfig } from '../../src/generation/LiveEncount
 import {
   PROTOTYPE_TIMED_PULSE_PATTERN,
   PROTOTYPE_ZAPPER_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
+} from '../support/HazardPatternSamples';
 import { LIVE_STREAM_CONTEXT } from '../support/LiveCourseHarness';
 import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';

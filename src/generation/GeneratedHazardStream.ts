@@ -50,7 +50,6 @@ import {
   type PatternValidationConstraints,
   PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
 } from './PatternValidator';
-import { selectPrototypeLaserLaneCatalog } from './PrototypeLaserLaneCatalog';
 import { createRunGenerationState, type RunGenerationState } from './RunGenerationState';
 import type { SeedInput } from './SeededPrng';
 
@@ -438,13 +437,8 @@ const fillLegacySpawnWindow = (
       throw new RangeError('Hazard stream advance exceeded its bounded pattern scheduling limit.');
     }
 
-    const laneCatalog = selectPrototypeLaserLaneCatalog(
-      filterPatternsBeforeProtection(context.catalog, protectedWindow),
-      constraints,
-      generationState.prngState,
-    );
     const schedule = scheduleNextPattern({
-      catalog: laneCatalog,
+      catalog: filterPatternsBeforeProtection(context.catalog, protectedWindow),
       constraints,
       maxCandidateAttempts: config.maxCandidateAttempts,
       patternStartDistance: nextPatternStartDistance,
@@ -547,19 +541,15 @@ const fillPolicySpawnWindow = (
     }
     policyIterations += 1;
 
-    const laneCatalog = selectPrototypeLaserLaneCatalog(
-      selectMoltenSpikeHeightCatalog(
-        filterPatternsBeforeProtection(catalog, protectedWindow).filter(
-          ({ id }) => !withoutExit.has(id),
-        ),
-        baseConstraints,
-        generationState.prngState,
+    const fittingCatalog = selectMoltenSpikeHeightCatalog(
+      filterPatternsBeforeProtection(catalog, protectedWindow).filter(
+        ({ id }) => !withoutExit.has(id),
       ),
       baseConstraints,
       generationState.prngState,
     );
     const selection = selectLiveEncounterCandidates(
-      laneCatalog,
+      fittingCatalog,
       nextPatternStartDistance,
       policyState,
       policyConfig,

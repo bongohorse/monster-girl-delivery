@@ -16,9 +16,9 @@ import {
   type LiveEncounterPolicyConfig,
   PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
 } from '../../src/generation/LiveEncounterPolicy';
-import { PROTOTYPE_TIMED_PULSE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createTelegraphedHazardSimulationState } from '../../src/hazards/TelegraphedHazardSimulation';
 import { InputService } from '../../src/input/InputService';
+import { PROTOTYPE_TIMED_PULSE_PATTERN } from '../support/HazardPatternSamples';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
 const motion = { baseScrollSpeed: PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed };

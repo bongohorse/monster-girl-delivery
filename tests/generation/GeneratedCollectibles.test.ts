@@ -7,11 +7,11 @@ import {
   reconcileGeneratedCollectibles,
 } from '../../src/generation/GeneratedCollectibles';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
+import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import {
   PROTOTYPE_CORRIDOR_PATTERN,
   PROTOTYPE_OFFSET_PAIR_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
-import { createRunGenerationState } from '../../src/generation/RunGenerationState';
+} from '../support/HazardPatternSamples';
 
 describe('GeneratedCollectibles', () => {
   it('materializes accepted safe-guide path points without consuming another random decision', () => {

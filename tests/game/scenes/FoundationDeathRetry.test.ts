@@ -12,11 +12,7 @@ import {
 } from '../../../src/generation/GeneratedHazardStream';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../../src/generation/LiveEncounterPolicy';
 import { scheduleNextPattern } from '../../../src/generation/PatternSpawnScheduler';
-import {
-  PROTOTYPE_LASER_PATTERN,
-  PROTOTYPE_MISSILE_PATTERN,
-} from '../../../src/generation/PrototypeHazardPatternFixtures';
-import { PROTOTYPE_TIMED_ZAPPER_PATTERN } from '../../../src/generation/PrototypeTimedZapperFixture';
+import { PROTOTYPE_MISSILE_PATTERN } from '../../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../../src/generation/RunGenerationState';
 import * as TelegraphedHazardSimulation from '../../../src/hazards/TelegraphedHazardSimulation';
 import {
@@ -36,6 +32,10 @@ import { createPrototypeRunResultSnapshot } from '../../../src/systems/Prototype
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
 import { createCityBackdropFake } from '../../support/CityBackdropFake';
 import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
+import {
+  PROTOTYPE_LASER_PATTERN,
+  PROTOTYPE_TIMED_ZAPPER_PATTERN,
+} from '../../support/HazardPatternSamples';
 import { LIVE_HAZARD_CONTENT } from '../../support/LiveHazardContent';
 import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
 

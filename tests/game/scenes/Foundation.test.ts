@@ -25,13 +25,6 @@ import type { HazardPattern } from '../../../src/generation/HazardPattern';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../../src/generation/LiveEncounterPolicy';
 import { LIVE_PROTECTED_INTERVALS } from '../../../src/generation/LiveProtectedIntervals';
 import { scheduleNextPattern } from '../../../src/generation/PatternSpawnScheduler';
-import {
-  PROTOTYPE_LINE_PATTERN,
-  PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
-  PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
-  PROTOTYPE_TIMED_PULSE_PATTERN,
-  PROTOTYPE_ZAPPER_PATTERN,
-} from '../../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../../src/generation/RunGenerationState';
 import { resolveHazardHitboxAtRunDistance } from '../../../src/hazards/HazardArchetype';
 import * as TelegraphedHazardSimulation from '../../../src/hazards/TelegraphedHazardSimulation';
@@ -49,6 +42,13 @@ import {
 } from '../../../src/systems/VerticalFlightSimulation';
 import { createCityBackdropFake } from '../../support/CityBackdropFake';
 import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
+import {
+  PROTOTYPE_LINE_PATTERN,
+  PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
+  PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
+  PROTOTYPE_TIMED_PULSE_PATTERN,
+  PROTOTYPE_ZAPPER_PATTERN,
+} from '../../support/HazardPatternSamples';
 import { createRunShowcaseFake } from '../../support/RunShowcaseFake';
 
 vi.mock('phaser', () => ({

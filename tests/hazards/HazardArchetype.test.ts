@@ -3,7 +3,6 @@ import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig'
 import { TimeService } from '../../src/core/TimeService';
 import { PROTOTYPE_LIVE_RUN_SEED } from '../../src/generation/GeneratedHazardStream';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
-import { PROTOTYPE_VERTICAL_PATROL_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import {
   createHazardBehavior,
@@ -14,6 +13,7 @@ import {
 } from '../../src/hazards/HazardArchetype';
 import { isPlayerCollidingWithHazard } from '../../src/systems/HazardCollision';
 import { stepRunMotion } from '../../src/systems/RunMotionSimulation';
+import { PROTOTYPE_VERTICAL_PATROL_PATTERN } from '../support/HazardPatternSamples';
 
 const MOVING_HAZARD = Object.freeze({
   behavior: createHazardBehavior({

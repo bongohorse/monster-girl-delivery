@@ -1,7 +1,5 @@
 import type { CollectiblePath, CollectiblePathIntent, CollectiblePathPoint } from './HazardPattern';
 
-export const M5_DENSE_COIN_SPACING = 32;
-
 interface PathIdentity {
   readonly id: string;
   readonly intent: CollectiblePathIntent;
@@ -10,25 +8,6 @@ interface PathIdentity {
 interface UniformPolylineOptions extends PathIdentity {
   readonly controlPoints: ReadonlyArray<Readonly<CollectiblePathPoint>>;
   readonly spacing: number;
-}
-
-interface SinePathOptions extends PathIdentity {
-  readonly amplitudeY: number;
-  readonly centerY: number;
-  readonly cycles: number;
-  readonly endRunDistance: number;
-  readonly phaseRadians?: number;
-  readonly spacing: number;
-  readonly startRunDistance: number;
-}
-
-interface GridOptions extends PathIdentity {
-  readonly columns: number;
-  readonly columnSpacing: number;
-  readonly centerY: number;
-  readonly rowSpacing: number;
-  readonly rows: number;
-  readonly startRunDistance: number;
 }
 
 interface BitmapOptions extends PathIdentity {
@@ -137,76 +116,6 @@ export const createUniformPolylineCollectiblePath = (
     intent: options.intent,
     points: resamplePolyline(options.controlPoints, options.spacing),
   });
-
-/** Creates a deterministic sine route and then arc-length-resamples it for even coin spacing. */
-export const createSineCollectiblePath = (
-  options: Readonly<SinePathOptions>,
-): Readonly<CollectiblePath> => {
-  assertFinite(options.startRunDistance, 'Sine start run distance');
-  assertFinite(options.endRunDistance, 'Sine end run distance');
-  assertFinite(options.centerY, 'Sine center Y');
-  assertFinite(options.amplitudeY, 'Sine amplitude');
-  assertPositiveFinite(options.cycles, 'Sine cycles');
-  assertPositiveFinite(options.spacing, 'Sine spacing');
-  if (options.endRunDistance <= options.startRunDistance) {
-    throw new RangeError('Sine end run distance must be greater than its start.');
-  }
-
-  const phase = options.phaseRadians ?? 0;
-  assertFinite(phase, 'Sine phase');
-  const horizontalSpan = options.endRunDistance - options.startRunDistance;
-  const sampleCount = Math.max(64, Math.ceil(horizontalSpan / 4));
-  const samples = Array.from({ length: sampleCount + 1 }, (_, index) => {
-    const progress = index / sampleCount;
-    return Object.freeze({
-      runDistance: options.startRunDistance + horizontalSpan * progress,
-      y:
-        options.centerY +
-        Math.sin(phase + progress * Math.PI * 2 * options.cycles) * options.amplitudeY,
-    });
-  });
-
-  return createUniformPolylineCollectiblePath({
-    id: options.id,
-    intent: options.intent,
-    controlPoints: samples,
-    spacing: options.spacing,
-  });
-};
-
-/** Creates parallel, perfectly aligned horizontal rows such as a 3x10 reward block. */
-export const createGridCollectiblePaths = (
-  options: Readonly<GridOptions>,
-): ReadonlyArray<Readonly<CollectiblePath>> => {
-  if (!Number.isInteger(options.columns) || options.columns < 2) {
-    throw new RangeError('Collectible grid columns must be an integer of at least 2.');
-  }
-  if (!Number.isInteger(options.rows) || options.rows < 1) {
-    throw new RangeError('Collectible grid rows must be a positive integer.');
-  }
-  assertPositiveFinite(options.columnSpacing, 'Collectible grid column spacing');
-  assertPositiveFinite(options.rowSpacing, 'Collectible grid row spacing');
-  assertFinite(options.startRunDistance, 'Collectible grid start run distance');
-  assertFinite(options.centerY, 'Collectible grid center Y');
-
-  return Object.freeze(
-    Array.from({ length: options.rows }, (_, rowIndex) => {
-      const rowOffset = (rowIndex - (options.rows - 1) / 2) * options.rowSpacing;
-      return Object.freeze({
-        id: `${options.id}-row-${rowIndex + 1}`,
-        intent: options.intent,
-        points: Object.freeze(
-          Array.from({ length: options.columns }, (_, columnIndex) =>
-            Object.freeze({
-              runDistance: options.startRunDistance + columnIndex * options.columnSpacing,
-              y: options.centerY + rowOffset,
-            }),
-          ),
-        ),
-      });
-    }),
-  );
-};
 
 /**
  * Converts an authored ASCII bitmap into horizontal coin rows. This is intentionally data-only: it

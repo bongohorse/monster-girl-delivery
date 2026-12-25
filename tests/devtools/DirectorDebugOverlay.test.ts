@@ -9,16 +9,14 @@ import {
 import type { LogicalCollectibleSpawnInstance } from '../../src/generation/GeneratedCollectibles';
 import type { LogicalHazardSpawnInstance } from '../../src/generation/PatternSpawnScheduler';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
-import {
-  PROTOTYPE_MISSILE_PATTERN,
-  PROTOTYPE_ZAPPER_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
+import { PROTOTYPE_MISSILE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import { STATIC_GEOMETRIC_HAZARD_BEHAVIOR } from '../../src/hazards/HazardArchetype';
 import {
   createTelegraphedHazardSimulationState,
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
+import { PROTOTYPE_ZAPPER_PATTERN } from '../support/HazardPatternSamples';
 
 const HAZARD: Readonly<LogicalHazardSpawnInstance> = Object.freeze({
   behavior: STATIC_GEOMETRIC_HAZARD_BEHAVIOR,

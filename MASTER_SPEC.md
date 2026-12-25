@@ -390,7 +390,7 @@ The live AUTO catalog in `EndlessEncounterCatalog` replaces the M5 single-decisi
 
 Each wave is built around two **ingredients**, two kinds of danger such as mines and lasers. All ten pairs appear before one returns, and the seed decides their order. When the pressure peaks, encounters that combine both ingredients come first. Every encounter is flown 1.2 times as wide as it was authored (`PROTOTYPE_ENCOUNTER_BASE_STRETCH`), and at higher speed its hazards move further apart (`PROTOTYPE_ENCOUNTER_STRETCH_EXPONENT`), so a fast run stays the harder one without asking for impossible reactions.
 
-Five M5 pressure patterns and the M6 spike trial stay live beside it. The other M5 segments, line/corridor/offset demos and Phase-2 combinations remain focused reference/test content. `tests/generation/LiveRunRhythm.test.ts` protects the rhythm with simulated play styles: never touching, always holding and hovering must fail, while attentive play on a phone and on a tablet must survive, deliver and keep meeting encounters. It also requires that every segment can be passed at every speed at which it may appear, that nearly all families show up across seeds, and that encounters rarely return soon.
+Five M5 pressure patterns and the M6 spike trial stay live beside it. `tests/generation/LiveRunRhythm.test.ts` protects the rhythm with simulated play styles: never touching, always holding and hovering must fail, while attentive play on a phone and on a tablet must survive, deliver and keep meeting encounters. It also requires that every segment can be passed at every speed at which it may appear, that nearly all families show up across seeds, and that encounters rarely return soon.
 
 ### PROTOTYPE — gems, piggy bank and the lantern dragon
 

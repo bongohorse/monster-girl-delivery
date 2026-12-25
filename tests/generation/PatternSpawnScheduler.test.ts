@@ -7,15 +7,15 @@ import {
   scheduleNextPattern,
 } from '../../src/generation/PatternSpawnScheduler';
 import {
-  PROTOTYPE_CORRIDOR_PATTERN,
-  PROTOTYPE_HAZARD_PATTERN_FIXTURES,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
-import {
   createRunGenerationState,
   type RunGenerationState,
   stepRunGeneration,
 } from '../../src/generation/RunGenerationState';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
+import {
+  PROTOTYPE_CORRIDOR_PATTERN,
+  PROTOTYPE_HAZARD_PATTERN_FIXTURES,
+} from '../support/HazardPatternSamples';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
 const INVALID_PATTERN = createHazardPattern({

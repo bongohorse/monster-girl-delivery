@@ -14,12 +14,12 @@ import {
 import { evaluateHazardApproachTiming } from '../../src/generation/HazardApproachTiming';
 import { createHazardPattern } from '../../src/generation/HazardPattern';
 
-import { PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG } from '../../src/generation/M5LiveEncounterCatalog';
+import { PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG } from '../../src/generation/M6MoltenSpikeTrial';
+import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
 import {
   PROTOTYPE_HAZARD_PATTERN_FIXTURES,
   PROTOTYPE_ZAPPER_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
-import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
+} from '../support/HazardPatternSamples';
 import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 import {
   TEST_FLIGHT_TUNING,
@@ -36,7 +36,7 @@ describe('reserved delivery handoff', () => {
     (seed) => {
       const protectedInterval = { start: 1_050, end: 2_650 };
       const context = {
-        catalog: PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG,
+        catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
         policy: M5_POLICY_CONFIG,
         reachability: TEST_REACHABILITY_CONTEXT,
         protectedInterval,
@@ -66,7 +66,7 @@ describe('reserved delivery handoff', () => {
 
   it('reserves the pickup and later handoff separately across repeat routes', () => {
     const context = {
-      catalog: PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG,
+      catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
       policy: M5_POLICY_CONFIG,
       reachability: TEST_REACHABILITY_CONTEXT,
       protectedIntervals: FIRST_DELIVERY_PROTECTED_INTERVALS,
@@ -516,7 +516,7 @@ describe('generated hazard stream', () => {
 
   it('fills up again behind the place where Director tools have cleared it', () => {
     const context = {
-      catalog: PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG,
+      catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
       policy: M5_POLICY_CONFIG,
       reachability: TEST_REACHABILITY_CONTEXT,
     };

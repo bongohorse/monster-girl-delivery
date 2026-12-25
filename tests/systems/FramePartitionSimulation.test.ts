@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
-import {
-  PROTOTYPE_CORRIDOR_PATTERN,
-  PROTOTYPE_LINE_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import { PROTOTYPE_PLACEHOLDER_HAZARD } from '../../src/hazards/PrototypeHazard';
 import type { PrototypeRunState } from '../../src/systems/PrototypeRunSimulation';
@@ -13,6 +9,10 @@ import {
   runPartitionedSimulation,
   STANDARD_FRAME_SCHEDULES,
 } from '../support/FramePartitionHarness';
+import {
+  PROTOTYPE_CORRIDOR_PATTERN,
+  PROTOTYPE_LINE_PATTERN,
+} from '../support/HazardPatternSamples';
 import { TEST_FLIGHT_TUNING } from '../support/SimulationTuning';
 
 const FLIGHT_BOUNDS: Readonly<VerticalFlightBounds> = Object.freeze({

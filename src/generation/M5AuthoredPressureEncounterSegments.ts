@@ -1,206 +1,129 @@
-import {
-  createPrototypeZapperBehavior,
-  createPrototypeZapperHitbox,
-  PROTOTYPE_ZAPPER_LENGTHS,
-  PROTOTYPE_ZAPPER_ROTATION_SPEEDS,
-} from '../hazards/PrototypeZapperHazard';
 import { createUniformPolylineCollectiblePath } from './CollectibleFormationGenerator';
+import { CLIMAX, laser, type RoutePoint, short, zapper } from './EncounterParts';
 import type { EncounterBehaviorTag } from './EncounterProfile';
-import { createHazardPattern, type HazardPattern } from './HazardPattern';
-import { PROTOTYPE_LASER_PATTERN } from './PrototypeHazardPatternFixtures';
+import {
+  createHazardPattern,
+  type HazardPattern,
+  type HazardPatternEntryDefinition,
+} from './HazardPattern';
 
-const PRESSURE_ROUTE_SPACING = 48;
+interface PressureSegmentDefinition {
+  readonly entries: ReadonlyArray<HazardPatternEntryDefinition>;
+  readonly family?: string;
+  readonly id: string;
+  readonly readability?: number;
+  readonly route: ReadonlyArray<RoutePoint>;
+  readonly routeId: string;
+  readonly runLength: number;
+  readonly tags: ReadonlyArray<EncounterBehaviorTag>;
+}
 
-const createPressureProfile = (
-  behaviorTags: ReadonlyArray<EncounterBehaviorTag>,
-  varietyFamilyId: string,
-  pressureCost: number,
-  readabilityCost: number,
-) => ({
-  behaviorTags,
-  difficultyTierRange: { minimumTierIndex: 2, maximumTierIndex: null },
-  pacingIntensities: ['high', 'peak'] as const,
-  pressureCost,
-  readabilityCost,
-  varietyFamilyId,
-});
-
-const createStaticZapperEntry = (
-  id: string,
-  centerX: number,
-  centerY: number,
-  angleDegrees: number,
-  length: number,
-) => {
-  const behavior = createPrototypeZapperBehavior(angleDegrees, length);
-  return {
-    behavior,
-    id,
-    type: 'placeholder-barrier' as const,
-    hitbox: createPrototypeZapperHitbox(centerX, centerY, behavior),
-  };
-};
-
-const getOnlyEntry = (pattern: Readonly<HazardPattern>, name: string) => {
-  const entry = pattern.entries[0];
-  if (!entry || pattern.entries.length !== 1) {
-    throw new Error(`${name} template must contain exactly one hazard entry.`);
-  }
-  return entry;
-};
-
-const LASER_TEMPLATE_ENTRY = getOnlyEntry(PROTOTYPE_LASER_PATTERN, 'Laser');
-const createLaserEntry = (id: string, top: number, bottom: number) => ({
-  behavior: LASER_TEMPLATE_ENTRY.behavior,
+const pressureSegment = ({
+  entries,
   id,
-  type: LASER_TEMPLATE_ENTRY.type,
-  hitbox: { left: 120, right: 184, top, bottom },
-  ...(LASER_TEMPLATE_ENTRY.reactionPolicy === undefined
-    ? {}
-    : { reactionPolicy: LASER_TEMPLATE_ENTRY.reactionPolicy }),
-});
-
-export const M5_PRESSURE_ZAPPER_SWITCH_LOW_TO_HIGH: Readonly<HazardPattern> = createHazardPattern({
-  id: 'm5-pressure-zapper-switch-low-to-high',
-  runLength: 780,
-  profile: createPressureProfile(['static-barrier'], 'm5-pressure-zapper-low-high', 3, 3),
-  entries: [
-    createStaticZapperEntry('upper-horizontal-zapper', 180, 100, 0, PROTOTYPE_ZAPPER_LENGTHS.short),
-    createStaticZapperEntry('lower-diagonal-zapper', 500, 280, 45, PROTOTYPE_ZAPPER_LENGTHS.short),
-  ],
-  collectiblePaths: [
-    createUniformPolylineCollectiblePath({
-      id: 'low-to-high-route',
-      intent: 'safe-guide',
-      spacing: PRESSURE_ROUTE_SPACING,
-      controlPoints: [
-        { runDistance: 64, y: 235 },
-        { runDistance: 300, y: 235 },
-        { runDistance: 400, y: 120 },
-        { runDistance: 720, y: 120 },
-      ],
-    }),
-  ],
-});
-
-export const M5_PRESSURE_ZAPPER_SWITCH_HIGH_TO_LOW: Readonly<HazardPattern> = createHazardPattern({
-  id: 'm5-pressure-zapper-switch-high-to-low',
-  runLength: 780,
-  profile: createPressureProfile(['static-barrier'], 'm5-pressure-zapper-high-low', 3, 3),
-  entries: [
-    createStaticZapperEntry('lower-diagonal-zapper', 180, 280, 45, PROTOTYPE_ZAPPER_LENGTHS.short),
-    createStaticZapperEntry('upper-vertical-zapper', 500, 110, 90, PROTOTYPE_ZAPPER_LENGTHS.short),
-  ],
-  collectiblePaths: [
-    createUniformPolylineCollectiblePath({
-      id: 'high-to-low-route',
-      intent: 'safe-guide',
-      spacing: PRESSURE_ROUTE_SPACING,
-      controlPoints: [
-        { runDistance: 64, y: 120 },
-        { runDistance: 300, y: 120 },
-        { runDistance: 400, y: 245 },
-        { runDistance: 720, y: 245 },
-      ],
-    }),
-  ],
-});
-
-export const M5_PRESSURE_LASER_HIGH_ZAPPER_LOW: Readonly<HazardPattern> = createHazardPattern({
-  id: 'm5-pressure-laser-high-zapper-low',
-  runLength: 760,
-  profile: createPressureProfile(
-    ['timed-pulse', 'static-barrier'],
-    'm5-pressure-laser-high-zapper-low',
-    3,
-    3,
-  ),
-  entries: [
-    createLaserEntry('high-laser', 84, 108),
-    createStaticZapperEntry('lower-diagonal-zapper', 360, 280, 45, PROTOTYPE_ZAPPER_LENGTHS.short),
-  ],
-  collectiblePaths: [
-    createUniformPolylineCollectiblePath({
-      id: 'high-laser-center-route',
-      intent: 'safe-guide',
-      spacing: PRESSURE_ROUTE_SPACING,
-      controlPoints: [
-        { runDistance: 64, y: 180 },
-        { runDistance: 700, y: 180 },
-      ],
-    }),
-  ],
-});
-
-export const M5_PRESSURE_LASER_LOW_ZAPPER_HIGH: Readonly<HazardPattern> = createHazardPattern({
-  id: 'm5-pressure-laser-low-zapper-high',
-  runLength: 760,
-  profile: createPressureProfile(
-    ['timed-pulse', 'static-barrier'],
-    'm5-pressure-laser-low-zapper-high',
-    3,
-    3,
-  ),
-  entries: [
-    createLaserEntry('low-laser', 282, 306),
-    createStaticZapperEntry('upper-diagonal-zapper', 360, 110, -45, PROTOTYPE_ZAPPER_LENGTHS.short),
-  ],
-  collectiblePaths: [
-    createUniformPolylineCollectiblePath({
-      id: 'low-laser-center-route',
-      intent: 'safe-guide',
-      spacing: PRESSURE_ROUTE_SPACING,
-      controlPoints: [
-        { runDistance: 64, y: 220 },
-        { runDistance: 700, y: 220 },
-      ],
-    }),
-  ],
-});
-
-const ROTATING_UPPER_BEHAVIOR = createPrototypeZapperBehavior(0, PROTOTYPE_ZAPPER_LENGTHS.short, {
-  direction: 'clockwise',
-  speedDegreesPerSecond: PROTOTYPE_ZAPPER_ROTATION_SPEEDS.slow,
-});
-
-export const M5_PRESSURE_ZAPPER_ROTATING_SWITCH: Readonly<HazardPattern> = createHazardPattern({
-  id: 'm5-pressure-zapper-rotating-switch',
-  runLength: 780,
-  profile: createPressureProfile(
-    ['moving-barrier', 'static-barrier'],
-    'm5-pressure-zapper-rotating-switch',
-    3,
-    4,
-  ),
-  entries: [
-    {
-      behavior: ROTATING_UPPER_BEHAVIOR,
-      id: 'upper-rotating-zapper',
-      type: 'placeholder-barrier',
-      hitbox: createPrototypeZapperHitbox(180, 100, ROTATING_UPPER_BEHAVIOR),
+  family = id,
+  readability = 3,
+  route,
+  routeId,
+  runLength,
+  tags,
+}: Readonly<PressureSegmentDefinition>): Readonly<HazardPattern> =>
+  createHazardPattern({
+    id: `m5-pressure-${id}`,
+    runLength,
+    profile: {
+      behaviorTags: tags,
+      difficultyTierRange: { minimumTierIndex: 2, maximumTierIndex: null },
+      pacingIntensities: CLIMAX,
+      pressureCost: 3,
+      readabilityCost: readability,
+      varietyFamilyId: `m5-pressure-${family}`,
     },
-    createStaticZapperEntry('lower-horizontal-zapper', 500, 280, 0, PROTOTYPE_ZAPPER_LENGTHS.short),
-  ],
-  collectiblePaths: [
-    createUniformPolylineCollectiblePath({
-      id: 'rotating-switch-route',
-      intent: 'safe-guide',
-      spacing: PRESSURE_ROUTE_SPACING,
-      controlPoints: [
-        { runDistance: 64, y: 235 },
-        { runDistance: 300, y: 235 },
-        { runDistance: 400, y: 120 },
-        { runDistance: 720, y: 120 },
-      ],
-    }),
-  ],
-});
+    entries,
+    collectiblePaths: [
+      createUniformPolylineCollectiblePath({
+        id: routeId,
+        intent: 'safe-guide',
+        spacing: 48,
+        controlPoints: route.map(([runDistance, y]) => ({ runDistance, y })),
+      }),
+    ],
+  });
 
+/** Two hazards that ask for a change of height. Part of the live catalog. */
 export const M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> =
   Object.freeze([
-    M5_PRESSURE_ZAPPER_SWITCH_LOW_TO_HIGH,
-    M5_PRESSURE_ZAPPER_SWITCH_HIGH_TO_LOW,
-    M5_PRESSURE_LASER_HIGH_ZAPPER_LOW,
-    M5_PRESSURE_LASER_LOW_ZAPPER_HIGH,
-    M5_PRESSURE_ZAPPER_ROTATING_SWITCH,
+    pressureSegment({
+      id: 'zapper-switch-low-to-high',
+      family: 'zapper-low-high',
+      runLength: 780,
+      tags: ['static-barrier'],
+      entries: [
+        zapper('upper-horizontal-zapper', 180, 100, 0, short),
+        zapper('lower-diagonal-zapper', 500, 280, 45, short),
+      ],
+      routeId: 'low-to-high-route',
+      route: [
+        [64, 235],
+        [300, 235],
+        [400, 120],
+        [720, 120],
+      ],
+    }),
+    pressureSegment({
+      id: 'zapper-switch-high-to-low',
+      family: 'zapper-high-low',
+      runLength: 780,
+      tags: ['static-barrier'],
+      entries: [
+        zapper('lower-diagonal-zapper', 180, 280, 45, short),
+        zapper('upper-vertical-zapper', 500, 110, 90, short),
+      ],
+      routeId: 'high-to-low-route',
+      route: [
+        [64, 120],
+        [300, 120],
+        [400, 245],
+        [720, 245],
+      ],
+    }),
+    pressureSegment({
+      id: 'laser-high-zapper-low',
+      runLength: 760,
+      tags: ['timed-pulse', 'static-barrier'],
+      entries: [laser('high-laser', 96), zapper('lower-diagonal-zapper', 360, 280, 45, short)],
+      routeId: 'high-laser-center-route',
+      route: [
+        [64, 180],
+        [700, 180],
+      ],
+    }),
+    pressureSegment({
+      id: 'laser-low-zapper-high',
+      runLength: 760,
+      tags: ['timed-pulse', 'static-barrier'],
+      entries: [laser('low-laser', 294), zapper('upper-diagonal-zapper', 360, 110, -45, short)],
+      routeId: 'low-laser-center-route',
+      route: [
+        [64, 220],
+        [700, 220],
+      ],
+    }),
+    pressureSegment({
+      id: 'zapper-rotating-switch',
+      readability: 4,
+      runLength: 780,
+      tags: ['moving-barrier', 'static-barrier'],
+      entries: [
+        zapper('upper-rotating-zapper', 180, 100, 0, short, { rotation: 'slow' }),
+        zapper('lower-horizontal-zapper', 500, 280, 0, short),
+      ],
+      routeId: 'rotating-switch-route',
+      route: [
+        [64, 235],
+        [300, 235],
+        [400, 120],
+        [720, 120],
+      ],
+    }),
   ]);

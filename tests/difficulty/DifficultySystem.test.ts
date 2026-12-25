@@ -12,11 +12,11 @@ import {
 import { createHazardPattern } from '../../src/generation/HazardPattern';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from '../../src/generation/PatternValidator';
+import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import {
   PROTOTYPE_HAZARD_PATTERN_FIXTURES,
   PROTOTYPE_LINE_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
-import { createRunGenerationState } from '../../src/generation/RunGenerationState';
+} from '../support/HazardPatternSamples';
 import { M5_DIFFICULTY_CONFIG } from '../support/M5PolicyTuning';
 import { TEST_FLIGHT_TUNING, TEST_REACHABILITY_CONTEXT } from '../support/SimulationTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';

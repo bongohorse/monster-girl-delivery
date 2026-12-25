@@ -5,15 +5,15 @@ import {
   type PatternGenerationStep,
 } from '../../src/generation/PatternGenerator';
 import {
+  createRunGenerationState,
+  type RunGenerationState,
+} from '../../src/generation/RunGenerationState';
+import {
   PROTOTYPE_CORRIDOR_PATTERN,
   PROTOTYPE_HAZARD_PATTERN_FIXTURES,
   PROTOTYPE_LINE_PATTERN,
   PROTOTYPE_OFFSET_PAIR_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
-import {
-  createRunGenerationState,
-  type RunGenerationState,
-} from '../../src/generation/RunGenerationState';
+} from '../support/HazardPatternSamples';
 
 interface PatternSequence {
   readonly choices: ReadonlyArray<

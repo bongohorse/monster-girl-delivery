@@ -16,13 +16,6 @@ import {
   scheduleNextPattern,
 } from '../../src/generation/PatternSpawnScheduler';
 import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from '../../src/generation/PatternValidator';
-import {
-  PROTOTYPE_HAZARD_PATTERN_FIXTURES,
-  PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
-  PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
-  PROTOTYPE_TIMED_PULSE_PATTERN,
-  PROTOTYPE_ZAPPER_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import {
   createTelegraphedHazardSimulationState,
@@ -43,6 +36,13 @@ import {
   type VerticalFlightBounds,
 } from '../../src/systems/VerticalFlightSimulation';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
+import {
+  PROTOTYPE_HAZARD_PATTERN_FIXTURES,
+  PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
+  PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
+  PROTOTYPE_TIMED_PULSE_PATTERN,
+  PROTOTYPE_ZAPPER_PATTERN,
+} from '../support/HazardPatternSamples';
 import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 import {
   TEST_FLIGHT_TUNING,

@@ -5,13 +5,13 @@ import {
   validatePattern,
 } from '../../src/generation/PatternValidator';
 import {
-  PROTOTYPE_CORRIDOR_PATTERN,
-  PROTOTYPE_HAZARD_PATTERN_FIXTURES,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
-import {
   createPrototypeZapperBehavior,
   PROTOTYPE_ZAPPER_LENGTHS,
 } from '../../src/hazards/PrototypeZapperHazard';
+import {
+  PROTOTYPE_CORRIDOR_PATTERN,
+  PROTOTYPE_HAZARD_PATTERN_FIXTURES,
+} from '../support/HazardPatternSamples';
 import { TEST_FLIGHT_TUNING, TEST_REACHABILITY_CONTEXT } from '../support/SimulationTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 

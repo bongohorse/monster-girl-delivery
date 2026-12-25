@@ -22,14 +22,14 @@ import {
 } from '../../src/generation/LiveEncounterPolicy';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from '../../src/generation/PatternValidator';
+import { createRunGenerationState } from '../../src/generation/RunGenerationState';
+import { calculatePacing } from '../../src/pacing/PacingSystem';
 import {
   PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
   PROTOTYPE_OFFSET_PAIR_PATTERN,
   PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
   PROTOTYPE_TIMED_PULSE_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
-import { createRunGenerationState } from '../../src/generation/RunGenerationState';
-import { calculatePacing } from '../../src/pacing/PacingSystem';
+} from '../support/HazardPatternSamples';
 import { M5_PACING_CONFIG, M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
