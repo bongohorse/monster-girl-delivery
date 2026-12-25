@@ -174,8 +174,9 @@ export const stepPrototypeRun = (
     hazardCandidates,
     context.broadphaseWorkCounters,
   );
+  // Any change counts, also a mere hit: a courier who survives it must not graze that hazard later.
   const graze =
-    state.graze || grazeResult.state.count > 0 || grazeResult.state.pendingOccurrenceIds.length > 0
+    state.graze || grazeResult.state !== EMPTY_PROTOTYPE_GRAZE_RUN_STATE
       ? grazeResult.state
       : undefined;
   const shielded = isShieldedByDragon(state.mount, state.motion.simulationSeconds ?? 0);
