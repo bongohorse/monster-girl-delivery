@@ -10,7 +10,6 @@ export interface PlaytestStart {
 export interface PlaytestResult {
   readonly picture: string;
   readonly distance: number;
-  readonly errors: ReadonlyArray<string>;
   readonly fps: number;
   readonly frames: number;
   readonly framesOver25Ms: number;
@@ -25,31 +24,28 @@ interface FlightProbe {
   readonly runState: {
     readonly flight: { readonly positionY: number; readonly velocityY: number };
     readonly motion: { readonly distance: number };
+    readonly mount: { readonly riding: boolean };
   };
 }
 
 /** The first frames still upload pictures and compile shaders, so they are not measured. */
 const WARM_UP_MS = 2_000;
 
-const parameters = new URLSearchParams(location.search);
-const seconds = Number(parameters.get('seconds'));
-const seed = Number(parameters.get('seed'));
+const seconds = Number(new URLSearchParams(location.search).get('seconds'));
 
-const errors: string[] = [];
-window.addEventListener('error', ({ error, message }) => errors.push(error?.stack ?? message));
-window.addEventListener('unhandledrejection', ({ reason }) => errors.push(String(reason)));
+const report = (path: string, body: unknown): Promise<Response> =>
+  fetch(path, { body: JSON.stringify(body), method: 'POST' });
 
-// The game asks for one number when it picks a course. A fixed one makes two runs comparable.
-Object.defineProperty(crypto, 'getRandomValues', {
-  value: (target: Uint32Array): Uint32Array => target.fill(seed),
-});
+// At once: an error inside a frame stops the game, so no later report would ever leave.
+const reportError = (error: unknown): void => {
+  void report('/playtest/error', error instanceof Error ? error.stack : String(error));
+};
+window.addEventListener('error', ({ error, message }) => reportError(error ?? message));
+window.addEventListener('unhandledrejection', ({ reason }) => reportError(reason));
 
 const game = StartGame('game-container', { directorMode: false });
 installRenderResolutionController(game, 'game-container');
 const getFlight = () => game.scene.getScene('Foundation') as unknown as FlightProbe;
-
-const report = (path: string, body: PlaytestStart | PlaytestResult): Promise<Response> =>
-  fetch(path, { body: JSON.stringify(body), method: 'POST' });
 
 /** WebGL drops its picture after the frame, so it has to be read while the frame is still there. */
 const takePicture = (): Promise<string> =>
@@ -79,22 +75,25 @@ const press = (down: boolean): void => {
 };
 
 /** Flies in waves over the whole height, through hazards as well, so that a run never ends early. */
-const fly = (): Promise<Omit<PlaytestResult, 'errors' | 'picture'>> =>
+const fly = (): Promise<Omit<PlaytestResult, 'picture'>> =>
   new Promise((resolve) => {
     const intervals: number[] = [];
     let frameStart = 0;
     let scriptMs = 0;
     const measureFrom = performance.now() + WARM_UP_MS;
     getFlight().directorGodModeEnabled = true;
+    // The game switches its sound on at the first touch.
+    window.dispatchEvent(new PointerEvent('pointerdown'));
     press(true);
 
     const beforeFrame = (): void => {
       const now = performance.now();
       if (frameStart > measureFrom) intervals.push(now - frameStart);
       frameStart = now;
-      const { flight, motion } = getFlight().runState;
+      const { flight, motion, mount } = getFlight().runState;
       const lane = 170 + 120 * Math.sin(motion.distance / 260);
-      press(flight.positionY + flight.velocityY * 0.12 > lane);
+      // The dragon dives while the finger is down.
+      press(flight.positionY + flight.velocityY * 0.12 > lane !== mount.riding);
     };
     const afterFrame = (): void => {
       const now = performance.now();
@@ -119,11 +118,9 @@ const fly = (): Promise<Omit<PlaytestResult, 'errors' | 'picture'>> =>
   });
 
 while (!getFlight()?.playerPresentation) await new Promise((resolve) => setTimeout(resolve, 50));
-const { ok } = await report('/playtest/start', {
-  picture: await takePicture(),
-  renderer: getRenderer(),
-});
-if (ok) {
+const start: PlaytestStart = { picture: await takePicture(), renderer: getRenderer() };
+if ((await report('/playtest/start', start)).ok) {
   const measured = await fly();
-  await report('/playtest/result', { ...measured, errors, picture: await takePicture() });
+  const result: PlaytestResult = { ...measured, picture: await takePicture() };
+  await report('/playtest/result', result);
 }

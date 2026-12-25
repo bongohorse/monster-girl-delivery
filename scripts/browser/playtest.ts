@@ -2,9 +2,10 @@
  * Flies the real game on the graphics card and reports renderer, frame rate and pictures.
  *
  *   MGD_GPU_BROWSER=<chrome-headless-shell> bun scripts/browser/playtest.ts
- *     [--seconds 60] [--seed 101] [--out reports/playtest] [--cpu]
+ *     [--seconds 60] [--out reports/playtest] [--cpu]
  *
  * It stops when the browser does not draw on an NVIDIA card. `--cpu` uses SwiftShader on purpose.
+ * The course is always the same one, so two versions can be compared.
  */
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -21,7 +22,6 @@ const { values: options } = parseArgs({
     cpu: { default: false, type: 'boolean' },
     out: { default: 'reports/playtest', type: 'string' },
     seconds: { default: '60', type: 'string' },
-    seed: { default: '101', type: 'string' },
   },
 });
 const seconds = Number(options.seconds);
@@ -47,16 +47,22 @@ const DRAW_WITH = options.cpu
   ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
   : ['--use-angle=gl-egl', '--ignore-gpu-blocklist'];
 
-class GraphicsCardError extends Error {}
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+
+/** Worth a second start of the browser. */
+class DrawingError extends Error {}
 
 const out = resolve(options.out);
 await mkdir(out, { recursive: true });
+// A run that fails must not leave the result of an earlier one behind.
+for (const name of ['start.png', 'end.png', 'result.json'])
+  await rm(resolve(out, name), { force: true });
 
 const savePicture = async (name: string, picture: string): Promise<void> => {
   const bytes = Buffer.from(picture.slice(picture.indexOf(',') + 1), 'base64');
   await writeFile(resolve(out, name), bytes);
   if ((await sharp(bytes).stats()).entropy < EMPTY_PICTURE_ENTROPY)
-    throw new GraphicsCardError(`${name} is empty.`);
+    throw new DrawingError(`${name} is empty.`);
 };
 
 let receive: (request: IncomingMessage, response: ServerResponse) => void = () => {};
@@ -81,6 +87,7 @@ const play = async (url: string): Promise<PlaytestResult> => {
       '--disable-background-timer-throttling',
       '--disable-renderer-backgrounding',
       '--mute-audio',
+      '--autoplay-policy=no-user-gesture-required',
       '--use-gl=angle',
       ...DRAW_WITH,
       '--window-size=844,390',
@@ -99,13 +106,14 @@ const play = async (url: string): Promise<PlaytestResult> => {
     child.kill('SIGKILL');
   };
   // `timeout` signals twice, and the second one must not end the clean-up.
-  process.on('SIGINT', stop).on('SIGTERM', stop);
+  for (const signal of STOP_SIGNALS) process.on(signal, stop);
   let limit: ReturnType<typeof setTimeout> | undefined;
   try {
     return await new Promise<PlaytestResult>((finish, fail) => {
       const allow = (milliseconds: number, what: string): void => {
         clearTimeout(limit);
-        limit = setTimeout(() => fail(new Error(`${what} took too long.`)), milliseconds);
+        // Browser and server keep the script alive; the limit alone must not.
+        limit = setTimeout(() => fail(new Error(`${what} took too long.`)), milliseconds).unref();
       };
       child.once('error', fail);
       child.once('close', () => fail(new Error('The browser closed before the run was over.')));
@@ -114,13 +122,16 @@ const play = async (url: string): Promise<PlaytestResult> => {
       const start = async ({ picture, renderer }: PlaytestStart): Promise<void> => {
         console.log(`Renderer: ${renderer}`);
         if (!options.cpu && !renderer.includes('NVIDIA'))
-          throw new GraphicsCardError(`The browser draws on "${renderer}", not on an NVIDIA card.`);
+          throw new DrawingError(
+            `The browser draws on "${renderer}", not on an NVIDIA card. Pass --cpu to use SwiftShader on purpose.`,
+          );
         await savePicture('start.png', picture);
         allow(seconds * 1_000 + START_LIMIT_MS, 'The run');
       };
       receive = (request, response) => {
         const handle = async (): Promise<void> => {
           const body = await json(request);
+          if (request.url === '/playtest/error') throw new Error(`The game failed: ${body}`);
           if (request.url === '/playtest/start') await start(body as PlaytestStart);
           else finish(body as PlaytestResult);
           response.end();
@@ -133,7 +144,7 @@ const play = async (url: string): Promise<PlaytestResult> => {
     stop();
     await closed;
     await rm(profile, { force: true, recursive: true });
-    process.off('SIGINT', stop).off('SIGTERM', stop);
+    for (const signal of STOP_SIGNALS) process.off(signal, stop);
   }
 };
 
@@ -141,22 +152,18 @@ try {
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Missing HTTP port');
-  const query = new URLSearchParams({ seconds: String(seconds), seed: options.seed });
-  const url = `http://127.0.0.1:${address.port}/playtest?${query}`;
+  const url = `http://127.0.0.1:${address.port}/playtest?seconds=${seconds}`;
   const { picture, ...result } = await play(url).catch((error: unknown) => {
-    if (!(error instanceof GraphicsCardError)) throw error;
+    if (!(error instanceof DrawingError)) throw error;
     console.warn(`${error.message} Starting the browser once more.`);
     return play(url);
   });
-  await savePicture('end.png', picture);
   await writeFile(resolve(out, 'result.json'), `${JSON.stringify(result, null, 2)}\n`);
   console.log(result);
+  await savePicture('end.png', picture);
   console.log(`Pictures: ${resolve(out, 'start.png')} and ${resolve(out, 'end.png')}`);
-  if (result.errors.length > 0) process.exitCode = 1;
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
-  if (error instanceof GraphicsCardError)
-    console.error('No graphics card in use. Pass --cpu to fly on SwiftShader on purpose.');
   process.exitCode = 1;
 } finally {
   server.closeAllConnections();
