@@ -238,7 +238,7 @@ describe('live encounter policy integration', () => {
       M5_POLICY_CONFIG,
       GENERATION,
     );
-    const peakPressure = selectLiveEncounterCandidates(
+    const highPressure = selectLiveEncounterCandidates(
       [PROTOTYPE_OFFSET_PAIR_PATTERN],
       39_100,
       state,
@@ -254,9 +254,9 @@ describe('live encounter policy integration', () => {
       deferredCatalog: [],
       nextPolicyBoundaryDistance: 29_200,
     });
-    expect(peakPressure).toMatchObject({
+    expect(highPressure).toMatchObject({
       difficulty: { capped: true, tierIndex: 5 },
-      pacing: { intensity: 'peak' },
+      pacing: { intensity: 'high' },
       primaryCatalog: [PROTOTYPE_OFFSET_PAIR_PATTERN],
     });
   });

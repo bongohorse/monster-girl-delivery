@@ -1,6 +1,5 @@
 import { createUniformPolylineCollectiblePath } from './CollectibleFormationGenerator';
 import { CLIMAX, laser, type RoutePoint, short, zapper } from './EncounterParts';
-import type { EncounterBehaviorTag } from './EncounterProfile';
 import {
   createHazardPattern,
   type HazardPattern,
@@ -15,7 +14,6 @@ interface PressureSegmentDefinition {
   readonly route: ReadonlyArray<RoutePoint>;
   readonly routeId: string;
   readonly runLength: number;
-  readonly tags: ReadonlyArray<EncounterBehaviorTag>;
 }
 
 const pressureSegment = ({
@@ -26,14 +24,12 @@ const pressureSegment = ({
   route,
   routeId,
   runLength,
-  tags,
 }: Readonly<PressureSegmentDefinition>): Readonly<HazardPattern> =>
   createHazardPattern({
     id: `m5-pressure-${id}`,
     runLength,
     profile: {
-      behaviorTags: tags,
-      difficultyTierRange: { minimumTierIndex: 2, maximumTierIndex: null },
+      minimumTierIndex: 2,
       pacingIntensities: CLIMAX,
       pressureCost: 3,
       readabilityCost: readability,
@@ -57,7 +53,6 @@ export const M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS: ReadonlyArray<Readonly<Haz
       id: 'zapper-switch-low-to-high',
       family: 'zapper-low-high',
       runLength: 780,
-      tags: ['static-barrier'],
       entries: [
         zapper('upper-horizontal-zapper', 180, 100, 0, short),
         zapper('lower-diagonal-zapper', 500, 280, 45, short),
@@ -74,7 +69,6 @@ export const M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS: ReadonlyArray<Readonly<Haz
       id: 'zapper-switch-high-to-low',
       family: 'zapper-high-low',
       runLength: 780,
-      tags: ['static-barrier'],
       entries: [
         zapper('lower-diagonal-zapper', 180, 280, 45, short),
         zapper('upper-vertical-zapper', 500, 110, 90, short),
@@ -90,7 +84,6 @@ export const M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS: ReadonlyArray<Readonly<Haz
     pressureSegment({
       id: 'laser-high-zapper-low',
       runLength: 760,
-      tags: ['timed-pulse', 'static-barrier'],
       entries: [laser('high-laser', 96), zapper('lower-diagonal-zapper', 360, 280, 45, short)],
       routeId: 'high-laser-center-route',
       route: [
@@ -101,7 +94,6 @@ export const M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS: ReadonlyArray<Readonly<Haz
     pressureSegment({
       id: 'laser-low-zapper-high',
       runLength: 760,
-      tags: ['timed-pulse', 'static-barrier'],
       entries: [laser('low-laser', 294), zapper('upper-diagonal-zapper', 360, 110, -45, short)],
       routeId: 'low-laser-center-route',
       route: [
@@ -113,7 +105,6 @@ export const M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS: ReadonlyArray<Readonly<Haz
       id: 'zapper-rotating-switch',
       readability: 4,
       runLength: 780,
-      tags: ['moving-barrier', 'static-barrier'],
       entries: [
         zapper('upper-rotating-zapper', 180, 100, 0, short, { rotation: 'slow' }),
         zapper('lower-horizontal-zapper', 500, 280, 0, short),

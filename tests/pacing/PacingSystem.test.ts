@@ -23,8 +23,8 @@ describe('pacing system', () => {
     [8_699.999, 'high', 6_400, 8_700],
     [8_700, 'breather', 8_700, 11_500],
     [11_499.999, 'breather', 8_700, 11_500],
-    [11_500, 'peak', 11_500, 13_800],
-    [13_799.999, 'peak', 11_500, 13_800],
+    [11_500, 'high', 11_500, 13_800],
+    [13_799.999, 'high', 11_500, 13_800],
     [13_800, 'breather', 13_800, 15_400],
   ] as const)(
     'resolves distance %s to %s with explicit boundaries',
@@ -52,31 +52,23 @@ describe('pacing system', () => {
   });
 
   it('keeps low and medium to one entry and bounds challenge beats to two entries', () => {
-    const pressure = Object.fromEntries(
-      M5_PACING_CONFIG.phases
-        .filter((phase) => phase.intensity !== 'breather')
-        .map((phase) => [phase.intensity, phase]),
-    );
-    expect(pressure.low).toMatchObject({
+    const quiet = {
       maximumPatternEntries: 1,
       maximumHazardsPer1000Distance: 2,
       distanceLength: 900,
-    });
-    expect(pressure.medium).toMatchObject({
-      maximumPatternEntries: 1,
-      maximumHazardsPer1000Distance: 2,
-      distanceLength: 900,
-    });
-    expect(pressure.high).toMatchObject({
+    };
+    const challenge = {
+      intensity: 'high',
       maximumPatternEntries: 2,
       maximumHazardsPer1000Distance: 4,
       distanceLength: 2_300,
-    });
-    expect(pressure.peak).toMatchObject({
-      maximumPatternEntries: 2,
-      maximumHazardsPer1000Distance: 4,
-      distanceLength: 2_300,
-    });
+    };
+    expect(M5_PACING_CONFIG.phases.filter((phase) => phase.intensity !== 'breather')).toEqual([
+      { ...quiet, intensity: 'low' },
+      { ...quiet, intensity: 'medium' },
+      challenge,
+      challenge,
+    ]);
   });
 
   it('bounds every peak and guarantees a full recovery window over 1,000 cycles', () => {
@@ -86,7 +78,7 @@ describe('pacing system', () => {
       const recovery = calculatePacing(peak.phaseEndDistance, M5_PACING_CONFIG);
       expect(peak).toMatchObject({
         cycleIndex,
-        intensity: 'peak',
+        intensity: 'high',
         remainingPhaseDistance: 2_300,
       });
       expect(recovery).toMatchObject({
@@ -148,7 +140,7 @@ describe('pacing system', () => {
   it('uses explicit custom phase order and durations with immutable serializable snapshots', () => {
     const phases: PacingPhaseDefinition[] = [
       {
-        intensity: 'peak',
+        intensity: 'high',
         distanceLength: 30,
         maximumPatternEntries: 3,
         maximumHazardsPer1000Distance: 6,
@@ -162,7 +154,7 @@ describe('pacing system', () => {
     ];
     const snapshot = calculatePacing(30, { phases });
     expect(snapshot).toMatchObject({ intensity: 'breather', phaseIndex: 1, phaseEndDistance: 100 });
-    expect(calculatePacing(100, { phases })).toMatchObject({ intensity: 'peak', cycleIndex: 1 });
+    expect(calculatePacing(100, { phases })).toMatchObject({ intensity: 'high', cycleIndex: 1 });
     phases[1] = {
       intensity: 'breather',
       distanceLength: 1,
@@ -190,11 +182,11 @@ describe('pacing system', () => {
       maximumHazardsPer1000Distance: 2,
     };
     expect(() => calculatePacing(0, { phases: [] })).toThrow(/breather/);
-    expect(() => calculatePacing(0, { phases: [{ ...breather, intensity: 'peak' }] })).toThrow(
+    expect(() => calculatePacing(0, { phases: [{ ...breather, intensity: 'high' }] })).toThrow(
       /breather/,
     );
     expect(() =>
-      calculatePacing(0, { phases: [breather, { ...breather, intensity: 'unknown' as 'peak' }] }),
+      calculatePacing(0, { phases: [breather, { ...breather, intensity: 'unknown' as 'high' }] }),
     ).toThrow(TypeError);
     for (const value of [0, -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() =>

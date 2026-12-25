@@ -34,9 +34,8 @@ import {
   selectLiveEncounterCandidates,
   stepLiveEncounterPolicyState,
 } from './LiveEncounterPolicy';
-import { selectMoltenSpikeHeightCatalog } from './M6MoltenSpikeTrial';
+import { M6_MOLTEN_SPIKE_TRIAL, placeMoltenSpike } from './M6MoltenSpikeTrial';
 import { type LogicalHazardSpawnInstance, scheduleNextPattern } from './PatternSpawnScheduler';
-import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from './PatternValidator';
 import { createRunGenerationState, type RunGenerationState } from './RunGenerationState';
 import type { SeedInput } from './SeededPrng';
 
@@ -281,13 +280,12 @@ const fillSpawnWindow = (
     }
     policyIterations += 1;
 
-    const fittingCatalog = selectMoltenSpikeHeightCatalog(
-      filterPatternsBeforeProtection(catalog, protectedWindow).filter(
-        ({ id }) => !withoutExit.has(id),
-      ),
-      PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-      generationState.prngState,
-    );
+    const { prngState } = generationState;
+    const fittingCatalog = filterPatternsBeforeProtection(catalog, protectedWindow)
+      .filter(({ id }) => !withoutExit.has(id))
+      .map((pattern) =>
+        pattern.id === M6_MOLTEN_SPIKE_TRIAL.id ? placeMoltenSpike(pattern, prngState) : pattern,
+      );
     const selection = selectLiveEncounterCandidates(
       fittingCatalog,
       nextPatternStartDistance,

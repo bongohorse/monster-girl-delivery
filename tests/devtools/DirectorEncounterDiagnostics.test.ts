@@ -192,7 +192,7 @@ describe('authoritative encounter diagnostics', () => {
       runLength: PROTOTYPE_TIMED_PULSE_PATTERN.runLength / getEncounterStretch(350),
       profile: {
         ...PROTOTYPE_TIMED_PULSE_PATTERN.profile,
-        difficultyTierRange: { minimumTierIndex: 0, maximumTierIndex: null },
+        minimumTierIndex: 0,
         pressureCost: 2,
       },
     });

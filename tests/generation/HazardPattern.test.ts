@@ -86,8 +86,6 @@ describe('createHazardPattern', () => {
       runLength: 300,
       profile: {
         ...TEST_ENCOUNTER_PROFILE,
-        behaviorTags: [...TEST_ENCOUNTER_PROFILE.behaviorTags],
-        difficultyTierRange: { ...TEST_ENCOUNTER_PROFILE.difficultyTierRange },
         pacingIntensities: [...TEST_ENCOUNTER_PROFILE.pacingIntensities],
       },
       entries: [
@@ -106,13 +104,7 @@ describe('createHazardPattern', () => {
     mutableDefinition.profile.pacingIntensities.length = 0;
 
     expect(pattern.entries[0]?.hitbox.left).toBe(50);
-    expect(pattern.profile.pacingIntensities).toEqual([
-      'breather',
-      'low',
-      'medium',
-      'high',
-      'peak',
-    ]);
+    expect(pattern.profile.pacingIntensities).toEqual(['breather', 'low', 'medium', 'high']);
   });
 
   it('rejects non-positive or non-finite pattern run lengths', () => {

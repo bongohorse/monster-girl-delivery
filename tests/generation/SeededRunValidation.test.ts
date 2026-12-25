@@ -16,13 +16,11 @@ import { TEST_RUN_MOTION } from '../support/SimulationTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 import { createSteadyPolicyConfig, createTestStreamContext } from '../support/TestStreamContext';
 
-const FROM_THE_START = { minimumTierIndex: 0, maximumTierIndex: null };
-
 const CONTEXT = createTestStreamContext(
   PROTOTYPE_HAZARD_PATTERN_FIXTURES.map((pattern) =>
     createHazardPattern({
       ...pattern,
-      profile: { ...pattern.profile, difficultyTierRange: FROM_THE_START },
+      profile: { ...pattern.profile, minimumTierIndex: 0 },
     }),
   ),
   { policy: createSteadyPolicyConfig('high') },
@@ -129,7 +127,7 @@ describe('seeded run validation evidence', () => {
     });
     const corridor = createHazardPattern({
       ...PROTOTYPE_CORRIDOR_PATTERN,
-      profile: { ...PROTOTYPE_CORRIDOR_PATTERN.profile, difficultyTierRange: FROM_THE_START },
+      profile: { ...PROTOTYPE_CORRIDOR_PATTERN.profile, minimumTierIndex: 0 },
     });
     const rejected: string[] = [];
     const context = createTestStreamContext([blocked, corridor], {

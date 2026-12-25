@@ -380,12 +380,8 @@ export const evaluatePatternDifficultyEligibility = (
   }
 
   const reasons: PatternDifficultyIneligibilityReason[] = [];
-  const { minimumTierIndex, maximumTierIndex } = pattern.profile.difficultyTierRange;
 
-  if (
-    difficulty.tierIndex < minimumTierIndex ||
-    (maximumTierIndex !== null && difficulty.tierIndex > maximumTierIndex)
-  ) {
+  if (difficulty.tierIndex < pattern.profile.minimumTierIndex) {
     reasons.push('profile-difficulty-tier');
   }
 

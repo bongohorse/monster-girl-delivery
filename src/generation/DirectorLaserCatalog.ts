@@ -33,9 +33,8 @@ const createSelection = (
       id,
       runLength: 600,
       profile: {
-        behaviorTags: ['timed-pulse'],
-        difficultyTierRange: { minimumTierIndex: 1, maximumTierIndex: null },
-        pacingIntensities: ['low', 'medium', 'high', 'peak'],
+        minimumTierIndex: 1,
+        pacingIntensities: ['low', 'medium', 'high'],
         pressureCost: beams.length,
         readabilityCost: beams.length === 1 ? 3 : 4,
         varietyFamilyId: 'timed-pulse',

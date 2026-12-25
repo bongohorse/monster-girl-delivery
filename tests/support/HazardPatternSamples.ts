@@ -10,8 +10,6 @@ import { PROTOTYPE_TIMED_ZAPPER_CONFIG } from '../../src/hazards/TimedZapperLife
 
 /** Small encounters for tests of the rules. The game never plays them. */
 
-const LATER_TIERS = { minimumTierIndex: 1, maximumTierIndex: null };
-
 const barrier = (id: string, left: number, right: number, top: number, bottom: number) =>
   ({ id, type: 'placeholder-barrier', hitbox: { left, right, top, bottom } }) as const;
 
@@ -20,9 +18,8 @@ export const PROTOTYPE_LINE_PATTERN = createHazardPattern({
   id: 'prototype-line',
   runLength: 600,
   profile: {
-    behaviorTags: ['static-barrier'],
-    difficultyTierRange: { minimumTierIndex: 0, maximumTierIndex: null },
-    pacingIntensities: ['medium', 'high', 'peak'],
+    minimumTierIndex: 0,
+    pacingIntensities: ['medium', 'high'],
     pressureCost: 3,
     readabilityCost: 2,
     varietyFamilyId: 'static-sequence',
@@ -39,9 +36,8 @@ export const PROTOTYPE_CORRIDOR_PATTERN = createHazardPattern({
   id: 'prototype-corridor',
   runLength: 400,
   profile: {
-    behaviorTags: ['static-barrier'],
-    difficultyTierRange: LATER_TIERS,
-    pacingIntensities: ['medium', 'high', 'peak'],
+    minimumTierIndex: 1,
+    pacingIntensities: ['medium', 'high'],
     pressureCost: 2,
     readabilityCost: 2,
     varietyFamilyId: 'static-corridor',
@@ -64,9 +60,8 @@ export const PROTOTYPE_OFFSET_PAIR_PATTERN = createHazardPattern({
   id: 'prototype-offset-pair',
   runLength: 520,
   profile: {
-    behaviorTags: ['static-barrier'],
-    difficultyTierRange: LATER_TIERS,
-    pacingIntensities: ['low', 'medium', 'high', 'peak'],
+    minimumTierIndex: 1,
+    pacingIntensities: ['low', 'medium', 'high'],
     pressureCost: 2,
     readabilityCost: 2,
     varietyFamilyId: 'static-sequence',
@@ -86,9 +81,8 @@ export const PROTOTYPE_VERTICAL_PATROL_PATTERN = createHazardPattern({
   id: 'prototype-vertical-patrol',
   runLength: 640,
   profile: {
-    behaviorTags: ['moving-barrier'],
-    difficultyTierRange: LATER_TIERS,
-    pacingIntensities: ['low', 'medium', 'high', 'peak'],
+    minimumTierIndex: 1,
+    pacingIntensities: ['low', 'medium', 'high'],
     pressureCost: 1,
     readabilityCost: 2,
     varietyFamilyId: 'moving-patrol',
@@ -112,9 +106,8 @@ export const PROTOTYPE_TIMED_PULSE_PATTERN = createHazardPattern({
   id: 'prototype-timed-pulse',
   runLength: 600,
   profile: {
-    behaviorTags: ['timed-pulse'],
-    difficultyTierRange: LATER_TIERS,
-    pacingIntensities: ['low', 'medium', 'high', 'peak'],
+    minimumTierIndex: 1,
+    pacingIntensities: ['low', 'medium', 'high'],
     pressureCost: 1,
     readabilityCost: 3,
     varietyFamilyId: 'timed-pulse',
@@ -150,9 +143,8 @@ export const PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN = createHazardPattern({
   id: 'prototype-target-lock-strike',
   runLength: 600,
   profile: {
-    behaviorTags: ['target-lock-strike'],
-    difficultyTierRange: LATER_TIERS,
-    pacingIntensities: ['low', 'medium', 'high', 'peak'],
+    minimumTierIndex: 1,
+    pacingIntensities: ['low', 'medium', 'high'],
     pressureCost: 2,
     readabilityCost: 3,
     varietyFamilyId: 'target-lock-strike',
@@ -185,9 +177,8 @@ export const PROTOTYPE_ZAPPER_PATTERN = createHazardPattern({
   id: 'prototype-vertical-patrol',
   runLength: 640,
   profile: {
-    behaviorTags: ['moving-barrier'],
-    difficultyTierRange: { minimumTierIndex: 0, maximumTierIndex: null },
-    pacingIntensities: ['low', 'medium', 'high', 'peak'],
+    minimumTierIndex: 0,
+    pacingIntensities: ['low', 'medium', 'high'],
     pressureCost: 1,
     readabilityCost: 2,
     varietyFamilyId: 'zapper',
@@ -212,9 +203,8 @@ export const PROTOTYPE_TIMED_ZAPPER_PATTERN = createHazardPattern({
   id: 'prototype-zapper-timed',
   runLength: 640,
   profile: {
-    behaviorTags: ['timed-pulse'],
-    difficultyTierRange: LATER_TIERS,
-    pacingIntensities: ['low', 'medium', 'high', 'peak'],
+    minimumTierIndex: 1,
+    pacingIntensities: ['low', 'medium', 'high'],
     pressureCost: 1,
     readabilityCost: 3,
     varietyFamilyId: 'zapper',

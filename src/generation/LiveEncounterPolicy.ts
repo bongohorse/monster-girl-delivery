@@ -155,7 +155,6 @@ const createReadabilityLimits = (
         maximumConcurrentLethalWindows: 2,
       });
     case 'high':
-    case 'peak':
       return PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG.hardLimits;
   }
 };
@@ -251,7 +250,7 @@ export const selectLiveEncounterCandidates = (
     ? []
     : variety.candidateCatalog.filter((pattern) => fitsWaveIngredients(pattern, ingredients));
   const combined =
-    pacing.intensity === 'high' || pacing.intensity === 'peak'
+    pacing.intensity === 'high'
       ? fitting.filter((pattern) => combinesWaveIngredients(pattern, ingredients))
       : [];
   const wanted = combined.length > 0 ? combined : fitting;

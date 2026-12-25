@@ -76,13 +76,12 @@ import { LIVE_PROTECTED_INTERVALS } from '../../generation/LiveProtectedInterval
 import {
   M6_MOLTEN_SPIKE_TRIAL,
   PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
-  selectMoltenSpikeHeightCatalog,
+  placeMoltenSpike,
 } from '../../generation/M6MoltenSpikeTrial';
 import {
   getLogicalHazardSpawnIdentity,
   type LogicalHazardSpawnInstance,
 } from '../../generation/PatternSpawnScheduler';
-import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from '../../generation/PatternValidator';
 import { PROTOTYPE_MISSILE_PATTERN } from '../../generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState, stepRunGeneration } from '../../generation/RunGenerationState';
 import { isTelegraphedHazardBehavior } from '../../hazards/HazardArchetype';
@@ -239,7 +238,6 @@ const createDirectorManualSpawns = (
         hitbox: Object.freeze({ ...entry.hitbox, left, right }),
         patternEntryIndex,
         patternId: `${pattern.id}:director-${serial}`,
-        ...(entry.reactionPolicy === undefined ? {} : { reactionPolicy: entry.reactionPolicy }),
         runDistance: left,
         type: entry.type,
       });
@@ -1570,12 +1568,7 @@ export class Foundation extends Scene {
     if (!this.viewportService || this.runState.phase !== 'running') {
       return;
     }
-    const pattern = selectMoltenSpikeHeightCatalog(
-      [M6_MOLTEN_SPIKE_TRIAL],
-      PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-      this.directorSpikeGeneration.prngState,
-    )[0];
-    if (!pattern) throw new Error('Director Spike pattern is missing.');
+    const pattern = placeMoltenSpike(M6_MOLTEN_SPIKE_TRIAL, this.directorSpikeGeneration.prngState);
     this.directorSpikeGeneration = stepRunGeneration(this.directorSpikeGeneration).state;
     this.spawnDirectorPattern(pattern, true);
   };

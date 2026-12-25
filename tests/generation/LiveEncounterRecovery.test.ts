@@ -117,7 +117,7 @@ describe('live stream recovery regressions', () => {
       ...PROTOTYPE_TIMED_PULSE_PATTERN,
       profile: {
         ...PROTOTYPE_TIMED_PULSE_PATTERN.profile,
-        difficultyTierRange: { minimumTierIndex: 0, maximumTierIndex: null },
+        minimumTierIndex: 0,
       },
     });
     const context = contextFor([pulse]);

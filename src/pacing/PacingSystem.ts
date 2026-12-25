@@ -1,13 +1,12 @@
 import { validateOnce } from '../config/ValidateOnce';
 
-export type PacingIntensity = 'breather' | 'low' | 'medium' | 'high' | 'peak';
+export type PacingIntensity = 'breather' | 'low' | 'medium' | 'high';
 
 export const PACING_INTENSITIES: ReadonlyArray<PacingIntensity> = Object.freeze([
   'breather',
   'low',
   'medium',
   'high',
-  'peak',
 ]);
 
 /** Pressure ceilings narrow allowed content; they never raise difficulty or waive fairness. */

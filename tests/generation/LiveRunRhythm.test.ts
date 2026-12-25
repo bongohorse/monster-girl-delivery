@@ -95,7 +95,7 @@ describe('Endless encounter vocabulary', () => {
   ])('attacks the %s lane from the very first tier', (_name, laneY) => {
     const attackers = ENDLESS_ENCOUNTER_SEGMENTS.filter(
       ({ entries, profile }) =>
-        profile.difficultyTierRange.minimumTierIndex === 0 &&
+        profile.minimumTierIndex === 0 &&
         profile.pacingIntensities.includes('low') &&
         entries.some(
           ({ hitbox }) =>
@@ -365,7 +365,7 @@ describe('Endless delivery waves', () => {
       )
         .filter(
           ({ entries, profile }) =>
-            profile.difficultyTierRange.minimumTierIndex <= difficulty.tierIndex &&
+            profile.minimumTierIndex <= difficulty.tierIndex &&
             entries.some(({ behavior }) => behavior.kind === 'laser'),
         )
         .filter(({ collectiblePaths: _coins, ...pattern }) => {

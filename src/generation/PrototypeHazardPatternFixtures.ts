@@ -6,9 +6,8 @@ export const PROTOTYPE_MISSILE_PATTERN = createHazardPattern({
   id: 'prototype-target-lock-strike',
   runLength: 600,
   profile: {
-    behaviorTags: ['target-lock-strike'],
-    difficultyTierRange: { minimumTierIndex: 1, maximumTierIndex: null },
-    pacingIntensities: ['low', 'medium', 'high', 'peak'],
+    minimumTierIndex: 1,
+    pacingIntensities: ['low', 'medium', 'high'],
     pressureCost: 2,
     readabilityCost: 3,
     varietyFamilyId: 'target-lock-strike',
