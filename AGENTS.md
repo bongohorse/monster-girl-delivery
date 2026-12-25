@@ -51,8 +51,7 @@ Use one task-leading skill; load supporting skills only for the parts that need 
 | [`code-review`](.agents/skills/code-review/SKILL.md) | Reviewing a PR/branch, or before declaring a non-trivial code/config implementation complete. Review engineering standards separately from spec/runtime/evidence correctness; use independent/parallel reviewers when supported and useful. |
 | [`resolving-merge-conflicts`](.agents/skills/resolving-merge-conflicts/SKILL.md) | Any in-progress merge/rebase conflict. Resolve by tracing both sides to their intent and authoritative sources, then validate and finish the operation. |
 | [`research`](.agents/skills/research/SKILL.md) | The task depends on external/current technical facts, Phaser/platform/API behavior, source investigation, or reference-game evidence. Prefer primary sources and distinguish facts from inference. |
-| [`mgd-art`](.agents/skills/mgd-art/SKILL.md) | Creating or visually revising MGD characters, hazards, parcels, backgrounds, UI graphics or animation/gallery variants. Uses `docs/ART_DIRECTION.md`; unchanged image integration and gameplay/hitboxes belong to their own workflows. |
-| [`mgd-asset-integration`](.agents/skills/mgd-asset-integration/SKILL.md) | Importing/updating image sources, inspecting exports or connecting images to real presentation. Use current tooling; future pipeline tooling is not a prerequisite. |
+| [`mgd-art`](.agents/skills/mgd-art/SKILL.md) | Creating or visually revising MGD characters, hazards, parcels, backgrounds, UI graphics or animation/gallery variants, or bringing a finished image into the game. Uses `docs/ART_DIRECTION.md`; gameplay/hitboxes belong to their own workflows. |
 | [`mgd-prototype`](.agents/skills/mgd-prototype/SKILL.md) | Answering an open design question through a bounded comparable experiment, reusing suitable studies and recording evidence, limits and the next decision. Specified implementation proceeds directly to its owner. |
 | [`mgd-hazards`](.agents/skills/mgd-hazards/SKILL.md) | Creating/changing individual hazards, spawn, motion, collision or artwork affecting visual fairness. Verify real admission, geometry and consequences; scale regression checks to affected paths. |
 | [`mgd-acceptance`](.agents/skills/mgd-acceptance/SKILL.md) | Explicitly assessing a game change or reconciling acceptance evidence. Ordinary implementation does not automatically require a separate acceptance handoff. |
@@ -280,13 +279,9 @@ Director/debug tools are development infrastructure, not gameplay logic.
 
 ## 14. Assets
 
-The planned production flow is:
-
-```text
-raw → source → processed → public/assets
-```
-
-Do not create or assume asset-pipeline folders/tools until the assigned work requires them. Do not scatter source artwork through gameplay code directories.
+- Originals belong in `assets/source`, shipped files in `public/assets`; `scripts/art` and `scripts/audio` turn one into the other, and both are committed.
+- [ARCHITECTURE.md §13](ARCHITECTURE.md#13-assets) owns the details. The separate image pipeline was removed on purpose; do not build a new one without an approved task.
+- Do not scatter artwork through gameplay code directories.
 
 ## 15. Persistence
 

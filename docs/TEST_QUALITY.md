@@ -165,7 +165,7 @@ bun run test:coverage
 
 `@vitest/coverage-istanbul` is a pinned devDependency recorded in `bun.lock`. The command itself only runs coverage; it does not install or mutate dependencies.
 
-Vitest runs on Bun here: `scripts/assets/run.ts` starts it with the Bun executable that runs the script, as it does for `bun run test`. Istanbul remains the selected provider because it is runtime-independent and produces the branch-level instrumentation needed by the audit.
+Vitest runs on Bun here, as it does for `bun run test`: `bun --bun` starts it instead of Node. Istanbul remains the selected provider because it is runtime-independent and produces the branch-level instrumentation needed by the audit.
 
 ## Coverage output
 

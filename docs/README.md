@@ -42,7 +42,6 @@ GitHub Milestones and focused Issues/PRs are the live execution trail. Completed
 | Use Jules as a GitHub-native assistant safely | [`JULES_WORKFLOW.md`](JULES_WORKFLOW.md) |
 | Review AI GitHub authentication/permissions | [`GITHUB_AI_ACCESS.md`](GITHUB_AI_ACCESS.md) |
 | Find visual references, scoped acceptance and art profiles | [`ART_DIRECTION.md`](ART_DIRECTION.md) |
-| Prepare/import images or inspect isolated candidates | [`ASSET_WORKFLOW.md`](ASSET_WORKFLOW.md) |
 | Review current Art Gate scene and asset trials | [`M6_ASSET_SCENE_BRIEF.md`](M6_ASSET_SCENE_BRIEF.md) |
 | Review completed milestones | [`milestones/README.md`](milestones/README.md) |
 | Review M1 real-device evidence | [`milestones/M1-device-report.md`](milestones/M1-device-report.md) |
@@ -96,9 +95,8 @@ A **current explicit Game Director decision** controls product intent. Living do
 | Source | Owns | Does not own |
 |---|---|---|
 | [`../MASTER_SPEC.md`](../MASTER_SPEC.md) | durable product/game decisions, decision states, platform/game constraints | milestone sequence, development commands, AI workflow |
-| [`M6_ASSET_SCENE_BRIEF.md`](M6_ASSET_SCENE_BRIEF.md) | current Art Gate trial composition, source handoff and factual trial status | final production art approval, asset pipeline implementation |
-| [`ASSET_WORKFLOW.md`](ASSET_WORKFLOW.md) | image source/recipe identity, candidate processing, runtime target and scoped asset evidence | product art decisions, automatic acceptance, game collision/interaction authority |
-| [`ART_DIRECTION.md`](ART_DIRECTION.md) | visual reference register, scoped acceptance and asset-type art profiles | product decision states, technical asset tooling, automatic Art Gate approval |
+| [`M6_ASSET_SCENE_BRIEF.md`](M6_ASSET_SCENE_BRIEF.md) | current Art Gate trial composition, source handoff and factual trial status | final production art approval |
+| [`ART_DIRECTION.md`](ART_DIRECTION.md) | visual reference register, scoped acceptance and asset-type art profiles | product decision states, art and sound scripts, automatic Art Gate approval |
 | [`ROADMAP_NEU.md`](ROADMAP_NEU.md) | milestone order from 0.6 on, what each milestone contains, unscheduled ideas | focused implementation details, product decisions outside sequencing |
 | [`ROADMAP.md`](ROADMAP.md) | history up to M5, milestone versions, proof questions and gates that `ROADMAP_NEU.md` does not replace | current feature order |
 | Native GitHub Milestone | numbered roadmap-phase membership/progress and explicitly approved non-numbered cross-cutting/tooling initiative membership/progress | roadmap sequencing, detailed dependency planning, historical closeout evidence |

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 // Check the output that will actually be published/copied, not the Vite dev server.
@@ -41,4 +41,13 @@ for (const size of [192, 512]) {
   assert.equal(bytes.readUInt32BE(16), size, 'Wrong PNG width');
   assert.equal(bytes.readUInt32BE(20), size, 'Wrong PNG height');
 }
-console.log(`Production PWA package verified: ${root}`);
+
+// Vite copies these files as they are, and the app gets a copy of that copy.
+const shipped = readdirSync('public', { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile())
+  .map((entry) => path.relative('public', path.join(entry.parentPath, entry.name)));
+for (const file of shipped) {
+  const same = readAsset(`./${file}`).equals(readFileSync(path.join('public', file)));
+  assert(same, `Damaged file in the package: ${file}`);
+}
+console.log(`Production PWA package verified: ${root}, ${shipped.length} files from public/`);

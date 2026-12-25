@@ -13,7 +13,6 @@ import { CityBackdropPresentation } from '../../entities/CityBackdropPresentatio
 import { resolveDistrictStretch } from '../../entities/DistrictPlan';
 import { ART_HERO_KEY, ART_LOGO_KEY, loadGameArt, loadTitleArt } from '../../entities/GameArt';
 import { StreetLights } from '../../entities/StreetLights';
-import { ASSET_RED_MONSTER_MISSILE } from '../../generated/assets';
 import { GAME_TEXT } from '../../ui/GameText';
 import { createGameText, GAME_FONT_KEY, GAME_FONT_URL, UI_COLORS } from '../../ui/GameTextStyle';
 import { createPreloaderLayout } from '../PreloaderLayout';
@@ -75,7 +74,6 @@ export class Preloader extends Scene {
   preload() {
     loadTitleArt(this);
     this.load.font(GAME_FONT_KEY, GAME_FONT_URL, 'truetype');
-    this.load.image('red-monster-missile', ASSET_RED_MONSTER_MISSILE.url);
     loadGameArt(this);
     this.requested = [...this.load.list]
       .filter(({ type }) => type === 'image')

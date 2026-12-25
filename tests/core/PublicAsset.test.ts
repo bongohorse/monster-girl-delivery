@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createAssetRevision } from '../../scripts/assets/AssetRevision';
 import { publicAssetUrl } from '../../src/core/PublicAsset';
+import { createAssetRevision } from '../../vite/assetRevision';
 
 afterEach(() => vi.unstubAllGlobals());
 

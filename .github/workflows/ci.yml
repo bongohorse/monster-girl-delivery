@@ -46,7 +46,6 @@ jobs:
       web: ${{ steps.scope.outputs.web }}
       publish: ${{ steps.scope.outputs.publish }}
       android: ${{ steps.scope.outputs.android }}
-      assets: ${{ steps.scope.outputs.assets }}
       release: ${{ steps.scope.outputs.release }}
     steps:
       - name: Check out complete history
@@ -133,12 +132,10 @@ jobs:
         run: bun run build
 
       - name: Verify production package
-        run: |
-          node scripts/verify-web-package.mjs dist
-          bun scripts/assets/check-package.ts dist
+        run: node scripts/verify-web-package.mjs dist
 
       - name: Start the production package in real Chrome
-        run: bun scripts/assets/package-smoke.ts dist
+        run: bun scripts/browser/package-smoke.ts dist
 
       - name: Play through input, pause and resize in real Chrome
         run: bun scripts/browser/runtime-smoke.ts
@@ -168,48 +165,6 @@ jobs:
           name: github-pages-${{ github.run_attempt }}
           path: dist
 
-  assets:
-    needs: scope
-    if: github.event_name == 'pull_request' && needs.scope.outputs.assets == 'true'
-    strategy:
-      matrix:
-        os: [ubuntu, windows]
-    runs-on: ${{ matrix.os }}-latest
-    timeout-minutes: 10
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-
-      - name: Install locked dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Prepare and validate asset previews
-        run: bun scripts/assets/ci-previews.ts
-
-      - name: Build and verify the production package on Windows
-        if: matrix.os == 'windows'
-        # PowerShell would report only the last command.
-        shell: bash
-        run: |
-          bun run build
-          bun scripts/verify-web-package.mjs dist
-          bun scripts/assets/check-package.ts dist
-
-      - name: Upload asset previews
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: asset-previews-${{ matrix.os }}-${{ github.sha }}
-          path: reports/assets/ci-previews/
-          if-no-files-found: error
-          retention-days: 14
-
   android:
     needs: scope
     if: github.event_name == 'pull_request' && needs.scope.outputs.android == 'true'
@@ -217,7 +172,7 @@ jobs:
 
   passed:
     name: CI passed
-    needs: [scope, validate, web, assets, android]
+    needs: [scope, validate, web, android]
     # A skipped job counts as passed on GitHub, so this one must run even after a failure or a cancel.
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest

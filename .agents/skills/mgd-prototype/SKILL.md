@@ -10,7 +10,7 @@ Produce an experiment report that makes one open design question, its evidence a
 ## Choose the owner
 
 - Decided game implementation → [mgd-gameplay](../mgd-gameplay/SKILL.md), [mgd-hazards](../mgd-hazards/SKILL.md) or [mgd-ui](../mgd-ui/SKILL.md), according to the affected system. Follow an already authorized implementation directly; a proposed experiment cannot reopen decided rules.
-- Artwork creation/revision → [mgd-art](../mgd-art/SKILL.md); image preparation/integration → [mgd-asset-integration](../mgd-asset-integration/SKILL.md). Use these procedures only for an actual authorized part of the experiment.
+- Artwork creation, revision and integration → [mgd-art](../mgd-art/SKILL.md), only for an actual authorized part of the experiment.
 
 Other canonical ownership is mapped in [docs/README](../../../docs/README.md#source-ownership). Load supporting procedures only for needed work; prototype owns the design question and synthesis, not those implementations.
 

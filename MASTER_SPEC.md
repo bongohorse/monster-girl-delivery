@@ -520,19 +520,7 @@ Director Mode includes a compact, safe-area-aware performance HUD as development
 
 ### DECIDED
 
-The intended production asset stages are:
-
-```text
-assets/raw
-    ↓
-assets/source
-    ↓
-assets/processed
-    ↓
-public/assets
-```
-
-This is a production-flow decision, not a claim that every folder/tool is already implemented.
+Originals live in `assets/source`. Scripts turn them into the files the game loads from `public/assets`, and both are committed. The Director had the separate image pipeline with its processing stages removed on 2026-12-25; new pictures do not need one.
 
 Principles:
 
@@ -541,9 +529,7 @@ Principles:
 - choose image formats by transparency, quality, size, and platform/browser support;
 - do not lock arbitrary asset dimensions before camera/device-scale testing.
 
-Exact processing/atlas tooling remains **TBD** until the relevant production work is approved.
-
-Visual references, scoped acceptance and working profiles live in [`docs/ART_DIRECTION.md`](docs/ART_DIRECTION.md); this does not complete the Art Gate. Detailed future art/pipeline exploration belongs in [`docs/BACKLOG.md`](docs/BACKLOG.md). Technical pipeline boundaries belong in [`ARCHITECTURE.md`](ARCHITECTURE.md).
+Visual references, scoped acceptance and working profiles live in [`docs/ART_DIRECTION.md`](docs/ART_DIRECTION.md); this does not complete the Art Gate. Detailed future art exploration belongs in [`docs/BACKLOG.md`](docs/BACKLOG.md). How art and sound are built belongs in [`ARCHITECTURE.md`](ARCHITECTURE.md#13-assets).
 
 ---
 
@@ -747,3 +733,4 @@ Backlog / reference idea
 - Director had the browser Workshop removed: its hand-kept catalogue was outdated and of no use to them. A new, simple one may be discussed later.
 - Director asked for all sounds to be made anew with OpenAI's sound generation, with several songs for the run, and for a switch between new and old in the pause menu so they can compare in play. Nothing is dropped until they have chosen.
 - Director wants the first run after opening the game to be a new course as well. Until 0.5.20 it was always the same one, and only later runs were random.
+- Director had the separate image pipeline removed: 3,400 lines prepared a single picture. The Missile is an ordinary art file now.

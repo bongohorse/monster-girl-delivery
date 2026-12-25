@@ -41,7 +41,7 @@ Repository Settings → Pages → Source must be **GitHub Actions**. Branch/Jeky
 
 Only runs on `main` can publish, one after another. To publish the latest build again, run the `CI` workflow by hand on current `main`. Rerunning an old run fails instead of replacing a newer game.
 
-Before upload, `scripts/verify-web-package.mjs` checks the actual production output: relative asset links, compiled JavaScript, manifest identity/scope/display, and install-icon PNG dimensions. The Android workflow applies the same check to the copied web package. These checks do not replace installed-device acceptance.
+Before upload, `scripts/verify-web-package.mjs` checks the actual production output: relative asset links, compiled JavaScript, manifest identity/scope/display, install-icon PNG dimensions, and every file of `public/` unchanged. The Android workflow applies the same check to the copied web package. These checks do not replace installed-device acceptance.
 
 After changing the repository setting, verify a new main push produces no competing dynamic Jekyll deployment and inspect the public HTML, manifest and assets. A successful Vite upload alone does not prove the repository setting was changed.
 

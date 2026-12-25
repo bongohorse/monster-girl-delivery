@@ -8,6 +8,7 @@ import {
   ART_ATLAS_KEY,
   ART_HERO_KEY,
   ART_LOGO_KEY,
+  ART_MISSILE_KEY,
   DISTRICTS,
   districtAtlasKey,
   districtLayerKey,
@@ -16,7 +17,6 @@ import {
 } from '../../../src/entities/GameArt';
 import { Boot } from '../../../src/game/scenes/Boot';
 import { PICTURE_SHOWN, Preloader } from '../../../src/game/scenes/Preloader';
-import { ASSET_RED_MONSTER_MISSILE } from '../../../src/generated/assets';
 import { GAME_TEXT } from '../../../src/ui/GameText';
 import { GAME_FONT_KEY } from '../../../src/ui/GameTextStyle';
 import { createDisplayScene, type DisplayObjectFake } from '../../support/DisplayObjectFake';
@@ -153,10 +153,10 @@ describe('loading scenes', () => {
   it('requests the font, the rocket and all artwork from files that are shipped', () => {
     const { load, preloader } = createPreloaderHarness();
     preloader.preload();
-    expect(load.files.get('red-monster-missile')).toBe(ASSET_RED_MONSTER_MISSILE.url);
     const keys = [
       GAME_FONT_KEY,
       ART_ATLAS_KEY,
+      ART_MISSILE_KEY,
       ...DISTRICTS.flatMap((district) => {
         const { ground, layers } = DISTRICT_LOOKS[district];
         const pavement = districtPavementKey(district);

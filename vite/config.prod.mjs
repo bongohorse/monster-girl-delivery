@@ -1,5 +1,4 @@
 import { defineConfig } from 'vite';
-import { assetPipelinePlugin } from '../scripts/assets/AssetEntrypoints.ts';
 import { createBuildDefines } from './buildMetadata.mjs';
 
 const androidDirectorBuild = process.env.MGD_ANDROID_DIRECTOR_BUILD === '1';
@@ -30,6 +29,4 @@ export default defineConfig({
       },
     },
   },
-
-  plugins: [assetPipelinePlugin()],
 });
