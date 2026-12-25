@@ -5,19 +5,18 @@ const BAR_HEIGHT = 20;
 const BAR_PADDING = 4;
 const MIN_VISIBLE_PROGRESS_WIDTH = 6;
 
-export interface PreloaderElementLayout {
+interface PreloaderElementLayout {
   readonly height: number;
   readonly width: number;
   readonly x: number;
   readonly y: number;
 }
 
-export interface PreloaderLayout {
+interface PreloaderLayout {
   readonly fill: PreloaderElementLayout;
   readonly frame: PreloaderElementLayout;
   readonly hero: Readonly<{ height: number; x: number; y: number }>;
   readonly logo: Readonly<{ width: number; x: number; y: number }>;
-  readonly progress: number;
 }
 
 /** Courier on the left, logo and progress beside her, centered on any stage. */
@@ -42,6 +41,5 @@ export const createPreloaderLayout = (
     frame: { height: BAR_HEIGHT, width: BAR_WIDTH, x: logoX, y: barY },
     hero: { height: HERO_HEIGHT, x: centerX - 270, y: centerY },
     logo: { width: LOGO_WIDTH, x: logoX, y: centerY - 24 },
-    progress,
   };
 };
