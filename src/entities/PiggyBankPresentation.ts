@@ -85,6 +85,7 @@ export class PiggyBankPresentation {
     const { state } = frame;
     if (!state.bank) {
       if (this.shown) this.hide();
+      this.superPig.hide();
       return;
     }
     this.shown = true;

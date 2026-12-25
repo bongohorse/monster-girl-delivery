@@ -18,6 +18,7 @@ import {
   resolveGateOpenings,
 } from './GateOpenings';
 import type { HazardSpan } from './HazardPlaces';
+import { hideWorld } from './HiddenWorld';
 import type { StreetLights } from './StreetLights';
 import { STREET_HORIZON } from './StreetProjection';
 
@@ -318,8 +319,8 @@ export class PlaceGatePresentation {
   hide(): void {
     this.shadow.setVisible(false);
     for (const { glow, picture, world } of this.sides) {
-      world.setVisible(false);
       picture.setVisible(false);
+      hideWorld(world);
       glow.setVisible(false);
     }
   }

@@ -192,6 +192,22 @@ describe('CityBackdropPresentation', () => {
     expect(backdrop.isWaterAt(PLAYER_X)).toBe(false);
   });
 
+  it('draws both halves of the gate once beside the screen before a border needs them', () => {
+    const { objects, render } = createBackdrop();
+    const [, ...worlds] = objects.filter(({ kind }) => kind === 'world3D');
+    expect(worlds).toHaveLength(2);
+    for (const world of worlds) world.drawCalls = 0;
+    render(0);
+    for (const { visible, width, x } of worlds) {
+      expect(visible).toBe(true);
+      expect(x + width).toBeLessThan(-LARGEST_SHAKE);
+    }
+
+    for (const world of worlds) world.drawCalls = 1;
+    render(1);
+    expect(worlds.some(({ visible }) => visible)).toBe(false);
+  });
+
   it('lets her fly through a gate whose front pillar opens where a danger passes behind it', () => {
     const { backdrop, objects, render } = createBackdrop();
     /** Pictures of both halves of the gate, from the back to the front. */
