@@ -881,9 +881,9 @@ export const createGeneratedHazardStream = (
 
 /**
  * Advances from authoritative run distance and speed without retroactively moving accepted hazards.
- * Unsafe speed increases retain the current applied speed. An accepted larger horizon pushes only
- * the unscheduled cursor far enough to preserve the new minimum; existing positions and timing
- * snapshots stay immutable, while a smaller horizon keeps extra lead.
+ * Unsafe speed increases retain the current applied speed. An accepted change or a larger horizon
+ * pushes only the unscheduled cursor far enough to preserve the new minimum; existing positions and
+ * timing snapshots stay immutable, while a smaller horizon keeps extra lead.
  * elapsedSeconds describes completed simulation time. A pre-step parameter-resolution pass
  * supplies zero elapsed time and disables scheduling; the post-step pass ages and fills once.
  */
@@ -920,11 +920,10 @@ export const advanceGeneratedHazardStream = (
   const parametersDeferred =
     policy !== null &&
     (speedChange.status === 'deferred' || (pendingPolicyContent && tuningChanged));
-  if (
-    policy !== null &&
+  const parametersApplied =
     !parametersDeferred &&
-    (tuningChanged || speedChange.appliedScrollSpeed !== state.schedulingWindow.scrollSpeed)
-  ) {
+    (tuningChanged || speedChange.appliedScrollSpeed !== state.schedulingWindow.scrollSpeed);
+  if (policy !== null && parametersApplied) {
     policy = Object.freeze({
       ...policy,
       exitEnvelope: rebaseLiveEncounterExitEnvelope(
@@ -958,9 +957,12 @@ export const advanceGeneratedHazardStream = (
     return state;
   }
 
-  const horizonIncreased =
+  // A change may have waited for a late beam while the run passed the place where the next encounter
+  // was due. That encounter starts afresh ahead of the courier, never in view or behind her.
+  const startsAfresh =
+    parametersApplied ||
     schedulingWindow.minimumReactionDistance > state.schedulingWindow.minimumReactionDistance;
-  const adjustedNextPatternStartDistance = horizonIncreased
+  const adjustedNextPatternStartDistance = startsAfresh
     ? Math.max(
         state.nextPatternStartDistance,
         getPatternSchedulingBoundary(runDistance, schedulingWindow),
