@@ -509,11 +509,12 @@ export class Foundation extends Scene {
         this.deathRetryState,
         simulationDeltaSeconds,
       );
-      // For the picture only: a rocket in the air flies on, a lit laser burns out.
+      // For the picture only: a rocket in the air flies on, a lit laser burns out, a zapper blinks on.
       const { flight, motion } = this.runState;
+      const hazards = this.getActiveHazardSpawns();
       this.telegraphedHazardState = stepTelegraphedHazardSimulation(
         this.telegraphedHazardState,
-        this.getActiveHazardSpawns(),
+        hazards,
         simulationDeltaSeconds,
         { positionY: flight.positionY, runDistance: motion.distance },
         undefined,
@@ -523,6 +524,12 @@ export class Foundation extends Scene {
           viewportLeft: 0,
           viewportRight: viewport.width,
         },
+      );
+      this.timedZapperState = stepTimedZapperSimulation(
+        this.timedZapperState,
+        hazards,
+        simulationDeltaSeconds,
+        motion.distance,
       );
 
       const lifecyclePaused = this.services.lifecycle.isPaused();
