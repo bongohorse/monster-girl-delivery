@@ -93,11 +93,6 @@ export class MissileSmoke {
     }
   }
 
-  destroy(): void {
-    for (const { image } of this.puffs) image.destroy();
-    this.puffs.length = 0;
-  }
-
   private emit({ runDistance, y }: Readonly<SmokeSource>, seconds: number): void {
     this.count += 1;
     // From -1 to 1, scattered but the same in every run.

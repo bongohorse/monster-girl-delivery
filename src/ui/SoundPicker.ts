@@ -21,7 +21,6 @@ export const SOUND_ROW_PITCH = 64;
 /** One line of options. Exactly one of them is lit. */
 class ChoiceRow {
   private readonly lit: ReadonlyArray<GameObjects.NineSlice>;
-  private readonly objects: ReadonlyArray<GameObjects.NineSlice | GameObjects.Text>;
   private readonly texts: ReadonlyArray<GameObjects.Text>;
   private readonly unlit: ReadonlyArray<GameObjects.NineSlice>;
   /** One area for the whole row, so a tap between two options never resumes the run. */
@@ -46,8 +45,9 @@ class ChoiceRow {
         .setOrigin(index === 0 ? 0 : 0.5, 0.5)
         .setText(content),
     );
-    this.objects = [...this.unlit, ...this.lit, ...this.texts];
-    for (const object of this.objects) object.setDepth(depth).setVisible(false);
+    for (const object of [...this.unlit, ...this.lit, ...this.texts]) {
+      object.setDepth(depth).setVisible(false);
+    }
     this.zone = scene.add
       .zone(0, 0, LABEL_WIDTH + options.length * CHIP_PITCH, SOUND_ROW_PITCH)
       .setOrigin(0, 0.5)
@@ -94,11 +94,6 @@ class ChoiceRow {
     this.texts.forEach((text, index) => {
       text.setPosition(index === 0 ? left : middle(index - 1), index === 0 ? y : y - 3);
     });
-  }
-
-  destroy(): void {
-    for (const object of this.objects) object.destroy();
-    this.zone.destroy();
   }
 }
 
@@ -150,10 +145,5 @@ export class SoundPicker {
     const left = centerX - (LABEL_WIDTH + SONGS.length * CHIP_PITCH) / 2;
     this.sounds.setPosition(left, y);
     this.songs.setPosition(left, y + SOUND_ROW_PITCH);
-  }
-
-  destroy(): void {
-    this.sounds.destroy();
-    this.songs.destroy();
   }
 }

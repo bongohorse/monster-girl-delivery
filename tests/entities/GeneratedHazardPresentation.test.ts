@@ -108,13 +108,4 @@ describe('GeneratedHazardPresentation', () => {
     sync([drifting], 1_200);
     expect(objects[0]).toMatchObject({ x: 24, y: 229 });
   });
-
-  it('releases everything', () => {
-    const { objects, presentation, sync } = createHazards();
-    sync([spawnAt(spike('first', 0, 110), 800)], 100);
-    presentation.destroy();
-
-    expect(objects.length).toBeGreaterThan(0);
-    expect(objects.every(({ destroyed }) => destroyed)).toBe(true);
-  });
 });

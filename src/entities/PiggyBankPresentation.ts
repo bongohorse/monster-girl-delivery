@@ -93,19 +93,6 @@ export class PiggyBankPresentation {
     this.renderLooseCoins(frame);
   }
 
-  destroy(): void {
-    for (const image of [
-      this.glow,
-      this.bank,
-      ...this.wings,
-      ...this.flyingCoins,
-      ...this.looseCoins,
-    ]) {
-      image.destroy();
-    }
-    this.superPig.destroy();
-  }
-
   private hide(): void {
     this.shown = false;
     this.hideBank();

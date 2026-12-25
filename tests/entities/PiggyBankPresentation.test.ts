@@ -106,8 +106,6 @@ describe('PiggyBankPresentation', () => {
 
     presentation.render(createFrame({ state: undefined }));
     expect(countShown()).toBe(0);
-    presentation.destroy();
-    expect(objects.every(({ destroyed, parent }) => destroyed || parent !== null)).toBe(true);
   });
 
   it('shows a super bank as a 3D body and lets its giant coins stand on the street', () => {

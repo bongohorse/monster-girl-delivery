@@ -61,7 +61,7 @@ const createZappers = (viewWidth = 1_000) => {
   ): void => presentation.render(spawns, motion, 100, timedZappers, offsetY, viewWidth);
   const beams = () =>
     display.objects.filter(({ texture, visible }) => visible && texture.startsWith('zapper-beam-'));
-  return { ...display, beams, presentation, render };
+  return { ...display, beams, render };
 };
 
 const timedState = (
@@ -112,7 +112,7 @@ describe('PrototypeZapperPresentation', () => {
   });
 
   it('reuses its sprites from frame to frame', () => {
-    const { objects, presentation, render } = createZappers();
+    const { objects, render } = createZappers();
     const spawns = [createSpawn('first', 0, 280), createSpawn('second', 90, 520)];
     render(spawns, { distance: 0, simulationSeconds: 0 });
     const created = objects.length;
@@ -121,8 +121,6 @@ describe('PrototypeZapperPresentation', () => {
 
     render([], { distance: 40, simulationSeconds: 0.2 });
     expect(objects.some(({ visible }) => visible)).toBe(false);
-    presentation.destroy();
-    expect(objects.every(({ destroyed }) => destroyed)).toBe(true);
   });
 
   it('derives ON, CHARGE and OFF visuals only from authoritative state', () => {

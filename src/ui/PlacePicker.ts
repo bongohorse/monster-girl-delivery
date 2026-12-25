@@ -85,12 +85,6 @@ export class PlacePicker {
     this.place();
   }
 
-  destroy(): void {
-    this.scene.tweens.killTweensOf([this.container, ...this.pictures, ...this.frames]);
-    this.container.destroy();
-    this.zone.destroy();
-  }
-
   private place(): void {
     if (!this.viewport) return;
     const { height, safeArea, width } = this.viewport;

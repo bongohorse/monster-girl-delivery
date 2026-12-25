@@ -152,12 +152,6 @@ export class DragonMountPresentation {
     this.glow.setVisible(false);
   }
 
-  destroy(): void {
-    for (const image of [this.embers, this.glow, this.head, this.lantern, ...this.links]) {
-      image.destroy();
-    }
-  }
-
   private renderLantern({
     courierX,
     lantern,

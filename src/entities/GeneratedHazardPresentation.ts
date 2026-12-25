@@ -130,12 +130,4 @@ export class GeneratedHazardPresentation {
   getNozzles(): ReadonlyArray<Readonly<ScreenPoint>> {
     return this.nozzles;
   }
-
-  destroy(): void {
-    for (const presentations of [this.lasers, this.missiles, this.spikes]) {
-      for (const presentation of presentations.values()) presentation.destroy();
-    }
-    this.smoke.destroy();
-    this.zapperPresentation.destroy();
-  }
 }

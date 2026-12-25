@@ -1,5 +1,5 @@
 import type { Scene } from 'phaser';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioService } from '../../src/audio/AudioService';
 import { SILENT_SOUNDSCAPE } from '../../src/audio/HazardSoundscape';
 import { Haptics } from '../../src/core/Haptics';
@@ -76,6 +76,7 @@ const createShowcase = (save = new SaveManager(null)) => {
     setSong: vi.fn<AudioService['setSong']>(),
     setSoundSet: vi.fn<AudioService['setSoundSet']>(),
     setThrust: vi.fn(),
+    unlock: vi.fn(),
   };
   const showcase = new RunShowcase(
     {} as Scene,
@@ -92,7 +93,11 @@ const latest = <T>(type: new (...args: never[]) => T): T => {
   return instance as T;
 };
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubGlobal('window', new EventTarget());
+});
+afterEach(() => vi.unstubAllGlobals());
 
 describe('RunShowcase', () => {
   it('uses the saved sounds before it loads any', () => {
@@ -152,8 +157,9 @@ describe('RunShowcase', () => {
       { audio, haptics: new Haptics(), save: new SaveManager(null) },
       { onPauseToggle: () => audio.setPaused(true), onPlaceChoice: vi.fn() },
     );
-    audio.unlock();
+    window.dispatchEvent(new Event('pointerdown'));
     await settle();
+    expect(sources).not.toHaveLength(0);
     sources.length = 0;
     vi.mocked(RunHud).mock.lastCall?.[1].onPauseToggle();
     audio.setPaused(false);

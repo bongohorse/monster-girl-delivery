@@ -423,32 +423,6 @@ export class RunEffects {
     }
   }
 
-  destroy(): void {
-    for (const emitter of [
-      this.bursts,
-      this.confetti,
-      this.debris,
-      this.dust,
-      this.dustBursts,
-      this.exhaust,
-      this.fireballs,
-      this.fireBreath,
-      this.hearts,
-      this.scrapeDust,
-      this.shards,
-      this.smoke,
-      this.splash,
-      this.streaks,
-      this.twinkles,
-    ]) {
-      emitter.destroy();
-    }
-    this.shadow.destroy();
-    const marks = [this.blaze, this.grazeMark, ...this.popups, ...this.rings];
-    this.scene.tweens.killTweensOf(marks);
-    for (const mark of marks) mark.destroy();
-  }
-
   /**
    * Shakes the picture by at most `units` in every direction, whatever the size of the screen. A camera
    * knows one shake at a time: the strongest one shows, and a weaker one goes on if it outlasts it.

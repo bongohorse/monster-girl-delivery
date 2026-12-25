@@ -28,7 +28,7 @@ const createSpawn = (
   });
 
 const visible = (objects: ReturnType<typeof createDisplayScene>['objects']) =>
-  objects.filter((entry) => entry.visible && !entry.destroyed);
+  objects.filter((entry) => entry.visible);
 
 describe('GeneratedCollectiblePresentation', () => {
   it('places every coin at its authoritative position and shows precious ones as gems', () => {
@@ -154,17 +154,5 @@ describe('GeneratedCollectiblePresentation', () => {
     presentation.sync([createSpawn('later', 900)], [], { distance: 300 }, 200, 0, null);
     expect(objects).toHaveLength(1);
     expect(visible(objects)[0]?.x).toBe(800);
-  });
-
-  it('releases its sprites', () => {
-    const { objects, scene } = createDisplayScene();
-    const presentation = new GeneratedCollectiblePresentation(scene);
-    const spawn = createSpawn('safe', 500);
-
-    presentation.sync([spawn], [], { distance: 100 }, 200, 0, null);
-    presentation.destroy();
-
-    expect(objects).toHaveLength(1);
-    expect(objects[0]?.destroyed).toBe(true);
   });
 });

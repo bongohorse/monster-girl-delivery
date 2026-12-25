@@ -14,7 +14,7 @@ const fly = (framesPerSecond: number) => {
     end = smoke.trail(end, { runDistance: 1_200 - seconds * 520, y: 200 }, seconds);
     smoke.render({ distance: 0, simulationSeconds: seconds }, PLAYER_X);
   }
-  const shown = () => objects.filter(({ visible, destroyed }) => visible && !destroyed);
+  const shown = () => objects.filter(({ visible }) => visible);
   return { shown, smoke };
 };
 
