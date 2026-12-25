@@ -64,7 +64,7 @@ public class MainActivity extends BridgeActivity {
                 safeFilename = "mgd-performance-evidence.json";
             }
 
-            // Foundation persists the exact serialized evidence before it creates and clicks the
+            // The page persists the exact serialized evidence before it creates and clicks the
             // browser Blob download. Read that canonical payload instead of trying to fetch the
             // short-lived blob: URL after DownloadListener dispatch; the page revokes that URL on
             // the next task, which races the asynchronous native hand-off on real devices.

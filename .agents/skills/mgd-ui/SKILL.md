@@ -16,7 +16,7 @@ Inspect the affected screen/control, its state source and supported inputs. Read
 | Surface | Existing entry points |
 |---|---|
 | Gameplay/results | [Foundation](../../../src/game/scenes/Foundation.ts), [PrototypeRunResult](../../../src/systems/PrototypeRunResult.ts), [PrototypeDeathRetryFlow](../../../src/systems/PrototypeDeathRetryFlow.ts) |
-| Director Phaser controls | [DirectorPanel](../../../src/devtools/DirectorPanel.ts), [DirectorTuningControls](../../../src/devtools/DirectorTuningControls.ts), [DirectorRunControls](../../../src/devtools/DirectorRunControls.ts) |
+| Director Phaser controls | [DirectorPanel](../../../src/devtools/DirectorPanel.ts), [DirectorTuningControls](../../../src/devtools/DirectorTuningControls.ts) |
 | DOM diagnostics | [DirectorPerformanceHud](../../../src/devtools/DirectorPerformanceHud.ts); inspect browser propagation/focus separately from Phaser hit areas |
 | Layout/input | [ViewportService](../../../src/core/ViewportService.ts), [DirectorResponsiveLayout](../../../src/devtools/DirectorResponsiveLayout.ts), [InputService](../../../src/input/InputService.ts), [LifecycleService](../../../src/core/LifecycleService.ts) |
 

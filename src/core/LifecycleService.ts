@@ -1,7 +1,7 @@
 import type { InputService } from '../input/InputService';
 import type { TimeService } from './TimeService';
 
-export type PauseReason = 'blur' | 'hidden' | 'portrait' | 'suspended' | 'user';
+type PauseReason = 'blur' | 'hidden' | 'portrait' | 'suspended' | 'user';
 
 export type LifecycleListener = (paused: boolean, reason: PauseReason) => void;
 

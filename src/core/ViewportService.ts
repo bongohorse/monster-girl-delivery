@@ -1,11 +1,11 @@
-export interface SafeAreaInsets {
+interface SafeAreaInsets {
   readonly bottom: number;
   readonly left: number;
   readonly right: number;
   readonly top: number;
 }
 
-export type ViewportOrientation = 'landscape' | 'portrait';
+type ViewportOrientation = 'landscape' | 'portrait';
 
 export interface ViewportSnapshot {
   readonly height: number;

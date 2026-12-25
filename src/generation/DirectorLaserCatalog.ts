@@ -48,7 +48,7 @@ const groupVariants: ReadonlyArray<Readonly<DirectorLaserSelection>> = PROTOTYPE
 
 /**
  * Director `L` first walks the five single lanes, then the authored simultaneous/staggered group
- * patterns. `CLR`/restart still resets the shared cycle to LOW through Foundation's existing index.
+ * patterns. `CLR`/restart resets the shared cycle to LOW (DirectorHazards).
  */
 export const DIRECTOR_LASER_VARIANTS: ReadonlyArray<Readonly<DirectorLaserSelection>> =
   Object.freeze([...laneVariants, ...groupVariants]);

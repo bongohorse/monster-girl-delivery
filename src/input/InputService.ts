@@ -1,4 +1,4 @@
-export type PointerSource = 'mouse' | 'touch';
+type PointerSource = 'mouse' | 'touch';
 export type PrimaryActionSource = PointerSource | 'keyboard';
 
 export interface InputSnapshot {

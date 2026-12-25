@@ -13,7 +13,7 @@ const PATTERNS = {
   'super-jackpot': [60, 40, 30, 30, 30, 30, 50],
 } satisfies Record<string, number[]>;
 
-export type HapticCue = keyof typeof PATTERNS;
+type HapticCue = keyof typeof PATTERNS;
 
 /** Lets a phone answer the few moments that should be felt. Devices without a motor ignore it. */
 export class Haptics {
