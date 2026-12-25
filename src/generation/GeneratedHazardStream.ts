@@ -672,16 +672,15 @@ const fillPolicySpawnWindow = (
       throw new TypeError('Accepted live encounter must have a reserved readability decision.');
     }
 
-    if (
-      deriveLiveEncounterExitEnvelope(
-        policyState.exitEnvelope,
-        acceptedEvaluation.pattern,
-        nextPatternStartDistance,
-        schedulingWindow.scrollSpeed,
-        activeReachabilitySource,
-        selection.constraints,
-      ) === null
-    ) {
+    const exitEnvelope = deriveLiveEncounterExitEnvelope(
+      policyState.exitEnvelope,
+      acceptedEvaluation.pattern,
+      nextPatternStartDistance,
+      schedulingWindow.scrollSpeed,
+      activeReachabilitySource,
+      selection.constraints,
+    );
+    if (exitEnvelope === null) {
       context.observeEncounter?.({
         kind: 'trajectory-rejected',
         runDistance,
@@ -730,10 +729,7 @@ const fillPolicySpawnWindow = (
       policyState,
       acceptedEvaluation.pattern,
       acceptedEvaluation.decision,
-      nextPatternStartDistance,
-      schedulingWindow.scrollSpeed,
-      activeReachabilitySource,
-      selection.constraints,
+      exitEnvelope,
       policyConfig,
     );
     nextPatternStartDistance =

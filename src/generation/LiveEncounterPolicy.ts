@@ -371,19 +371,19 @@ export const evaluateLiveEncounterReadability = (
       );
       const candidateLimits = createReadabilityLimits(pacing.intensity);
       const requestedLimits = intersectReadabilityLimits(candidateLimits, occupiedLimits);
+      const decision = reserveEncounterReadabilityBudget(
+        state.readability,
+        { candidate: reservation, requestedLimits },
+        config.readability,
+      );
       return Object.freeze({
-        decision: reserveEncounterReadabilityBudget(
-          state.readability,
-          { candidate: reservation, requestedLimits },
-          config.readability,
-        ),
+        decision,
+        // What fits beside pending content under stricter limits also fits alone.
         intrinsicallyEligible:
+          decision.status === 'reserved' ||
           reserveEncounterReadabilityBudget(
             createEncounterReadabilityBudgetState([], config.readability),
-            {
-              candidate: reservation,
-              requestedLimits: createReadabilityLimits(pacing.intensity),
-            },
+            { candidate: reservation, requestedLimits: candidateLimits },
             config.readability,
           ).status === 'reserved',
         pattern,
@@ -704,25 +704,11 @@ export const recordAcceptedLiveEncounter = (
   state: Readonly<LiveEncounterPolicyState>,
   pattern: Readonly<HazardPattern>,
   readability: Readonly<EncounterReadabilityBudgetDecision>,
-  patternStartDistance: number,
-  scrollSpeed: number,
-  reachability: Readonly<Omit<PatternReachabilityContext, 'availableReactionTimeSeconds'>>,
-  constraints: Readonly<PatternValidationConstraints>,
+  exitEnvelope: Readonly<EncounterExitStateEnvelope>,
   config: Readonly<LiveEncounterPolicyConfig> = PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
 ): Readonly<LiveEncounterPolicyState> => {
   if (readability.status !== 'reserved') {
     throw new TypeError('Only a readability-reserved encounter may enter the live stream.');
-  }
-  const exitEnvelope = deriveLiveEncounterExitEnvelope(
-    state.exitEnvelope,
-    pattern,
-    patternStartDistance,
-    scrollSpeed,
-    reachability,
-    constraints,
-  );
-  if (exitEnvelope === null) {
-    throw new TypeError('Accepted encounter must have a representative exit state.');
   }
 
   return Object.freeze({
