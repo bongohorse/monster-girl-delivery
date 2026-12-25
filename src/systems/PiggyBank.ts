@@ -219,7 +219,6 @@ export const stepPiggyBank = (
   coinReach = PROTOTYPE_COLLECTIBLE_HALF_SIZE,
   runSeed?: number,
 ): Readonly<PiggyBankRunState> => {
-  if (elapsedSeconds === 0) return state;
   const { baseScrollSpeed } = tuning;
   const distance = motion.distance + baseScrollSpeed * elapsedSeconds;
   if (!state.bank) {

@@ -136,7 +136,6 @@ export const stepDragonMount = (
   elapsedSeconds: number,
   tuning: Readonly<RunMotionValues>,
 ): Readonly<DragonMountRunState> => {
-  if (elapsedSeconds === 0) return state;
   if (state.riding) {
     return lethalHazards.length > 0
       ? Object.freeze({
