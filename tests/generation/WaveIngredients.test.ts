@@ -21,6 +21,13 @@ describe('WaveIngredients', () => {
     }
   });
 
+  it('never gives two waves in a row the same theme, also when all ten start over', () => {
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const themes = waves(seed, 40);
+      expect(themes.filter((theme, wave) => theme === themes[wave - 1])).toEqual([]);
+    }
+  });
+
   it('opens every run without lasers and missiles, but not always with the same theme', () => {
     const openings = Array.from({ length: 50 }, (_, seed) => waves(seed + 1, 1)[0] ?? '');
     for (const opening of openings) expect(opening).not.toMatch(/laser|missile/);
