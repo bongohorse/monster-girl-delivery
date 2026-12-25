@@ -4,6 +4,7 @@ import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningC
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import {
   calculateDifficulty,
+  createDifficultyPatternValidationConstraints,
   PROTOTYPE_DIFFICULTY_CONFIG,
   scaleFlightTuningForDifficulty,
 } from '../../src/difficulty/DifficultySystem';
@@ -71,6 +72,7 @@ const WAVE_STEP = 60;
 const TIERS = PROTOTYPE_DIFFICULTY_CONFIG.tiers.map(({ scrollSpeedMultiplier, startDistance }) => {
   const difficulty = calculateDifficulty(startDistance);
   return {
+    difficulty,
     flightTuning: scaleFlightTuningForDifficulty(PROTOTYPE_FLIGHT_TUNING_DEFAULTS, difficulty),
     speed: PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed * scrollSpeedMultiplier,
   };
@@ -295,6 +297,39 @@ describe('Endless delivery waves', () => {
             constraints,
           ) === null,
       );
+      expect(blocked.map(({ id }) => id)).toEqual([]);
+    }
+  });
+
+  // The authored box of a laser is short, but its beam crosses the whole screen, and at which hazard
+  // of the encounter it lights up depends on the speed.
+  it('leaves a way past every hazard while a beam of the same encounter is lit', () => {
+    for (const { difficulty, flightTuning, speed } of TIERS) {
+      const blocked = stretchEncounterCatalog(
+        PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
+        getEncounterStretch(speed),
+      )
+        .filter(
+          ({ entries, profile }) =>
+            profile.difficultyTierRange.minimumTierIndex <= difficulty.tierIndex &&
+            entries.some(({ behavior }) => behavior.kind === 'laser'),
+        )
+        .filter(({ collectiblePaths: _coins, ...pattern }) => {
+          const entries = pattern.entries.map((entry) =>
+            entry.behavior.kind === 'laser'
+              ? { ...entry, hitbox: { ...entry.hitbox, left: 0, right: pattern.runLength } }
+              : entry,
+          );
+          return !validatePattern(
+            { ...pattern, entries },
+            createDifficultyPatternValidationConstraints(difficulty),
+            {
+              ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+              availableReactionTimeSeconds: difficulty.minimumReactionTimeSeconds,
+              flightTuning,
+            },
+          ).valid;
+        });
       expect(blocked.map(({ id }) => id)).toEqual([]);
     }
   });
