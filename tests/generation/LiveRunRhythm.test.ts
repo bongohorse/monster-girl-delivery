@@ -68,6 +68,14 @@ const createWaveContext = (
 
 const WAVE_STEP = 60;
 
+const TIERS = PROTOTYPE_DIFFICULTY_CONFIG.tiers.map(({ scrollSpeedMultiplier, startDistance }) => {
+  const difficulty = calculateDifficulty(startDistance);
+  return {
+    flightTuning: scaleFlightTuningForDifficulty(PROTOTYPE_FLIGHT_TUNING_DEFAULTS, difficulty),
+    speed: PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed * scrollSpeedMultiplier,
+  };
+});
+
 const advanceWave = (
   stream: Readonly<GeneratedHazardStreamState>,
   context: Readonly<GeneratedHazardStreamContext>,
@@ -100,6 +108,21 @@ describe('Endless encounter vocabulary', () => {
         ),
     );
     expect(attackers.length).toBeGreaterThanOrEqual(3);
+  });
+
+  // Regression: the shortest coin picture was the only encounter that fitted into a short leftover
+  // before a calm stretch, so four of ten pictures were the same one.
+  it('offers many coin pictures for the shortest gap that takes one', () => {
+    for (const { speed } of TIERS) {
+      const lengths = stretchEncounterCatalog(
+        ENDLESS_ENCOUNTER_SEGMENTS,
+        getEncounterStretch(speed),
+      )
+        .filter(({ collectiblePaths }) => collectiblePaths?.some(({ rigid }) => rigid))
+        .map(({ runLength }) => runLength);
+      const shortest = Math.min(...lengths);
+      expect(lengths.filter((length) => length === shortest).length).toBeGreaterThanOrEqual(6);
+    }
   });
 });
 
@@ -256,13 +279,7 @@ describe('Endless delivery waves', () => {
   it('knows a way through and out of every encounter at every speed', () => {
     const { flightState, playerExtents } = PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
     const constraints = PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS;
-    for (const tier of PROTOTYPE_DIFFICULTY_CONFIG.tiers) {
-      const difficulty = calculateDifficulty(tier.startDistance);
-      const flightTuning = scaleFlightTuningForDifficulty(
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-        difficulty,
-      );
-      const speed = PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed * tier.scrollSpeedMultiplier;
+    for (const { flightTuning, speed } of TIERS) {
       const start = 0.6 * speed;
       const blocked = stretchEncounterCatalog(
         PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
