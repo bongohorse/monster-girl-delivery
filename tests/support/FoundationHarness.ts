@@ -4,9 +4,10 @@ import { createAppServices } from '../../src/core/AppServices';
 import { ViewportService } from '../../src/core/ViewportService';
 import { Foundation } from '../../src/game/scenes/Foundation';
 import type { LogicalCollectibleSpawnInstance } from '../../src/generation/GeneratedCollectibles';
-import type {
-  GeneratedHazardSpawnInstance,
-  GeneratedHazardStreamState,
+import {
+  type GeneratedHazardSpawnInstance,
+  type GeneratedHazardStreamState,
+  PROTOTYPE_REFERENCE_RUN_SEED,
 } from '../../src/generation/GeneratedHazardStream';
 import { evaluateHazardApproachTiming } from '../../src/generation/HazardApproachTiming';
 import type { HazardPattern } from '../../src/generation/HazardPattern';
@@ -15,6 +16,7 @@ import {
   scheduleNextPattern,
 } from '../../src/generation/PatternSpawnScheduler';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
+import { normalizeSeed } from '../../src/generation/SeededPrng';
 import type { TelegraphedHazardSimulationState } from '../../src/hazards/TelegraphedHazardSimulation';
 import type { PrototypeDeathRetryState } from '../../src/systems/PrototypeDeathRetryFlow';
 import type { PrototypeRunState } from '../../src/systems/PrototypeRunSimulation';
@@ -155,13 +157,20 @@ type Drawing = Record<'render' | 'sync', ReturnType<typeof vi.fn>>;
 /**
  * The real scene after its real `create()`, with Phaser and every drawing replaced by recorders.
  * Players start behind the title, so the harness takes it away unless a test wants it. A published
- * build has no Director tools, but the hidden switch that brings the Director bar.
+ * build has no Director tools, but the hidden switch that brings the Director bar. The first course
+ * is a random one in the game, and always the same one here.
  */
 export const createFoundation = ({
+  courseSeed = normalizeSeed(PROTOTYPE_REFERENCE_RUN_SEED),
   director = false,
   published = false,
   title = false,
-}: Readonly<{ director?: boolean; published?: boolean; title?: boolean }> = {}) => {
+}: Readonly<{
+  courseSeed?: number;
+  director?: boolean;
+  published?: boolean;
+  title?: boolean;
+}> = {}) => {
   // The services come first: with a browser window they would measure frames with the real clock.
   const services = createAppServices();
   const container = new FakeElement(new FakeDocument());
@@ -175,7 +184,10 @@ export const createFoundation = ({
   const write = (name: string, value: unknown): void => {
     Reflect.set(foundation, name, value);
   };
+  const { crypto } = globalThis;
+  vi.stubGlobal('crypto', { getRandomValues: (values: Uint32Array) => values.fill(courseSeed) });
   foundation.create();
+  vi.stubGlobal('crypto', crypto);
   const scene = foundation as unknown as SceneFake;
   // A plain stage of one logical unit per pixel, which makes the numbers in tests easy to follow.
   const viewportService = new ViewportService(400, 800);

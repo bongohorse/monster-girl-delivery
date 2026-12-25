@@ -360,7 +360,7 @@ Gameplay generation uses the dedicated seeded gameplay PRNG rather than `Math.ra
 
 Large randomized test samples are useful evidence but do not mathematically prove every future seed safe.
 
-The current pattern catalog, fairness constraint values, retry limits, stream-window values, and fixed live seed are **PROTOTYPE**. M3 validation evidence is recorded in [`docs/milestones/M3-seeded-run-validation.md`](docs/milestones/M3-seeded-run-validation.md).
+The current pattern catalog, fairness constraint values, retry limits and stream-window values are **PROTOTYPE**. Every run gets a random seed, the first one after opening the game included. M3 validation evidence is recorded in [`docs/milestones/M3-seeded-run-validation.md`](docs/milestones/M3-seeded-run-validation.md).
 
 M4 hazard approach scheduling derives its logical look-ahead distance from minimum reaction seconds × authoritative scroll speed. Existing scheduled hazards remain at immutable logical positions when speed changes. A requested change waits until accepted content has cleared, leaving the current applied speed authoritative, and then moves only the unscheduled cursor far enough to preserve the new minimum. Viewport width is not a gameplay input. The reaction-time value remains **PROTOTYPE**.
 
@@ -746,3 +746,4 @@ Backlog / reference idea
 - Director saw that super piggy bank as a moving preview and approved it as shown: every fifth piggy bank, 14 giant coins on top of the usual ones, worth 25 coins each. The coins stay painted.
 - Director had the browser Workshop removed: its hand-kept catalogue was outdated and of no use to them. A new, simple one may be discussed later.
 - Director asked for all sounds to be made anew with OpenAI's sound generation, with several songs for the run, and for a switch between new and old in the pause menu so they can compare in play. Nothing is dropped until they have chosen.
+- Director wants the first run after opening the game to be a new course as well. Until 0.5.20 it was always the same one, and only later runs were random.

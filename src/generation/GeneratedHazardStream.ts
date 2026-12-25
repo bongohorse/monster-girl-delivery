@@ -37,8 +37,8 @@ import { type LogicalHazardSpawnInstance, scheduleNextPattern } from './PatternS
 import { createRunGenerationState, type RunGenerationState } from './RunGenerationState';
 import type { SeedInput } from './SeededPrng';
 
-/** Initial prototype live seed exposed by development-only Director diagnostics/restart tooling. */
-export const PROTOTYPE_LIVE_RUN_SEED: SeedInput = 'm3-live-run';
+/** The one course that never changes: Director presets and tests compare versions on it. */
+export const PROTOTYPE_REFERENCE_RUN_SEED: SeedInput = 'm3-live-run';
 
 export interface GeneratedHazardSpawnInstance extends LogicalHazardSpawnInstance {
   /** Immutable timing snapshot from when this logical hazard was accepted into the live stream. */
