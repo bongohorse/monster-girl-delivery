@@ -73,6 +73,8 @@ export class RunEffects {
   private nextPopup = 0;
   private nextRing = 0;
   private onWater = false;
+  /** Every shake under way; only the strongest one shows. */
+  private shakes: ReadonlyArray<Readonly<{ endsAt: number; units: number }>> = [];
 
   constructor(private readonly scene: Scene) {
     const emitter = (
@@ -451,15 +453,29 @@ export class RunEffects {
     for (const mark of marks) mark.destroy();
   }
 
-  /** Shakes the picture by at most `units` in every direction, whatever the size of the screen. */
+  /**
+   * Shakes the picture by at most `units` in every direction, whatever the size of the screen. A camera
+   * knows one shake at a time: the strongest one shows, and a weaker one goes on if it outlasts it.
+   */
   private shake(milliseconds: number, units: number): void {
+    this.shakes = [...this.shakes, { endsAt: this.scene.time.now + milliseconds, units }];
+    this.playStrongestShake();
+  }
+
+  private playStrongestShake(): void {
+    const { now } = this.scene.time;
+    this.shakes = this.shakes.filter(({ endsAt }) => endsAt > now);
+    if (this.shakes.length === 0) return;
+    const strongest = this.shakes.reduce((best, next) => (next.units > best.units ? next : best));
     const camera = this.scene.cameras.main;
     const { height, shakeEffect, width, zoom } = camera;
     // Phaser takes shares of the camera, which measures pixels, and applies the zoom on top.
     const intensity = shakeEffect.intensity
       .clone()
-      .set(units / (width * zoom), units / (height * zoom));
-    camera.shake(milliseconds, intensity);
+      .set(strongest.units / (width * zoom), strongest.units / (height * zoom));
+    camera.shake(strongest.endsAt - now, intensity, true, (_camera: unknown, progress: number) => {
+      if (progress === 1) this.playStrongestShake();
+    });
   }
 
   private toggle(emitter: Emitter, active: boolean): void {

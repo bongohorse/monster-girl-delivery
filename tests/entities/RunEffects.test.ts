@@ -1,4 +1,5 @@
-import type { GameObjects } from 'phaser';
+import { createRequire } from 'node:module';
+import type { Cameras, GameObjects } from 'phaser';
 import { describe, expect, it, vi } from 'vitest';
 import { type CourierTrail, RunEffects } from '../../src/entities/RunEffects';
 import { LARGEST_SHAKE } from '../../src/game/Stage';
@@ -29,7 +30,58 @@ const readShakes = (camera: Readonly<{ height: number; width: number; zoom: numb
     };
   });
 
+// Phaser itself needs a browser, its shake does not.
+const PhaserShake: new (camera: unknown) => Cameras.Scene2D.Effects.Shake = createRequire(
+  import.meta.url,
+)('../../node_modules/phaser/src/cameras/2d/effects/Shake.js');
+
+/** Plays effects at their second on the real camera shake and samples how hard it shakes, in units. */
+const watchShakes = (plays: ReadonlyArray<readonly [seconds: number, effect: string]>) => {
+  const { scene } = createDisplayScene();
+  const camera = scene.cameras.main;
+  Object.assign(camera, { emit: () => true });
+  const shake = new PhaserShake(camera);
+  Object.assign(camera, { shake: shake.start.bind(shake), shakeEffect: shake });
+  Object.assign(scene, { time: { now: 5_000 } });
+  const effects = new RunEffects(scene);
+  const strengths = new Map<number, number>();
+  for (let milliseconds = 0; milliseconds < 1_000; milliseconds += 10) {
+    for (const [seconds, effect] of plays) {
+      if (Math.round(seconds * 1_000) === milliseconds) EFFECTS[effect]?.(effects);
+    }
+    strengths.set(milliseconds, shake.isRunning ? shake.intensity.x * camera.width : 0);
+    scene.time.now += 10;
+    shake.update(0, 10);
+  }
+  return (seconds: number) => strengths.get(Math.round(seconds * 1_000)) ?? Number.NaN;
+};
+
 describe('RunEffects', () => {
+  it('shakes for a crash right after a weaker effect', () => {
+    const strength = watchShakes([
+      [0, 'burn'],
+      [0.05, 'death'],
+    ]);
+    expect(strength(0.02)).toBeCloseTo(5);
+    expect(strength(0.06)).toBeCloseTo(10);
+    expect(strength(0.3)).toBeCloseTo(10);
+    expect(strength(0.45)).toBe(0);
+  });
+
+  it('never cuts a stronger shake short and lets the weaker one go on behind it', () => {
+    const strength = watchShakes([
+      [0, 'blast'],
+      [0.05, 'burn'],
+      [0.2, 'death'],
+    ]);
+    for (const seconds of [0.02, 0.06, 0.14, 0.21, 0.24]) {
+      expect(strength(seconds)).toBeCloseTo(11);
+    }
+    expect(strength(0.3)).toBeCloseTo(10);
+    expect(strength(0.48)).toBeCloseTo(10);
+    expect(strength(0.6)).toBe(0);
+  });
+
   it.each([
     ['a sharp phone', { height: 1_030, width: 2_288, zoom: 1_030 / 480 }],
     ['a plain phone', { height: 360, width: 780, zoom: 0.75 }],

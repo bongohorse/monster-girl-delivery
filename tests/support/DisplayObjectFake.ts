@@ -239,6 +239,7 @@ export const createDisplayScene = (
       exists: () => false,
       remove: () => undefined,
     },
+    time: { now: 0 },
     tweens: { add: () => undefined, killTweensOf: () => undefined },
   } as unknown as Scene;
   return {
