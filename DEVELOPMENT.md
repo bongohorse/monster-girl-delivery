@@ -290,7 +290,7 @@ MGD uses GitHub's native **Milestones** feature as the execution/progress layer 
 The responsibilities are deliberately separate:
 
 - **GitHub Milestone** — either one numbered development phase (M0, M1, ...) or one explicitly approved non-numbered cross-cutting/tooling initiative, plus its assigned Issues/PRs and GitHub progress view;
-- **`docs/ROADMAP.md`** — milestone sequence, purpose, proof question, entry/exit gates, version mapping, and milestone-level scope;
+- **`docs/ROADMAP_NEU.md`** — milestone sequence and milestone-level scope from 0.6 on; the earlier `docs/ROADMAP.md` keeps proof questions, entry/exit gates and version mapping;
 - **milestone umbrella Issue** — detailed planning, ordering, dependencies, Director decisions, and acceptance trail;
 - **focused Issue / PR** — one concrete delivery unit;
 - **labels** — classification such as work type, discipline, or priority; labels are not a substitute for native milestone assignment;

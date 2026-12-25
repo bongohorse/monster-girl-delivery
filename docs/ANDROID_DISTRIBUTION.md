@@ -202,4 +202,4 @@ That path requires version-code policy, release signing/Play App Signing, protec
 
 Treat ordinary mobile Chrome/PWA and Capacitor Android WebView as different runtime populations. BEFORE/AFTER comparisons must use the same shell on the same device. Capacitor captures are identifiable because the user agent contains `MGD-Capacitor/1`.
 
-Runtime identification does not prove that browser-style `Blob`/download-link export works inside the Android WebView. Native-safe evidence export and device acceptance are tracked separately in #417.
+The Android app catches the browser-style download of an evidence file and shares the file through its own `EvidenceExport` plugin.

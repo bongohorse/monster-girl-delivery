@@ -123,7 +123,7 @@ Use [`README.md`](README.md) as the canonical map.
 Key sources:
 
 - `../MASTER_SPEC.md` — durable product/game decisions;
-- `ROADMAP.md` — milestone sequencing;
+- `ROADMAP_NEU.md` — milestone sequencing;
 - current GitHub Issue / PR — focused live scope;
 - `../ARCHITECTURE.md` — technical boundaries;
 - `../DEVELOPMENT.md` — commands, validation, CI/PR mechanics, closeout process;

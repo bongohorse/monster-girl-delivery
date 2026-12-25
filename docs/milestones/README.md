@@ -4,14 +4,14 @@
 
 This directory records what each project milestone **actually delivered**.
 
-`MASTER_SPEC.md` remains the product specification. [`../ROADMAP.md`](../ROADMAP.md) owns the approved milestone sequence and forward-looking milestone structure. These milestone reports are historical closeout records: they document the implemented result, evidence, decisions, and deferred work after a milestone exits.
+`MASTER_SPEC.md` remains the product specification. [`../ROADMAP_NEU.md`](../ROADMAP_NEU.md) owns the approved milestone sequence from 0.6 on. These milestone reports are historical closeout records: they document the implemented result, evidence, decisions, and deferred work after a milestone exits.
 
 They are **not** a substitute for the current roadmap, the native GitHub Milestone progress view, or the active milestone umbrella Issue.
 
 ## Relationship to native GitHub Milestones
 
 - A native **GitHub Milestone** represents one numbered development phase and its assigned Issues/PRs.
-- [`../ROADMAP.md`](../ROADMAP.md) owns milestone sequencing, proof questions, entry/exit gates, version mapping, and milestone-level scope.
+- [`../ROADMAP_NEU.md`](../ROADMAP_NEU.md) owns milestone sequencing and scope; the earlier [`../ROADMAP.md`](../ROADMAP.md) keeps proof questions, entry/exit gates and version mapping.
 - The milestone umbrella Issue owns detailed live planning, ordering, dependencies, Game Director decisions, and acceptance while work is active.
 - This directory records what actually shipped and why a completed milestone was allowed to close.
 
@@ -30,13 +30,9 @@ Historical native-milestone backfill is audited **one milestone at a time: M0 ->
 
 ## Current / future milestones
 
-Do not create historical reports in advance. Current and future milestone planning belongs in [`../ROADMAP.md`](../ROADMAP.md) and GitHub Issues.
+Do not create historical reports in advance. Current and future milestone planning belongs in [`../ROADMAP_NEU.md`](../ROADMAP_NEU.md) and GitHub Issues.
 
 A new report is added here only when the milestone has factual implementation and validation evidence to close out.
-
-M5 — Complete Arcade Loop & Skill Layer is complete. Its factual closeout is recorded in [`M5-complete-arcade-loop-skill-layer.md`](M5-complete-arcade-loop-skill-layer.md).
-
-The project is now on version `0.5.0`. Product Gate A and the Art Gate are the next decision work before M6 production implementation is treated as current.
 
 ## Closeout rule for M2+
 

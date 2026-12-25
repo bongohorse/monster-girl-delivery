@@ -4,7 +4,7 @@
 
 MGD can be installed from a supporting Android Chromium browser as a standalone/fullscreen Progressive Web App while continuing to use the same Phaser/Vite web build.
 
-This is the lightweight packaging step before the dedicated Capacitor Android container in #407.
+The app itself is packaged separately; see [Android / Capacitor](ANDROID_CAPACITOR.md).
 
 ## Installability contract
 
