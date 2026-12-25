@@ -95,12 +95,17 @@ export const loadTitleArt = (scene: Scene): void => {
   scene.load.image(ART_LOGO_KEY, art('logo.webp'));
 };
 
+/** The loader skips a picture that is already there, but it would ask for its list of frames again. */
+const loadAtlas = (scene: Scene, key: string, picture: string, frames: string): void => {
+  if (!scene.textures.exists(key)) scene.load.atlas(key, picture, frames);
+};
+
 export const loadGameArt = (scene: Scene): void => {
-  scene.load.atlas(ART_ATLAS_KEY, art('sprites.webp'), art('sprites.json'));
+  loadAtlas(scene, ART_ATLAS_KEY, art('sprites.webp'), art('sprites.json'));
   for (const district of DISTRICTS) {
     const file = (name: string): string => art(`${district}/${name}`);
     const { ground, layers } = DISTRICT_LOOKS[district];
-    scene.load.atlas(districtAtlasKey(district), file('scenery.webp'), file('scenery.json'));
+    loadAtlas(scene, districtAtlasKey(district), file('scenery.webp'), file('scenery.json'));
     for (const layer of layers) {
       scene.load.image(districtLayerKey(district, layer), file(`${layer}.webp`));
     }

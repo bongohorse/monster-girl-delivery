@@ -7,6 +7,7 @@ import {
   readSafeAreaInsets,
   ViewportService,
   type ViewportSnapshot,
+  watchSafeAreaInsets,
 } from '../../core/ViewportService';
 import { DiagnosticsAccess } from '../../devtools/DiagnosticsAccess';
 import { DiagnosticsGestureOverlay } from '../../devtools/DiagnosticsGestureOverlay';
@@ -268,6 +269,7 @@ export class Foundation extends Scene {
   private diagnosticsTouchRetryPending = false;
   private productionDiagnosticsEnabled = false;
   private viewportService?: ViewportService;
+  private stopWatchingSafeArea?: () => void;
   private directorDebugOverlay?: DirectorDebugOverlay;
   private directorPanel?: DirectorPanel;
   private directorPerformanceHud?: DirectorPerformanceHud;
@@ -450,9 +452,10 @@ export class Foundation extends Scene {
     this.syncDiagnosticsBadge();
 
     this.scale.on(Scale.Events.RESIZE, this.handleResize);
-    if (typeof window !== 'undefined') {
-      window.addEventListener('orientationchange', this.handleOrientationChange);
-    }
+    this.stopWatchingSafeArea = watchSafeAreaInsets(
+      document.getElementById('safe-area-probe'),
+      this.handleSafeAreaChange,
+    );
     this.events.once(Scenes.Events.SHUTDOWN, this.handleShutdown);
     this.layout(viewport);
   }
@@ -825,7 +828,7 @@ export class Foundation extends Scene {
     this.refreshViewport(gameSize.width, gameSize.height);
   };
 
-  private readonly handleOrientationChange = (): void => {
+  private readonly handleSafeAreaChange = (): void => {
     // A 180° landscape rotation can move a display cutout from left to right without changing
     // viewport dimensions. Re-read CSS safe-area env() values even when Phaser has no resize.
     this.refreshViewport(this.scale.width, this.scale.height);
@@ -946,6 +949,8 @@ export class Foundation extends Scene {
       return;
     }
 
+    // The system took the touch away, for example for an edge swipe. That is no wish to fly again.
+    if (pointer.wasCanceled) this.diagnosticsTouchRetryPending = false;
     this.diagnosticsAccess?.pointerUp(pointer.id);
     this.renderDiagnosticsGesture();
   };
@@ -2299,8 +2304,9 @@ export class Foundation extends Scene {
         return;
       }
     }
-    // Every further interruption ends a count that is already running.
+    // Every further interruption ends a count that is already running and a retry that is pending.
     this.resumeBeats = null;
+    if (paused) this.diagnosticsTouchRetryPending = false;
     this.services.audio.setPaused(paused);
     if (paused && running && !this.assistedRun) {
       this.showcase?.saveRecord(this.runState.motion.distance);
@@ -2315,9 +2321,8 @@ export class Foundation extends Scene {
 
     this.shutdownHandled = true;
     this.scale.off(Scale.Events.RESIZE, this.handleResize);
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('orientationchange', this.handleOrientationChange);
-    }
+    this.stopWatchingSafeArea?.();
+    this.stopWatchingSafeArea = undefined;
     this.destroyDirectorTools();
     this.destroyProductionDiagnosticsInput();
     this.destroyDiagnosticsGestureOverlay();

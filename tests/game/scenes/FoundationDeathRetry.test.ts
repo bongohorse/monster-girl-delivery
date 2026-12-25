@@ -373,6 +373,40 @@ describe('Foundation M5 death-to-retry flow', () => {
     expect(getRunState(foundation).phase).toBe('running');
   });
 
+  it('keeps the result when the system takes the touch away or the app is left', () => {
+    const { foundation, services } = createHarness();
+    forceLethalCollision(foundation);
+    for (let frame = 0; frame < FRAMES_UNTIL_RETRY; frame += 1) foundation.update(0, 50);
+    Reflect.set(foundation, 'diagnosticsAccess', new DiagnosticsAccess(null));
+    services.lifecycle.setListener(Reflect.get(foundation, 'handleLifecycleChange'));
+    const pointerUp = Reflect.get(foundation, 'handleDiagnosticsPointerUp') as (
+      pointer: unknown,
+    ) => void;
+    const touch = () => {
+      services.input.pressPointer(1, 'touch');
+      foundation.update(0, 16);
+    };
+
+    touch();
+    services.input.cancelPointer(1);
+    pointerUp({ button: 0, id: 1, wasCanceled: true, wasTouch: true });
+    foundation.update(0, 16);
+    expect(getRunState(foundation).phase).toBe('dead');
+
+    touch();
+    services.lifecycle.pause('hidden');
+    foundation.update(0, 16);
+    services.lifecycle.resume('hidden');
+    foundation.update(0, 16);
+    expect(getRunState(foundation).phase).toBe('dead');
+
+    touch();
+    services.input.releasePointer(1);
+    pointerUp({ button: 0, id: 1, wasCanceled: false, wasTouch: true });
+    foundation.update(0, 16);
+    expect(getRunState(foundation).phase).toBe('running');
+  });
+
   it('freezes authoritative run truth through aftermath and accepts exactly one fresh post-ready retry action', () => {
     const {
       foundation,

@@ -1,4 +1,4 @@
-import type { GameObjects, Scene, Types } from 'phaser';
+import type { GameObjects, Scene, Textures, Types } from 'phaser';
 import { defaultOutline, GAME_FONT_FAMILY, shadowDrop, UI_COLORS } from './GameTextStyle';
 
 /** Everything `formatCount` and `formatMeters` can produce. */
@@ -10,22 +10,24 @@ type Layer = 'fill' | 'outline';
 /** The engine reads `xAdvance`, but its type definition leaves it out. */
 type Glyph = Types.GameObjects.BitmapText.BitmapFontCharacterData & { xAdvance: number };
 
-const fontKey = (size: number, resolution: number, layer: Layer): string =>
-  `counter-${size}-${resolution}-${layer}`;
+const fontKey = (size: number, layer: Layer): string => `counter-${size}-${layer}`;
 
 /**
  * Draws the digits once into a texture and registers both layers as bitmap fonts. The outline is its
- * own layer because the contour of one digit would otherwise cover the digit before it.
+ * own layer because the contour of one digit would otherwise cover the digit before it. Counters of
+ * one size share the texture and a new resolution redraws it, so resizing a window piles up nothing.
  */
 const ensureFonts = (scene: Scene, size: number, resolution: number): void => {
-  const texture = fontKey(size, resolution, 'fill');
-  if (scene.textures.exists(texture)) return;
+  const texture = fontKey(size, 'fill');
+  if (scene.cache.bitmapFont.get(texture)?.data.size === size * resolution) return;
   const font = `${size * resolution}px ${GAME_FONT_FAMILY}`;
   const outline = defaultOutline(size) * resolution;
   const drop = shadowDrop(size) * resolution;
   const pad = Math.ceil(outline / 2 + drop) + 2;
 
-  const canvas = scene.textures.createCanvas(texture, 1, 1);
+  const canvas = scene.textures.exists(texture)
+    ? (scene.textures.get(texture) as Textures.CanvasTexture)
+    : scene.textures.createCanvas(texture, 1, 1);
   if (!canvas) return;
   const context = canvas.getContext();
   context.font = font;
@@ -41,7 +43,8 @@ const ensureFonts = (scene: Scene, size: number, resolution: number): void => {
   const sheetHeight = cellHeight * 2;
   canvas.setSize(sheetWidth, sheetHeight);
 
-  // Resizing a canvas resets its state.
+  // Resizing a canvas resets its state, but the same size again would keep the old digits.
+  context.clearRect(0, 0, sheetWidth, sheetHeight);
   context.font = font;
   context.textBaseline = 'alphabetic';
   context.lineCap = 'round';
@@ -84,7 +87,7 @@ const ensureFonts = (scene: Scene, size: number, resolution: number): void => {
       };
       x += width;
     }
-    const key = fontKey(size, resolution, layer);
+    const key = fontKey(size, layer);
     scene.cache.bitmapFont.add(key, {
       data: { chars, font: key, lineHeight, retroFont: false, size: size * resolution },
       frame: null,
@@ -110,7 +113,7 @@ export class CounterText {
   ) {
     ensureFonts(scene, size, 1);
     const layer = (name: Layer) =>
-      scene.add.bitmapText(0, 0, fontKey(size, 1, name), '', size).setDepth(depth);
+      scene.add.bitmapText(0, 0, fontKey(size, name), '', size).setDepth(depth);
     this.outline = layer('outline');
     this.fill = layer('fill').setTint(tint);
   }
@@ -134,10 +137,11 @@ export class CounterText {
     return this;
   }
 
+  /** Every counter of one size has to follow, because they share their digits. */
   setResolution(resolution: number): this {
     ensureFonts(this.scene, this.size, resolution);
-    this.outline.setFont(fontKey(this.size, resolution, 'outline'), this.size);
-    this.fill.setFont(fontKey(this.size, resolution, 'fill'), this.size);
+    this.outline.setFont(fontKey(this.size, 'outline'), this.size);
+    this.fill.setFont(fontKey(this.size, 'fill'), this.size);
     return this;
   }
 
