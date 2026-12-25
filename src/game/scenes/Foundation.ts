@@ -82,6 +82,7 @@ import { isDragonBreathingFire, resolveFlightControl } from '../../systems/Drago
 import {
   DRAGON_LANTERN_HALF_SIZE,
   type DragonMountRunState,
+  EMPTY_DRAGON_MOUNT_RUN_STATE,
   getDragonLantern,
   isShieldedByDragon,
   splitMotionAtLantern,
@@ -108,13 +109,12 @@ import { type RunMotionState, stepRunMotion } from '../../systems/RunMotionSimul
 import { stepVerticalFlight } from '../../systems/VerticalFlightSimulation';
 import {
   getPrototypePlayerX,
-  getPrototypeVerticalProjection,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
   projectLogicalYToScreen,
 } from '../PrototypeFlightLayout';
 import { getLogicalViewportFromBacking } from '../RenderResolution';
 import { RunShowcase } from '../RunShowcase';
-import { getStreetTop } from '../Stage';
+import { getCorridorTop, getStreetTop } from '../Stage';
 import { StartPlace } from '../StartPlace';
 
 /** 1,000 m in logical run units. */
@@ -147,7 +147,7 @@ interface RunView {
   readonly courier: Readonly<ScreenPoint>;
   readonly hazards: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>;
   readonly motion: Readonly<RunMotionState>;
-  readonly projection: ReturnType<typeof getPrototypeVerticalProjection>;
+  readonly projection: number;
   readonly simulationSeconds: number;
   readonly tumble: Readonly<TumblePose> | null;
   readonly viewport: Readonly<ViewportSnapshot>;
@@ -496,7 +496,7 @@ export class Foundation extends Scene {
     );
     const { delivery } = this.runState;
     if (
-      delivery?.routeId === this.deliveryRoute.id &&
+      delivery.routeId === this.deliveryRoute.id &&
       (delivery.phase === 'delivered' || delivery.phase === 'missed')
     ) {
       this.deliveryRouteIndex += 1;
@@ -514,7 +514,7 @@ export class Foundation extends Scene {
 
   /** The dragon clears the screen when it comes and when it goes; its fire burns what it touches. */
   private applyDragon(
-    previousMount: Readonly<DragonMountRunState> | undefined,
+    previousMount: Readonly<DragonMountRunState>,
     collisionHazards: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>,
     burntHazards: ReadonlyArray<Readonly<LogicalHazard>>,
     plannedStream: Readonly<GeneratedHazardStreamState>,
@@ -717,7 +717,7 @@ export class Foundation extends Scene {
     this.lightStreet(view, fire);
     this.directorTools?.drawWireframes({
       collectibles: this.collectibleSpawns,
-      consumedCollectibleIds: this.runState.collectibles?.consumedCollectibleIds ?? [],
+      consumedCollectibleIds: this.runState.collectibles.consumedCollectibleIds,
       delivery: this.runState.delivery,
       deliveryRoute: this.deliveryRoute,
       flight: this.runState.flight,
@@ -732,10 +732,9 @@ export class Foundation extends Scene {
 
   private createView(viewport: Readonly<ViewportSnapshot>): Readonly<RunView> {
     const { flight, motion } = this.runState;
-    const projection = getPrototypeVerticalProjection(viewport);
+    const projection = getCorridorTop(viewport.height);
     const tumble = this.crashPlan ? resolveTumble(this.crashPlan, this.aftermathSeconds) : null;
-    const simulationSeconds =
-      (motion.simulationSeconds ?? 0) + (tumble ? this.aftermathSeconds : 0);
+    const simulationSeconds = motion.simulationSeconds + (tumble ? this.aftermathSeconds : 0);
     return {
       // Collision and pickups keep using the raw flight position.
       courier: {
@@ -795,14 +794,14 @@ export class Foundation extends Scene {
       this.timedZapperState,
     );
     this.generatedCollectiblePresentation.sync(
-      mergePiggyBankCoins(this.collectibleSpawns, piggyBank?.coins ?? []),
-      collectibles?.consumedCollectibleIds ?? [],
+      mergePiggyBankCoins(this.collectibleSpawns, piggyBank.coins),
+      collectibles.consumedCollectibleIds,
       motion,
       courier.x,
       projection,
       // A hit stops the run, and coins on their way must not hang in the air meanwhile.
-      tumble ? null : { riding: mount?.riding ?? false, screenY: courier.y },
-      piggyBank?.bank ? (spawn) => isBankCoinDrawn(spawn, piggyBank, motion.distance) : undefined,
+      tumble ? null : { riding: mount.riding, screenY: courier.y },
+      piggyBank.bank ? (spawn) => isBankCoinDrawn(spawn, piggyBank, motion.distance) : undefined,
     );
     this.piggyBankPresentation.render({
       courierX: courier.x,
@@ -834,7 +833,7 @@ export class Foundation extends Scene {
       return false;
     }
     return this.crashPresentation.render({
-      carrying: this.runState.delivery?.phase === 'carrying',
+      carrying: this.runState.delivery.phase === 'carrying',
       courierX: courier.x,
       courierY: courier.y,
       seconds: this.aftermathSeconds,
@@ -845,15 +844,15 @@ export class Foundation extends Scene {
   private renderDragonMount(view: Readonly<RunView>): void {
     const { courier, motion, projection, simulationSeconds, viewport } = view;
     const { mount, phase } = this.runState;
-    const riding = phase === 'running' && (mount?.riding ?? false);
+    const riding = phase === 'running' && mount.riding;
     const lantern = getDragonLantern(
       motion.distance,
       PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
       courier.x + DRAGON_LANTERN_HALF_SIZE * 2,
     );
-    const lit = !this.awaitingStart && !riding && lantern.index > (mount?.takenLanternIndex ?? -1);
+    const lit = !this.awaitingStart && !riding && lantern.index > mount.takenLanternIndex;
     this.dragonMountPresentation.render({
-      breathReady: simulationSeconds >= (mount?.breathReadyAtSeconds ?? 0),
+      breathReady: simulationSeconds >= mount.breathReadyAtSeconds,
       courierX: courier.x,
       courierY: courier.y,
       elapsedSeconds: this.scenerySeconds - this.renderedScenerySeconds,
@@ -951,11 +950,11 @@ export class Foundation extends Scene {
     const { positionY, velocityY } = this.runState.flight;
     this.playerPresentation.animate({
       bounds: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
-      carrying: this.runState.delivery?.phase === 'carrying',
-      deliveries: this.runState.delivery?.completedCount ?? 0,
+      carrying: this.runState.delivery.phase === 'carrying',
+      deliveries: this.runState.delivery.completedCount,
       elapsedSeconds,
       positionY,
-      riding: this.runState.mount?.riding ?? false,
+      riding: this.runState.mount.riding,
       scrollSpeed: this.awaitingStart
         ? TITLE_DRIFT_SPEED
         : this.hazardStream.schedulingWindow.scrollSpeed,
@@ -966,7 +965,7 @@ export class Foundation extends Scene {
 
   /** On the dragon the finger steers the dragon, so the pack stays cold. */
   private isJetBurning(): boolean {
-    return this.services.input.isThrustHeld() && !this.runState.mount?.riding;
+    return this.services.input.isThrustHeld() && !this.runState.mount.riding;
   }
 
   /** Missiles start at the edge of the screen, so they need to know where that is in the run. */
@@ -981,9 +980,9 @@ export class Foundation extends Scene {
   private getHazardStage(motion: Readonly<RunMotionState>, viewport: Readonly<ViewportSnapshot>) {
     return {
       courierX: getPrototypePlayerX(viewport),
-      projection: getPrototypeVerticalProjection(viewport),
+      projection: getCorridorTop(viewport.height),
       runDistance: motion.distance,
-      simulationSeconds: motion.simulationSeconds ?? 0,
+      simulationSeconds: motion.simulationSeconds,
       width: viewport.width,
     };
   }
@@ -1114,7 +1113,7 @@ export class Foundation extends Scene {
   private readonly directedRun: DirectedRun = {
     clearHazards: () => this.clearHazards(),
     readRuntime: () => {
-      const consumedIds = this.runState.collectibles?.consumedCollectibleIds ?? [];
+      const consumedIds = this.runState.collectibles.consumedCollectibleIds;
       const hazards = this.generatedHazardPresentation;
       return {
         activeCollectibleCount: this.collectibleSpawns.filter(
@@ -1192,8 +1191,7 @@ export class Foundation extends Scene {
   private endRunByHand(): void {
     if (!this.isRunOn()) return;
     // Without the dragon, which would absorb the forced hit.
-    const { mount: _mount, ...unprotectedRun } = this.runState;
-    this.runState = endPrototypeRun(unprotectedRun);
+    this.runState = endPrototypeRun({ ...this.runState, mount: EMPTY_DRAGON_MOUNT_RUN_STATE });
     const viewport = this.viewportService.getSnapshot();
     this.enterRunFailState(viewport);
     this.renderRun(viewport);

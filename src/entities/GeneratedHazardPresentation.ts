@@ -87,7 +87,7 @@ export class GeneratedHazardPresentation {
         ? this.smoke.trail(
             missile.smokeEnd,
             { runDistance: runState.distance + nozzle.x - playerScreenX, y: nozzle.y },
-            runState.simulationSeconds ?? 0,
+            runState.simulationSeconds,
           )
         : null;
     }

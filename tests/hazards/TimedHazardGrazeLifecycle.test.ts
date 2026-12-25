@@ -12,6 +12,7 @@ import {
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
 import { type PrototypeRunState, stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
+import { createRunState } from '../support/AirborneRunState';
 import { PROTOTYPE_LASER_PATTERN } from '../support/HazardPatternSamples';
 
 const createSpawn = (pattern: Readonly<HazardPattern>) => {
@@ -57,29 +58,21 @@ const evaluateExpiryStep = (elapsedSeconds: number) => {
   expect(collisionHazards[0]?.collisionInterval?.endSeconds).toBeCloseTo(0.7, 12);
 
   const positionY = spawn.hitbox.bottom + 28;
-  const result = stepPrototypeRun(
-    {
-      phase: 'running',
-      motion: { distance },
-      flight: { positionY, velocityY: 0 },
+  const result = stepPrototypeRun(createRunState(distance, positionY), elapsedSeconds, {
+    flightBounds: { ceilingY: -10_000, floorY: 10_000 },
+    flightTuning: {
+      gravity: 0,
+      thrust: 0,
+      maxFallVelocity: 1_000,
+      maxRiseVelocity: 1_000,
     },
-    elapsedSeconds,
-    {
-      flightBounds: { ceilingY: -10_000, floorY: 10_000 },
-      flightTuning: {
-        gravity: 0,
-        thrust: 0,
-        maxFallVelocity: 1_000,
-        maxRiseVelocity: 1_000,
-      },
-      hazards: collisionHazards,
-      runMotionTuning: { baseScrollSpeed: 0 },
-      thrustHeld: false,
-    },
-  );
+    hazards: collisionHazards,
+    runMotionTuning: { baseScrollSpeed: 0 },
+    thrustHeld: false,
+  });
 
   expect(result.enteredDead).toBe(false);
-  return result.state.graze?.count ?? 0;
+  return result.state.graze.count;
 };
 
 describe('timed hazard Graze lifecycle boundary', () => {
@@ -98,11 +91,7 @@ describe('timed hazard Graze lifecycle boundary', () => {
       lifecycle = stepTelegraphedHazardSimulation(lifecycle, [spawn], 0.8, target);
       const getHazards = () =>
         getCollisionHazardsForTelegraphedSimulation(lifecycle, [spawn], contextAt(distance, 0));
-      let state: PrototypeRunState = {
-        phase: 'running',
-        motion: { distance },
-        flight: { positionY: spawn.hitbox.top - 29, velocityY: 0 },
-      };
+      let state: PrototypeRunState = createRunState(distance, spawn.hitbox.top - 29);
       const advance = (elapsedSeconds: number) => {
         lifecycle = stepTelegraphedHazardSimulation(lifecycle, [spawn], elapsedSeconds, target);
         state = stepPrototypeRun(state, elapsedSeconds, {
@@ -115,22 +104,22 @@ describe('timed hazard Graze lifecycle boundary', () => {
       };
 
       advance(flightSeconds);
-      expect(state.graze?.count).toBe(countBeforeExpiry);
-      expect(state.graze?.pendingOccurrenceIds).toHaveLength(1 - countBeforeExpiry);
+      expect(state.graze.count).toBe(countBeforeExpiry);
+      expect(state.graze.pendingOccurrenceIds).toHaveLength(1 - countBeforeExpiry);
       const beforePause = state.graze;
       advance(0);
       expect(getHazards()).toHaveLength(0);
       expect(state.graze).toBe(beforePause);
       advance(0.02);
-      expect(state.graze?.count).toBe(countBeforeExpiry);
+      expect(state.graze.count).toBe(countBeforeExpiry);
       advance(3.2 - flightSeconds);
       expect(getTelegraphedHazardLifecycle(lifecycle, spawn)?.phase).toBe('expired');
       expect(state.phase).toBe('running');
-      expect(state.graze?.count).toBe(1);
+      expect(state.graze.count).toBe(1);
       advance(0.01);
-      expect(state.graze?.consumedOccurrenceIds).toHaveLength(0);
-      expect(state.graze?.pendingOccurrenceIds).toHaveLength(0);
-      expect(state.graze?.count).toBe(1);
+      expect(state.graze.consumedOccurrenceIds).toHaveLength(0);
+      expect(state.graze.pendingOccurrenceIds).toHaveLength(0);
+      expect(state.graze.count).toBe(1);
     },
   );
 
@@ -143,11 +132,7 @@ describe('timed hazard Graze lifecycle boundary', () => {
     const target = { positionY: 195, runDistance: distance };
     let lifecycle = createTelegraphedHazardSimulationState();
     lifecycle = stepTelegraphedHazardSimulation(lifecycle, [spawn], 2.5, target);
-    let state: PrototypeRunState = {
-      phase: 'running',
-      motion: { distance },
-      flight: { positionY: spawn.hitbox.top - 29, velocityY: 300 },
-    };
+    let state: PrototypeRunState = createRunState(distance, spawn.hitbox.top - 29, 300);
 
     for (let index = 0; index < 10 && state.phase === 'running'; index += 1) {
       const elapsedSeconds = steps[index % steps.length];

@@ -3,7 +3,11 @@ import { PROTOTYPE_DELIVERY_TUNING } from '../../src/config/DeliveryTuning';
 import { FirstDeliveryPresentation } from '../../src/entities/FirstDeliveryPresentation';
 import { residentFrame } from '../../src/entities/GameArt';
 import { createFirstDeliveryRoute } from '../../src/generation/FirstDeliveryRoute';
-import type { ParcelDeliveryRoute, ParcelDeliveryRunState } from '../../src/systems/ParcelDelivery';
+import {
+  createParcelDeliveryRunState,
+  type ParcelDeliveryRoute,
+  type ParcelDeliveryRunState,
+} from '../../src/systems/ParcelDelivery';
 import { createDisplayScene } from '../support/DisplayObjectFake';
 
 const route: Readonly<ParcelDeliveryRoute> = createFirstDeliveryRoute({
@@ -36,7 +40,7 @@ const createPresentation = () => {
   const presentation = new FirstDeliveryPresentation(display.scene);
   const render = (
     activeRoute: Readonly<ParcelDeliveryRoute>,
-    delivery: Readonly<ParcelDeliveryRunState> | undefined,
+    delivery: Readonly<ParcelDeliveryRunState>,
     runDistance: number,
   ) => presentation.render(activeRoute, delivery, runDistance, PLAYER_X, WIDTH, 0);
   return { ...display, presentation, render };
@@ -57,7 +61,7 @@ describe('delivery presentation', () => {
 
   it('shows the waiting parcel at its contact point and removes it once aboard', () => {
     const { render, shown } = createPresentation();
-    render(route, undefined, PICKUP - 200);
+    render(route, createParcelDeliveryRunState(), PICKUP - 200);
     const parcel = shown('parcel')[0];
     expect(parcel?.x).toBeCloseTo(PLAYER_X + 200);
     expect(Math.abs((parcel?.y ?? 0) - route.pickup.y)).toBeLessThanOrEqual(4);
@@ -119,7 +123,7 @@ describe('delivery presentation', () => {
     const { render, shown } = createPresentation();
     render(route, carrying, DROP - 20);
     render(nextRoute, { ...carrying, phase: 'delivered', completedCount: 1 }, DROP + 10);
-    render(route, undefined, 0);
+    render(route, createParcelDeliveryRunState(), 0);
     expect(shown(residentFrame(0, 'wave'))).toHaveLength(0);
     render(route, carrying, DROP - 300);
     expect(shown(residentFrame(0, 'wave'))).toHaveLength(1);

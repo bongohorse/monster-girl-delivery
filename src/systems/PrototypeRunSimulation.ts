@@ -49,14 +49,15 @@ import {
 export type PrototypeRunPhase = 'running' | 'dead';
 
 export interface PrototypeRunState {
-  collectibles?: Readonly<PrototypeCollectibleRunState>;
-  delivery?: Readonly<ParcelDeliveryRunState>;
+  collectibles: Readonly<PrototypeCollectibleRunState>;
+  delivery: Readonly<ParcelDeliveryRunState>;
   flight: VerticalFlightState;
   motion: RunMotionState;
-  mount?: Readonly<DragonMountRunState>;
+  mount: Readonly<DragonMountRunState>;
   phase: PrototypeRunPhase;
-  piggyBank?: Readonly<PiggyBankRunState>;
-  graze?: Readonly<PrototypeGrazeRunState>;
+  piggyBank: Readonly<PiggyBankRunState>;
+  graze: Readonly<PrototypeGrazeRunState>;
+  /** Only a run that has ended has a result. */
   finalResult?: Readonly<PrototypeRunResultSnapshot>;
 }
 
@@ -110,6 +111,11 @@ export const createPrototypeRunState = (
     phase: 'running',
     motion: { distance: 0, simulationSeconds: 0 },
     flight: startingFlight,
+    collectibles: EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
+    delivery: createParcelDeliveryRunState(),
+    graze: EMPTY_PROTOTYPE_GRAZE_RUN_STATE,
+    mount: EMPTY_DRAGON_MOUNT_RUN_STATE,
+    piggyBank: EMPTY_PIGGY_BANK_RUN_STATE,
   };
 };
 
@@ -133,11 +139,9 @@ export const endPrototypeRun = (state: Readonly<PrototypeRunState>): DeadPrototy
     ...state,
     phase: 'dead',
     finalResult: createPrototypeRunResultSnapshot(motion.distance, {
-      collectedCount: collectibles?.collectedCount ?? 0,
-      collectedValue: collectibles?.collectedValue ?? 0,
-      deliveryCount: delivery?.completedCount ?? 0,
-      earnedReward: collectibles?.collectedValue ?? 0,
-      grazeCount: graze?.count ?? 0,
+      deliveryCount: delivery.completedCount,
+      earnedReward: collectibles.collectedValue,
+      grazeCount: graze.count,
     }),
   };
 };
@@ -159,7 +163,7 @@ export const stepPrototypeRun = (
     return { burntHazards: [], state, enteredDead: false };
   }
 
-  const simulationSeconds = state.motion.simulationSeconds ?? 0;
+  const { simulationSeconds } = state.motion;
   const motion = stepRunMotion(state.motion, elapsedSeconds, context.runMotionTuning);
   const control = resolveFlightControl(state.mount, context.thrustHeld, context.flightTuning);
   const flightTrajectory = createVerticalFlightTrajectory(
@@ -169,8 +173,8 @@ export const stepPrototypeRun = (
     control.flightTuning,
     context.flightBounds,
   );
-  const { lethalHazards, state: grazeState } = evaluatePrototypeGrazeStep(
-    state.graze ?? EMPTY_PROTOTYPE_GRAZE_RUN_STATE,
+  const { lethalHazards, state: graze } = evaluatePrototypeGrazeStep(
+    state.graze,
     state.motion,
     flightTrajectory,
     elapsedSeconds,
@@ -179,19 +183,12 @@ export const stepPrototypeRun = (
     context.zapperCollisionWorkCounters,
     context.broadphaseWorkCounters,
   );
-  // Any change counts, also a mere hit: a courier who survives it must not graze that hazard later.
-  const graze =
-    state.graze || grazeState !== EMPTY_PROTOTYPE_GRAZE_RUN_STATE ? grazeState : undefined;
   const shielded = isShieldedByDragon(state.mount, simulationSeconds);
   const fatal = lethalHazards.length > 0 && !shielded;
-  const coinReach = state.mount?.riding
+  const coinReach = state.mount.riding
     ? PROTOTYPE_DRAGON_MOUNT_TUNING.coinReach
     : context.coinReach;
-  const breathing = stepDragonBreath(
-    state.mount ?? EMPTY_DRAGON_MOUNT_RUN_STATE,
-    context.thrustHeld,
-    simulationSeconds,
-  );
+  const breathing = stepDragonBreath(state.mount, context.thrustHeld, simulationSeconds);
   const mount = context.mountsEnabled
     ? stepDragonMount(
         breathing,
@@ -205,7 +202,7 @@ export const stepPrototypeRun = (
     : state.mount;
   const piggyBank = context.piggyBanksEnabled
     ? stepPiggyBank(
-        state.piggyBank ?? EMPTY_PIGGY_BANK_RUN_STATE,
+        state.piggyBank,
         state.motion,
         flightTrajectory,
         context.flightBounds,
@@ -216,32 +213,30 @@ export const stepPrototypeRun = (
       )
     : state.piggyBank;
   const threadResult = evaluatePrototypeCollectibleStep(
-    state.collectibles ?? EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
+    state.collectibles,
     state.motion,
     flightTrajectory,
     elapsedSeconds,
     context.runMotionTuning,
-    mergePiggyBankCoins(context.collectibles ?? [], state.piggyBank?.coins ?? []),
+    mergePiggyBankCoins(context.collectibles ?? [], state.piggyBank.coins),
     shielded ? [] : lethalHazards,
     context.zapperCollisionWorkCounters,
     context.broadphaseWorkCounters,
     coinReach,
   );
-  const collectibleState = fatal
+  const collectibles = fatal
     ? threadResult
-    : addLooseCoins(threadResult, countCollectedCoins(state.piggyBank?.burst, piggyBank?.burst));
-  const collectibles =
-    state.collectibles || collectibleState.collectedCount > 0 ? collectibleState : undefined;
+    : addLooseCoins(threadResult, countCollectedCoins(state.piggyBank.burst, piggyBank.burst));
   const delivery =
     context.deliveryRoute && !fatal
       ? stepParcelDelivery(
-          state.delivery ?? createParcelDeliveryRunState(),
+          state.delivery,
           context.deliveryRoute,
           state.motion,
           flightTrajectory,
           elapsedSeconds,
           context.runMotionTuning,
-          state.mount?.riding ? PROTOTYPE_DRAGON_MOUNT_TUNING.parcelHalfSize : undefined,
+          state.mount.riding ? PROTOTYPE_DRAGON_MOUNT_TUNING.parcelHalfSize : undefined,
         )
       : state.delivery;
 
@@ -249,11 +244,11 @@ export const stepPrototypeRun = (
     phase: 'running',
     motion,
     flight: flightTrajectory.finalState,
-    ...(graze ? { graze } : {}),
-    ...(collectibles ? { collectibles } : {}),
-    ...(delivery ? { delivery } : {}),
-    ...(mount ? { mount } : {}),
-    ...(piggyBank ? { piggyBank } : {}),
+    collectibles,
+    delivery,
+    graze,
+    mount,
+    piggyBank,
   };
   if (fatal) {
     return { burntHazards: [], enteredDead: true, state: endPrototypeRun(next) };

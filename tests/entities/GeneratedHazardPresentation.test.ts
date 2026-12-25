@@ -8,6 +8,7 @@ import {
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
 import { createTimedZapperSimulationState } from '../../src/hazards/TimedZapperSimulation';
+import { motionAt } from '../support/AirborneRunState';
 import { createDisplayScene } from '../support/DisplayObjectFake';
 
 const NO_TIMED_ZAPPERS = createTimedZapperSimulationState();
@@ -36,7 +37,7 @@ const createHazards = () => {
   ): void =>
     presentation.sync(
       spawns,
-      { distance },
+      motionAt(distance),
       200,
       stepTelegraphedHazardSimulation(
         createTelegraphedHazardSimulationState(),

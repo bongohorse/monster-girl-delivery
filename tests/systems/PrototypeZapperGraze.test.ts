@@ -8,6 +8,7 @@ import {
   evaluatePrototypeGrazeStep,
 } from '../../src/systems/PrototypeGraze';
 import { type RunMotionState, stepRunMotion } from '../../src/systems/RunMotionSimulation';
+import { motionAt } from '../support/AirborneRunState';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
 import { createStraightTrajectory, createZapperHazard } from '../support/HazardContacts';
 
@@ -39,7 +40,7 @@ const runGrazePass = (schedule: FrameSchedule) => {
     const trajectory = createStraightTrajectory(240, delta);
     const result = evaluatePrototypeGrazeStep(
       graze,
-      { distance },
+      motionAt(distance),
       trajectory,
       delta,
       { baseScrollSpeed: 350 },

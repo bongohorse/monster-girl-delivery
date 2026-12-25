@@ -11,6 +11,7 @@ import {
   isPlayerCollidingWithHazardDuringStep,
   type LogicalHitbox,
 } from '../../src/systems/HazardCollision';
+import { motionAt } from '../support/AirborneRunState';
 import { STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
 import { createStraightTrajectory, createZapperHazard } from '../support/HazardContacts';
 
@@ -144,7 +145,7 @@ const legacyDoesHitboxOverlapPrototypeZapper = (
 describe('M5 static Zapper geometry', () => {
   it('resolves horizontal and vertical variants from free angle/length data', () => {
     const horizontal = createZapper(0, PROTOTYPE_ZAPPER_LENGTHS.medium, 280, 195);
-    const horizontalGeometry = resolvePrototypeZapperGeometry(horizontal);
+    const horizontalGeometry = resolvePrototypeZapperGeometry(horizontal, 0);
     expect(horizontalGeometry).not.toBeNull();
     expect(horizontalGeometry?.endpointA.center).toEqual({ x: 210, y: 195 });
     expect(horizontalGeometry?.endpointB.center).toEqual({ x: 350, y: 195 });
@@ -153,7 +154,7 @@ describe('M5 static Zapper geometry', () => {
     expectHitboxClose(horizontal.hitbox, { left: 194, right: 366, top: 179, bottom: 211 });
 
     const vertical = createZapper(90, PROTOTYPE_ZAPPER_LENGTHS.short, 300, 200);
-    const verticalGeometry = resolvePrototypeZapperGeometry(vertical);
+    const verticalGeometry = resolvePrototypeZapperGeometry(vertical, 0);
     expect(verticalGeometry).not.toBeNull();
     expect(verticalGeometry?.endpointA.center.x).toBeCloseTo(300, 9);
     expect(verticalGeometry?.endpointA.center.y).toBeCloseTo(160, 9);
@@ -164,7 +165,7 @@ describe('M5 static Zapper geometry', () => {
 
   it('keeps arbitrary diagonal angles rather than collapsing to orientation categories', () => {
     const zapper = createZapper(30, PROTOTYPE_ZAPPER_LENGTHS.long, 400, 200);
-    const geometry = resolvePrototypeZapperGeometry(zapper);
+    const geometry = resolvePrototypeZapperGeometry(zapper, 0);
     if (!geometry) {
       throw new Error('Expected Zapper geometry.');
     }
@@ -183,7 +184,7 @@ describe('M5 static Zapper geometry', () => {
 
     for (const angle of angles) {
       const zapper = createZapper(angle, PROTOTYPE_ZAPPER_LENGTHS.long, 200, 200);
-      const geometry = resolvePrototypeZapperGeometry(zapper);
+      const geometry = resolvePrototypeZapperGeometry(zapper, 0);
       if (!geometry) {
         throw new Error('Expected Zapper geometry.');
       }
@@ -211,7 +212,7 @@ describe('M5 static Zapper geometry', () => {
 
   it('does not turn a diagonal Zapper bounding box corner into a false lethal hit', () => {
     const zapper = createZapper(45, PROTOTYPE_ZAPPER_LENGTHS.long, 200, 200);
-    const geometry = resolvePrototypeZapperGeometry(zapper);
+    const geometry = resolvePrototypeZapperGeometry(zapper, 0);
     if (!geometry) {
       throw new Error('Expected Zapper geometry.');
     }
@@ -232,7 +233,7 @@ describe('M5 static Zapper geometry', () => {
 
   it('keeps exact beam and endpoint tangency outside positive-area lethal overlap', () => {
     const zapper = createZapper(0, PROTOTYPE_ZAPPER_LENGTHS.medium, 280, 195);
-    const geometry = resolvePrototypeZapperGeometry(zapper);
+    const geometry = resolvePrototypeZapperGeometry(zapper, 0);
     if (!geometry) {
       throw new Error('Expected Zapper geometry.');
     }
@@ -252,7 +253,7 @@ describe('M5 static Zapper geometry', () => {
 
   it('treats endpoint nodes as lethal and gives beam/nodes the configured Graze shell', () => {
     const zapper = createZapper(0, PROTOTYPE_ZAPPER_LENGTHS.medium, 280, 195);
-    const geometry = resolvePrototypeZapperGeometry(zapper);
+    const geometry = resolvePrototypeZapperGeometry(zapper, 0);
     if (!geometry) {
       throw new Error('Expected Zapper geometry.');
     }
@@ -281,7 +282,7 @@ describe('M5 static Zapper geometry', () => {
         const delta = Math.min(schedule.getNextDelta(elapsed, stepIndex), 2.2 - elapsed);
         stepIndex += 1;
         collided = isPlayerCollidingWithHazardDuringStep(
-          { distance },
+          motionAt(distance),
           createStraightTrajectory(195, delta),
           delta,
           { baseScrollSpeed: 350 },
@@ -301,7 +302,7 @@ describe('M5 static Zapper geometry', () => {
 
     expect(
       isPlayerCollidingWithHazardDuringStep(
-        { distance: 600 },
+        motionAt(600),
         createStraightTrajectory(100, 0.4, 500),
         0.4,
         { baseScrollSpeed: 1 },

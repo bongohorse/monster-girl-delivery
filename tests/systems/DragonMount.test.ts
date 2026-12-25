@@ -135,11 +135,11 @@ describe('dragon lanterns', () => {
       return state;
     });
     const [first] = rides;
-    expect(first?.mount?.riding).toBe(true);
+    expect(first?.mount.riding).toBe(true);
     expect(first?.flight.positionY).toBeLessThan(BOUNDS.floorY);
     for (const { flight, mount } of rides) {
       expect(flight.positionY).toBeCloseTo(first?.flight.positionY ?? 0, 1);
-      expect(mount?.breathEndsAtSeconds).toBeCloseTo(first?.mount?.breathEndsAtSeconds ?? 0, 4);
+      expect(mount.breathEndsAtSeconds).toBeCloseTo(first?.mount.breathEndsAtSeconds ?? 0, 4);
     }
   });
 
@@ -148,7 +148,7 @@ describe('dragon lanterns', () => {
       flight: { positionY: BOUNDS.floorY, velocityY: 0 },
     });
     const state = run(low, 1, SCHEDULES[1] as FrameSchedule, context());
-    expect(state.mount?.riding ?? false).toBe(false);
+    expect(state.mount.riding).toBe(false);
   });
 
   it('stays out of runs without mounts', () => {
@@ -158,7 +158,7 @@ describe('dragon lanterns', () => {
       SCHEDULES[1] as FrameSchedule,
       context({ mountsEnabled: false }),
     );
-    expect(state.mount).toBeUndefined();
+    expect(state.mount).toBe(EMPTY_DRAGON_MOUNT_RUN_STATE);
   });
 });
 
@@ -207,7 +207,7 @@ describe('riding the dragon', () => {
     };
     const passed = run(startAt(0, { mount: RIDING }), 0.7, schedule, context({ hazards: [spike] }));
     expect(passed).toMatchObject({ phase: 'running', mount: { riding: false } });
-    expect(passed.graze?.count ?? 0).toBe(0);
+    expect(passed.graze.count).toBe(0);
   });
 
   it('takes along a parcel that it only brushes', () => {
@@ -223,8 +223,8 @@ describe('riding the dragon', () => {
     for (const schedule of SCHEDULES) {
       const held = { ...step, thrustHeld: true };
       const start = startAt(120, { flight, mount: RIDING });
-      expect(run(start, 0.2, schedule, held).delivery?.phase).toBe('carrying');
-      expect(run(startAt(120, { flight }), 0.4, schedule, step).delivery?.phase).toBe('missed');
+      expect(run(start, 0.2, schedule, held).delivery.phase).toBe('carrying');
+      expect(run(startAt(120, { flight }), 0.4, schedule, step).delivery.phase).toBe('missed');
     }
   });
 
@@ -241,7 +241,7 @@ describe('riding the dragon', () => {
     };
     const step = context({ collectibles: [coin] });
     const schedule = SCHEDULES[1] as FrameSchedule;
-    expect(run(startAt(0), 1, schedule, step).collectibles?.collectedCount ?? 0).toBe(0);
+    expect(run(startAt(0), 1, schedule, step).collectibles.collectedCount).toBe(0);
     expect(run(startAt(0, { mount: RIDING }), 1, schedule, step).collectibles).toMatchObject({
       collectedCount: 1,
       collectedValue: 1,

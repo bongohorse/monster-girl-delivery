@@ -16,6 +16,7 @@ import {
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
 } from '../../src/systems/HazardCollision';
 import type { VerticalFlightState } from '../../src/systems/VerticalFlightSimulation';
+import { motionAt } from '../support/AirborneRunState';
 import { isTouchingHazardNow } from '../support/HazardContacts';
 import {
   PROTOTYPE_CORRIDOR_PATTERN,
@@ -36,7 +37,7 @@ describe('Issue #177: permanent floor safe lane regression', () => {
       velocityY: 0,
     };
     const playerHitboxAtFloor = createPrototypePlayerHitbox(
-      { distance: 180 },
+      motionAt(180),
       floorFlightState,
       PROTOTYPE_PLAYER_COLLISION_EXTENTS,
     );
@@ -50,9 +51,7 @@ describe('Issue #177: permanent floor safe lane regression', () => {
     expect(corridorBottomHazard.hitbox.bottom).toBe(342);
 
     expect(doLogicalHitboxesOverlap(playerHitboxAtFloor, corridorBottomHazard.hitbox)).toBe(true);
-    expect(isTouchingHazardNow({ distance: 180 }, floorFlightState, corridorBottomHazard)).toBe(
-      true,
-    );
+    expect(isTouchingHazardNow(motionAt(180), floorFlightState, corridorBottomHazard)).toBe(true);
   });
 
   it('retains the authored baseline for pattern validation, reachability and hazard templates', () => {
@@ -146,7 +145,7 @@ describe('Issue #177: permanent floor safe lane regression', () => {
           // Any entry authored to reach the floor zone must overlap with player at floor
           const overlap = doLogicalHitboxesOverlap(
             createPrototypePlayerHitbox(
-              { distance: entry.hitbox.left + 20 },
+              motionAt(entry.hitbox.left + 20),
               floorFlightState,
               PROTOTYPE_PLAYER_COLLISION_EXTENTS,
             ),

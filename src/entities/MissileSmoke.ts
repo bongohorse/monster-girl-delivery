@@ -65,7 +65,7 @@ export class MissileSmoke {
   }
 
   render(runState: Readonly<RunMotionState>, playerScreenX: number): void {
-    const seconds = runState.simulationSeconds ?? 0;
+    const seconds = runState.simulationSeconds;
     // A retry starts its clock at zero again and must not inherit the smoke.
     if (seconds < this.lastSeconds) {
       for (const puff of this.puffs) puff.bornAt = Number.NEGATIVE_INFINITY;

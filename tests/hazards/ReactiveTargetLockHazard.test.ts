@@ -11,6 +11,7 @@ import {
   stepTelegraphedHazardSimulation,
   type TelegraphedHazardSimulationState,
 } from '../../src/hazards/TelegraphedHazardSimulation';
+import { motionAt } from '../support/AirborneRunState';
 import {
   getLethalHazardsForTelegraphedSimulation,
   isTouchingHazardNow,
@@ -162,7 +163,7 @@ describe('reactive target-lock hazard', () => {
       throw new Error('Expected the reactive strike to be lethal while active.');
     }
 
-    const playerMotion = { distance: 805 };
+    const playerMotion = motionAt(805);
     expect(isTouchingHazardNow(playerMotion, { positionY: 200 }, activeHazard)).toBe(true);
     expect(isTouchingHazardNow(playerMotion, { positionY: 100 }, activeHazard)).toBe(false);
 

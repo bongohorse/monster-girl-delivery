@@ -3,6 +3,7 @@ import { TimeService } from '../../src/core/TimeService';
 import { calculateDifficulty } from '../../src/difficulty/DifficultySystem';
 import { calculatePacing, type PacingPhaseDefinition } from '../../src/pacing/PacingSystem';
 import { stepRunMotion } from '../../src/systems/RunMotionSimulation';
+import { motionAt } from '../support/AirborneRunState';
 import { M5_DIFFICULTY_CONFIG, M5_PACING_CONFIG } from '../support/M5PolicyTuning';
 
 const CYCLE_LENGTH = M5_PACING_CONFIG.phases.reduce((sum, phase) => sum + phase.distanceLength, 0);
@@ -77,7 +78,7 @@ describe('pacing system', () => {
   it('holds at zero delta, while paused, and on the first resume frame', () => {
     const time = new TimeService();
     const tuning = { baseScrollSpeed: 350 };
-    let motion = { distance: 13_799 };
+    let motion = motionAt(13_799);
     const before = calculatePacing(motion.distance, M5_PACING_CONFIG);
     motion = stepRunMotion(motion, time.update(0), tuning);
     expect(calculatePacing(motion.distance, M5_PACING_CONFIG)).toEqual(before);
@@ -95,7 +96,7 @@ describe('pacing system', () => {
   it('resolves equivalent simulation progress independently of frame partitioning', () => {
     const advance = (frameMilliseconds: number, frames: number) => {
       const time = new TimeService();
-      let motion = { distance: 13_000 };
+      let motion = motionAt(13_000);
       for (let frame = 0; frame < frames; frame += 1) {
         motion = stepRunMotion(motion, time.update(frameMilliseconds), { baseScrollSpeed: 350 });
       }

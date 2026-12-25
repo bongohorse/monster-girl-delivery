@@ -55,7 +55,7 @@ describe('#331 contact-sharing work evidence', () => {
     // x(t)=350t, y(t)=195+800t². Coin contact begins at (coinX-18-14)/350,
     // all four in (0, 0.05); y remains inside their pickup band. All must award once.
     expect(result.enteredDead).toBe(false);
-    expect(result.state.collectibles?.collectedCount).toBe(4);
+    expect(result.state.collectibles.collectedCount).toBe(4);
     expect(liveZapperWork.collisionCallCount).toBe(hazards.length);
     expect(shared.hazardCandidateCount).toBe(hazards.length);
     expect(shared.hazardCollisionEvaluationCount).toBe(hazards.length);

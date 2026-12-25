@@ -13,7 +13,7 @@ import {
   enterPrototypeFailState,
   PROTOTYPE_FAIL_STATE_DURATION_SECONDS,
 } from '../../../src/systems/PrototypeDeathRetryFlow';
-import { createPrototypeRunResultSnapshot } from '../../../src/systems/PrototypeRunResult';
+import { createRunResult, createRunState } from '../../support/AirborneRunState';
 import {
   createFoundation,
   type FoundationHarness,
@@ -36,15 +36,10 @@ const pass = ({ foundation }: FoundationHarness, frames: number, milliseconds = 
 const endRun = (
   { write }: FoundationHarness,
   distance: number,
-  counters?: Parameters<typeof createPrototypeRunResultSnapshot>[1],
+  totals?: Parameters<typeof createRunResult>[1],
 ) => {
-  const finalResult = createPrototypeRunResultSnapshot(distance, counters);
-  const deadState = {
-    phase: 'dead',
-    motion: { distance },
-    flight: { positionY: 195, velocityY: 0 },
-    finalResult,
-  };
+  const finalResult = createRunResult(distance, totals);
+  const deadState = { ...createRunState(distance, 195), phase: 'dead', finalResult };
   write('runState', deadState);
   write('deathRetryState', enterPrototypeFailState(finalResult));
   return { deadState, finalResult };
@@ -124,13 +119,7 @@ describe('Foundation M5 death-to-retry flow', () => {
   it('reveals the same earned delivery coins automatically or immediately on tap, then retries on a fresh tap', () => {
     const harness = createFoundation();
     const { foundation, retry, run, services, showcase, write } = harness;
-    const { finalResult } = endRun(harness, 800, {
-      collectedCount: 2,
-      collectedValue: 2,
-      earnedReward: 2,
-      grazeCount: 0,
-      deliveryCount: 4,
-    });
+    const { finalResult } = endRun(harness, 800, { earnedReward: 2, deliveryCount: 4 });
 
     pass(harness, FRAMES_UNTIL_RETRY - 1);
     expect(retry().phase).toBe('fail-state');

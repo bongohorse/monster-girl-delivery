@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LogicalHazard } from '../../src/systems/HazardCollision';
 import { type PrototypeRunState, stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
+import { createRunState } from '../support/AirborneRunState';
 
 const BOUNDS = Object.freeze({ ceilingY: -100, floorY: 100 });
 const FLIGHT = Object.freeze({
@@ -10,11 +11,7 @@ const FLIGHT = Object.freeze({
   maxRiseVelocity: 1000,
 });
 const MOTION = Object.freeze({ baseScrollSpeed: 100 });
-const START: PrototypeRunState = {
-  phase: 'running',
-  motion: { distance: 0 },
-  flight: { positionY: 0, velocityY: 0 },
-};
+const START: PrototypeRunState = createRunState(0, 0);
 
 const hazard = (
   id: string,
@@ -105,7 +102,6 @@ describe('moving-hazard Graze/death same-step ordering', () => {
       const result = stepPrototypeRun(START, 0, context(hazards));
       expect(result.enteredDead).toBe(false);
       expect(result.state).toStrictEqual(START);
-      expect(result.state.graze).toBeUndefined();
       expect(result.state.finalResult).toBeUndefined();
     }
   });

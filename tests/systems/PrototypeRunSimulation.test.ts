@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_ZAPPER_LENGTHS } from '../../src/hazards/PrototypeZapperHazard';
+import { EMPTY_DRAGON_MOUNT_RUN_STATE } from '../../src/systems/DragonMount';
 import { createPrototypeZapperCollisionWorkCounters } from '../../src/systems/HazardCollision';
+import { EMPTY_PIGGY_BANK_RUN_STATE } from '../../src/systems/PiggyBank';
+import { EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE } from '../../src/systems/PrototypeCollectibles';
+import { EMPTY_PROTOTYPE_GRAZE_RUN_STATE } from '../../src/systems/PrototypeGraze';
 import {
   createPrototypeRunState,
   type PrototypeRunState,
   stepPrototypeRun,
 } from '../../src/systems/PrototypeRunSimulation';
+import { createRunState, motionAt } from '../support/AirborneRunState';
 import { createZapperHazard, TEST_BARRIER } from '../support/HazardContacts';
 import { TEST_FLIGHT_TUNING, TEST_RUN_MOTION } from '../support/SimulationTuning';
 
@@ -20,11 +25,7 @@ const STEP_CONTEXT = Object.freeze({
 
 describe('prototype run simulation', () => {
   it('transitions a running state to dead after an authoritative collision step', () => {
-    const state: PrototypeRunState = {
-      phase: 'running',
-      motion: { distance: 1_180 },
-      flight: { positionY: 195, velocityY: 0 },
-    };
+    const state: PrototypeRunState = createRunState(1_180, 195);
 
     const result = stepPrototypeRun(state, 0.05, STEP_CONTEXT);
 
@@ -34,29 +35,17 @@ describe('prototype run simulation', () => {
   });
 
   it('does not repeat the death transition or advance an already-dead run', () => {
-    const deadState: PrototypeRunState = {
-      phase: 'dead',
-      motion: { distance: 1_200 },
-      flight: { positionY: 195, velocityY: 40 },
-    };
+    const deadState: PrototypeRunState = { ...createRunState(1_200, 195, 40), phase: 'dead' };
 
     const result = stepPrototypeRun(deadState, 10, STEP_CONTEXT);
 
     expect(result.enteredDead).toBe(false);
     expect(result.state).toBe(deadState);
-    expect(result.state).toEqual({
-      phase: 'dead',
-      motion: { distance: 1_200 },
-      flight: { positionY: 195, velocityY: 40 },
-    });
+    expect(result.state).toEqual({ ...createRunState(1_200, 195, 40), phase: 'dead' });
   });
 
   it('checks the generated logical hazard collection without a second collision path', () => {
-    const state: PrototypeRunState = {
-      phase: 'running',
-      motion: { distance: 1_180 },
-      flight: { positionY: 195, velocityY: 0 },
-    };
+    const state: PrototypeRunState = createRunState(1_180, 195);
 
     const clearHazard = {
       hitbox: { left: 2_000, right: 2_048, top: 147, bottom: 243 },
@@ -82,11 +71,7 @@ describe('prototype run simulation', () => {
       hitbox: { left: 1_000, right: 1_048, top: 147, bottom: 195 },
       runDistance: 1_000,
     };
-    const upperPlayerState: PrototypeRunState = {
-      phase: 'running',
-      motion: { distance: 982.5 },
-      flight: { positionY: 123, velocityY: 0 },
-    };
+    const upperPlayerState: PrototypeRunState = createRunState(982.5, 123);
     const centerPlayerState: PrototypeRunState = {
       ...upperPlayerState,
       flight: { positionY: 195, velocityY: 0 },
@@ -109,11 +94,7 @@ describe('prototype run simulation', () => {
       hitbox: { left: -100, right: 1_000, top: 49, bottom: 51 },
       runDistance: 0,
     };
-    const initialState: PrototypeRunState = {
-      phase: 'running',
-      motion: { distance: 0 },
-      flight: { positionY: 0, velocityY: 0 },
-    };
+    const initialState: PrototypeRunState = createRunState(0, 0);
     const context = {
       flightBounds: { ceilingY: -1_000, floorY: 1_000 },
       flightTuning: { gravity: 0, thrust: 0, maxFallVelocity: 1_000, maxRiseVelocity: 1_000 },
@@ -124,7 +105,7 @@ describe('prototype run simulation', () => {
 
     const finalEndpointState: PrototypeRunState = {
       ...initialState,
-      motion: { distance: 140 },
+      motion: motionAt(140),
     };
     // Neither end of the coarse step touches the hazard.
     expect(stepPrototypeRun(initialState, 1e-9, context).enteredDead).toBe(false);
@@ -147,11 +128,7 @@ describe('prototype run simulation', () => {
       length: PROTOTYPE_ZAPPER_LENGTHS.short,
     });
     const counters = createPrototypeZapperCollisionWorkCounters();
-    const state: PrototypeRunState = {
-      phase: 'running',
-      motion: { distance: 0, simulationSeconds: 0 },
-      flight: { positionY: 47, velocityY: 0 },
-    };
+    const state: PrototypeRunState = createRunState(0, 47);
 
     const result = stepPrototypeRun(state, 0.05, {
       flightBounds: { ceilingY: -1_000, floorY: 1_000 },
@@ -182,6 +159,11 @@ describe('prototype run simulation', () => {
       phase: 'running',
       motion: { distance: 0, simulationSeconds: 0 },
       flight: { positionY: FLIGHT_BOUNDS.floorY, velocityY: 0 },
+      collectibles: EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
+      delivery: { completedCount: 0, phase: 'available', routeId: null },
+      graze: EMPTY_PROTOTYPE_GRAZE_RUN_STATE,
+      mount: EMPTY_DRAGON_MOUNT_RUN_STATE,
+      piggyBank: EMPTY_PIGGY_BANK_RUN_STATE,
     });
     expect(repeated).toEqual(first);
   });

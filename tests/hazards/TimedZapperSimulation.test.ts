@@ -159,7 +159,7 @@ describe('Timed Zapper simulation', () => {
       grazeState = result.state;
       runState = {
         distance: runState.distance,
-        simulationSeconds: (runState.simulationSeconds ?? 0) + delta,
+        simulationSeconds: runState.simulationSeconds + delta,
       };
       expect(result.lethalHazards).toEqual([]);
     };

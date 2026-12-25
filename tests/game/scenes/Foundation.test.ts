@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StreetLights } from '../../../src/entities/StreetLights';
 import {
-  getPrototypeVerticalProjection,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
   projectLogicalYToScreen,
 } from '../../../src/game/PrototypeFlightLayout';
@@ -29,6 +28,7 @@ import {
   stepVerticalFlight,
   type VerticalFlightState,
 } from '../../../src/systems/VerticalFlightSimulation';
+import { createRunState, motionAt } from '../../support/AirborneRunState';
 import {
   createFoundation,
   type FoundationHarness,
@@ -71,11 +71,7 @@ const fly = (
   positionY = 195,
   velocityY = 0,
 ): void => {
-  write('runState', {
-    phase: 'running',
-    motion: { distance },
-    flight: { positionY, velocityY },
-  });
+  write('runState', createRunState(distance, positionY, velocityY));
 };
 
 afterEach(() => {
@@ -88,15 +84,11 @@ describe('Foundation scene gameplay orchestration', () => {
     const { click, deliveryDrawing, foundation, run, write } = createFoundation({ director: true });
     const route = createFirstDeliveryRoute(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
     click('Automatic encounter');
-    write('runState', {
-      phase: 'running',
-      motion: { distance: route.pickup.runDistance - 35, simulationSeconds: 0 },
-      flight: { positionY: route.pickup.y, velocityY: 0 },
-    });
+    write('runState', createRunState(route.pickup.runDistance - 35, route.pickup.y));
 
     foundation.update(100, 100);
 
-    expect(run().delivery?.phase).toBe('carrying');
+    expect(run().delivery.phase).toBe('carrying');
     expect(deliveryDrawing.render).toHaveBeenLastCalledWith(
       route,
       expect.objectContaining({ phase: 'carrying' }),
@@ -112,9 +104,7 @@ describe('Foundation scene gameplay orchestration', () => {
     const route = createFirstDeliveryRoute(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
     click('Automatic encounter');
     write('runState', {
-      phase: 'running',
-      motion: { distance: route.recipient.runDistance - 20, simulationSeconds: 0 },
-      flight: { positionY: route.recipient.y, velocityY: 0 },
+      ...createRunState(route.recipient.runDistance - 20, route.recipient.y),
       delivery: { phase: 'carrying', routeId: route.id, completedCount: 0 },
     });
 
@@ -240,7 +230,7 @@ describe('Foundation scene gameplay orchestration', () => {
     const harness = createFoundation({ director: true });
     const { backdrop, courier, foundation, hazardDrawing, services, viewportService } = harness;
     const panelUpdate = vi.spyOn(harness.readTool<{ update: () => void }>('panel'), 'update');
-    const projection = getPrototypeVerticalProjection(viewportService.getSnapshot());
+    const projection = getCorridorTop(viewportService.getSnapshot().height);
     fly(harness, 0);
     services.input.setSpaceHeld(true);
 
@@ -254,7 +244,7 @@ describe('Foundation scene gameplay orchestration', () => {
       PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
     );
     const { flight, motion } = harness.run();
-    const expectedMotion = stepRunMotion({ distance: 0 }, 0.05, services.runMotion.getSnapshot());
+    const expectedMotion = stepRunMotion(motionAt(0), 0.05, services.runMotion.getSnapshot());
     expect(flight.positionY).toBeCloseTo(expected.positionY);
     expect(flight.velocityY).toBeCloseTo(expected.velocityY);
     expect(courier.setPosition).toHaveBeenLastCalledWith(
@@ -297,7 +287,7 @@ describe('Foundation scene gameplay orchestration', () => {
     expect(harness.services.runMotion.getSnapshot()).toEqual({ baseScrollSpeed: 700 });
     expect(harness.stream()).toBe(stream);
     expect(harness.stream().schedulingWindow.scrollSpeed).toBe(300);
-    expect(harness.run().motion).toEqual({ distance: stream.runDistance });
+    expect(harness.run().motion).toEqual(motionAt(stream.runDistance));
   });
 
   it('keeps player screen-space X stable while the world advances', () => {
@@ -505,7 +495,7 @@ describe('Foundation scene gameplay orchestration', () => {
     const runTuningBefore = services.runMotion.getSnapshot();
     const expectUnchanged = () => {
       expect(run().flight).toEqual({ positionY: 250, velocityY: 120 });
-      expect(run().motion).toEqual({ distance: 123 });
+      expect(run().motion).toEqual(motionAt(123));
       expect(stream()).toBe(streamBefore);
     };
 
@@ -531,12 +521,12 @@ describe('Foundation scene gameplay orchestration', () => {
     expectUnchanged();
     expect(courier.setPosition).toHaveBeenLastCalledWith(
       viewportService.getSnapshot().width * 0.3,
-      projectLogicalYToScreen(250, getPrototypeVerticalProjection(viewportService.getSnapshot())),
+      projectLogicalYToScreen(250, getCorridorTop(viewportService.getSnapshot().height)),
     );
 
     foundation.update(0, 0);
     expect(run().flight).toEqual({ positionY: 250, velocityY: 120 });
-    expect(run().motion).toEqual({ distance: 123 });
+    expect(run().motion).toEqual(motionAt(123));
   });
 
   it('shows the same stage while the backing buffer runs at 2x', () => {
@@ -555,7 +545,7 @@ describe('Foundation scene gameplay orchestration', () => {
       height: 750,
       orientation: 'landscape',
     });
-    expect(run().motion).toEqual({ distance: 123 });
+    expect(run().motion).toEqual(motionAt(123));
     expect(run().flight).toEqual({ positionY: 250, velocityY: 120 });
     expect(courier.setPosition).toHaveBeenLastCalledWith(300, getCorridorTop(750) + 250);
   });
@@ -627,7 +617,7 @@ describe('Foundation scene gameplay orchestration', () => {
       stream().policy?.flightTuning ?? harness.services.flightTuning.getSnapshot(),
       PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
     );
-    const expectedMotion = stepRunMotion({ distance: 100 }, boundarySeconds, {
+    const expectedMotion = stepRunMotion(motionAt(100), boundarySeconds, {
       baseScrollSpeed: stream().schedulingWindow.scrollSpeed,
     });
     expect(lockedTarget?.positionY).toBeCloseTo(expectedFlight.positionY, 9);

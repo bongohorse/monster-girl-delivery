@@ -3,10 +3,10 @@ import type { ViewportSnapshot } from '../core/ViewportService';
 import {
   BEHIND_COURIER_DISTANCE,
   getPrototypePlayerX,
-  getPrototypeVerticalProjection,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
   projectLogicalYToScreen,
 } from '../game/PrototypeFlightLayout';
+import { getCorridorTop } from '../game/Stage';
 import {
   getLogicalCollectibleSpawnIdentity,
   type LogicalCollectibleSpawnInstance,
@@ -102,7 +102,7 @@ interface DirectorDebugGeometry {
 interface DirectorDebugOverlayFrame {
   readonly collectibles: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>>;
   readonly consumedCollectibleIds: ReadonlyArray<string>;
-  readonly delivery?: Readonly<ParcelDeliveryRunState>;
+  readonly delivery: Readonly<ParcelDeliveryRunState>;
   readonly deliveryRoute: Readonly<ParcelDeliveryRoute>;
   readonly flight: Readonly<VerticalFlightState>;
   readonly hazards: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>;
@@ -209,7 +209,7 @@ export const createDirectorDebugGeometry = (
   const { delivery, deliveryRoute, flight, motion, viewport } = frame;
   const { height, safeArea, width } = viewport;
   const courierX = getPrototypePlayerX(viewport);
-  const projection = getPrototypeVerticalProjection(viewport);
+  const projection = getCorridorTop(viewport.height);
   const toScreen = ({ x, y }: DebugPoint): DebugPoint => ({
     x: courierX + x - motion.distance,
     y: projectLogicalYToScreen(y, projection),
@@ -240,7 +240,7 @@ export const createDirectorDebugGeometry = (
     createPrototypePlayerHitbox(motion, flight, PROTOTYPE_PLAYER_COLLISION_EXTENTS),
   );
   for (const spawn of frame.hazards) {
-    const zapper = resolvePrototypeZapperGeometry(spawn, motion.simulationSeconds ?? 0);
+    const zapper = resolvePrototypeZapperGeometry(spawn, motion.simulationSeconds);
     if (zapper) {
       const kind = isZapperOn(spawn, frame.timedZappers) ? 'hazard-lethal' : 'hazard-preview';
       for (const points of [
@@ -266,9 +266,9 @@ export const createDirectorDebugGeometry = (
       top: collectible.y - PROTOTYPE_COIN_MAGNET_REACH,
     });
   }
-  const deliveryPhase = delivery?.phase ?? 'available';
-  if (deliveryPhase === 'available') addBox('parcel-pickup', getParcelPickupHitbox(deliveryRoute));
-  if (deliveryPhase === 'carrying') addBox('parcel-handoff', getParcelHandoffHitbox(deliveryRoute));
+  const { phase } = delivery;
+  if (phase === 'available') addBox('parcel-pickup', getParcelPickupHitbox(deliveryRoute));
+  if (phase === 'carrying') addBox('parcel-handoff', getParcelHandoffHitbox(deliveryRoute));
 
   const across = (kind: DebugKind, logicalY: number): DebugLine => {
     const y = projectLogicalYToScreen(logicalY, projection);

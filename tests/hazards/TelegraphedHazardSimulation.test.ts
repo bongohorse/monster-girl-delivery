@@ -117,7 +117,7 @@ describe('telegraphed hazard simulation', () => {
 
   it('feeds the shared collision authority only during the configured lethal phase', () => {
     const spawn = createMissileSpawn();
-    const playerMotion = { distance: LAUNCH_HITBOX.left + 32 };
+    const playerMotion = { distance: LAUNCH_HITBOX.left + 32, simulationSeconds: 0 };
     const playerFlight = { positionY: 195, velocityY: 0 };
     let state = step(createTelegraphedHazardSimulationState(), [spawn], 0);
 

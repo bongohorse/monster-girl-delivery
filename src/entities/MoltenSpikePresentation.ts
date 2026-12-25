@@ -30,7 +30,7 @@ export class MoltenSpikePresentation {
     const x = playerScreenX + (hitbox.left + hitbox.right) / 2 - runState.distance;
     const y = projectLogicalYToScreen((hitbox.top + hitbox.bottom) / 2, offsetY);
     const scale = (ART_UNIT * (hitbox.right - hitbox.left)) / DRAWN_BODY_SIZE;
-    const beat = (runState.simulationSeconds ?? 0) * 4;
+    const beat = runState.simulationSeconds * 4;
     this.image
       .setPosition(x, y)
       .setScale(scale * 1.08 * (1 + Math.sin(beat) * 0.035))

@@ -9,6 +9,7 @@ import {
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
 import { stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
+import { createRunState } from '../support/AirborneRunState';
 
 const createSpawn = (): LogicalHazardSpawnInstance => {
   const pattern = createHazardPattern({
@@ -123,21 +124,13 @@ describe('Timed Laser telegraph integration', () => {
     const beamY = (spawn.hitbox.top + spawn.hitbox.bottom) / 2;
     // Falls through the beam, which she touches within 36 of its middle, in 0.024 seconds.
     const fall = (positionY: number, state: typeof charging) =>
-      stepPrototypeRun(
-        {
-          phase: 'running',
-          motion: { distance: collisionContext.playerRunDistance },
-          flight: { positionY, velocityY: 3_000 },
-        },
-        0.04,
-        {
-          flightBounds: { ceilingY: -1_000, floorY: 1_000 },
-          flightTuning: { gravity: 0, thrust: 0, maxFallVelocity: 3_000, maxRiseVelocity: 3_000 },
-          hazards: getCollisionHazardsForTelegraphedSimulation(state, [spawn], collisionContext),
-          runMotionTuning: { baseScrollSpeed: collisionContext.scrollSpeed },
-          thrustHeld: false,
-        },
-      ).state.phase;
+      stepPrototypeRun(createRunState(collisionContext.playerRunDistance, positionY, 3_000), 0.04, {
+        flightBounds: { ceilingY: -1_000, floorY: 1_000 },
+        flightTuning: { gravity: 0, thrust: 0, maxFallVelocity: 3_000, maxRiseVelocity: 3_000 },
+        hazards: getCollisionHazardsForTelegraphedSimulation(state, [spawn], collisionContext),
+        runMotionTuning: { baseScrollSpeed: collisionContext.scrollSpeed },
+        thrustHeld: false,
+      }).state.phase;
     const charging = stepTelegraphedHazardSimulation(
       createTelegraphedHazardSimulationState(),
       [spawn],

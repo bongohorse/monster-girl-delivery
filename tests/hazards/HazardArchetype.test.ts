@@ -12,6 +12,7 @@ import {
   resolveTargetLockStrikeHitbox,
 } from '../../src/hazards/HazardArchetype';
 import { stepRunMotion } from '../../src/systems/RunMotionSimulation';
+import { motionAt } from '../support/AirborneRunState';
 import { isTouchingHazardNow } from '../support/HazardContacts';
 import { PROTOTYPE_VERTICAL_PATROL_PATTERN } from '../support/HazardPatternSamples';
 
@@ -171,7 +172,7 @@ describe('geometric hazard archetype', () => {
 
   it('freezes during paused or zero-delta simulation because run distance is its only clock', () => {
     const time = new TimeService();
-    const initialMotion = { distance: 1_075 };
+    const initialMotion = motionAt(1_075);
     const beforePause = resolveHazardHitboxAtRunDistance(MOVING_HAZARD, initialMotion.distance);
 
     time.pause();
@@ -190,7 +191,7 @@ describe('geometric hazard archetype', () => {
   it('feeds resolved geometry through the shared logical collision authority', () => {
     const upperPosition = resolveHazardHitboxAtRunDistance(MOVING_HAZARD, 1_000);
     const lowerPosition = resolveHazardHitboxAtRunDistance(MOVING_HAZARD, 1_200);
-    const playerMotion = { distance: 1_024 };
+    const playerMotion = motionAt(1_024);
     const playerFlight = { positionY: 123, velocityY: 0 };
 
     expect(isTouchingHazardNow(playerMotion, playerFlight, { hitbox: upperPosition })).toBe(true);

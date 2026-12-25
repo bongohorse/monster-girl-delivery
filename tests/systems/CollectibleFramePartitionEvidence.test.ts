@@ -83,7 +83,7 @@ describe('Gate 5D Collectibles frame-partition contract', () => {
         collectedCount: 3,
         collectedValue: 6,
       });
-      expect(result.finalState.collectibles?.consumedCollectibleIds).toEqual(expectedIds);
+      expect(result.finalState.collectibles.consumedCollectibleIds).toEqual(expectedIds);
       expect(Math.abs(result.finalState.motion.distance - 350)).toBeLessThanOrEqual(
         FLOATING_POINT_TOLERANCE,
       );
@@ -121,14 +121,14 @@ describe('Gate 5D Collectibles frame-partition contract', () => {
       collectedCount: 1,
       collectedValue: 4,
     });
-    expect(baseline.finalState.collectibles?.consumedCollectibleIds).toEqual([expectedId]);
+    expect(baseline.finalState.collectibles.consumedCollectibleIds).toEqual([expectedId]);
 
     for (const result of others) {
       expect(result.finalState.collectibles).toMatchObject({
         collectedCount: 1,
         collectedValue: 4,
       });
-      expect(result.finalState.collectibles?.consumedCollectibleIds).toEqual([expectedId]);
+      expect(result.finalState.collectibles.consumedCollectibleIds).toEqual([expectedId]);
       expect(
         Math.abs(result.finalState.motion.distance - baseline.finalState.motion.distance),
       ).toBeLessThanOrEqual(FLOATING_POINT_TOLERANCE);
@@ -150,7 +150,7 @@ describe('Gate 5D Collectibles frame-partition contract', () => {
      * Coins at X=100 and X=200 begin pickup overlap before that time. X=280 begins after it.
      * The discrete result must therefore contain exactly the first two occurrences for every
      * partition. The run-end API records the enclosing simulation-step endpoint rather than TOI,
-     * so finalDistance, score and deathRecordedAtTime are intentionally NOT cross-schedule equal.
+     * so finalDistance and deathRecordedAtTime are intentionally NOT cross-schedule equal.
      */
     const beforeFirst = collectible('before-first', 100, 2);
     const beforeSecond = collectible('before-second', 200, 3);
@@ -188,13 +188,8 @@ describe('Gate 5D Collectibles frame-partition contract', () => {
         collectedCount: 2,
         collectedValue: 5,
       });
-      expect(result.finalState.collectibles?.consumedCollectibleIds).toEqual(expectedIds);
-      expect(result.finalState.finalResult).toMatchObject({
-        collectedCount: 2,
-        collectedValue: 5,
-        earnedReward: 5,
-        grazeCount: 0,
-      });
+      expect(result.finalState.collectibles.consumedCollectibleIds).toEqual(expectedIds);
+      expect(result.finalState.finalResult).toMatchObject({ earnedReward: 5, grazeCount: 0 });
 
       expect(result.deathRecordedAtTime).not.toBeNull();
       expect(result.deathRecordedAtTime ?? 0).toBeGreaterThanOrEqual(analyticalLethalOnset);
@@ -203,9 +198,6 @@ describe('Gate 5D Collectibles frame-partition contract', () => {
       );
 
       expect(result.finalState.finalResult?.finalDistance).toBe(result.finalState.motion.distance);
-      expect(result.finalState.finalResult?.score).toBe(
-        Math.floor(result.finalState.motion.distance),
-      );
     }
   });
 });

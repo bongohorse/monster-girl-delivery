@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { RunMotionConfig } from '../../src/config/RunMotionConfig';
 import { TimeService } from '../../src/core/TimeService';
-import { type RunMotionState, stepRunMotion } from '../../src/systems/RunMotionSimulation';
+import { stepRunMotion } from '../../src/systems/RunMotionSimulation';
 import { TEST_RUN_MOTION } from '../support/SimulationTuning';
 
-const RUN_START: Readonly<RunMotionState> = Object.freeze({ distance: 0 });
+const RUN_START = Object.freeze({ distance: 0, simulationSeconds: 0 });
 const SUBDIVISION_TOLERANCE = 1e-9;
 
 describe('stepRunMotion', () => {
   it('advances distance deterministically at the configured pixels-per-second rate', () => {
-    const initial = { distance: 125 };
+    const initial = { distance: 125, simulationSeconds: 2 };
     const first = stepRunMotion(initial, 0.5, TEST_RUN_MOTION);
     const repeated = stepRunMotion(initial, 0.5, TEST_RUN_MOTION);
 
-    expect(first).toEqual({ distance: 300 });
+    expect(first).toEqual({ distance: 300, simulationSeconds: 2.5 });
     expect(repeated).toEqual(first);
-    expect(initial).toEqual({ distance: 125 });
+    expect(initial).toEqual({ distance: 125, simulationSeconds: 2 });
   });
 
   it('does not advance on a zero-delta frame', () => {
@@ -33,7 +33,7 @@ describe('stepRunMotion', () => {
   });
 
   it('stays consistent across practical timestep subdivisions', () => {
-    const initial = { distance: 80 };
+    const initial = { distance: 80, simulationSeconds: 0 };
     const singleStep = stepRunMotion(initial, 1.25, TEST_RUN_MOTION);
     let subdivided = initial;
 
@@ -54,8 +54,8 @@ describe('stepRunMotion', () => {
     tuning.update({ baseScrollSpeed: 500 });
     const second = stepRunMotion(first, 0.1, tuning.getSnapshot());
 
-    expect(first).toEqual({ distance: 35 });
-    expect(second).toEqual({ distance: 85 });
+    expect(first).toEqual({ distance: 35, simulationSeconds: 0.1 });
+    expect(second).toEqual({ distance: 85, simulationSeconds: 0.2 });
   });
 
   it('rejects elapsed values outside the TimeService boundary contract', () => {

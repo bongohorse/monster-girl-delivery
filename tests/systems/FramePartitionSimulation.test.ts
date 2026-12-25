@@ -3,7 +3,7 @@ import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler'
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import type { PrototypeRunState } from '../../src/systems/PrototypeRunSimulation';
 import type { VerticalFlightBounds } from '../../src/systems/VerticalFlightSimulation';
-import { createAirborneRunState } from '../support/AirborneRunState';
+import { createAirborneRunState, createRunState } from '../support/AirborneRunState';
 import {
   runPartitionedSimulation,
   STANDARD_FRAME_SCHEDULES,
@@ -114,11 +114,7 @@ describe('frame partition simulation harness', () => {
 
   describe('scenario 3: velocity-cap crossing', () => {
     it('remains equivalent across all schedules when crossing and holding fall velocity cap', () => {
-      const initialState: PrototypeRunState = {
-        phase: 'running',
-        motion: { distance: 0 },
-        flight: { positionY: 0, velocityY: 0 },
-      };
+      const initialState: PrototypeRunState = createRunState(0, 0);
       // Gravity 1600 px/s^2 crosses maxFallVelocity 700 at t = 700/1600 = 0.4375s.
       const totalDuration = 0.8;
 
@@ -152,11 +148,7 @@ describe('frame partition simulation harness', () => {
     });
 
     it('remains equivalent across all schedules when crossing and holding rise velocity cap', () => {
-      const initialState: PrototypeRunState = {
-        phase: 'running',
-        motion: { distance: 0 },
-        flight: { positionY: 500, velocityY: 0 },
-      };
+      const initialState: PrototypeRunState = createRunState(0, 500);
       // Upward accel = 2600 - 1600 = 1000 px/s^2. Crosses maxRiseVelocity 550 at t = 0.55s.
       // Run for 0.8s with thrust held to verify holding at the cap.
       const totalDuration = 0.8;
@@ -192,11 +184,7 @@ describe('frame partition simulation harness', () => {
     });
 
     it('remains equivalent across all schedules during post-cap release deceleration', () => {
-      const initialState: PrototypeRunState = {
-        phase: 'running',
-        motion: { distance: 0 },
-        flight: { positionY: 500, velocityY: 0 },
-      };
+      const initialState: PrototypeRunState = createRunState(0, 500);
       // Thrust held past rise cap (0.55s) until 0.80s, then released until 1.10s.
       const totalDuration = 1.1;
       const inputScript = [
@@ -317,11 +305,7 @@ describe('frame partition simulation harness', () => {
 
     it('detects collision across all schedules on a standard broad hazard', () => {
       // Starting just before the placeholder hazard [1200, 1248]
-      const initialState: PrototypeRunState = {
-        phase: 'running',
-        motion: { distance: 1_150 },
-        flight: { positionY: 195, velocityY: 0 },
-      };
+      const initialState: PrototypeRunState = createRunState(1_150, 195);
       const totalDuration = 0.2;
 
       const results = SCHEDULE_ENTRIES.map(([_name, schedule]) =>

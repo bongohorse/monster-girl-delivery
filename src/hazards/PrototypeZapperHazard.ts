@@ -66,7 +66,7 @@ export const createPrototypeZapperBehavior = (
 
 export const resolvePrototypeZapperAngleDegrees = (
   behavior: Readonly<ZapperHazardBehavior>,
-  simulationSeconds = 0,
+  simulationSeconds: number,
 ): number => {
   const rotation = behavior.rotation;
   if (!rotation) {
@@ -95,7 +95,7 @@ const writeGeometryAround = (
   centerX: number,
   centerY: number,
   behavior: Readonly<ZapperHazardBehavior>,
-  simulationSeconds?: number,
+  simulationSeconds: number,
 ): PrototypeZapperGeometry => {
   const { beam, endpointA, endpointB } = geometry;
   const radians = degreesToRadians(resolvePrototypeZapperAngleDegrees(behavior, simulationSeconds));
@@ -133,6 +133,7 @@ export const createPrototypeZapperHitbox = (
     centerX,
     centerY,
     behavior,
+    0,
   );
   return Object.freeze({
     left: Math.min(beam.start.x, beam.end.x) - endpointA.radius,
@@ -168,7 +169,7 @@ export const writePrototypeZapperGeometry = (
  */
 export const resolvePrototypeZapperGeometry = (
   hazard: Readonly<LogicalHazard>,
-  simulationSeconds = 0,
+  simulationSeconds: number,
 ): Readonly<PrototypeZapperGeometry> | null =>
   isPrototypeZapperHazard(hazard)
     ? writePrototypeZapperGeometry(createPrototypeZapperGeometry(), hazard, simulationSeconds)

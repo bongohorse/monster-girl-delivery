@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   getPrototypePlayerX,
-  getPrototypeVerticalProjection,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
   projectLogicalYToScreen,
 } from '../../src/game/PrototypeFlightLayout';
@@ -33,12 +32,12 @@ describe('stage', () => {
 
   it.each(SCREENS)('shows the whole flight corridor and enough road on a $name', (screen) => {
     const stage = resolveStageSize(screen.width, screen.height);
-    const projection = getPrototypeVerticalProjection(stage);
 
     expect(stage.width).toBeGreaterThanOrEqual(STAGE_MINIMUM_WIDTH - 1e-6);
     expect(stage.width / stage.height).toBeCloseTo(screen.width / screen.height, 9);
-    expect(projectLogicalYToScreen(0, projection)).toBe(getCorridorTop(stage.height));
-    expect(projectLogicalYToScreen(CORRIDOR_HEIGHT, projection)).toBe(getStreetTop(stage.height));
+    expect(projectLogicalYToScreen(CORRIDOR_HEIGHT, getCorridorTop(stage.height))).toBe(
+      getStreetTop(stage.height),
+    );
     expect(getCorridorTop(stage.height)).toBeGreaterThan(0);
     expect(getStreetTop(stage.height)).toBeLessThan(stage.height);
   });

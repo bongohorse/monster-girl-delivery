@@ -9,6 +9,7 @@ import type { LogicalCollectibleSpawnInstance } from '../../src/generation/Gener
 import { createCoinBurst } from '../../src/systems/CoinBurst';
 import {
   createPiggyBank,
+  EMPTY_PIGGY_BANK_RUN_STATE,
   getPiggyBankPosition,
   PIGGY_BANK_PATTERN_ID,
   PIGGY_BANK_THREAD_ID,
@@ -47,7 +48,7 @@ describe('isBankCoinDrawn', () => {
 
   it('leaves all other coins alone', () => {
     expect(isBankCoinDrawn(coin(bank.runDistance + 900, 'other'), state, 0)).toBe(true);
-    expect(isBankCoinDrawn(coin(bank.runDistance), undefined, 0)).toBe(true);
+    expect(isBankCoinDrawn(coin(bank.runDistance), EMPTY_PIGGY_BANK_RUN_STATE, 0)).toBe(true);
   });
 });
 
@@ -104,7 +105,7 @@ describe('PiggyBankPresentation', () => {
       expect(entry.scaleY).toBe(entry.scaleX);
     }
 
-    presentation.render(createFrame({ state: undefined }));
+    presentation.render(createFrame({ state: EMPTY_PIGGY_BANK_RUN_STATE }));
     expect(countShown()).toBe(0);
   });
 

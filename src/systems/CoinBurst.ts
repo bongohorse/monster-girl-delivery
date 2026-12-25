@@ -211,7 +211,7 @@ export const stepCoinBurst = (
   scrollSpeed: number,
   reach: number,
 ): Readonly<CoinBurst> => {
-  const from = (motion.simulationSeconds ?? 0) - burst.startSeconds;
+  const from = motion.simulationSeconds - burst.startSeconds;
   const firstTick = Math.max(
     Math.floor(from * TICKS_PER_SECOND) + 1,
     Math.ceil(TUNING.collectableAfterSeconds * TICKS_PER_SECOND),
@@ -246,8 +246,8 @@ export const stepCoinBurst = (
 
 /** What the bag gained between two states of the same burst. */
 export const countCollectedCoins = (
-  previous: Readonly<CoinBurst> | null | undefined,
-  next: Readonly<CoinBurst> | null | undefined,
+  previous: Readonly<CoinBurst> | null,
+  next: Readonly<CoinBurst> | null,
 ): Readonly<{ count: number; superCount: number; value: number }> => {
   let count = 0;
   let superCount = 0;

@@ -9,6 +9,7 @@ import {
   getTelegraphedHazardLifecycle,
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
+import { motionAt } from '../support/AirborneRunState';
 import { createDisplayScene } from '../support/DisplayObjectFake';
 
 const createMissileSpawn = () => {
@@ -33,7 +34,7 @@ const createMissile = () => {
     state: ReturnType<typeof observe>,
     playerScreenX = 100,
     viewWidth = 400,
-  ): void => presentation.render({ distance }, playerScreenX, state, 0, viewWidth);
+  ): void => presentation.render(motionAt(distance), playerScreenX, state, 0, viewWidth);
   return { ...display, presentation, render, rocket, spawn };
 };
 
