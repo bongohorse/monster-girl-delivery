@@ -36,5 +36,6 @@ src/generated/assets.ts
 
 # Local production/browser CI evidence
 reports/browser-runtime-smoke/
+reports/playtest/
 
 

@@ -323,6 +323,11 @@ For documentation-only changes that cannot affect runtime/build behavior, code c
 
 Manual playtesting is evidence for feel, presentation, touch behavior, device lifecycle, and other outcomes that automated tests cannot prove. Do not pretend an automated unit test proves subjective game feel.
 
+Browser runs: `bun scripts/browser/playtest.ts` flies the real game on the graphics card.
+- GPU, through that script: long or automatic play-throughs, stutter hunts, before/after performance, shader work, pictures only meant to be looked at.
+- CPU (SwiftShader): `scripts/browser/ChromeDom.ts`, everything in `.github/workflows` and every comparison of pictures or checksums. Never change their start options or references to make a GPU run pass.
+- One heavy browser run at a time. Report which renderer was used; desktop GPU numbers are never evidence for phones.
+
 For gameplay-authority changes and test-quality audits, follow the evidence-selection and test-review policy in [`docs/TEST_QUALITY.md`](docs/TEST_QUALITY.md). Do not run coverage, mutation, browser, stability, or device evidence by rote; use the trigger that matches the claim being validated.
 
 ## 17. GitHub / PR discipline
