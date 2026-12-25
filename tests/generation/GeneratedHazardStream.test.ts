@@ -373,6 +373,11 @@ describe('generated hazard stream', () => {
         TEST_RUN_MOTION,
       ),
     ).toThrow(RangeError);
+    for (const elapsedSeconds of [-1, Number.POSITIVE_INFINITY]) {
+      expect(() =>
+        advanceGeneratedHazardStream(initial, 0, STEADY_CONTEXT, TEST_RUN_MOTION, elapsedSeconds),
+      ).toThrow(RangeError);
+    }
   });
 
   it('keeps immutable logical output independent of viewport state', () => {

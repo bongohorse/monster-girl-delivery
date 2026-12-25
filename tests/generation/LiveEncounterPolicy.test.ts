@@ -5,7 +5,6 @@ import {
   createEncounterExitStateEnvelope,
   placeBeams,
 } from '../../src/generation/EncounterTransitionValidator';
-import { createEncounterVarietyHistoryState } from '../../src/generation/EncounterVarietyPolicy';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
@@ -279,7 +278,7 @@ describe('live encounter policy integration', () => {
     const baseState = createLiveEncounterPolicyState(3_900, TEST_FLIGHT_TUNING, M5_POLICY_CONFIG);
     const state: Readonly<LiveEncounterPolicyState> = Object.freeze({
       ...baseState,
-      variety: createEncounterVarietyHistoryState(['family-a']),
+      variety: { recentFamilyIds: ['family-a'] },
     });
     const varied = selectLiveEncounterCandidates(
       [recent, fresh],

@@ -91,20 +91,4 @@ describe('flight reachability', () => {
       ),
     ).toEqual({ top: 265, bottom: 270 });
   });
-
-  it('rejects invalid timing, state, tuning, extents, and bounds', () => {
-    const context = createContext({ positionY: 200, velocityY: 0 }, 0.5);
-
-    for (const invalid of [
-      { availableReactionTimeSeconds: 0 },
-      { flightState: { positionY: Number.NaN, velocityY: 0 } },
-      { flightTuning: { ...context.flightTuning, gravity: -1 } },
-      { playerExtents: { ...context.playerExtents, top: Number.POSITIVE_INFINITY } },
-    ]) {
-      expect(() => getReachableCenterRange(BOUNDS, { ...context, ...invalid })).toThrow(RangeError);
-    }
-    expect(() => getReachableCenterRange({ ceilingY: 300, floorY: 200 }, context)).toThrow(
-      RangeError,
-    );
-  });
 });

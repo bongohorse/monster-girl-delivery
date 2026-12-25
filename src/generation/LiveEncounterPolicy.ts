@@ -9,10 +9,7 @@ import {
   scaleFlightTuningForDifficulty,
 } from '../difficulty/DifficultySystem';
 import { getHazardSweptHitbox, isTelegraphedHazardBehavior } from '../hazards/HazardArchetype';
-import {
-  createPacingPatternRequest,
-  filterPatternsForPacing,
-} from '../pacing/PacingPatternSelection';
+import { filterPatternsForPacing } from '../pacing/PacingPatternSelection';
 import {
   calculatePacing,
   type PacingConfig,
@@ -27,14 +24,15 @@ import {
   type VerticalFlightState,
 } from '../systems/VerticalFlightSimulation';
 import {
-  createEncounterReadabilityBudgetState,
   createEncounterReadabilityCandidate,
+  EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE,
   type EncounterReadabilityBudgetConfig,
   type EncounterReadabilityBudgetDecision,
   type EncounterReadabilityBudgetState,
   type EncounterReadabilityLimits,
   type EncounterReadabilityReservation,
   type EncounterReadabilityWindow,
+  intersectReadabilityLimits,
   PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG,
   reserveEncounterReadabilityBudget,
   stepEncounterReadabilityBudget,
@@ -50,7 +48,7 @@ import {
 } from './EncounterTransitionValidator';
 import { selectEncounterVariants } from './EncounterVariants';
 import {
-  createEncounterVarietyHistoryState,
+  EMPTY_ENCOUNTER_VARIETY_HISTORY,
   type EncounterVarietyHistoryState,
   type EncounterVarietyPolicy,
   type EncounterVarietySelection,
@@ -129,35 +127,29 @@ export interface LiveEncounterReadabilityEvaluation {
   readonly pattern: Readonly<HazardPattern>;
 }
 
-const createReadabilityLimits = (
-  intensity: PacingIntensity,
-): Readonly<EncounterReadabilityLimits> => {
-  switch (intensity) {
-    case 'breather':
-      return Object.freeze({
-        maximumActivePressureCost: 0,
-        maximumActiveReadabilityCost: 0,
-        maximumConcurrentWarnings: 0,
-        maximumConcurrentLethalWindows: 0,
-      });
-    case 'low':
-      return Object.freeze({
-        maximumActivePressureCost: 2,
-        maximumActiveReadabilityCost: 3,
-        maximumConcurrentWarnings: 1,
-        maximumConcurrentLethalWindows: 1,
-      });
-    case 'medium':
-      return Object.freeze({
-        maximumActivePressureCost: 4,
-        maximumActiveReadabilityCost: 5,
-        maximumConcurrentWarnings: 2,
-        maximumConcurrentLethalWindows: 2,
-      });
-    case 'high':
-      return PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG.hardLimits;
-  }
-};
+/** The high phase asks for all the hard limits allow. */
+const READABILITY_LIMITS: Readonly<Record<PacingIntensity, Readonly<EncounterReadabilityLimits>>> =
+  Object.freeze({
+    breather: Object.freeze({
+      maximumActivePressureCost: 0,
+      maximumActiveReadabilityCost: 0,
+      maximumConcurrentWarnings: 0,
+      maximumConcurrentLethalWindows: 0,
+    }),
+    low: Object.freeze({
+      maximumActivePressureCost: 2,
+      maximumActiveReadabilityCost: 3,
+      maximumConcurrentWarnings: 1,
+      maximumConcurrentLethalWindows: 1,
+    }),
+    medium: Object.freeze({
+      maximumActivePressureCost: 4,
+      maximumActiveReadabilityCost: 5,
+      maximumConcurrentWarnings: 2,
+      maximumConcurrentLethalWindows: 2,
+    }),
+    high: PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG.hardLimits,
+  });
 
 const getNextPolicyBoundaryDistance = (
   difficulty: Readonly<DifficultySnapshot>,
@@ -182,8 +174,8 @@ export const createLiveEncounterPolicyState = (
       states: [PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState],
     }),
     pacing: calculatePacing(runDistance, config.pacing),
-    readability: createEncounterReadabilityBudgetState([], config.readability),
-    variety: createEncounterVarietyHistoryState([], config.variety),
+    readability: EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE,
+    variety: EMPTY_ENCOUNTER_VARIETY_HISTORY,
   });
 };
 
@@ -194,21 +186,23 @@ export const stepLiveEncounterPolicyState = (
   elapsedSeconds: number,
   config: Readonly<LiveEncounterPolicyConfig>,
 ): Readonly<LiveEncounterPolicyState> => {
-  const difficulty = calculateDifficulty(runDistance, config.difficulty);
-  const pacing = calculatePacing(runDistance, config.pacing);
+  const { nextTierStartDistance } = state.difficulty;
+  const difficulty =
+    nextTierStartDistance !== null && runDistance >= nextTierStartDistance
+      ? calculateDifficulty(runDistance, config.difficulty)
+      : state.difficulty;
+  const pacing =
+    runDistance >= state.pacing.phaseEndDistance
+      ? calculatePacing(runDistance, config.pacing)
+      : state.pacing;
   const beams = state.beams.some(({ hitbox }) => hitbox.right <= runDistance)
     ? Object.freeze(state.beams.filter(({ hitbox }) => hitbox.right > runDistance))
     : state.beams;
-  const readability = stepEncounterReadabilityBudget(
-    state.readability,
-    elapsedSeconds,
-    config.readability,
-  );
+  const readability = stepEncounterReadabilityBudget(state.readability, elapsedSeconds);
 
   if (
-    difficulty.tierIndex === state.difficulty.tierIndex &&
-    difficulty.runDistance === state.difficulty.runDistance &&
-    pacing.runDistance === state.pacing.runDistance &&
+    difficulty === state.difficulty &&
+    pacing === state.pacing &&
     beams === state.beams &&
     readability === state.readability
   ) {
@@ -236,10 +230,7 @@ export const selectLiveEncounterCandidates = (
   const difficulty = calculateDifficulty(patternStartDistance, config.difficulty);
   const pacing = calculatePacing(patternStartDistance, config.pacing);
   const difficultyEligible = filterPatternsForDifficulty(catalog, difficulty);
-  const pacingEligible = filterPatternsForPacing(
-    difficultyEligible,
-    createPacingPatternRequest(pacing),
-  );
+  const pacingEligible = filterPatternsForPacing(difficultyEligible, pacing, patternStartDistance);
   const variety = selectPatternsForVariety(
     selectEncounterVariants(pacingEligible, generation.prngState),
     state.variety,
@@ -381,7 +372,7 @@ export const evaluateLiveEncounterReadability = (
         scrollSpeed,
         config,
       );
-      const candidateLimits = createReadabilityLimits(pacing.intensity);
+      const candidateLimits = READABILITY_LIMITS[pacing.intensity];
       const requestedLimits = intersectReadabilityLimits(candidateLimits, occupiedLimits);
       const decision = reserveEncounterReadabilityBudget(
         state.readability,
@@ -394,7 +385,7 @@ export const evaluateLiveEncounterReadability = (
         intrinsicallyEligible:
           decision.status === 'reserved' ||
           reserveEncounterReadabilityBudget(
-            createEncounterReadabilityBudgetState([], config.readability),
+            EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE,
             { candidate: reservation, requestedLimits: candidateLimits },
             config.readability,
           ).status === 'reserved',
@@ -435,29 +426,6 @@ export const selectAdmissibleEncounters = (
   return unlit.length > 0 ? unlit : admissible;
 };
 
-const intersectReadabilityLimits = (
-  first: Readonly<EncounterReadabilityLimits>,
-  second: Readonly<EncounterReadabilityLimits>,
-): Readonly<EncounterReadabilityLimits> =>
-  Object.freeze({
-    maximumActivePressureCost: Math.min(
-      first.maximumActivePressureCost,
-      second.maximumActivePressureCost,
-    ),
-    maximumActiveReadabilityCost: Math.min(
-      first.maximumActiveReadabilityCost,
-      second.maximumActiveReadabilityCost,
-    ),
-    maximumConcurrentWarnings: Math.min(
-      first.maximumConcurrentWarnings,
-      second.maximumConcurrentWarnings,
-    ),
-    maximumConcurrentLethalWindows: Math.min(
-      first.maximumConcurrentLethalWindows,
-      second.maximumConcurrentLethalWindows,
-    ),
-  });
-
 /** Use the strictest occupied phase; half-open windows allow an exact phase-end handoff. */
 const createReservationPacingLimits = (
   reservation: Readonly<EncounterReadabilityReservation>,
@@ -468,17 +436,10 @@ const createReservationPacingLimits = (
   const startDistance = runDistance + reservation.activeWindow.startSeconds * scrollSpeed;
   const endDistance = runDistance + reservation.activeWindow.endSeconds * scrollSpeed;
   let phase = calculatePacing(startDistance, config.pacing);
-  let limits = createReadabilityLimits(phase.intensity);
-  if (endDistance - startDistance >= phase.cycleLength) {
-    return config.pacing.phases.reduce(
-      (result, definition) =>
-        intersectReadabilityLimits(result, createReadabilityLimits(definition.intensity)),
-      limits,
-    );
-  }
+  let limits = READABILITY_LIMITS[phase.intensity];
   while (phase.phaseEndDistance < endDistance) {
     phase = calculatePacing(phase.phaseEndDistance, config.pacing);
-    limits = intersectReadabilityLimits(limits, createReadabilityLimits(phase.intensity));
+    limits = intersectReadabilityLimits(limits, READABILITY_LIMITS[phase.intensity]);
   }
   return limits;
 };

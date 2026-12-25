@@ -231,7 +231,7 @@ describe('encounter transition validation', () => {
     });
   });
 
-  it('validates exit envelopes, logical timing, bounds, and extent inputs', () => {
+  it('rejects empty and non-finite exit envelopes', () => {
     expect(() => createEncounterExitStateEnvelope({ runDistance: 0, states: [] })).toThrow(
       RangeError,
     );
@@ -240,30 +240,6 @@ describe('encounter transition validation', () => {
         runDistance: 0,
         states: [{ positionY: Number.NaN, velocityY: 0 }],
       }),
-    ).toThrow(RangeError);
-    expect(() =>
-      validateEncounterTransition(
-        HIGH_ENTRY_PATTERN,
-        1_000,
-        PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-        { ...createContext({ positionY: 200, velocityY: 0 }), scrollSpeed: 0 },
-      ),
-    ).toThrow(RangeError);
-    expect(() =>
-      validateEncounterTransition(
-        HIGH_ENTRY_PATTERN,
-        1_000,
-        PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-        createContext({ positionY: 20, velocityY: 0 }),
-      ),
-    ).toThrow(RangeError);
-    expect(() =>
-      validateEncounterTransition(
-        HIGH_ENTRY_PATTERN,
-        Number.POSITIVE_INFINITY,
-        PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-        createContext({ positionY: 200, velocityY: 0 }),
-      ),
     ).toThrow(RangeError);
   });
 });

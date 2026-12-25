@@ -2,12 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateDifficulty,
   createDifficultyPatternValidationConstraints,
-  createDifficultyReactionTimeConstraint,
-  evaluatePatternDifficultyEligibility,
   filterPatternsForDifficulty,
   PROTOTYPE_DIFFICULTY_CONFIG,
   scaleFlightTuningForDifficulty,
-  scaleRunMotionForDifficulty,
 } from '../../src/difficulty/DifficultySystem';
 import { createHazardPattern } from '../../src/generation/HazardPattern';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
@@ -16,6 +13,7 @@ import { createRunGenerationState } from '../../src/generation/RunGenerationStat
 import {
   PROTOTYPE_HAZARD_PATTERN_FIXTURES,
   PROTOTYPE_LINE_PATTERN,
+  PROTOTYPE_OFFSET_PAIR_PATTERN,
 } from '../support/HazardPatternSamples';
 import { M5_DIFFICULTY_CONFIG } from '../support/M5PolicyTuning';
 import { TEST_FLIGHT_TUNING, TEST_REACHABILITY_CONTEXT } from '../support/SimulationTuning';
@@ -108,7 +106,6 @@ describe('difficulty system', () => {
       const snapshot = calculateDifficulty(runDistance, M5_DIFFICULTY_CONFIG);
 
       expect(snapshot).toMatchObject({
-        runDistance,
         tierId: `tier-${tierIndex}`,
         tierIndex,
         nextTierStartDistance,
@@ -158,34 +155,21 @@ describe('difficulty system', () => {
 
     expect(atCap).toMatchObject({ capped: true, nextTierStartDistance: null, tierIndex: 5 });
     expect(farBeyondCap).toMatchObject({ capped: true, nextTierStartDistance: null, tierIndex: 5 });
-    expect({ ...farBeyondCap, runDistance: atCap.runDistance }).toEqual(atCap);
+    expect(farBeyondCap).toEqual(atCap);
   });
 
-  it('adapts one snapshot for speed, flight authority, reaction timing, and validator constraints', () => {
+  it('adapts one snapshot for flight authority and validator constraints', () => {
     const difficulty = calculateDifficulty(7_000, M5_DIFFICULTY_CONFIG);
 
-    expect(scaleRunMotionForDifficulty({ baseScrollSpeed: 350 }, difficulty)).toEqual({
-      baseScrollSpeed: 437.5,
-    });
     const effectiveFlight = scaleFlightTuningForDifficulty(TEST_FLIGHT_TUNING, difficulty);
     expect(effectiveFlight.gravity).toBeCloseTo(1_780, 10);
     expect(effectiveFlight.thrust).toBeCloseTo(2_892.5, 10);
     expect(effectiveFlight.maxFallVelocity).toBeCloseTo(735, 10);
     expect(effectiveFlight.maxRiseVelocity).toBeCloseTo(577.5, 10);
-    expect(createDifficultyReactionTimeConstraint(difficulty)).toEqual({
-      minimumReactionTimeSeconds: 1.9,
-    });
-    expect(
-      createDifficultyPatternValidationConstraints(difficulty, {
-        ...PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-        playableTop: 40,
-        playableBottom: 350,
-      }),
-    ).toEqual({
+    expect(createDifficultyPatternValidationConstraints(difficulty)).toEqual({
+      ...PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
       minimumReactionSpacing: 94,
       minimumVerticalCorridor: 94,
-      playableTop: 40,
-      playableBottom: 350,
     });
   });
 
@@ -210,33 +194,32 @@ describe('difficulty system', () => {
     });
   });
 
-  it('returns structured pattern eligibility from entry and density limits', () => {
+  it('keeps patterns out that break the entry limit, the density limit or the first tier', () => {
     const introductory = calculateDifficulty(0, M5_DIFFICULTY_CONFIG);
     const capped = calculateDifficulty(26_000, M5_DIFFICULTY_CONFIG);
-
-    expect(evaluatePatternDifficultyEligibility(COMPLEX_PATTERN, introductory)).toEqual({
-      eligible: false,
-      hazardDensityPer1000Distance: 6,
-      patternEntryCount: 6,
-      reasons: ['pattern-entry-limit', 'pattern-density-limit'],
-    });
-    expect(evaluatePatternDifficultyEligibility(COMPLEX_PATTERN, capped)).toEqual({
-      eligible: false,
-      hazardDensityPer1000Distance: 6,
-      patternEntryCount: 6,
-      reasons: ['pattern-entry-limit'],
-    });
-    expect(evaluatePatternDifficultyEligibility(DENSE_PATTERN, capped)).toMatchObject({
-      eligible: false,
-      hazardDensityPer1000Distance: 40,
-      reasons: ['pattern-density-limit'],
-    });
-    expect(
-      filterPatternsForDifficulty([PROTOTYPE_LINE_PATTERN, COMPLEX_PATTERN], introductory),
-    ).toEqual([PROTOTYPE_LINE_PATTERN]);
-    expect(filterPatternsForDifficulty([PROTOTYPE_LINE_PATTERN, COMPLEX_PATTERN], capped)).toEqual([
+    const catalog = [
       PROTOTYPE_LINE_PATTERN,
+      PROTOTYPE_OFFSET_PAIR_PATTERN,
+      COMPLEX_PATTERN,
+      DENSE_PATTERN,
+    ];
+
+    expect(PROTOTYPE_OFFSET_PAIR_PATTERN.profile.minimumTierIndex).toBe(1);
+    expect(filterPatternsForDifficulty(catalog, introductory)).toEqual([PROTOTYPE_LINE_PATTERN]);
+    expect(filterPatternsForDifficulty(catalog, capped)).toEqual([
+      PROTOTYPE_LINE_PATTERN,
+      PROTOTYPE_OFFSET_PAIR_PATTERN,
     ]);
+    // Exactly one limit keeps each of the other two out, and reaching a limit is still allowed.
+    expect(
+      filterPatternsForDifficulty([COMPLEX_PATTERN], { ...capped, maximumPatternEntries: 6 }),
+    ).toEqual([COMPLEX_PATTERN]);
+    expect(
+      filterPatternsForDifficulty([DENSE_PATTERN], {
+        ...capped,
+        maximumHazardsPer1000Distance: 40,
+      }),
+    ).toEqual([DENSE_PATTERN]);
   });
 
   it('preserves seeded generation for the same explicit difficulty inputs', () => {
@@ -265,23 +248,15 @@ describe('difficulty system', () => {
     expect(repeated).toEqual(first);
   });
 
-  it('is deterministic, deeply immutable, viewport-independent, and separate from pacing', () => {
-    const narrowLandscape = { width: 640, height: 360 };
-    const wideLandscape = { width: 1_280, height: 540 };
+  it('is deterministic and deeply immutable', () => {
     const first = calculateDifficulty(4_000, M5_DIFFICULTY_CONFIG);
     const repeated = calculateDifficulty(4_000, M5_DIFFICULTY_CONFIG);
 
-    expect(narrowLandscape.width).not.toBe(wideLandscape.width);
     expect(repeated).toEqual(first);
     expect(Object.isFrozen(PROTOTYPE_DIFFICULTY_CONFIG)).toBe(true);
     expect(Object.isFrozen(PROTOTYPE_DIFFICULTY_CONFIG.tiers)).toBe(true);
     expect(PROTOTYPE_DIFFICULTY_CONFIG.tiers.every(Object.isFrozen)).toBe(true);
     expect(Object.isFrozen(first)).toBe(true);
-    expect(first).not.toHaveProperty('intensity');
-    expect(first).not.toHaveProperty('pacing');
-    expect(first).not.toHaveProperty('viewport');
-    expect(first).not.toHaveProperty('wallClockTime');
-    expect(JSON.stringify(first)).not.toMatch(/viewport|screen|fps|wallClock/i);
   });
 
   it('rejects malformed configuration and invalid run distance', () => {

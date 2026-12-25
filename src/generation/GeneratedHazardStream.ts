@@ -1,15 +1,10 @@
 import type { FlightTuningValues } from '../config/FlightTuningConfig';
 import type { RunMotionValues } from '../config/RunMotionConfig';
-import {
-  createDifficultyReactionTimeConstraint,
-  type DifficultySnapshot,
-  scaleFlightTuningForDifficulty,
-  scaleRunMotionForDifficulty,
-} from '../difficulty/DifficultySystem';
+import { scaleFlightTuningForDifficulty } from '../difficulty/DifficultySystem';
 import { BEHIND_COURIER_DISTANCE } from '../game/PrototypeFlightLayout';
 import { isTelegraphedHazardBehavior } from '../hazards/HazardArchetype';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../systems/HazardCollision';
-import { createEncounterReadabilityBudgetState } from './EncounterReadabilityBudget';
+import { EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE } from './EncounterReadabilityBudget';
 import type { EncounterStreamObservation } from './EncounterStreamObservation';
 import { createEncounterExitStateEnvelope, placeBeams } from './EncounterTransitionValidator';
 import { getEncounterStretch, stretchEncounterCatalog } from './EncounterVariants';
@@ -195,15 +190,6 @@ const getAdmissionDistance = (
   nextPatternStartDistance: number,
   schedulingWindow: Readonly<HazardReactionWindow>,
 ): number => nextPatternStartDistance - getAdmissionLead(schedulingWindow);
-
-const createSchedulingWindow = (
-  scrollSpeed: number,
-  difficulty: Readonly<DifficultySnapshot>,
-): Readonly<HazardReactionWindow> =>
-  createHazardReactionWindow(
-    { baseScrollSpeed: scrollSpeed },
-    createDifficultyReactionTimeConstraint(difficulty),
-  );
 
 const freezeState = (state: GeneratedHazardStreamState): Readonly<GeneratedHazardStreamState> =>
   Object.freeze({
@@ -515,7 +501,7 @@ const reopenStream = (
         states: state.policy.exitEnvelope.states,
       }),
       beams: Object.freeze([]),
-      readability: createEncounterReadabilityBudgetState(),
+      readability: EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE,
     }),
     spawns,
   });
@@ -563,9 +549,9 @@ export const createGeneratedHazardStream = (
   runMotion: Readonly<RunMotionValues>,
 ): Readonly<GeneratedHazardStreamState> => {
   const policy = createLiveEncounterPolicyState(0, context.baseFlightTuning, context.policy);
-  const schedulingWindow = createSchedulingWindow(
-    scaleRunMotionForDifficulty(runMotion, policy.difficulty).baseScrollSpeed,
-    policy.difficulty,
+  const schedulingWindow = createHazardReactionWindow(
+    runMotion.baseScrollSpeed * policy.difficulty.scrollSpeedMultiplier,
+    policy.difficulty.minimumReactionTimeSeconds,
   );
 
   return fillSpawnWindow(
@@ -617,7 +603,7 @@ export const advanceGeneratedHazardStream = (
   );
   const { difficulty } = policy;
   const appliedSpeed = state.schedulingWindow.scrollSpeed;
-  const requestedSpeed = scaleRunMotionForDifficulty(runMotion, difficulty).baseScrollSpeed;
+  const requestedSpeed = runMotion.baseScrollSpeed * difficulty.scrollSpeedMultiplier;
   const parametersChanged = requestedSpeed !== appliedSpeed || flightTuningChanged(policy, context);
   const parametersDeferred = parametersChanged && hasPendingPolicyContent(policy, runDistance);
   const parametersApplied = parametersChanged && !parametersDeferred;
@@ -629,10 +615,13 @@ export const advanceGeneratedHazardStream = (
       flightTuning: scaleFlightTuningForDifficulty(context.baseFlightTuning, difficulty),
     });
   }
-  const schedulingWindow = createSchedulingWindow(
-    parametersDeferred ? appliedSpeed : requestedSpeed,
-    difficulty,
-  );
+  const scrollSpeed = parametersDeferred ? appliedSpeed : requestedSpeed;
+  const { minimumReactionTimeSeconds } = difficulty;
+  const schedulingWindow =
+    scrollSpeed === appliedSpeed &&
+    minimumReactionTimeSeconds === state.schedulingWindow.minimumReactionTimeSeconds
+      ? state.schedulingWindow
+      : createHazardReactionWindow(scrollSpeed, minimumReactionTimeSeconds);
 
   const schedulingNeeded =
     scheduleEncounters &&
@@ -640,9 +629,7 @@ export const advanceGeneratedHazardStream = (
   if (
     !schedulingNeeded &&
     runDistance === state.runDistance &&
-    schedulingWindow.minimumReactionTimeSeconds ===
-      state.schedulingWindow.minimumReactionTimeSeconds &&
-    schedulingWindow.scrollSpeed === appliedSpeed &&
+    schedulingWindow === state.schedulingWindow &&
     policy === state.policy
   ) {
     return state;

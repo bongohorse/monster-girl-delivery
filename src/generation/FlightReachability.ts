@@ -1,10 +1,8 @@
 import {
-  assertValidFlightTuningValues,
   type FlightTuningValues,
   PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
 } from '../config/FlightTuningConfig';
 import {
-  assertValidPlayerCollisionExtents,
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
   type PrototypePlayerCollisionExtents,
 } from '../systems/HazardCollision';
@@ -13,7 +11,7 @@ import {
   type VerticalFlightBounds,
   type VerticalFlightState,
 } from '../systems/VerticalFlightSimulation';
-import { PROTOTYPE_HAZARD_REACTION_TIME_CONSTRAINT } from './HazardApproachTiming';
+import { PROTOTYPE_MINIMUM_REACTION_TIME_SECONDS } from './HazardApproachTiming';
 
 export interface VerticalCorridor {
   readonly bottom: number;
@@ -30,8 +28,7 @@ export interface PatternReachabilityContext {
 /** PROTOTYPE centered/resting validation context; callers may supply current logical state. */
 export const PROTOTYPE_PATTERN_REACHABILITY_CONTEXT: Readonly<PatternReachabilityContext> =
   Object.freeze({
-    availableReactionTimeSeconds:
-      PROTOTYPE_HAZARD_REACTION_TIME_CONSTRAINT.minimumReactionTimeSeconds,
+    availableReactionTimeSeconds: PROTOTYPE_MINIMUM_REACTION_TIME_SECONDS,
     flightState: Object.freeze({ positionY: 195, velocityY: 0 }),
     flightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
     playerExtents: PROTOTYPE_PLAYER_COLLISION_EXTENTS,
@@ -43,18 +40,12 @@ export const PROTOTYPE_PATTERN_REACHABILITY_CONTEXT: Readonly<PatternReachabilit
  */
 export const getReachableCenterRange = (
   bounds: Readonly<VerticalFlightBounds>,
-  context: Readonly<PatternReachabilityContext>,
+  {
+    availableReactionTimeSeconds,
+    flightState,
+    flightTuning,
+  }: Readonly<Omit<PatternReachabilityContext, 'playerExtents'>>,
 ): Readonly<VerticalCorridor> => {
-  const { availableReactionTimeSeconds, flightState, flightTuning } = context;
-  if (!Number.isFinite(availableReactionTimeSeconds) || availableReactionTimeSeconds <= 0) {
-    throw new RangeError('Reachability reaction time must be a positive finite number.');
-  }
-  if (!Number.isFinite(flightState.positionY) || !Number.isFinite(flightState.velocityY)) {
-    throw new RangeError('Reachability flight state must be finite.');
-  }
-  assertValidFlightTuningValues(flightTuning);
-  assertValidPlayerCollisionExtents(context.playerExtents);
-
   const reach = (thrust: boolean): number =>
     stepVerticalFlight(flightState, availableReactionTimeSeconds, thrust, flightTuning, bounds)
       .positionY;

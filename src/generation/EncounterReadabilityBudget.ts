@@ -1,7 +1,4 @@
-import { MAX_PROTOTYPE_ENCOUNTER_COST } from './EncounterProfile';
 import type { HazardPattern } from './HazardPattern';
-
-const MAX_PROTOTYPE_TRACKED_ENCOUNTERS = 64;
 
 export interface EncounterReadabilityLimits {
   readonly maximumActivePressureCost: number;
@@ -93,187 +90,46 @@ export const PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG: Readonly<EncounterRe
     maximumTrackedEncounters: 32,
   });
 
-const EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE: Readonly<EncounterReadabilityBudgetState> =
+export const EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE: Readonly<EncounterReadabilityBudgetState> =
   Object.freeze({ reservations: Object.freeze([]) });
 
-const assertNonNegativeSafeInteger = (value: number, name: string): void => {
-  if (!Number.isSafeInteger(value) || value < 0) {
-    throw new RangeError(`${name} must be a non-negative safe integer.`);
-  }
-};
-
-const assertStableId = (id: string, name: string): void => {
-  if (id.length === 0 || id !== id.trim()) {
-    throw new TypeError(`${name} must be non-empty and have no surrounding whitespace.`);
-  }
-};
-
-const assertValidLimits = (limits: Readonly<EncounterReadabilityLimits>): void => {
-  assertNonNegativeSafeInteger(limits.maximumActivePressureCost, 'maximumActivePressureCost');
-  assertNonNegativeSafeInteger(limits.maximumActiveReadabilityCost, 'maximumActiveReadabilityCost');
-  assertNonNegativeSafeInteger(limits.maximumConcurrentWarnings, 'maximumConcurrentWarnings');
-  assertNonNegativeSafeInteger(
-    limits.maximumConcurrentLethalWindows,
-    'maximumConcurrentLethalWindows',
-  );
-};
-
-export const createEncounterReadabilityBudgetConfig = (
-  definition: Readonly<EncounterReadabilityBudgetConfig>,
-): Readonly<EncounterReadabilityBudgetConfig> => {
-  assertValidLimits(definition.hardLimits);
-  if (
-    !Number.isSafeInteger(definition.maximumTrackedEncounters) ||
-    definition.maximumTrackedEncounters <= 0 ||
-    definition.maximumTrackedEncounters > MAX_PROTOTYPE_TRACKED_ENCOUNTERS
-  ) {
-    throw new RangeError(
-      `maximumTrackedEncounters must be a positive safe integer no greater than ${MAX_PROTOTYPE_TRACKED_ENCOUNTERS}.`,
-    );
-  }
-
-  return Object.freeze({
-    hardLimits: Object.freeze({ ...definition.hardLimits }),
-    maximumTrackedEncounters: definition.maximumTrackedEncounters,
-  });
-};
-
-export const resolveEncounterReadabilityLimits = (
-  requested: Readonly<EncounterReadabilityLimits>,
-  config: Readonly<EncounterReadabilityBudgetConfig> = PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG,
-): Readonly<EncounterReadabilityLimits> => {
-  const validatedConfig = createEncounterReadabilityBudgetConfig(config);
-  assertValidLimits(requested);
-
-  return Object.freeze({
+/** Difficulty or pacing requests are intersected with the hard limits, so they cannot relax them. */
+export const intersectReadabilityLimits = (
+  first: Readonly<EncounterReadabilityLimits>,
+  second: Readonly<EncounterReadabilityLimits>,
+): Readonly<EncounterReadabilityLimits> =>
+  Object.freeze({
     maximumActivePressureCost: Math.min(
-      requested.maximumActivePressureCost,
-      validatedConfig.hardLimits.maximumActivePressureCost,
+      first.maximumActivePressureCost,
+      second.maximumActivePressureCost,
     ),
     maximumActiveReadabilityCost: Math.min(
-      requested.maximumActiveReadabilityCost,
-      validatedConfig.hardLimits.maximumActiveReadabilityCost,
+      first.maximumActiveReadabilityCost,
+      second.maximumActiveReadabilityCost,
     ),
     maximumConcurrentWarnings: Math.min(
-      requested.maximumConcurrentWarnings,
-      validatedConfig.hardLimits.maximumConcurrentWarnings,
+      first.maximumConcurrentWarnings,
+      second.maximumConcurrentWarnings,
     ),
     maximumConcurrentLethalWindows: Math.min(
-      requested.maximumConcurrentLethalWindows,
-      validatedConfig.hardLimits.maximumConcurrentLethalWindows,
+      first.maximumConcurrentLethalWindows,
+      second.maximumConcurrentLethalWindows,
     ),
   });
-};
 
-const snapshotWindow = (
-  window: Readonly<EncounterReadabilityWindow>,
-  name: string,
-): Readonly<EncounterReadabilityWindow> => {
-  if (
-    !Number.isFinite(window.startSeconds) ||
-    window.startSeconds < 0 ||
-    !Number.isFinite(window.endSeconds) ||
-    window.endSeconds <= window.startSeconds
-  ) {
-    throw new RangeError(`${name} must be a finite positive [start, end) interval.`);
-  }
-
-  return Object.freeze({ startSeconds: window.startSeconds, endSeconds: window.endSeconds });
-};
-
-/** Snapshots made here are valid and frozen, so aging the budget several times per frame trusts them. */
-const reservationSnapshots = new WeakSet<Readonly<EncounterReadabilityReservation>>();
-
-const snapshotReservation = (
-  reservation: Readonly<EncounterReadabilityReservation>,
-): Readonly<EncounterReadabilityReservation> => {
-  if (reservationSnapshots.has(reservation)) return reservation;
-  assertStableId(reservation.encounterId, 'Readability reservation encounterId');
-  assertStableId(reservation.patternId, 'Readability reservation patternId');
-  assertNonNegativeSafeInteger(reservation.pressureCost, 'Readability reservation pressureCost');
-  assertNonNegativeSafeInteger(
-    reservation.readabilityCost,
-    'Readability reservation readabilityCost',
-  );
-  if (
-    reservation.pressureCost > MAX_PROTOTYPE_ENCOUNTER_COST ||
-    reservation.readabilityCost > MAX_PROTOTYPE_ENCOUNTER_COST
-  ) {
-    throw new RangeError(
-      `Readability reservation costs must not exceed ${MAX_PROTOTYPE_ENCOUNTER_COST}.`,
-    );
-  }
-
-  const activeWindow = snapshotWindow(reservation.activeWindow, 'Encounter activeWindow');
-  const snapshotContainedWindows = (
-    windows: ReadonlyArray<Readonly<EncounterReadabilityWindow>>,
-    name: string,
-  ): ReadonlyArray<Readonly<EncounterReadabilityWindow>> =>
-    Object.freeze(
-      windows.map((window) => {
-        const snapshot = snapshotWindow(window, name);
-        if (
-          snapshot.startSeconds < activeWindow.startSeconds ||
-          snapshot.endSeconds > activeWindow.endSeconds
-        ) {
-          throw new RangeError(`${name} must remain within the encounter activeWindow.`);
-        }
-        return snapshot;
-      }),
-    );
-
-  const snapshot = Object.freeze({
-    encounterId: reservation.encounterId,
-    patternId: reservation.patternId,
-    pressureCost: reservation.pressureCost,
-    readabilityCost: reservation.readabilityCost,
-    activeWindow,
-    lethalWindows: snapshotContainedWindows(reservation.lethalWindows, 'Encounter lethalWindow'),
-    warningWindows: snapshotContainedWindows(reservation.warningWindows, 'Encounter warningWindow'),
-  });
-  reservationSnapshots.add(snapshot);
-  return snapshot;
-};
-
-/** Copies profile costs into an explicit logical schedule supplied by later orchestration. */
+/** Joins the costs of a pattern with the time it occupies. */
 export const createEncounterReadabilityCandidate = (
   pattern: Readonly<HazardPattern>,
   encounterId: string,
   timing: Readonly<EncounterReadabilityTiming>,
 ): Readonly<EncounterReadabilityReservation> =>
-  snapshotReservation({
+  Object.freeze({
     ...timing,
     encounterId,
     patternId: pattern.id,
     pressureCost: pattern.profile.pressureCost,
     readabilityCost: pattern.profile.readabilityCost,
   });
-
-export const createEncounterReadabilityBudgetState = (
-  reservations: ReadonlyArray<Readonly<EncounterReadabilityReservation>> = [],
-  config: Readonly<EncounterReadabilityBudgetConfig> = PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG,
-): Readonly<EncounterReadabilityBudgetState> => {
-  const validatedConfig = createEncounterReadabilityBudgetConfig(config);
-  if (reservations.length > validatedConfig.maximumTrackedEncounters) {
-    throw new RangeError('Readability reservations exceed maximumTrackedEncounters.');
-  }
-
-  const encounterIds = new Set<string>();
-  const snapshots = reservations.map((reservation) => {
-    const snapshot = snapshotReservation(reservation);
-    if (encounterIds.has(snapshot.encounterId)) {
-      throw new TypeError(
-        `Readability reservation encounterIds must be unique: ${snapshot.encounterId}`,
-      );
-    }
-    encounterIds.add(snapshot.encounterId);
-    return snapshot;
-  });
-
-  return snapshots.length === 0
-    ? EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE
-    : Object.freeze({ reservations: Object.freeze(snapshots) });
-};
 
 interface WeightedWindow {
   readonly value: number;
@@ -311,31 +167,32 @@ const calculateUsage = (
   reservations: ReadonlyArray<Readonly<EncounterReadabilityReservation>>,
   limits: Readonly<EncounterReadabilityLimits>,
 ): Readonly<EncounterReadabilityUsage> => {
-  const costWindows = reservations.map((reservation) => ({
-    reservation,
-    window: reservation.activeWindow,
-  }));
-  const warningWindows = reservations.flatMap((reservation) => reservation.warningWindows);
-  const lethalWindows = reservations.flatMap((reservation) => reservation.lethalWindows);
+  const countWindows = (kind: 'lethalWindows' | 'warningWindows') =>
+    reservations.flatMap((reservation) =>
+      reservation[kind].map((window) => ({ value: 1, window })),
+    );
 
   return Object.freeze({
     activePressureCost: calculatePeakUsage(
-      costWindows.map(({ reservation, window }) => ({ value: reservation.pressureCost, window })),
+      reservations.map(({ activeWindow, pressureCost }) => ({
+        value: pressureCost,
+        window: activeWindow,
+      })),
       limits.maximumActivePressureCost,
     ),
     activeReadabilityCost: calculatePeakUsage(
-      costWindows.map(({ reservation, window }) => ({
-        value: reservation.readabilityCost,
-        window,
+      reservations.map(({ activeWindow, readabilityCost }) => ({
+        value: readabilityCost,
+        window: activeWindow,
       })),
       limits.maximumActiveReadabilityCost,
     ),
     concurrentWarnings: calculatePeakUsage(
-      warningWindows.map((window) => ({ value: 1, window })),
+      countWindows('warningWindows'),
       limits.maximumConcurrentWarnings,
     ),
     concurrentLethalWindows: calculatePeakUsage(
-      lethalWindows.map((window) => ({ value: 1, window })),
+      countWindows('lethalWindows'),
       limits.maximumConcurrentLethalWindows,
     ),
   });
@@ -346,34 +203,22 @@ const createIssue = (
   usage: Readonly<EncounterReadabilityMetricUsage>,
 ): Readonly<EncounterReadabilityBudgetIssue> => Object.freeze({ code, ...usage });
 
-/**
- * Reserves one candidate only when its complete pending/active schedule stays within every limit.
- * Difficulty or pacing requests are intersected with the hard config and therefore cannot relax it.
- */
+/** Reserves one candidate only when its complete pending/active schedule stays within every limit. */
 export const reserveEncounterReadabilityBudget = (
   state: Readonly<EncounterReadabilityBudgetState>,
   request: Readonly<EncounterReadabilityBudgetRequest>,
   config: Readonly<EncounterReadabilityBudgetConfig> = PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG,
 ): Readonly<EncounterReadabilityBudgetDecision> => {
-  const validatedConfig = createEncounterReadabilityBudgetConfig(config);
-  const validatedState = createEncounterReadabilityBudgetState(state.reservations, validatedConfig);
-  const candidate = snapshotReservation(request.candidate);
-  if (
-    validatedState.reservations.some(
-      (reservation) => reservation.encounterId === candidate.encounterId,
-    )
-  ) {
+  const { candidate, requestedLimits = config.hardLimits } = request;
+  if (state.reservations.some(({ encounterId }) => encounterId === candidate.encounterId)) {
     throw new TypeError(
       `Readability reservation encounterId already exists: ${candidate.encounterId}`,
     );
   }
 
-  const effectiveLimits = resolveEncounterReadabilityLimits(
-    request.requestedLimits ?? validatedConfig.hardLimits,
-    validatedConfig,
-  );
-  const proposedReservations = [...validatedState.reservations, candidate];
-  const usage = calculateUsage(proposedReservations, effectiveLimits);
+  const effectiveLimits = intersectReadabilityLimits(requestedLimits, config.hardLimits);
+  const reservations = Object.freeze([...state.reservations, candidate]);
+  const usage = calculateUsage(reservations, effectiveLimits);
   const issues: Array<Readonly<EncounterReadabilityBudgetIssue>> = [];
 
   if (usage.activePressureCost.actual > usage.activePressureCost.limit) {
@@ -388,33 +233,23 @@ export const reserveEncounterReadabilityBudget = (
   if (usage.concurrentLethalWindows.actual > usage.concurrentLethalWindows.limit) {
     issues.push(createIssue('lethal-concurrency-exceeded', usage.concurrentLethalWindows));
   }
-  if (proposedReservations.length > validatedConfig.maximumTrackedEncounters) {
+  if (reservations.length > config.maximumTrackedEncounters) {
     issues.push(
       Object.freeze({
-        actual: proposedReservations.length,
+        actual: reservations.length,
         atSeconds: candidate.activeWindow.startSeconds,
         code: 'tracked-encounter-capacity-exceeded',
-        limit: validatedConfig.maximumTrackedEncounters,
+        limit: config.maximumTrackedEncounters,
       }),
     );
   }
 
-  const frozenIssues = Object.freeze(issues);
-  if (frozenIssues.length > 0) {
-    return Object.freeze({
-      effectiveLimits,
-      issues: frozenIssues,
-      state,
-      status: 'deferred',
-      usage,
-    });
-  }
-
+  const deferred = issues.length > 0;
   return Object.freeze({
     effectiveLimits,
-    issues: frozenIssues,
-    state: createEncounterReadabilityBudgetState(proposedReservations, validatedConfig),
-    status: 'reserved',
+    issues: Object.freeze(issues),
+    state: deferred ? state : Object.freeze({ reservations }),
+    status: deferred ? 'deferred' : 'reserved',
     usage,
   });
 };
@@ -433,44 +268,31 @@ const shiftWindow = (
   });
 };
 
-/** Advances only from normalized simulation delta; zero delta preserves state identity. */
+const shiftWindows = (
+  windows: ReadonlyArray<Readonly<EncounterReadabilityWindow>>,
+  elapsedSeconds: number,
+): ReadonlyArray<Readonly<EncounterReadabilityWindow>> =>
+  Object.freeze(windows.flatMap((window) => shiftWindow(window, elapsedSeconds) ?? []));
+
+/** Ages the reservations by normalized simulation time; zero keeps the state itself. */
 export const stepEncounterReadabilityBudget = (
   state: Readonly<EncounterReadabilityBudgetState>,
   elapsedSeconds: number,
-  config: Readonly<EncounterReadabilityBudgetConfig> = PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG,
 ): Readonly<EncounterReadabilityBudgetState> => {
-  const validatedConfig = createEncounterReadabilityBudgetConfig(config);
-  createEncounterReadabilityBudgetState(state.reservations, validatedConfig);
-  if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
-    throw new RangeError('Readability budget elapsedSeconds must be non-negative and finite.');
-  }
-  if (elapsedSeconds === 0 || state.reservations.length === 0) {
-    return state;
-  }
+  if (elapsedSeconds === 0 || state.reservations.length === 0) return state;
 
-  const reservations: Array<Readonly<EncounterReadabilityReservation>> = [];
-  for (const reservation of state.reservations) {
+  const reservations = state.reservations.flatMap((reservation) => {
     const activeWindow = shiftWindow(reservation.activeWindow, elapsedSeconds);
-    if (activeWindow === null) {
-      continue;
-    }
-
-    const shiftContainedWindows = (
-      windows: ReadonlyArray<Readonly<EncounterReadabilityWindow>>,
-    ): ReadonlyArray<Readonly<EncounterReadabilityWindow>> =>
-      windows.flatMap((window) => {
-        const shifted = shiftWindow(window, elapsedSeconds);
-        return shifted === null ? [] : [shifted];
-      });
-    reservations.push(
-      snapshotReservation({
-        ...reservation,
-        activeWindow,
-        lethalWindows: shiftContainedWindows(reservation.lethalWindows),
-        warningWindows: shiftContainedWindows(reservation.warningWindows),
-      }),
-    );
-  }
-
-  return createEncounterReadabilityBudgetState(reservations, validatedConfig);
+    return activeWindow === null
+      ? []
+      : Object.freeze({
+          ...reservation,
+          activeWindow,
+          lethalWindows: shiftWindows(reservation.lethalWindows, elapsedSeconds),
+          warningWindows: shiftWindows(reservation.warningWindows, elapsedSeconds),
+        });
+  });
+  return reservations.length === 0
+    ? EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE
+    : Object.freeze({ reservations: Object.freeze(reservations) });
 };

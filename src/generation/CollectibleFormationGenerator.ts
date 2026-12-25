@@ -1,3 +1,4 @@
+import { assertPositiveFinite } from '../config/NumberChecks';
 import type { CollectiblePath, CollectiblePathIntent, CollectiblePathPoint } from './HazardPattern';
 
 interface PathIdentity {
@@ -17,12 +18,6 @@ interface BitmapOptions extends PathIdentity {
   readonly originRunDistance: number;
   readonly originY: number;
 }
-
-const assertPositiveFinite = (value: number, name: string): void => {
-  if (!Number.isFinite(value) || value <= 0) {
-    throw new RangeError(`${name} must be a positive finite number.`);
-  }
-};
 
 const assertFinite = (value: number, name: string): void => {
   if (!Number.isFinite(value)) {
