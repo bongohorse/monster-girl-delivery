@@ -820,12 +820,9 @@ describe('Foundation scene gameplay orchestration', () => {
       })),
     });
 
-    const handleOrientationChange = Reflect.get(
-      foundation,
-      'handleOrientationChange',
-    ) as () => void;
+    const handleSafeAreaChange = Reflect.get(foundation, 'handleSafeAreaChange') as () => void;
 
-    handleOrientationChange();
+    handleSafeAreaChange();
     expect(viewportService.getSnapshot()).toMatchObject({
       width: 1_000,
       height: 2_000,
@@ -834,7 +831,7 @@ describe('Foundation scene gameplay orchestration', () => {
 
     leftInset = 0;
     rightInset = 44;
-    handleOrientationChange();
+    handleSafeAreaChange();
 
     expect(viewportService.getSnapshot()).toMatchObject({
       width: 1_000,
