@@ -16,8 +16,8 @@ Identify source/ref, requested platform and runtime mode from the task and repos
 | Local web artifact | `bun run build` produces `dist/`; `bun run preview` serves it. No public publication. |
 | Test APK | Prefer [Android CI](../../../.github/workflows/android-ci.yml), which supports manual dispatch and uploads debug APK/evidence for 14 days. Its `MGD_ANDROID_DIRECTOR_BUILD=1` enables full Director runtime in a production bundle. PRs build it only when they touch Android inputs, and may use a synthetic merge commit. |
 | Local APK | `bun run android:debug` rebuilds/syncs web and invokes Gradle; suitable Java/Android SDK tooling is required. Generated copied assets are output, not source to patch. |
-| Web publication | [CI](../../../.github/workflows/ci.yml) builds PRs without deploying; main pushes that change the shipped game, or a manual run on main, publish after the checks. Reruns retain their original source. |
-| Android tester release | [Android Release](../../../.github/workflows/android-release.yml) creates immutable signed Releases: CI calls it for a new package version on main, and supported stable tags contained in main start it directly. No manual dispatch; stable signing/pinned certificate are required. Version changes/tag pushes can publish. |
+| Web publication | [CI](../../../.github/workflows/ci.yml) builds PRs without deploying; main pushes publish after the checks when the live site lacks a shipped change; a manual run on main always publishes. Reruns retain their original source and fail rather than replace a newer game. |
+| Android tester release | [Android Release](../../../.github/workflows/android-release.yml) creates immutable signed Releases: CI calls it when the package version on main has no tag yet, and supported stable tags contained in main start it directly. No manual dispatch; stable signing/pinned certificate are required. Version changes/tag pushes can publish. |
 
 ## Build, verify and deliver
 

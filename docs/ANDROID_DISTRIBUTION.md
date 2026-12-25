@@ -132,7 +132,7 @@ For each release:
 6. Verify launch, package identity, landscape/touch/back-gesture behavior and the device features required for the release.
 7. Before calling the update path proven, publish a later version signed by the same stable key and verify that Obtainium/Android performs a real in-place update without uninstalling the prior stable-key release.
 
-A main push that edits `package.json` without changing its version starts no release. CI compares the event's `before` version with the checked-out version; the release workflow then checks existing tags. A real version change to an already-used tag still fails rather than moving or reusing it. Tag-triggered releases run the source quality gates themselves. The automated release/tag is created only after the APK has passed the release checks, so a failed build does not consume a version.
+CI releases when the `package.json` version on `main` is newer than the newest version tag. If a release fails, the next change on `main` that is more than documentation tries it again. The release workflow never moves or reuses a tag and never publishes an older version after a newer one. Tag-triggered releases run the source quality gates and the browser checks themselves. The automated release/tag is created only after the APK has passed the release checks, so a failed build does not consume a version.
 
 Do not move or reuse a published version tag for different source code. Do not overwrite an existing GitHub Release. Publish a new version instead.
 

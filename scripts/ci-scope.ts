@@ -10,13 +10,13 @@ export interface CiScope {
   code: boolean;
   /** Build the web package and start it in a real browser. */
   web: boolean;
-  /** The shipped game changed, so main publishes it. */
+  /** The shipped game changed. Main publishes it as long as the website lacks it. */
   publish: boolean;
   /** Assemble the Android app. */
   android: boolean;
   /** Image tooling on Linux and Windows. */
   assets: boolean;
-  /** The package version changed, so main releases an APK. */
+  /** Main has a version without an APK. */
   release: boolean;
 }
 
@@ -76,6 +76,9 @@ function revision(value: unknown): string {
     throw new Error('CI scope requires an available, nonzero Git revision.');
   return value;
 }
+function contains(root: string, sha: string, ancestor: string): boolean {
+  return git(root, 'merge-base', ancestor, sha).trim() === ancestor;
+}
 function manifestAt(root: string, sha: string): Record<string, unknown> & { version: string } {
   const data: unknown = JSON.parse(git(root, 'show', `${revision(sha)}:package.json`));
   if (!data || typeof data !== 'object' || !('version' in data) || typeof data.version !== 'string')
@@ -83,7 +86,7 @@ function manifestAt(root: string, sha: string): Record<string, unknown> & { vers
   return data as Record<string, unknown> & { version: string };
 }
 
-/** Classify the complete diff between two revisions, including every commit in between. */
+/** What the complete diff between two revisions needs, including every commit in between. */
 export function ciScope(root: string, before: string, after: string): CiScope {
   const paths = git(
     root,
@@ -97,12 +100,10 @@ export function ciScope(root: string, before: string, after: string): CiScope {
     .split('\0')
     .filter((path) => path && !isDocumentation(path));
   const everyCheck = paths.some((path) => pipeline.has(path));
-  let versionChanged = false;
   let otherManifestChange = false;
   if (paths.includes('package.json')) {
-    const { version: previous, ...rest } = manifestAt(root, before);
-    const { version: current, ...currentRest } = manifestAt(root, after);
-    versionChanged = previous !== current;
+    const { version: _previous, ...rest } = manifestAt(root, before);
+    const { version: _current, ...currentRest } = manifestAt(root, after);
     otherManifestChange = !isDeepStrictEqual(rest, currentRest);
   }
   const publish = paths.some(isShipped);
@@ -115,8 +116,26 @@ export function ciScope(root: string, before: string, after: string): CiScope {
       everyCheck ||
       otherManifestChange ||
       paths.some((path) => under(path, ['scripts/assets/', 'assets/metadata/'])),
-    release: versionChanged,
+    release: false,
   };
+}
+
+/**
+ * A push to main. Its checks follow the push; publishing follows what players already have, so a
+ * push that failed is caught up by the next one and never replaces a newer game.
+ */
+export function mainScope(root: string, before: string, after: string, live?: string): CiScope {
+  const change = ciScope(root, before, after);
+  const publish =
+    !live ||
+    (!contains(root, revision(live), revision(after)) && ciScope(root, live, after).publish);
+  const [newestRelease = ''] = git(root, 'tag', '--list', 'v*.*.*', '--sort=-v:refname').split(
+    '\n',
+  );
+  const version = `v${manifestAt(root, after).version}`;
+  const release = version.localeCompare(newestRelease, 'en', { numeric: true }) > 0;
+  const ships = publish || release;
+  return { ...change, code: change.code || ships, web: change.web || ships, publish, release };
 }
 
 function eventScope(root: string): CiScope {
@@ -128,7 +147,12 @@ function eventScope(root: string): CiScope {
     pull_request?: { base?: { sha?: unknown }; head?: { sha?: unknown } };
   } = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH ?? '', 'utf8'));
   if (process.env.GITHUB_EVENT_NAME !== 'pull_request')
-    return ciScope(root, revision(event.before), revision(process.env.GITHUB_SHA));
+    return mainScope(
+      root,
+      revision(event.before),
+      revision(process.env.GITHUB_SHA),
+      process.env.LIVE_SHA,
+    );
   const head = revision(event.pull_request?.head?.sha);
   const base = git(root, 'merge-base', revision(event.pull_request?.base?.sha), head).trim();
   return ciScope(root, base, head);

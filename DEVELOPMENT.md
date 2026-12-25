@@ -189,14 +189,18 @@ One workflow, [`ci.yml`](.github/workflows/ci.yml), owns pull requests and `main
 | `android` | PR touches the Android project, its tooling, Vite config or dependencies | tests and assembles the app ([details](docs/ANDROID_DISTRIBUTION.md#canonical-build)) |
 | `assets` | PR touches image tooling, recipes or dependencies | asset previews on Linux and Windows ([details](docs/ASSET_WORKFLOW.md#ci-and-packaged-loader-evidence)) |
 | `CI passed` | every PR | fails if any needed job failed; the only check `main` requires |
-| `deploy` | the shipped game changed on `main` | publishes the tested package to GitHub Pages |
-| `release` | the `package.json` version changed on `main` | publishes the signed APK |
+| `deploy` | `main` has a game the website lacks | publishes the tested package to GitHub Pages |
+| `release` | the `package.json` version on `main` has no APK yet | publishes the signed APK |
 
 `deploy` and `release` wait for `validate` and `web`. A documentation-only PR runs just the scope job and `CI passed`; merging it starts nothing. A new push cancels the PR's running check, while runs on `main` finish one after another.
 
+What to publish follows from what is live, not from the last push alone. If a run on `main` fails, the next change that is more than documentation publishes the missed update too. Rerunning an old run never replaces a newer game; to publish `main` again, start `CI` there by hand.
+
 The repository ruleset `Protect main` lets a PR merge only when `CI passed` is green, for administrators too. It also blocks direct pushes of unchecked commits, force pushes and deleting `main`. A branch does not have to be up to date first; the run on `main` checks the merged result before anything is published.
 
-A manual run of `CI` checks a branch, and on `main` publishes the web game again. Test APKs, coverage and the stability audit are separate manual workflows; choose them with [`docs/TEST_QUALITY.md`](docs/TEST_QUALITY.md). PRs that change the game also upload a reviewable `pages-preview-<sha>` artifact.
+CI checks only PRs into `main`. If you stack a PR on another branch and change its base to `main` later, push once more or close and reopen it to start the check.
+
+A manual run of `CI` checks a branch, and on `main` publishes the web game again. It never releases an APK. Test APKs, coverage and the stability audit are separate manual workflows; choose them with [`docs/TEST_QUALITY.md`](docs/TEST_QUALITY.md). PRs that change the game also upload a reviewable `pages-preview-<sha>` artifact.
 
 A new kind of file belongs in `scripts/ci-scope.ts` and its test. Unknown files run `validate` only.
 
