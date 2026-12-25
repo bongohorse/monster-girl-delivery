@@ -222,7 +222,7 @@ const HIT_FACE = `<svg xmlns="http://www.w3.org/2000/svg" width="1254" height="1
 </svg>`;
 
 /** The rig swaps the head to change the expression. */
-export type CourierSpriteName = CourierPartName | 'headHit' | 'headWink';
+type CourierSpriteName = CourierPartName | 'headHit' | 'headWink';
 
 export interface CourierPart {
   readonly name: CourierSpriteName;

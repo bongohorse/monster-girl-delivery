@@ -1,13 +1,11 @@
 /** Shared drawing style: thick dark contour, saturated fill, one glossy light from the upper left. */
 export const INK = '#1a0c22';
 /** Contour width in logical units. */
-export const LINE = 2.4;
+const LINE = 2.4;
 
 export interface Sprite {
-  readonly height: number;
   readonly name: string;
   readonly svg: string;
-  readonly width: number;
 }
 
 let gradientSerial = 0;
@@ -72,10 +70,8 @@ export const sprite = (
   const paint = new Paint();
   const body = draw(paint);
   return {
-    height,
     name,
     svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${-width / 2} ${-height / 2} ${width} ${height}">${paint.render()}${body}</svg>`,
-    width,
   };
 };
 
@@ -95,9 +91,6 @@ export const inked = (d: string, fill: string, width = LINE): string =>
 
 export const circle = (x: number, y: number, r: number, fill: string, extra: Attributes = {}) =>
   `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"${attributes(extra)}/>`;
-
-export const inkedCircle = (x: number, y: number, r: number, fill: string, width = LINE) =>
-  circle(x, y, r, fill, { stroke: INK, 'stroke-width': width });
 
 export const ellipse = (
   x: number,
@@ -157,20 +150,17 @@ export const starPath = (
   return `M${steps.join('L')}Z`;
 };
 
-/** Small deterministic generator for decorative variation; the art never touches gameplay seeds. */
+/**
+ * Small deterministic generator for decorative variation; the art never touches gameplay seeds.
+ * Every call returns the next number between `from` and `to`.
+ */
 export const createRandom = (seed: number) => {
   let state = seed >>> 0;
-  const next = (): number => {
+  return (from: number, to: number): number => {
     state = (state + 0x6d2b79f5) >>> 0;
     let t = state;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
-  };
-  return {
-    between: (from: number, to: number): number => from + (to - from) * next(),
-    chance: (share: number): boolean => next() < share,
-    next,
-    pick: <T>(items: ReadonlyArray<T>): T => items[Math.floor(next() * items.length)] as T,
+    return from + (to - from) * (((t ^ (t >>> 14)) >>> 0) / 4_294_967_296);
   };
 };

@@ -69,13 +69,11 @@ const loadPoses = async (
           x: (anchor.x - trimmed.x) / trimmed.width,
           y: (anchor.y - trimmed.y) / trimmed.height,
         },
-        raster: await outlineFigure(await resizeRaster(trimmed, scale)),
+        raster: outlineRaster(await resizeRaster(trimmed, scale), 0.8, INK),
       };
     }),
   );
 };
-
-const outlineFigure = async (raster: Raster): Promise<Raster> => outlineRaster(raster, 0.8, INK);
 
 /**
  * Half a revolution: both faces carry the same stamp, so the second half would repeat the first.

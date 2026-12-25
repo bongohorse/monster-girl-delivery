@@ -129,25 +129,23 @@ const action = sprite('action', 80, 58, (paint) =>
   ].join(''),
 );
 
-const ribbon = (name: string, face: ReadonlyArray<readonly [number, string]>, fold: string) =>
-  sprite(name, 330, 74, (paint) =>
-    [
-      inked('M-162 -16L-112 -16L-112 32L-162 32L-146 8Z', fold, 3.2),
-      inked('M162 -16L112 -16L112 32L162 32L146 8Z', fold, 3.2),
-      path('M-128 20L-112 32L-112 20Z', INK),
-      path('M128 20L112 32L112 20Z', INK),
-      inked('M-130 -30Q0 -38 130 -30L130 20Q0 12 -130 20Z', paint.linear(face), 3.2),
-      path('M-124 -25.5Q0 -33 124 -25.5L124 -17Q0 -24 -124 -17Z', white, { opacity: 0.32 }),
-    ].join(''),
-  );
-const ribbonGold = ribbon(
-  'ribbon-gold',
+const ribbonGold = sprite('ribbon-gold', 330, 74, (paint) =>
   [
-    [0, '#ffe88a'],
-    [0.55, '#ffbe2e'],
-    [1, '#ef8a14'],
-  ],
-  '#b85a0c',
+    inked('M-162 -16L-112 -16L-112 32L-162 32L-146 8Z', '#b85a0c', 3.2),
+    inked('M162 -16L112 -16L112 32L162 32L146 8Z', '#b85a0c', 3.2),
+    path('M-128 20L-112 32L-112 20Z', INK),
+    path('M128 20L112 32L112 20Z', INK),
+    inked(
+      'M-130 -30Q0 -38 130 -30L130 20Q0 12 -130 20Z',
+      paint.linear([
+        [0, '#ffe88a'],
+        [0.55, '#ffbe2e'],
+        [1, '#ef8a14'],
+      ]),
+      3.2,
+    ),
+    path('M-124 -25.5Q0 -33 124 -25.5L124 -17Q0 -24 -124 -17Z', white, { opacity: 0.32 }),
+  ].join(''),
 );
 
 const flag = sprite('icon-record', 34, 34, (paint) =>
