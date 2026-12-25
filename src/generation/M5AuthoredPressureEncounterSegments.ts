@@ -113,7 +113,7 @@ export const M5_PRESSURE_LASER_HIGH_ZAPPER_LOW: Readonly<HazardPattern> = create
     ['timed-pulse', 'static-barrier'],
     'm5-pressure-laser-high-zapper-low',
     3,
-    5,
+    3,
   ),
   entries: [
     createLaserEntry('high-laser', 84, 108),
@@ -139,7 +139,7 @@ export const M5_PRESSURE_LASER_LOW_ZAPPER_HIGH: Readonly<HazardPattern> = create
     ['timed-pulse', 'static-barrier'],
     'm5-pressure-laser-low-zapper-high',
     3,
-    5,
+    3,
   ),
   entries: [
     createLaserEntry('low-laser', 282, 306),
