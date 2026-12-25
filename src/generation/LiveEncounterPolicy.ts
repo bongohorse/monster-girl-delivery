@@ -284,10 +284,6 @@ export const createLiveEncounterReadabilityReservation = (
   runDistance: number,
   scrollSpeed: number,
 ): Readonly<EncounterReadabilityReservation> => {
-  if (!Number.isFinite(scrollSpeed) || scrollSpeed <= 0) {
-    throw new RangeError('Live encounter readability scrollSpeed must be positive and finite.');
-  }
-
   const warningWindows: EncounterReadabilityWindow[] = [];
   const strikeWindows: EncounterReadabilityWindow[] = [];
   const barrierWindows: EncounterReadabilityWindow[] = [];
@@ -322,9 +318,6 @@ export const createLiveEncounterReadabilityReservation = (
 
   const lethalWindows = [...strikeWindows, ...mergeOverlappingWindows(barrierWindows)];
   const allWindows = [...warningWindows, ...lethalWindows];
-  if (allWindows.length === 0) {
-    throw new RangeError('Live encounter must contribute at least one readability window.');
-  }
 
   return createEncounterReadabilityCandidate(pattern, encounterId, {
     activeWindow: createWindow(
@@ -443,16 +436,11 @@ export const recordAcceptedLiveEncounter = (
   exitEnvelope: Readonly<EncounterExitStateEnvelope>,
   beams: ReadonlyArray<PlacedHazard>,
   config: Readonly<LiveEncounterPolicyConfig>,
-): Readonly<LiveEncounterPolicyState> => {
-  if (readability.status !== 'reserved') {
-    throw new TypeError('Only a readability-reserved encounter may enter the live stream.');
-  }
-
-  return Object.freeze({
+): Readonly<LiveEncounterPolicyState> =>
+  Object.freeze({
     ...state,
     beams: Object.freeze([...beams]),
     exitEnvelope,
     readability: readability.state,
     variety: recordAcceptedEncounterForVariety(state.variety, pattern, config.variety),
   });
-};
