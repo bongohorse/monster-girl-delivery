@@ -110,6 +110,7 @@ export class FirstDeliveryPresentation {
   private readonly edgeCue: GameObjects.Image;
   private readonly parcel: GameObjects.Image;
   private readonly parcelGlow: GameObjects.Image;
+  private completedCount = 0;
   private departed: {
     mood: StopMood;
     route: Readonly<ParcelDeliveryRoute>;
@@ -221,13 +222,15 @@ export class FirstDeliveryPresentation {
     runDistance: number,
   ): void {
     const previous = this.route;
+    const deliveredBefore = this.completedCount;
+    this.completedCount = delivery?.completedCount ?? 0;
     if (previous?.id === route.id) return;
     this.route = route;
     if (!previous || route.pickup.runDistance < previous.pickup.runDistance) {
       this.departed = null;
       return;
     }
-    const mood = delivery?.phase === 'delivered' ? 'happy' : 'sad';
+    const mood = this.completedCount > deliveredBefore ? 'happy' : 'sad';
     this.departed =
       previous.recipient.runDistance > runDistance + PARCEL_HANDOFF_HALF_WIDTH * 2
         ? null

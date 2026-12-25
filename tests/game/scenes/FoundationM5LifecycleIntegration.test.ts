@@ -19,6 +19,8 @@ import {
   createTelegraphedHazardSimulationState,
   type TelegraphedHazardSimulationState,
 } from '../../../src/hazards/TelegraphedHazardSimulation';
+import { DRAGON_FIRE_EXTENTS } from '../../../src/systems/DragonBreath';
+import { EMPTY_DRAGON_MOUNT_RUN_STATE } from '../../../src/systems/DragonMount';
 import {
   type LogicalHitbox,
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
@@ -202,6 +204,7 @@ const createHarness = () => {
     playerPresentation,
     cityBackdropPresentation,
     services,
+    showcase,
   };
 };
 
@@ -391,5 +394,43 @@ describe('Foundation integrated M5 arcade lifecycle', () => {
     expect(distanceSpread).toBeLessThanOrEqual(
       maximumObservedSpeed * MAX_PARTITION_DELTA_SECONDS + EPSILON,
     );
+  });
+});
+
+describe('Foundation effects of one frame', () => {
+  it('shows every hazard that burns, also when the frame has several motion segments', () => {
+    const { foundation, initialStream, services, showcase } = createHarness();
+    const distance = 100;
+    const reach = distance + DRAGON_FIRE_EXTENTS.right;
+    const mine = (id: string, index: number, left: number, top: number) =>
+      createStaticSpawn(
+        id,
+        index,
+        { left, right: left + 48, top, bottom: top + 40 },
+        initialStream,
+      );
+    // Passing the first one, far below the flames, ends a motion segment within the frame.
+    const passed = distance + PROTOTYPE_PLAYER_COLLISION_EXTENTS.right + 5;
+    Reflect.set(foundation, 'hazardStream', {
+      ...initialStream,
+      runDistance: distance,
+      spawns: Object.freeze([
+        mine('passed', 0, passed, 330),
+        mine('near', 1, reach + 2, 100),
+        mine('far', 2, reach + 8, 100),
+      ]),
+    });
+    Reflect.set(foundation, 'runState', {
+      flight: { positionY: 100, velocityY: 0 },
+      motion: { distance, simulationSeconds: 10 },
+      mount: { ...EMPTY_DRAGON_MOUNT_RUN_STATE, riding: true },
+      phase: 'running',
+    } satisfies PrototypeRunState);
+    services.input.setSpaceHeld(true);
+
+    foundation.update(0, 1_000 / 30);
+
+    expect(getHazardStream(foundation).spawns.map(({ entryId }) => entryId)).toEqual(['passed']);
+    expect(showcase.update.mock.lastCall?.[0].burnPoints).toHaveLength(2);
   });
 });

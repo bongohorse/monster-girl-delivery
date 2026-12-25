@@ -695,11 +695,14 @@ export class Foundation extends Scene {
           if (hasDragonBlasted(initialMount, mount)) {
             const blast = (stream: Readonly<GeneratedHazardStreamState>) =>
               blastHazardStream(stream, mount);
-            this.blastPoints = this.destroyHazards(
-              (spawn) => isDestroyedByDragonBlast(mount, spawn),
-              blast,
-              viewport,
-            );
+            this.blastPoints = [
+              ...this.blastPoints,
+              ...this.destroyHazards(
+                (spawn) => isDestroyedByDragonBlast(mount, spawn),
+                blast,
+                viewport,
+              ),
+            ];
             plannedStream = blast(plannedStream);
             if (this.hazardStream) {
               this.collectibleSpawns = keepCoinsBeforeNextEncounter(
@@ -717,7 +720,7 @@ export class Foundation extends Scene {
               burnt.has(getLogicalHazardSpawnIdentity(spawn));
             const burn = (stream: Readonly<GeneratedHazardStreamState>) =>
               removeStreamHazards(stream, isBurnt, null);
-            this.burnPoints = this.destroyHazards(isBurnt, burn, viewport);
+            this.burnPoints = [...this.burnPoints, ...this.destroyHazards(isBurnt, burn, viewport)];
             plannedStream = burn(plannedStream);
           }
           if (
