@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getHazardSpans } from '../../src/entities/HazardPlaces';
+import { getBlastPoints, getHazardSpans } from '../../src/entities/HazardPlaces';
 import { laser, missile, spike, zapper } from '../../src/generation/EncounterParts';
 import type { HazardPatternEntryDefinition } from '../../src/generation/HazardPattern';
 import type { LogicalHazardSpawnInstance } from '../../src/generation/PatternSpawnScheduler';
@@ -88,5 +88,33 @@ describe('HazardPlaces', () => {
       }
     }
     expect(checked).toBeGreaterThan(10);
+  });
+
+  it.each([
+    [0.3, 'is still off', false],
+    [1, 'takes aim', true],
+    [2, 'charges', true],
+    [2.8, 'burns', true],
+    [3.4, 'cools down', true],
+    [4, 'is over', false],
+  ])('knows after %f seconds that a laser %s', (seconds, _name, drawn) => {
+    const spawns = [spawnAt(laser('laser', 220), START + 700)];
+    const target = { positionY: 180, runDistance: START };
+    const telegraphed = stepTelegraphedHazardSimulation(
+      createTelegraphedHazardSimulationState(),
+      spawns,
+      seconds,
+      target,
+    );
+    const stage = {
+      courierX: COURIER_X,
+      height: 480,
+      projection: { offsetY: 0, scaleY: 1 },
+      runDistance: START,
+      simulationSeconds: seconds,
+      width: WIDTH,
+    };
+    expect(getHazardSpans(spawns, telegraphed, stage)).toHaveLength(drawn ? 1 : 0);
+    expect(getBlastPoints(spawns, telegraphed, stage)).toHaveLength(drawn ? 3 : 0);
   });
 });

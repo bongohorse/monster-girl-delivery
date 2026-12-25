@@ -99,7 +99,8 @@ describe('DragonBlast', () => {
     const telegraphed = stepTelegraphedHazardSimulation(
       createTelegraphedHazardSimulationState(),
       spawns,
-      0.1,
+      // Long enough for the laser to slide in; before that nobody sees it.
+      1,
       { positionY: 180, runDistance: LANTERN },
     );
     const points = getBlastPoints(spawns, telegraphed, {

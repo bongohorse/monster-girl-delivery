@@ -43,6 +43,15 @@ export interface DisplayObjectFake {
 
 const TEXTURE_SIZE = 512;
 
+const createVector = (x = 0, y = 0) => ({
+  clone: () => createVector(x, y),
+  set(nextX: number, nextY: number) {
+    return Object.assign(this, { x: nextX, y: nextY });
+  },
+  x,
+  y,
+});
+
 const isOnScreen = (entry: Readonly<DisplayObjectFake>): boolean =>
   entry.visible && !entry.destroyed && (entry.parent === null || isOnScreen(entry.parent));
 
@@ -219,6 +228,7 @@ export const createDisplayScene = (
       main: Object.assign(Object.create(camera), {
         flash: () => undefined,
         shake: () => undefined,
+        shakeEffect: { intensity: createVector() },
       }),
     },
     // Fonts of ready-made digits count as drawn: tests describe the text, not its pixels.

@@ -39,6 +39,7 @@ export class MissileSmoke {
   private readonly puffs: Puff[] = [];
   private next = 0;
   private count = 0;
+  private lastSeconds = 0;
 
   constructor(private readonly scene: Scene) {}
 
@@ -66,10 +67,14 @@ export class MissileSmoke {
 
   render(runState: Readonly<RunMotionState>, playerScreenX: number): void {
     const seconds = runState.simulationSeconds ?? 0;
+    // A retry starts its clock at zero again and must not inherit the smoke.
+    if (seconds < this.lastSeconds) {
+      for (const puff of this.puffs) puff.bornAt = Number.NEGATIVE_INFINITY;
+    }
+    this.lastSeconds = seconds;
     for (const { bornAt, image, runDistance, spread, y } of this.puffs) {
       const age = seconds - bornAt;
-      // A retry starts its clock at zero again and must not inherit the smoke.
-      if (age < 0 || age >= PUFF_SECONDS) {
+      if (age >= PUFF_SECONDS) {
         image.setVisible(false);
         continue;
       }

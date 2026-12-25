@@ -11,6 +11,7 @@ import {
   PAVEMENT_FRONT,
   STREET_BOTTOM,
   STREET_CAMERA,
+  STREET_MARGIN,
 } from './StreetProjection';
 
 const DEPTH = -70;
@@ -18,7 +19,6 @@ const DEPTH = -70;
 const WALL_HEIGHT = 72;
 /** Always the same number, because every other one needs a shader program of its own. */
 const LIGHT_COUNT = 4;
-const SHAKE_MARGIN = 16;
 /** Two districts meet on the screen at most. */
 const PART_COUNT = 2;
 
@@ -59,7 +59,7 @@ export class StreetFloorPresentation {
       .setPosition(0, STREET_CAMERA.y, STREET_CAMERA.z)
       .setRotation(STREET_CAMERA.pitch, 0, 0)
       .setPerspective(STREET_CAMERA.fieldOfView, 20, 2_000);
-    const back = getStreetDepth(PAVEMENT_BACK + 1);
+    const back = getStreetDepth(PAVEMENT_BACK);
     const front = getStreetDepth(PAVEMENT_FRONT);
     const district = 'oldtown';
     this.pieces = Array.from({ length: PART_COUNT }, () => ({
@@ -95,8 +95,7 @@ export class StreetFloorPresentation {
     viewport: Readonly<StageView>,
   ): void {
     const { height, width } = viewport;
-    // A shaken camera shows a little of what lies beside the screen.
-    const picture = width + SHAKE_MARGIN * 2;
+    const picture = width + STREET_MARGIN * 2;
     const reach = (picture / getStreetScale(PAVEMENT_BACK) / 2) * 1.02;
     let shown = false;
     this.pieces.forEach((piece, index) => {
@@ -114,7 +113,7 @@ export class StreetFloorPresentation {
         piece.pavement.setTexture(districtPavementKey(part.district));
         piece.wall.setTexture(districtWallKey(part.district));
       }
-      const depth = getStreetDepth(PAVEMENT_FRONT) - getStreetDepth(PAVEMENT_BACK + 1);
+      const depth = getStreetDepth(PAVEMENT_FRONT) - getStreetDepth(PAVEMENT_BACK);
       const wallWidth = piece.wall.frame.width / STREET_WALL_SCALE;
       this.lay(piece.pavement, distance, from, to, DISTRICT_LOOKS[part.district].pavementWidth);
       piece.pavement.setSize(to - from, 1, depth);
@@ -127,16 +126,16 @@ export class StreetFloorPresentation {
       this.ambient = ambient;
       this.world.setAmbientColor(ambient);
     }
-    const stageHeight = PAVEMENT_BACK - STREET_BOTTOM;
+    const pictureHeight = PAVEMENT_BACK - STREET_BOTTOM + STREET_MARGIN * 2;
     const pixels = this.scene.cameras.main.zoom;
     const textureWidth = Math.ceil(picture * pixels);
-    const textureHeight = Math.ceil(stageHeight * pixels);
+    const textureHeight = Math.ceil(pictureHeight * pixels);
     if (this.world.width !== textureWidth || this.world.height !== textureHeight) {
       this.world.resize(textureWidth, textureHeight);
     }
     this.world
-      .setPosition(-SHAKE_MARGIN, getStreetTop(height) - PAVEMENT_BACK)
-      .setDisplaySize(picture, stageHeight);
+      .setPosition(-STREET_MARGIN, getStreetTop(height) - PAVEMENT_BACK - STREET_MARGIN)
+      .setDisplaySize(picture, pictureHeight);
   }
 
   /** The last call of a frame, when everything that shines has its place. */

@@ -35,6 +35,8 @@ const HEAD_BOB = 7;
 const UNCOIL_SECONDS = 0.42;
 const SCATTER_SECONDS = 1.1;
 const SCATTER_GRAVITY = 1_100;
+/** Radians per second between the slowest and the fastest link. */
+const SCATTER_SPIN = 13.2;
 const OFFSCREEN_MARGIN = 100;
 
 export interface DragonMountFrame {
@@ -63,6 +65,7 @@ export interface DragonMouth {
 }
 
 interface ScatteredLink {
+  readonly rotation: number;
   readonly x: number;
   readonly y: number;
 }
@@ -116,7 +119,11 @@ export class DragonMountPresentation {
     if (this.riding) {
       this.riding = false;
       this.lossSeconds = 0;
-      this.lossOrigins = [...this.links, this.head].map(({ x, y }) => ({ x, y }));
+      this.lossOrigins = [...this.links, this.head].map(({ rotation, x, y }) => ({
+        rotation,
+        x,
+        y,
+      }));
       this.embers.setVisible(false);
     }
     if (this.lossSeconds >= SCATTER_SECONDS) return;
@@ -303,7 +310,7 @@ export class DragonMountPresentation {
           origin.x + (-260 + spread * 330) * time,
           origin.y - (230 + spread * 200) * time + 0.5 * SCATTER_GRAVITY * time * time,
         )
-        .setRotation(image.rotation + (spread - 0.5) * 0.22)
+        .setRotation(origin.rotation + (spread - 0.5) * SCATTER_SPIN * time)
         .setAlpha(Math.min(1, (SCATTER_SECONDS - time) * 2.2));
     });
   }

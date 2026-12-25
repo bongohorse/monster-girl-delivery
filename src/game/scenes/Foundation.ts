@@ -504,6 +504,21 @@ export class Foundation extends Scene {
         this.deathRetryState,
         simulationDeltaSeconds,
       );
+      // For the picture only: a rocket in the air flies on, a lit laser burns out.
+      const { flight, motion } = this.runState;
+      this.telegraphedHazardState = stepTelegraphedHazardSimulation(
+        this.telegraphedHazardState,
+        this.getActiveHazardSpawns(),
+        simulationDeltaSeconds,
+        { positionY: flight.positionY, runDistance: motion.distance },
+        undefined,
+        {
+          playerRunDistance: motion.distance,
+          playerScreenX: getPrototypePlayerX(viewport),
+          viewportLeft: 0,
+          viewportRight: viewport.width,
+        },
+      );
 
       const lifecyclePaused = this.services.lifecycle.isPaused();
       this.diagnosticsAccess?.setEligible(!lifecyclePaused);
