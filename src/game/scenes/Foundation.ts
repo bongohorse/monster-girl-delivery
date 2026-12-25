@@ -108,13 +108,12 @@ import { type RunMotionState, stepRunMotion } from '../../systems/RunMotionSimul
 import { stepVerticalFlight } from '../../systems/VerticalFlightSimulation';
 import {
   getPrototypePlayerX,
-  getPrototypeVerticalProjection,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
   projectLogicalYToScreen,
 } from '../PrototypeFlightLayout';
 import { getLogicalViewportFromBacking } from '../RenderResolution';
 import { RunShowcase } from '../RunShowcase';
-import { getStreetTop } from '../Stage';
+import { getCorridorTop, getStreetTop } from '../Stage';
 import { StartPlace } from '../StartPlace';
 
 /** 1,000 m in logical run units. */
@@ -147,7 +146,7 @@ interface RunView {
   readonly courier: Readonly<ScreenPoint>;
   readonly hazards: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>;
   readonly motion: Readonly<RunMotionState>;
-  readonly projection: ReturnType<typeof getPrototypeVerticalProjection>;
+  readonly projection: number;
   readonly simulationSeconds: number;
   readonly tumble: Readonly<TumblePose> | null;
   readonly viewport: Readonly<ViewportSnapshot>;
@@ -743,7 +742,7 @@ export class Foundation extends Scene {
 
   private createView(viewport: Readonly<ViewportSnapshot>): Readonly<RunView> {
     const { flight, motion } = this.runState;
-    const projection = getPrototypeVerticalProjection(viewport);
+    const projection = getCorridorTop(viewport.height);
     const tumble = this.crashPlan ? resolveTumble(this.crashPlan, this.aftermathSeconds) : null;
     const simulationSeconds =
       (motion.simulationSeconds ?? 0) + (tumble ? this.aftermathSeconds : 0);
@@ -993,7 +992,7 @@ export class Foundation extends Scene {
   private getHazardStage(motion: Readonly<RunMotionState>, viewport: Readonly<ViewportSnapshot>) {
     return {
       courierX: getPrototypePlayerX(viewport),
-      projection: getPrototypeVerticalProjection(viewport),
+      projection: getCorridorTop(viewport.height),
       runDistance: motion.distance,
       simulationSeconds: motion.simulationSeconds ?? 0,
       width: viewport.width,

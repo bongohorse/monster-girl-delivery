@@ -3,10 +3,10 @@ import type { ViewportSnapshot } from '../core/ViewportService';
 import {
   BEHIND_COURIER_DISTANCE,
   getPrototypePlayerX,
-  getPrototypeVerticalProjection,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
   projectLogicalYToScreen,
 } from '../game/PrototypeFlightLayout';
+import { getCorridorTop } from '../game/Stage';
 import {
   getLogicalCollectibleSpawnIdentity,
   type LogicalCollectibleSpawnInstance,
@@ -210,7 +210,7 @@ export const createDirectorDebugGeometry = (
   const { delivery, deliveryRoute, flight, motion, viewport } = frame;
   const { height, safeArea, width } = viewport;
   const courierX = getPrototypePlayerX(viewport);
-  const projection = getPrototypeVerticalProjection(viewport);
+  const projection = getCorridorTop(viewport.height);
   const toScreen = ({ x, y }: DebugPoint): DebugPoint => ({
     x: courierX + x - motion.distance,
     y: projectLogicalYToScreen(y, projection),

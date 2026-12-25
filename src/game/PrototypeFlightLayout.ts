@@ -1,6 +1,6 @@
 import type { ViewportSnapshot } from '../core/ViewportService';
 import type { VerticalFlightBounds } from '../systems/VerticalFlightSimulation';
-import { CORRIDOR_HEIGHT, getCorridorTop } from './Stage';
+import { CORRIDOR_HEIGHT } from './Stage';
 
 /** Gameplay footprint around the player's position anchor; her drawing may extend beyond it. */
 export const PROTOTYPE_PLAYER_LOGICAL_VERTICAL_EXTENTS = Object.freeze({ top: 28, bottom: 28 });
@@ -22,11 +22,6 @@ const PLAYER_X_FRACTION = 0.3;
  * camera notch. Whatever leaves the run earlier would vanish in plain sight.
  */
 export const BEHIND_COURIER_DISTANCE = 420;
-
-/** Screen position of logical height 0. Player, hazards and street share it; nothing is scaled. */
-export const getPrototypeVerticalProjection = (
-  viewport: Pick<ViewportSnapshot, 'height'>,
-): number => getCorridorTop(viewport.height);
 
 /** Projects a logical vertical coordinate to presentation screen space. */
 export const projectLogicalYToScreen = (logicalY: number, offsetY: number): number => {

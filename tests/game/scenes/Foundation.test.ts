@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StreetLights } from '../../../src/entities/StreetLights';
 import {
-  getPrototypeVerticalProjection,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
   projectLogicalYToScreen,
 } from '../../../src/game/PrototypeFlightLayout';
@@ -240,7 +239,7 @@ describe('Foundation scene gameplay orchestration', () => {
     const harness = createFoundation({ director: true });
     const { backdrop, courier, foundation, hazardDrawing, services, viewportService } = harness;
     const panelUpdate = vi.spyOn(harness.readTool<{ update: () => void }>('panel'), 'update');
-    const projection = getPrototypeVerticalProjection(viewportService.getSnapshot());
+    const projection = getCorridorTop(viewportService.getSnapshot().height);
     fly(harness, 0);
     services.input.setSpaceHeld(true);
 
@@ -531,7 +530,7 @@ describe('Foundation scene gameplay orchestration', () => {
     expectUnchanged();
     expect(courier.setPosition).toHaveBeenLastCalledWith(
       viewportService.getSnapshot().width * 0.3,
-      projectLogicalYToScreen(250, getPrototypeVerticalProjection(viewportService.getSnapshot())),
+      projectLogicalYToScreen(250, getCorridorTop(viewportService.getSnapshot().height)),
     );
 
     foundation.update(0, 0);
