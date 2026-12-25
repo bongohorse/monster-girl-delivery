@@ -1,4 +1,8 @@
 import {
+  createPrototypeRunResultSnapshot,
+  type PrototypeRunResultTotals,
+} from '../../src/systems/PrototypeRunResult';
+import {
   createPrototypeRunState,
   type PrototypeRunState,
 } from '../../src/systems/PrototypeRunSimulation';
@@ -11,3 +15,14 @@ export const createAirborneRunState = (
   ...createPrototypeRunState(bounds),
   flight: { positionY: (bounds.ceilingY + bounds.floorY) / 2, velocityY: 0 },
 });
+
+export const createRunResult = (
+  finalDistance: number,
+  totals: Partial<PrototypeRunResultTotals> = {},
+) =>
+  createPrototypeRunResultSnapshot(finalDistance, {
+    deliveryCount: 0,
+    earnedReward: 0,
+    grazeCount: 0,
+    ...totals,
+  });

@@ -167,11 +167,7 @@ describe('PrototypeCollectibles', () => {
       collectedCount: 1,
       collectedValue: 1,
     });
-    expect(result.state.finalResult).toMatchObject({
-      collectedCount: 1,
-      collectedValue: 1,
-      earnedReward: 1,
-    });
+    expect(result.state.finalResult).toMatchObject({ earnedReward: 1 });
 
     const frozenState = stepPrototypeRun(result.state, 1, {
       collectibles: [beforeDeath, afterDeath],
@@ -211,11 +207,7 @@ describe('PrototypeCollectibles', () => {
       }
 
       expect(state.phase, schedule.name).toBe('dead');
-      expect(state.finalResult, schedule.name).toMatchObject({
-        collectedCount: 1,
-        collectedValue: 1,
-        earnedReward: 1,
-      });
+      expect(state.finalResult, schedule.name).toMatchObject({ earnedReward: 1 });
     }
   });
 });

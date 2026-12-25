@@ -5,14 +5,9 @@ import {
   PROTOTYPE_FAIL_STATE_DURATION_SECONDS,
   stepPrototypeDeathRetryState,
 } from '../../src/systems/PrototypeDeathRetryFlow';
-import { createPrototypeRunResultSnapshot } from '../../src/systems/PrototypeRunResult';
+import { createRunResult } from '../support/AirborneRunState';
 
-const RESULT = createPrototypeRunResultSnapshot(1_234.5, {
-  collectedCount: 0,
-  collectedValue: 0,
-  earnedReward: 0,
-  grazeCount: 7,
-});
+const RESULT = createRunResult(1_234.5, { grazeCount: 7 });
 
 describe('PrototypeDeathRetryFlow', () => {
   it('enters a bounded fail state from the authoritative immutable result without copying truth', () => {

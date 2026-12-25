@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateDeliveryBonus,
   calculateDeliveryReward,
-  calculatePrototypeRunScore,
-  createPrototypeRunResultSnapshot,
 } from '../../src/systems/PrototypeRunResult';
 import {
   createPrototypeRunState,
@@ -11,6 +9,7 @@ import {
   type PrototypeRunState,
   stepPrototypeRun,
 } from '../../src/systems/PrototypeRunSimulation';
+import { createRunResult } from '../support/AirborneRunState';
 import { TEST_BARRIER } from '../support/HazardContacts';
 import { TEST_FLIGHT_TUNING, TEST_RUN_MOTION } from '../support/SimulationTuning';
 
@@ -36,9 +35,6 @@ describe('prototype run results', () => {
     expect(result.state.phase).toBe('dead');
     expect(result.state.finalResult).toEqual({
       finalDistance: 1_197.5,
-      score: 1_197,
-      collectedCount: 0,
-      collectedValue: 0,
       deliveryCount: 0,
       deliveryReward: 0,
       earnedReward: 0,
@@ -66,15 +62,11 @@ describe('prototype run results', () => {
     expect(dead).toEqual({ ...state, phase: 'dead', finalResult: dead.finalResult });
     expect(dead.finalResult).toEqual({
       finalDistance: 1_180,
-      score: 1_180,
-      collectedCount: 3,
-      collectedValue: 42,
       deliveryCount: 0,
       deliveryReward: 0,
       earnedReward: 42,
       grazeCount: 4,
     });
-    expect(calculatePrototypeRunScore(1_197.5)).toBe(1_197);
   });
 
   it('produces equivalent snapshots for equivalent deterministic logical runs', () => {
@@ -90,20 +82,10 @@ describe('prototype run results', () => {
     expect([0, 1, 2, 3, 5, 10].map(calculateDeliveryReward)).toEqual([
       0, 100, 250, 475, 1_213, 3_213,
     ]);
-    expect(
-      createPrototypeRunResultSnapshot(1_000, {
-        collectedCount: 42,
-        collectedValue: 42,
-        earnedReward: 42,
-        grazeCount: 0,
-        deliveryCount: 3,
-      }),
-    ).toMatchObject({
-      collectedValue: 42,
+    expect(createRunResult(1_000, { earnedReward: 42, deliveryCount: 3 })).toMatchObject({
       deliveryCount: 3,
       deliveryReward: 475,
       earnedReward: 517,
-      score: 1_000,
     });
     expect(() => calculateDeliveryReward(-1)).toThrow(RangeError);
   });
@@ -122,22 +104,8 @@ describe('prototype run results', () => {
   });
 
   it('rejects invalid result inputs instead of silently normalizing non-authoritative values', () => {
-    expect(() => createPrototypeRunResultSnapshot(-1)).toThrow(RangeError);
-    expect(() =>
-      createPrototypeRunResultSnapshot(100, {
-        collectedCount: 1.5,
-        collectedValue: 0,
-        earnedReward: 0,
-        grazeCount: 0,
-      }),
-    ).toThrow(RangeError);
-    expect(() =>
-      createPrototypeRunResultSnapshot(100, {
-        collectedCount: 0,
-        collectedValue: 0,
-        earnedReward: Number.NaN,
-        grazeCount: 0,
-      }),
-    ).toThrow(RangeError);
+    expect(() => createRunResult(-1)).toThrow(RangeError);
+    expect(() => createRunResult(100, { grazeCount: 1.5 })).toThrow(RangeError);
+    expect(() => createRunResult(100, { earnedReward: Number.NaN })).toThrow(RangeError);
   });
 });

@@ -143,13 +143,7 @@ describe('Foundation integrated M5 arcade lifecycle', () => {
 
       expect(dead.run.collectibles?.collectedCount).toBe(1);
       expect(dead.run.graze?.count).toBe(1);
-      expect(finalResult).toMatchObject({
-        collectedCount: 1,
-        collectedValue: 1,
-        earnedReward: 1,
-        grazeCount: 1,
-        score: Math.floor(finalResult.finalDistance),
-      });
+      expect(finalResult).toMatchObject({ earnedReward: 1, grazeCount: 1 });
       expect(Object.isFrozen(finalResult)).toBe(true);
       // Every partition ends within one frame of the first possible contact.
       const contact = LETHAL_HITBOX.left - PROTOTYPE_PLAYER_COLLISION_EXTENTS.right;

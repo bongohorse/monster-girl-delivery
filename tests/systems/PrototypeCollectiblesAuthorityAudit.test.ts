@@ -548,11 +548,7 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
     });
 
     expect(result.enteredDead).toBe(true);
-    expect(result.state.finalResult).toMatchObject({
-      collectedCount: 1,
-      collectedValue: 1,
-      earnedReward: 1,
-    });
+    expect(result.state.finalResult).toMatchObject({ earnedReward: 1 });
   });
 
   it('rejects a pickup whose first positive-overlap boundary is strictly after lethal contact', () => {
@@ -570,11 +566,7 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
     });
 
     expect(result.enteredDead).toBe(true);
-    expect(result.state.finalResult).toMatchObject({
-      collectedCount: 0,
-      collectedValue: 0,
-      earnedReward: 0,
-    });
+    expect(result.state.finalResult).toMatchObject({ earnedReward: 0 });
   });
 
   it('treats the shared onset boundary itself as edge-only, then resolves the tie after positive overlap begins', () => {
@@ -608,11 +600,7 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
     });
 
     expect(positiveOverlap.enteredDead).toBe(true);
-    expect(positiveOverlap.state.finalResult).toMatchObject({
-      collectedCount: 1,
-      collectedValue: 1,
-      earnedReward: 1,
-    });
+    expect(positiveOverlap.state.finalResult).toMatchObject({ earnedReward: 1 });
   });
 
   it('awards pickup on an exact first-contact tie, while the same step still ends in death', () => {
@@ -633,10 +621,6 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
     });
 
     expect(result.enteredDead).toBe(true);
-    expect(result.state.finalResult).toMatchObject({
-      collectedCount: 1,
-      collectedValue: 1,
-      earnedReward: 1,
-    });
+    expect(result.state.finalResult).toMatchObject({ earnedReward: 1 });
   });
 });

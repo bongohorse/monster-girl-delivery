@@ -133,8 +133,6 @@ export const endPrototypeRun = (state: Readonly<PrototypeRunState>): DeadPrototy
     ...state,
     phase: 'dead',
     finalResult: createPrototypeRunResultSnapshot(motion.distance, {
-      collectedCount: collectibles?.collectedCount ?? 0,
-      collectedValue: collectibles?.collectedValue ?? 0,
       deliveryCount: delivery?.completedCount ?? 0,
       earnedReward: collectibles?.collectedValue ?? 0,
       grazeCount: graze?.count ?? 0,

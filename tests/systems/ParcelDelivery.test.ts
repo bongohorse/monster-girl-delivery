@@ -113,7 +113,6 @@ describe('one optional parcel in the Endless run', () => {
       deliveryReward: 100,
       earnedReward: 100,
       finalDistance: 600,
-      score: 600,
     });
   });
 
