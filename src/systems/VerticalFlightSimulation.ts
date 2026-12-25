@@ -34,7 +34,14 @@ export interface VerticalFlightTrajectory {
 const clamp = (value: number, minimum: number, maximum: number): number =>
   Math.min(maximum, Math.max(minimum, value));
 
-const assertValidBounds = (bounds: Readonly<VerticalFlightBounds>): void => {
+/**
+ * Contains an existing state inside new bounds without advancing simulation time.
+ * Velocity is preserved unless it points farther out of a boundary the state had to meet.
+ */
+export const constrainVerticalFlightState = (
+  state: Readonly<VerticalFlightState>,
+  bounds: Readonly<VerticalFlightBounds>,
+): VerticalFlightState => {
   if (
     !Number.isFinite(bounds.ceilingY) ||
     !Number.isFinite(bounds.floorY) ||
@@ -44,17 +51,6 @@ const assertValidBounds = (bounds: Readonly<VerticalFlightBounds>): void => {
       'Flight bounds must be finite with ceilingY less than or equal to floorY.',
     );
   }
-};
-
-/**
- * Contains an existing state inside new bounds without advancing simulation time.
- * Velocity is preserved unless it points farther out of a boundary the state had to meet.
- */
-export const constrainVerticalFlightState = (
-  state: Readonly<VerticalFlightState>,
-  bounds: Readonly<VerticalFlightBounds>,
-): VerticalFlightState => {
-  assertValidBounds(bounds);
   const positionY = clamp(state.positionY, bounds.ceilingY, bounds.floorY);
   const velocityPointsAboveCeiling = positionY === bounds.ceilingY && state.velocityY < 0;
   const velocityPointsBelowFloor = positionY === bounds.floorY && state.velocityY > 0;
@@ -65,28 +61,42 @@ export const constrainVerticalFlightState = (
   };
 };
 
-const calculateDisplacement = (
-  initialVelocity: number,
-  acceleration: number,
-  finalVelocity: number,
-  elapsedSeconds: number,
+/** Acceleration and velocity limits that hold for one step with unchanged input. */
+interface FlightRegime {
+  readonly acceleration: number;
+  readonly maximumVelocity: number;
+  readonly minimumVelocity: number;
+}
+
+const getVelocityAfter = (
+  velocityY: number,
+  { acceleration, maximumVelocity, minimumVelocity }: Readonly<FlightRegime>,
+  seconds: number,
+): number => clamp(velocityY + acceleration * seconds, minimumVelocity, maximumVelocity);
+
+/** How long she keeps accelerating before the velocity limit; all of `seconds` if it is not met. */
+const getAcceleratingSeconds = (
+  velocityY: number,
+  regime: Readonly<FlightRegime>,
+  seconds: number,
 ): number => {
-  const acceleratedVelocity = initialVelocity + acceleration * elapsedSeconds;
+  const finalVelocity = getVelocityAfter(velocityY, regime, seconds);
+  return velocityY + regime.acceleration * seconds === finalVelocity
+    ? seconds
+    : clamp((finalVelocity - velocityY) / regime.acceleration, 0, seconds);
+};
 
-  if (acceleration === 0 || acceleratedVelocity === finalVelocity) {
-    return initialVelocity * elapsedSeconds + 0.5 * acceleration * elapsedSeconds * elapsedSeconds;
-  }
-
-  const secondsUntilLimit = clamp(
-    (finalVelocity - initialVelocity) / acceleration,
-    0,
-    elapsedSeconds,
-  );
-  const acceleratingDisplacement =
-    initialVelocity * secondsUntilLimit +
-    0.5 * acceleration * secondsUntilLimit * secondsUntilLimit;
-
-  return acceleratingDisplacement + finalVelocity * (elapsedSeconds - secondsUntilLimit);
+const getPositionAfter = (
+  { positionY, velocityY }: Readonly<VerticalFlightState>,
+  regime: Readonly<FlightRegime>,
+  seconds: number,
+): number => {
+  const accelerating = getAcceleratingSeconds(velocityY, regime, seconds);
+  const displacement =
+    velocityY * accelerating +
+    0.5 * regime.acceleration * accelerating * accelerating +
+    getVelocityAfter(velocityY, regime, seconds) * (seconds - accelerating);
+  return positionY + displacement;
 };
 
 interface VerticalBoundaryContact {
@@ -179,47 +189,36 @@ const findFirstContactInSegment = (
 
 /** Finds the first bound reached along the same acceleration/cap path used for free flight. */
 const findFirstBoundaryContact = (
-  positionY: number,
-  velocityY: number,
-  elapsedSeconds: number,
-  acceleration: number,
-  finalVelocity: number,
+  start: Readonly<VerticalFlightState>,
+  regime: Readonly<FlightRegime>,
+  seconds: number,
   bounds: Readonly<VerticalFlightBounds>,
 ): VerticalBoundaryContact | null => {
-  const acceleratedVelocity = velocityY + acceleration * elapsedSeconds;
-  const reachesVelocityLimit = acceleration !== 0 && acceleratedVelocity !== finalVelocity;
-  const secondsUntilLimit = reachesVelocityLimit
-    ? clamp((finalVelocity - velocityY) / acceleration, 0, elapsedSeconds)
-    : elapsedSeconds;
-  const acceleratingContact = findFirstContactInSegment(
-    positionY,
-    velocityY,
-    acceleration,
-    secondsUntilLimit,
+  const accelerating = getAcceleratingSeconds(start.velocityY, regime, seconds);
+  const contact = findFirstContactInSegment(
+    start.positionY,
+    start.velocityY,
+    regime.acceleration,
+    accelerating,
     bounds,
   );
-
-  if (acceleratingContact !== null) {
-    return acceleratingContact;
+  if (contact !== null || accelerating >= seconds) {
+    return contact;
   }
 
-  if (secondsUntilLimit >= elapsedSeconds) {
-    return null;
-  }
-
-  const positionAtLimit =
-    positionY + calculateDisplacement(velocityY, acceleration, finalVelocity, secondsUntilLimit);
   const cappedContact = findFirstContactInSegment(
-    positionAtLimit,
-    finalVelocity,
+    getPositionAfter(start, regime, accelerating),
+    getVelocityAfter(start.velocityY, regime, seconds),
     0,
-    elapsedSeconds - secondsUntilLimit,
+    seconds - accelerating,
     bounds,
   );
-
-  return cappedContact === null
-    ? null
-    : { positionY: cappedContact.positionY, seconds: secondsUntilLimit + cappedContact.seconds };
+  return (
+    cappedContact && {
+      positionY: cappedContact.positionY,
+      seconds: accelerating + cappedContact.seconds,
+    }
+  );
 };
 
 const constrainIntegratedFlightState = (
@@ -252,15 +251,110 @@ const constrainIntegratedFlightState = (
   return constrainVerticalFlightState(state, bounds);
 };
 
+/** At rest on a boundary that the acceleration presses her against. */
+const isPinned = (
+  { positionY, velocityY }: Readonly<VerticalFlightState>,
+  { acceleration }: Readonly<FlightRegime>,
+  bounds: Readonly<VerticalFlightBounds>,
+): boolean =>
+  velocityY === 0 &&
+  ((positionY === bounds.ceilingY && acceleration <= 0) ||
+    (positionY === bounds.floorY && acceleration >= 0));
+
+const addFreeFlightSegments = (
+  segments: VerticalFlightTrajectorySegment[],
+  start: Readonly<VerticalFlightState>,
+  regime: Readonly<FlightRegime>,
+  startSeconds: number,
+  endSeconds: number,
+): void => {
+  const seconds = endSeconds - startSeconds;
+  const accelerating = getAcceleratingSeconds(start.velocityY, regime, seconds);
+  if (accelerating > 0) {
+    segments.push({
+      accelerationY: regime.acceleration,
+      endSeconds: startSeconds + accelerating,
+      positionY: start.positionY,
+      startSeconds,
+      velocityY: start.velocityY,
+    });
+  }
+  if (accelerating < seconds) {
+    segments.push({
+      accelerationY: 0,
+      endSeconds,
+      positionY: getPositionAfter(start, regime, accelerating),
+      startSeconds: startSeconds + accelerating,
+      velocityY: getVelocityAfter(start.velocityY, regime, seconds),
+    });
+  }
+};
+
 /**
- * Advances vertical flight using an elapsed-seconds value already normalized by TimeService.
- * Constant acceleration, velocity-limit crossings, and boundary contacts are integrated
- * analytically, limiting timestep-subdivision differences to floating-point rounding rather than
- * Euler drift. A mid-step boundary contact resets outward velocity at the exact contact time and
- * processes the remaining interval from the constrained state.
- * A positive-time step normalizes state against current bounds before advancing, so changed bounds
- * take effect without retaining outward velocity. Zero elapsed time validates bounds but preserves
- * the existing no-movement contract.
+ * Flies one step with unchanged input and, on request, adds the path to `segments`. Constant
+ * acceleration, velocity-limit crossings, and boundary contacts are integrated analytically,
+ * limiting timestep-subdivision differences to floating-point rounding rather than Euler drift. A
+ * contact stops her at the exact contact time; from there she stays or leaves from rest. Only the
+ * opposite boundary can stop her once more, and there the same acceleration keeps her, so a step has
+ * at most two contacts and five segments.
+ */
+const fly = (
+  state: Readonly<VerticalFlightState>,
+  elapsedSeconds: number,
+  thrustHeld: boolean,
+  tuning: Readonly<FlightTuningValues>,
+  bounds: Readonly<VerticalFlightBounds>,
+  segments?: VerticalFlightTrajectorySegment[],
+): VerticalFlightState => {
+  if (elapsedSeconds === 0) {
+    return { ...state };
+  }
+
+  const regime: FlightRegime = {
+    acceleration: tuning.gravity - (thrustHeld ? tuning.thrust : 0),
+    maximumVelocity: tuning.maxFallVelocity,
+    minimumVelocity: -tuning.maxRiseVelocity,
+  };
+  let start = constrainVerticalFlightState(state, bounds);
+  start.velocityY = clamp(start.velocityY, regime.minimumVelocity, regime.maximumVelocity);
+  let startSeconds = 0;
+
+  while (!isPinned(start, regime, bounds)) {
+    const remainingSeconds = elapsedSeconds - startSeconds;
+    const contact = findFirstBoundaryContact(start, regime, remainingSeconds, bounds);
+    const endSeconds = contact === null ? elapsedSeconds : startSeconds + contact.seconds;
+    if (segments) {
+      addFreeFlightSegments(segments, start, regime, startSeconds, endSeconds);
+    }
+    if (contact === null) {
+      return constrainIntegratedFlightState(
+        {
+          positionY: getPositionAfter(start, regime, remainingSeconds),
+          velocityY: getVelocityAfter(start.velocityY, regime, remainingSeconds),
+        },
+        bounds,
+      );
+    }
+    start = { positionY: contact.positionY, velocityY: 0 };
+    startSeconds = endSeconds;
+  }
+
+  if (segments && startSeconds < elapsedSeconds) {
+    segments.push({
+      accelerationY: 0,
+      endSeconds: elapsedSeconds,
+      positionY: start.positionY,
+      startSeconds,
+      velocityY: 0,
+    });
+  }
+  return start;
+};
+
+/**
+ * Advances vertical flight using an elapsed-seconds value already normalized by TimeService. The
+ * state is contained in the current bounds first, so changed bounds take effect without retaining
+ * outward velocity. A step without time changes nothing.
  */
 export const stepVerticalFlight = (
   state: Readonly<VerticalFlightState>,
@@ -268,166 +362,9 @@ export const stepVerticalFlight = (
   thrustHeld: boolean,
   tuning: Readonly<FlightTuningValues>,
   bounds: Readonly<VerticalFlightBounds>,
-): VerticalFlightState => {
-  if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
-    throw new RangeError('elapsedSeconds must be a non-negative finite number.');
-  }
+): VerticalFlightState => fly(state, elapsedSeconds, thrustHeld, tuning, bounds);
 
-  assertValidBounds(bounds);
-
-  if (elapsedSeconds === 0) {
-    return { ...state };
-  }
-
-  const constrainedState = constrainVerticalFlightState(state, bounds);
-  const minimumVelocity = -tuning.maxRiseVelocity;
-  const maximumVelocity = tuning.maxFallVelocity;
-  const initialVelocity = clamp(constrainedState.velocityY, minimumVelocity, maximumVelocity);
-  const acceleration = tuning.gravity - (thrustHeld ? tuning.thrust : 0);
-
-  if (bounds.ceilingY === bounds.floorY) {
-    return { positionY: bounds.ceilingY, velocityY: 0 };
-  }
-
-  const pinnedAtCeiling =
-    constrainedState.positionY === bounds.ceilingY && initialVelocity === 0 && acceleration <= 0;
-  const pinnedAtFloor =
-    constrainedState.positionY === bounds.floorY && initialVelocity === 0 && acceleration >= 0;
-  if (pinnedAtCeiling || pinnedAtFloor) {
-    return { positionY: constrainedState.positionY, velocityY: 0 };
-  }
-
-  const finalVelocity = clamp(
-    initialVelocity + acceleration * elapsedSeconds,
-    minimumVelocity,
-    maximumVelocity,
-  );
-  const displacement = calculateDisplacement(
-    initialVelocity,
-    acceleration,
-    finalVelocity,
-    elapsedSeconds,
-  );
-  const contact = findFirstBoundaryContact(
-    constrainedState.positionY,
-    initialVelocity,
-    elapsedSeconds,
-    acceleration,
-    finalVelocity,
-    bounds,
-  );
-
-  if (contact !== null) {
-    const remainingSeconds = elapsedSeconds - contact.seconds;
-    const accelerationPointsOutward =
-      contact.positionY === bounds.ceilingY ? acceleration <= 0 : acceleration >= 0;
-
-    if (remainingSeconds === 0 || accelerationPointsOutward) {
-      return { positionY: contact.positionY, velocityY: 0 };
-    }
-
-    // From rest, fixed inward acceleration is monotone until the opposite bound. If that bound is
-    // reached, the same acceleration points outward there, so endpoint constraint is the exact
-    // remaining-time result rather than another sampled contact response.
-    const remainingFinalVelocity = clamp(
-      acceleration * remainingSeconds,
-      minimumVelocity,
-      maximumVelocity,
-    );
-    const remainingDisplacement = calculateDisplacement(
-      0,
-      acceleration,
-      remainingFinalVelocity,
-      remainingSeconds,
-    );
-
-    return constrainIntegratedFlightState(
-      {
-        positionY: contact.positionY + remainingDisplacement,
-        velocityY: remainingFinalVelocity,
-      },
-      bounds,
-    );
-  }
-
-  return constrainIntegratedFlightState(
-    {
-      positionY: constrainedState.positionY + displacement,
-      velocityY: finalVelocity,
-    },
-    bounds,
-  );
-};
-
-const appendFreeFlightSegments = (
-  segments: VerticalFlightTrajectorySegment[],
-  state: Readonly<VerticalFlightState>,
-  startSeconds: number,
-  endSeconds: number,
-  acceleration: number,
-  minimumVelocity: number,
-  maximumVelocity: number,
-): void => {
-  const duration = endSeconds - startSeconds;
-  if (duration <= 0) {
-    return;
-  }
-
-  const finalVelocity = clamp(
-    state.velocityY + acceleration * duration,
-    minimumVelocity,
-    maximumVelocity,
-  );
-  const acceleratedVelocity = state.velocityY + acceleration * duration;
-  const reachesVelocityLimit = acceleration !== 0 && acceleratedVelocity !== finalVelocity;
-  const secondsUntilLimit = reachesVelocityLimit
-    ? clamp((finalVelocity - state.velocityY) / acceleration, 0, duration)
-    : duration;
-
-  if (secondsUntilLimit > 0) {
-    segments.push(
-      Object.freeze({
-        accelerationY: acceleration,
-        endSeconds: startSeconds + secondsUntilLimit,
-        positionY: state.positionY,
-        startSeconds,
-        velocityY: state.velocityY,
-      }),
-    );
-  }
-  if (secondsUntilLimit < duration) {
-    segments.push(
-      Object.freeze({
-        accelerationY: 0,
-        endSeconds,
-        positionY:
-          state.positionY +
-          calculateDisplacement(state.velocityY, acceleration, finalVelocity, secondsUntilLimit),
-        startSeconds: startSeconds + secondsUntilLimit,
-        velocityY: finalVelocity,
-      }),
-    );
-  }
-};
-
-const appendPinnedFlightSegment = (
-  segments: VerticalFlightTrajectorySegment[],
-  positionY: number,
-  startSeconds: number,
-  endSeconds: number,
-): void => {
-  if (endSeconds <= startSeconds) {
-    return;
-  }
-  segments.push(
-    Object.freeze({ accelerationY: 0, endSeconds, positionY, startSeconds, velocityY: 0 }),
-  );
-};
-
-/**
- * Resolves the exact bounded path used by one held-input flight step. Acceleration/cap regimes and
- * at most two boundary contacts produce no more than five polynomial segments.
- */
+/** Like `stepVerticalFlight`, together with the exact path that leads to the final state. */
 export const createVerticalFlightTrajectory = (
   state: Readonly<VerticalFlightState>,
   elapsedSeconds: number,
@@ -435,112 +372,6 @@ export const createVerticalFlightTrajectory = (
   tuning: Readonly<FlightTuningValues>,
   bounds: Readonly<VerticalFlightBounds>,
 ): Readonly<VerticalFlightTrajectory> => {
-  const finalState = Object.freeze(
-    stepVerticalFlight(state, elapsedSeconds, thrustHeld, tuning, bounds),
-  );
-  if (elapsedSeconds === 0) {
-    return Object.freeze({ finalState, segments: Object.freeze([]) });
-  }
-
-  const constrainedState = constrainVerticalFlightState(state, bounds);
-  const minimumVelocity = -tuning.maxRiseVelocity;
-  const maximumVelocity = tuning.maxFallVelocity;
-  const initialVelocity = clamp(constrainedState.velocityY, minimumVelocity, maximumVelocity);
-  const acceleration = tuning.gravity - (thrustHeld ? tuning.thrust : 0);
-  const initialState = { positionY: constrainedState.positionY, velocityY: initialVelocity };
   const segments: VerticalFlightTrajectorySegment[] = [];
-
-  if (bounds.ceilingY === bounds.floorY) {
-    appendPinnedFlightSegment(segments, bounds.ceilingY, 0, elapsedSeconds);
-    return Object.freeze({ finalState, segments: Object.freeze(segments) });
-  }
-
-  const pinnedAtCeiling =
-    initialState.positionY === bounds.ceilingY && initialVelocity === 0 && acceleration <= 0;
-  const pinnedAtFloor =
-    initialState.positionY === bounds.floorY && initialVelocity === 0 && acceleration >= 0;
-  if (pinnedAtCeiling || pinnedAtFloor) {
-    appendPinnedFlightSegment(segments, initialState.positionY, 0, elapsedSeconds);
-    return Object.freeze({ finalState, segments: Object.freeze(segments) });
-  }
-
-  const finalVelocity = clamp(
-    initialVelocity + acceleration * elapsedSeconds,
-    minimumVelocity,
-    maximumVelocity,
-  );
-  const firstContact = findFirstBoundaryContact(
-    initialState.positionY,
-    initialVelocity,
-    elapsedSeconds,
-    acceleration,
-    finalVelocity,
-    bounds,
-  );
-
-  if (firstContact === null) {
-    appendFreeFlightSegments(
-      segments,
-      initialState,
-      0,
-      elapsedSeconds,
-      acceleration,
-      minimumVelocity,
-      maximumVelocity,
-    );
-    return Object.freeze({ finalState, segments: Object.freeze(segments) });
-  }
-
-  appendFreeFlightSegments(
-    segments,
-    initialState,
-    0,
-    firstContact.seconds,
-    acceleration,
-    minimumVelocity,
-    maximumVelocity,
-  );
-  const accelerationPointsOutward =
-    firstContact.positionY === bounds.ceilingY ? acceleration <= 0 : acceleration >= 0;
-  if (accelerationPointsOutward) {
-    appendPinnedFlightSegment(
-      segments,
-      firstContact.positionY,
-      firstContact.seconds,
-      elapsedSeconds,
-    );
-    return Object.freeze({ finalState, segments: Object.freeze(segments) });
-  }
-
-  const remainingSeconds = elapsedSeconds - firstContact.seconds;
-  const remainingFinalVelocity = clamp(
-    acceleration * remainingSeconds,
-    minimumVelocity,
-    maximumVelocity,
-  );
-  const secondContact = findFirstBoundaryContact(
-    firstContact.positionY,
-    0,
-    remainingSeconds,
-    acceleration,
-    remainingFinalVelocity,
-    bounds,
-  );
-  const constrainedStart = { positionY: firstContact.positionY, velocityY: 0 };
-  const freeEndSeconds =
-    secondContact === null ? elapsedSeconds : firstContact.seconds + secondContact.seconds;
-  appendFreeFlightSegments(
-    segments,
-    constrainedStart,
-    firstContact.seconds,
-    freeEndSeconds,
-    acceleration,
-    minimumVelocity,
-    maximumVelocity,
-  );
-  if (secondContact !== null) {
-    appendPinnedFlightSegment(segments, secondContact.positionY, freeEndSeconds, elapsedSeconds);
-  }
-
-  return Object.freeze({ finalState, segments: Object.freeze(segments) });
+  return { finalState: fly(state, elapsedSeconds, thrustHeld, tuning, bounds, segments), segments };
 };
