@@ -15,7 +15,6 @@ import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlight
 const MISSILE_LAYOUT = Object.freeze({
   playerRunDistance: 630,
   playerScreenX: 100,
-  viewportLeft: 0,
   viewportRight: 400,
 });
 

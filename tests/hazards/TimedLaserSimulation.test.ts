@@ -8,6 +8,7 @@ import {
   getTimedLaserLifecycle,
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
+import { stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
 
 const createSpawn = (): LogicalHazardSpawnInstance => {
   const pattern = createHazardPattern({
@@ -45,7 +46,6 @@ const collisionContext = Object.freeze({
   playerRunDistance: 100,
   playerScreenX: 80,
   scrollSpeed: 240,
-  viewportLeft: 0,
   viewportRight: 800,
 });
 
@@ -116,5 +116,44 @@ describe('Timed Laser telegraph integration', () => {
       elapsedPhaseSeconds: 0,
       phase: 'off',
     });
+  });
+
+  it('applies boundary-step collision only inside the reported active time', () => {
+    const spawn = createSpawn();
+    const beamY = (spawn.hitbox.top + spawn.hitbox.bottom) / 2;
+    // Falls through the beam, which she touches within 36 of its middle, in 0.024 seconds.
+    const fall = (positionY: number, state: typeof charging) =>
+      stepPrototypeRun(
+        {
+          phase: 'running',
+          motion: { distance: collisionContext.playerRunDistance },
+          flight: { positionY, velocityY: 3_000 },
+        },
+        0.04,
+        {
+          flightBounds: { ceilingY: -1_000, floorY: 1_000 },
+          flightTuning: { gravity: 0, thrust: 0, maxFallVelocity: 3_000, maxRiseVelocity: 3_000 },
+          hazards: getCollisionHazardsForTelegraphedSimulation(state, [spawn], collisionContext),
+          runMotionTuning: { baseScrollSpeed: collisionContext.scrollSpeed },
+          thrustHeld: false,
+        },
+      ).state.phase;
+    const charging = stepTelegraphedHazardSimulation(
+      createTelegraphedHazardSimulationState(),
+      [spawn],
+      2.47,
+      playerTarget,
+    );
+
+    // The beam is on for the last 0.01 seconds of this step.
+    const activation = stepTelegraphedHazardSimulation(charging, [spawn], 0.04, playerTarget);
+    expect(fall(beamY, activation)).toBe('running');
+    expect(fall(beamY - 90, activation)).toBe('dead');
+
+    // The beam is on for the first 0.02 seconds of this step.
+    const burning = stepTelegraphedHazardSimulation(activation, [spawn], 0.67, playerTarget);
+    const expiry = stepTelegraphedHazardSimulation(burning, [spawn], 0.04, playerTarget);
+    expect(fall(beamY, expiry)).toBe('dead');
+    expect(fall(beamY - 110, expiry)).toBe('running');
   });
 });

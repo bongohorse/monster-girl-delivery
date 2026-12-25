@@ -42,7 +42,7 @@ export const resolvePrototypeLaserHitbox = (
   const left = layout.playerRunDistance - layout.playerScreenX;
   return {
     left,
-    right: left + (layout.viewportRight - layout.viewportLeft),
+    right: left + layout.viewportRight,
     top: centerY - lethalThickness / 2,
     bottom: centerY + lethalThickness / 2,
   };

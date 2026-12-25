@@ -17,14 +17,14 @@ import {
 } from '../../src/generation/LiveEncounterPolicy';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from '../../src/generation/PatternValidator';
+import { PROTOTYPE_MISSILE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import { calculatePacing } from '../../src/pacing/PacingSystem';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
 import {
+  PROTOTYPE_LASER_PATTERN,
   PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
   PROTOTYPE_OFFSET_PAIR_PATTERN,
-  PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
-  PROTOTYPE_TIMED_PULSE_PATTERN,
 } from '../support/HazardPatternSamples';
 import { M5_PACING_CONFIG, M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 import { TEST_FLIGHT_TUNING } from '../support/SimulationTuning';
@@ -103,7 +103,7 @@ describe('live encounter policy integration', () => {
     };
     const evaluateAt = (distance: number) =>
       evaluateLiveEncounterReadability(
-        [PROTOTYPE_TIMED_PULSE_PATTERN],
+        [PROTOTYPE_LASER_PATTERN],
         createLiveEncounterPolicyState(distance, TEST_FLIGHT_TUNING, config),
         calculatePacing(800, config.pacing),
         0,
@@ -112,8 +112,8 @@ describe('live encounter policy integration', () => {
         100,
         config,
       )[0];
-    expect(evaluateAt(725)?.decision.status).toBe('reserved');
-    expect(evaluateAt(725.01)).toMatchObject({
+    expect(evaluateAt(680)?.decision.status).toBe('reserved');
+    expect(evaluateAt(680.01)).toMatchObject({
       intrinsicallyEligible: true,
       decision: { status: 'deferred' },
     });
@@ -145,13 +145,13 @@ describe('live encounter policy integration', () => {
         ],
       },
     };
-    const pulse = createHazardPattern({
-      ...PROTOTYPE_TIMED_PULSE_PATTERN,
-      profile: { ...PROTOTYPE_TIMED_PULSE_PATTERN.profile, pressureCost: 3 },
+    const demandingLaser = createHazardPattern({
+      ...PROTOTYPE_LASER_PATTERN,
+      profile: { ...PROTOTYPE_LASER_PATTERN.profile, pressureCost: 3 },
     });
     const evaluateAt = (distance: number) =>
       evaluateLiveEncounterReadability(
-        [pulse],
+        [demandingLaser],
         createLiveEncounterPolicyState(distance, TEST_FLIGHT_TUNING, config),
         calculatePacing(1100, config.pacing),
         0,
@@ -302,7 +302,7 @@ describe('live encounter policy integration', () => {
     const state = createLiveEncounterPolicyState(6_400, TEST_FLIGHT_TUNING, M5_POLICY_CONFIG);
     const pacing = calculatePacing(6_400, M5_PACING_CONFIG);
     const first = evaluateLiveEncounterReadability(
-      [PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN],
+      [PROTOTYPE_MISSILE_PATTERN],
       state,
       pacing,
       0,
@@ -314,7 +314,7 @@ describe('live encounter policy integration', () => {
 
     expect(first).toBeDefined();
     if (!first) {
-      throw new Error('Expected the target-lock candidate to receive a readability decision.');
+      throw new Error('Expected the missile candidate to receive a readability decision.');
     }
     expect(first).toMatchObject({ intrinsicallyEligible: true, decision: { status: 'reserved' } });
 
@@ -323,7 +323,7 @@ describe('live encounter policy integration', () => {
       readability: first.decision.state,
     });
     const second = evaluateLiveEncounterReadability(
-      [PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN],
+      [PROTOTYPE_MISSILE_PATTERN],
       occupiedState,
       pacing,
       1,
@@ -346,7 +346,7 @@ describe('live encounter policy integration', () => {
       readability: second.decision.state,
     });
     const overlapping = evaluateLiveEncounterReadability(
-      [PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN],
+      [PROTOTYPE_MISSILE_PATTERN],
       saturatedState,
       pacing,
       2,

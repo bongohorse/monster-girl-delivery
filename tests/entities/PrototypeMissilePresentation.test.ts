@@ -117,7 +117,7 @@ describe('missile presentation', () => {
       0.8,
       { positionY: 72, runDistance: 630 },
       undefined,
-      { playerRunDistance: 630, playerScreenX: 100, viewportLeft: 0, viewportRight: 400 },
+      { playerRunDistance: 630, playerScreenX: 100, viewportRight: 400 },
     );
     state = stepTelegraphedHazardSimulation(state, [spawn], 0.5, {
       positionY: 60,

@@ -12,11 +12,9 @@ import {
 } from '../../src/generation/EncounterReadabilityBudget';
 import { createHazardPattern, type HazardPattern } from '../../src/generation/HazardPattern';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
+import { PROTOTYPE_MISSILE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
-import {
-  PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
-  PROTOTYPE_TIMED_PULSE_PATTERN,
-} from '../support/HazardPatternSamples';
+import { PROTOTYPE_LASER_PATTERN } from '../support/HazardPatternSamples';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
 const createStaticPattern = (
@@ -52,29 +50,22 @@ const createTiming = (
   warningWindows,
 });
 
-const createTimedPulseCandidate = (
-  pattern = PROTOTYPE_TIMED_PULSE_PATTERN,
-  encounterId = pattern.id,
-) =>
+const createLaserCandidate = (pattern = PROTOTYPE_LASER_PATTERN, encounterId = pattern.id) =>
   createEncounterReadabilityCandidate(
     pattern,
     encounterId,
     createTiming(
-      2.75,
-      [{ startSeconds: 1.85, endSeconds: 2.75 }],
-      [{ startSeconds: 0, endSeconds: 1.85 }],
+      3.2,
+      [{ startSeconds: 2.5, endSeconds: 3.2 }],
+      [{ startSeconds: 0, endSeconds: 2.5 }],
     ),
   );
 
-const createTargetLockCandidate = () =>
+const createMissileCandidate = () =>
   createEncounterReadabilityCandidate(
-    PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
-    PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN.id,
-    createTiming(
-      2.8,
-      [{ startSeconds: 1.8, endSeconds: 2.8 }],
-      [{ startSeconds: 0, endSeconds: 1.8 }],
-    ),
+    PROTOTYPE_MISSILE_PATTERN,
+    PROTOTYPE_MISSILE_PATTERN.id,
+    createTiming(6.2, [{ startSeconds: 3, endSeconds: 6.2 }], [{ startSeconds: 0, endSeconds: 3 }]),
   );
 
 const UNBOUNDED_REQUEST: Readonly<EncounterReadabilityLimits> = Object.freeze({
@@ -86,7 +77,7 @@ const UNBOUNDED_REQUEST: Readonly<EncounterReadabilityLimits> = Object.freeze({
 
 describe('encounter readability budget', () => {
   it('reserves a single active telegraphed hazard under the prototype budget', () => {
-    const candidate = createTimedPulseCandidate();
+    const candidate = createLaserCandidate();
     const decision = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
       candidate,
     });
@@ -98,7 +89,7 @@ describe('encounter readability budget', () => {
         activePressureCost: { actual: 1, atSeconds: 0, limit: 6 },
         activeReadabilityCost: { actual: 3, atSeconds: 0, limit: 6 },
         concurrentWarnings: { actual: 1, atSeconds: 0, limit: 2 },
-        concurrentLethalWindows: { actual: 1, atSeconds: 1.85, limit: 2 },
+        concurrentLethalWindows: { actual: 1, atSeconds: 2.5, limit: 2 },
       },
     });
     expect(decision.state.reservations).toEqual([candidate]);
@@ -106,10 +97,10 @@ describe('encounter readability budget', () => {
 
   it('allows compatible timed and reactive warnings and lethal windows at exact limits', () => {
     const timed = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
-      candidate: createTimedPulseCandidate(),
+      candidate: createLaserCandidate(),
     });
     const combined = reserveEncounterReadabilityBudget(timed.state, {
-      candidate: createTargetLockCandidate(),
+      candidate: createMissileCandidate(),
     });
 
     expect(combined).toMatchObject({
@@ -125,22 +116,22 @@ describe('encounter readability budget', () => {
   });
 
   it('defers an overlapping warning burst with structured evidence despite a higher request', () => {
-    const secondPulsePattern = createHazardPattern({
-      ...PROTOTYPE_TIMED_PULSE_PATTERN,
-      id: 'prototype-timed-pulse-second',
+    const secondLaserPattern = createHazardPattern({
+      ...PROTOTYPE_LASER_PATTERN,
+      id: 'prototype-laser-second',
       profile: {
-        ...PROTOTYPE_TIMED_PULSE_PATTERN.profile,
-        varietyFamilyId: 'timed-pulse-second',
+        ...PROTOTYPE_LASER_PATTERN.profile,
+        varietyFamilyId: 'laser-second',
       },
     });
     const first = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
-      candidate: createTimedPulseCandidate(),
+      candidate: createLaserCandidate(),
     });
     const second = reserveEncounterReadabilityBudget(first.state, {
-      candidate: createTargetLockCandidate(),
+      candidate: createMissileCandidate(),
     });
     const burst = reserveEncounterReadabilityBudget(second.state, {
-      candidate: createTimedPulseCandidate(secondPulsePattern),
+      candidate: createLaserCandidate(secondLaserPattern),
       requestedLimits: UNBOUNDED_REQUEST,
     });
 
@@ -155,7 +146,7 @@ describe('encounter readability budget', () => {
         limit: 6,
       },
       { actual: 3, atSeconds: 0, code: 'warning-concurrency-exceeded', limit: 2 },
-      { actual: 3, atSeconds: 1.85, code: 'lethal-concurrency-exceeded', limit: 2 },
+      { actual: 3, atSeconds: 3, code: 'lethal-concurrency-exceeded', limit: 2 },
     ]);
     expect(burst.state.reservations).toHaveLength(2);
   });
@@ -211,7 +202,7 @@ describe('encounter readability budget', () => {
   });
 
   it('holds occupancy on zero normalized delta while paused', () => {
-    const candidate = createTimedPulseCandidate();
+    const candidate = createLaserCandidate();
     const reserved = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
       candidate,
     });
@@ -233,7 +224,7 @@ describe('encounter readability budget', () => {
       maximumConcurrentLethalWindows: 0,
     };
     const pressured = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
-      candidate: createTimedPulseCandidate(),
+      candidate: createLaserCandidate(),
       requestedLimits: zeroLimits,
     });
     const quietPattern = createStaticPattern('quiet-breather', 0, 0);
@@ -292,15 +283,15 @@ describe('encounter readability budget', () => {
         ),
       });
       const schedule = scheduleNextPattern({
-        catalog: [PROTOTYPE_TIMED_PULSE_PATTERN, PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN],
+        catalog: [PROTOTYPE_LASER_PATTERN, PROTOTYPE_MISSILE_PATTERN],
         patternStartDistance: 1_000,
         state: createRunGenerationState('readability-replay'),
       });
       if (schedule.status !== 'accepted') throw new Error('Expected a seeded candidate.');
       const pattern =
-        schedule.patternId === PROTOTYPE_TIMED_PULSE_PATTERN.id
-          ? PROTOTYPE_TIMED_PULSE_PATTERN
-          : PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN;
+        schedule.patternId === PROTOTYPE_LASER_PATTERN.id
+          ? PROTOTYPE_LASER_PATTERN
+          : PROTOTYPE_MISSILE_PATTERN;
       const candidate = createEncounterReadabilityCandidate(
         pattern,
         `${pattern.id}:1000`,
@@ -323,7 +314,7 @@ describe('encounter readability budget', () => {
   });
 
   it('rejects a second reservation for the same encounter', () => {
-    const candidate = createTimedPulseCandidate();
+    const candidate = createLaserCandidate();
     const { state } = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
       candidate,
     });

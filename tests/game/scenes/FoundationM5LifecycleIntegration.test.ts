@@ -320,7 +320,7 @@ describe('Foundation with a Missile in the air', () => {
         missile,
         flight.lockedTarget,
         flight.elapsedPhaseSeconds,
-        { playerRunDistance: distance, playerScreenX, viewportLeft: 0, viewportRight: width },
+        { playerRunDistance: distance, playerScreenX, viewportRight: width },
         launchRelativeLeft,
       );
       return { hitbox, playerScreenX, relativeLeft: hitbox.left - distance };

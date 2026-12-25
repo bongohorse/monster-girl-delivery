@@ -2,7 +2,7 @@ import type { FlightTuningValues } from '../config/FlightTuningConfig';
 import {
   getHazardSweptHitbox,
   isLaserHazardBehavior,
-  isPlayerSeekingHazard,
+  isTelegraphedHazardBehavior,
 } from '../hazards/HazardArchetype';
 import {
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
@@ -155,7 +155,7 @@ export const placeWalls = (
   patternStartDistance: number,
 ): ReadonlyArray<PlacedHazard> =>
   pattern.entries.flatMap((entry) => {
-    if (isPlayerSeekingHazard(entry) || isLaserHazardBehavior(entry.behavior)) return [];
+    if (isTelegraphedHazardBehavior(entry.behavior)) return [];
     const { behavior, hitbox } = entry;
     return [
       {

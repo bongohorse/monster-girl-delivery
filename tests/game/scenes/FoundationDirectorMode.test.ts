@@ -33,9 +33,7 @@ describe('Foundation Director mode boundary', () => {
   it('spawns a real Missile from the Director HUD independently of the AUTO catalog', () => {
     const { click, manualHazards } = createFoundation({ director: true });
     click('Spawn Missile');
-    expect(manualHazards()).toMatchObject([
-      { behavior: { kind: 'target-lock-strike', missile: { launchSide: 'right' } } },
-    ]);
+    expect(manualHazards()).toMatchObject([{ behavior: { kind: 'target-lock-strike' } }]);
   });
 
   it('spawns the selected static Spike through the Director HUD independently of AUTO', () => {

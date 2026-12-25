@@ -41,7 +41,6 @@ describe('HazardPlaces', () => {
       const frameOfView = {
         playerRunDistance: runDistance,
         playerScreenX: COURIER_X,
-        viewportLeft: 0,
         viewportRight: WIDTH,
       };
       telegraphed = stepTelegraphedHazardSimulation(

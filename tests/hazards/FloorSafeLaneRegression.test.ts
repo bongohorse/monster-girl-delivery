@@ -9,6 +9,7 @@ import {
   PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
   validatePattern,
 } from '../../src/generation/PatternValidator';
+import { PROTOTYPE_MISSILE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
 import {
   createPrototypePlayerHitbox,
   doLogicalHitboxesOverlap,
@@ -19,7 +20,6 @@ import { isTouchingHazardNow } from '../support/HazardContacts';
 import {
   PROTOTYPE_CORRIDOR_PATTERN,
   PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
-  PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
 } from '../support/HazardPatternSamples';
 
 describe('Issue #177: permanent floor safe lane regression', () => {
@@ -109,11 +109,11 @@ describe('Issue #177: permanent floor safe lane regression', () => {
     expect(reachableFloorY).toBe(318);
     expect((reachableCeilingY + reachableFloorY) / 2).toBe(195);
 
-    // In target-lock-strike: minimumTargetY matches reachability ceiling
-    const targetLockBehavior = PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN.entries[0]?.behavior;
-    if (targetLockBehavior && 'minimumTargetY' in targetLockBehavior) {
-      expect(targetLockBehavior.minimumTargetY).toBe(72);
-    }
+    // A missile follows her everywhere, down to the floor and up to the ceiling
+    expect(PROTOTYPE_MISSILE_PATTERN.entries[0]?.behavior).toMatchObject({
+      minimumTargetY: 28,
+      maximumTargetY: 362,
+    });
 
     // 7. Authored hazard templates stay within [0, 390] and pass validation with 0 issues
     for (const pattern of PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES) {
