@@ -2034,7 +2034,7 @@ export class Foundation extends Scene {
         crashSeconds: this.runState.phase === 'dead' ? this.aftermathSeconds : null,
         height: getStreetTop(viewport.height) - courierScreenY,
       },
-      (x) => this.cityBackdropPresentation?.isWaterAt(x) ?? false,
+      this.cityBackdropPresentation?.waterRange,
     );
     if (this.timedZapperState.instances.length > 0) {
       this.generatedHazardPresentation?.sync(
