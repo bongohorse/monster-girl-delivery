@@ -1,13 +1,8 @@
 import type { GameObjects, Scene } from 'phaser';
-import {
-  type PrototypeVerticalOffsetOrProjection,
-  projectLogicalYToScreen,
-  resolveVerticalProjection,
-} from '../game/PrototypeFlightLayout';
-import type { LogicalHazardSpawnInstance } from '../generation/PatternSpawnScheduler';
-import { isPrototypeLaserHazard } from '../hazards/PrototypeLaserHazard';
+import { projectLogicalYToScreen } from '../game/PrototypeFlightLayout';
+import type { LaserHazardBehavior } from '../hazards/HazardArchetype';
 import type { TimedLaserLifecycleState } from '../hazards/TimedLaserLifecycle';
-import type { RunMotionState } from '../systems/RunMotionSimulation';
+import type { LogicalHitbox } from '../systems/HazardCollision';
 import { ART_UNIT, addArt } from './GameArt';
 
 const LASER_DEPTH = -45;
@@ -20,22 +15,6 @@ const EMITTER_HIDDEN_INSET = -44;
 /** Distance from the emitter center to its muzzle. */
 const EMITTER_MUZZLE = 33;
 const EMITTER_SLIDE_SHARE = 0.45;
-
-const getLogicalViewport = (scene: Scene): Readonly<{ height: number; width: number }> | null => {
-  const camera = scene.cameras?.main;
-  const zoom = camera?.zoom;
-  if (
-    !camera ||
-    !Number.isFinite(camera.width) ||
-    !Number.isFinite(camera.height) ||
-    !Number.isFinite(zoom) ||
-    zoom === undefined ||
-    zoom <= 0
-  ) {
-    return null;
-  }
-  return Object.freeze({ width: camera.width / zoom, height: camera.height / zoom });
-};
 
 const clamp01 = (value: number): number => Math.max(0, Math.min(1, value));
 const easeOut = (value: number): number => 1 - (1 - clamp01(value)) ** 3;
@@ -103,7 +82,7 @@ export const resolveLaserLook = (
   }
 };
 
-/** Presentation-only renderer; lifecycle and collision remain Phaser-independent authorities. */
+/** A beam across the whole screen between two emitters; it never owns lifecycle or collision. */
 export class PrototypeLaserPresentation {
   private readonly aim: GameObjects.Image;
   private readonly beam: GameObjects.Image;
@@ -111,72 +90,45 @@ export class PrototypeLaserPresentation {
   private readonly flares: ReadonlyArray<GameObjects.Image>;
 
   constructor(
-    private readonly scene: Scene,
-    private readonly hazard: Readonly<LogicalHazardSpawnInstance>,
+    scene: Scene,
+    private readonly hazard: Readonly<{
+      behavior: Readonly<LaserHazardBehavior>;
+      hitbox: Readonly<LogicalHitbox>;
+    }>,
   ) {
-    if (!isPrototypeLaserHazard(hazard)) {
-      throw new TypeError('PrototypeLaserPresentation requires a Laser hazard.');
-    }
     const add = (frame: string, depth: number) => addArt(scene, frame, depth).setVisible(false);
     this.aim = add('laser-aim', LASER_DEPTH);
     this.beam = add('laser-beam', LASER_DEPTH);
     this.flares = [add('laser-flare', LASER_DEPTH + 1), add('laser-flare', LASER_DEPTH + 1)];
-    this.emitters = [add('laser-emitter', LASER_DEPTH + 2), add('laser-emitter', LASER_DEPTH + 2)];
+    this.emitters = [
+      add('laser-emitter', LASER_DEPTH + 2),
+      add('laser-emitter', LASER_DEPTH + 2).setFlipX(true),
+    ];
   }
 
   render(
-    runState: Readonly<RunMotionState>,
-    playerScreenX: number,
     lifecycle: Readonly<TimedLaserLifecycleState> | null,
-    verticalProjection: PrototypeVerticalOffsetOrProjection = 0,
+    offsetY: number,
+    viewWidth: number,
   ): void {
-    const viewport = getLogicalViewport(this.scene);
-    if (!viewport || !isPrototypeLaserHazard(this.hazard)) return;
+    const { behavior, hitbox } = this.hazard;
     const phase = lifecycle && !lifecycle.complete ? lifecycle.phase : 'off';
-    const { behavior } = this.hazard;
-    const phaseSeconds = {
-      charge: behavior.lifecycle.chargeSeconds,
-      off: behavior.lifecycle.offSeconds,
-      on: behavior.lifecycle.onSeconds,
-      recovery: behavior.lifecycle.recoverySeconds,
-      telegraph: behavior.lifecycle.telegraphSeconds,
-    }[phase];
+    const phaseSeconds = behavior.lifecycle[`${phase}Seconds` as const];
     const elapsed = lifecycle?.elapsedPhaseSeconds ?? 0;
     const progress = clamp01(phaseSeconds > 0 ? elapsed / phaseSeconds : 1);
     const look = resolveLaserLook(phase, progress, elapsed);
 
-    const projection = resolveVerticalProjection(verticalProjection);
-    const horizontal = behavior.orientation === 'horizontal';
-    const { hitbox } = this.hazard;
-    const centerX = playerScreenX + (hitbox.left + hitbox.right) / 2 - runState.distance;
-    const centerY = projectLogicalYToScreen((hitbox.top + hitbox.bottom) / 2, projection);
-    const finiteLength = behavior.finiteLength ?? 1;
-    // Everything below works along the beam; `place` turns it into screen coordinates.
-    const across = horizontal
-      ? centerY
-      : behavior.span === 'screen'
-        ? viewport.width * (behavior.screenPositionRatio ?? 0.5)
-        : centerX;
-    const fullLength = horizontal ? viewport.width : viewport.height;
-    const alongCenter = horizontal ? centerX : centerY;
-    const start = behavior.span === 'screen' ? 0 : alongCenter - finiteLength / 2;
-    const end = behavior.span === 'screen' ? fullLength : alongCenter + finiteLength / 2;
-    const place = (image: GameObjects.Image, along: number): GameObjects.Image =>
-      horizontal ? image.setPosition(along, across) : image.setPosition(across, along);
-    const turn = horizontal ? 0 : Math.PI / 2;
-
+    const y = projectLogicalYToScreen((hitbox.top + hitbox.bottom) / 2, offsetY);
     const inset =
-      behavior.span === 'screen'
-        ? EMITTER_HIDDEN_INSET + (EMITTER_REST_INSET - EMITTER_HIDDEN_INSET) * look.emitterReach
-        : 0;
-    const muzzles = [start + inset + EMITTER_MUZZLE, end - inset - EMITTER_MUZZLE] as const;
+      EMITTER_HIDDEN_INSET + (EMITTER_REST_INSET - EMITTER_HIDDEN_INSET) * look.emitterReach;
+    const muzzles = [inset + EMITTER_MUZZLE, viewWidth - inset - EMITTER_MUZZLE] as const;
     const length = Math.max(1, muzzles[1] - muzzles[0]);
     const stretch = (image: GameObjects.Image, thickness: number, alpha: number): void => {
-      place(image, (muzzles[0] + muzzles[1]) / 2)
+      image
+        .setPosition((muzzles[0] + muzzles[1]) / 2, y)
         .setVisible(alpha > 0)
         .setAlpha(alpha)
-        .setDisplaySize(length, thickness)
-        .setRotation(turn);
+        .setDisplaySize(length, thickness);
     };
     stretch(this.aim, AIM_SPRITE_THICKNESS * look.aimThickness, look.aimAlpha);
     stretch(
@@ -185,13 +137,13 @@ export class PrototypeLaserPresentation {
       look.beamAlpha,
     );
     this.emitters.forEach((emitter, index) => {
-      place(emitter, index === 0 ? start + inset : end - inset)
-        .setVisible(look.emitterReach > 0)
-        .setFlipX(index === 1)
-        .setRotation(turn);
+      emitter
+        .setPosition(index === 0 ? inset : viewWidth - inset, y)
+        .setVisible(look.emitterReach > 0);
     });
     this.flares.forEach((flare, index) => {
-      place(flare, muzzles[index] ?? 0)
+      flare
+        .setPosition(muzzles[index] ?? 0, y)
         .setVisible(look.flare > 0)
         .setAlpha(Math.min(1, look.flare))
         .setScale(ART_UNIT * (0.45 + look.flare * 0.65))

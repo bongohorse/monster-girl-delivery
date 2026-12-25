@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -28,19 +28,6 @@ export async function browserDom(
 ): Promise<{ stdout: string; stderr: string }> {
   const launchedAt = Date.now();
   let phase = 'startup';
-  let portContents: string | undefined;
-  let portReadError: string | undefined;
-  let navigation: Record<string, unknown> | undefined;
-  let lastPage: { status?: string; url: string; readyState: string } | undefined;
-  const processEvents: {
-    event: string;
-    elapsedMs: number;
-    code?: number | null;
-    signal?: string | null;
-  }[] = [];
-  const recordProcess = (event: string, code?: number | null, signal?: string | null) => {
-    processEvents.push({ event, elapsedMs: Date.now() - launchedAt, code, signal });
-  };
   const profile = await mkdtemp(resolve(tmpdir(), 'mgd-package-chrome-'));
   const child = spawn(
     chrome,
@@ -61,44 +48,27 @@ export async function browserDom(
     { stdio: ['ignore', 'ignore', 'pipe'] },
   );
   let stderr = '';
-  let stderrBytes = 0;
   child.stderr?.on('data', (bytes: Buffer) => {
-    stderrBytes += bytes.length;
     stderr = (stderr + bytes.toString()).slice(-16384);
   });
   let processError: Error | undefined;
-  child.once('spawn', () => recordProcess('spawn'));
   child.once('error', (error) => {
     processError = error;
-    recordProcess('error');
   });
-  child.once('exit', (code, signal) => recordProcess('exit', code, signal));
-  const exited = new Promise<void>((done) =>
-    child.once('close', (code, signal) => {
-      recordProcess('close', code, signal);
-      done();
-    }),
-  );
+  const exited = new Promise<void>((done) => child.once('close', () => done()));
   // Backstop for a hung process; it must outlast both limits so their own errors are reported.
-  const watchdogMs = STARTUP_LIMIT_MS + limitMs + 5_000;
-  const watchdog = setTimeout(() => {
-    recordProcess('watchdog');
-    child.kill('SIGKILL');
-  }, watchdogMs);
+  const watchdog = setTimeout(() => child.kill('SIGKILL'), STARTUP_LIMIT_MS + limitMs + 5_000);
   let socket: WebSocket | undefined;
   try {
-    const started = Date.now();
     let port: number | undefined;
     while (!port) {
       if (processError) throw processError;
-      if (child.exitCode !== null || Date.now() - started > STARTUP_LIMIT_MS)
+      if (child.exitCode !== null || Date.now() - launchedAt > STARTUP_LIMIT_MS)
         throw new Error(`Chrome startup failed: ${stderr}`);
       try {
-        portContents = await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8');
-        port = Number(portContents.split('\n')[0]);
-        portReadError = undefined;
-      } catch (error) {
-        portReadError = String(error);
+        const contents = await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8');
+        port = Number(contents.split('\n')[0]);
+      } catch {
         await new Promise((done) => setTimeout(done, 50));
       }
     }
@@ -157,7 +127,7 @@ export async function browserDom(
     const sessionId = attached.sessionId;
     await command('Page.enable', {}, sessionId);
     phase = 'navigation';
-    navigation = await command('Page.navigate', { url }, sessionId);
+    await command('Page.navigate', { url }, sessionId);
     phase = 'page-condition';
     const deadline = Date.now() + limitMs;
     let stdout = '';
@@ -165,20 +135,14 @@ export async function browserDom(
       const evaluation = await command(
         'Runtime.evaluate',
         {
-          expression: `JSON.stringify({status:${status},url:location.href,readyState:document.readyState,html:document.documentElement.outerHTML})`,
+          expression: `JSON.stringify({status:${status},html:document.documentElement.outerHTML})`,
           returnByValue: true,
         },
         sessionId,
       );
       const result = evaluation.result as { value?: string } | undefined;
       if (typeof result?.value === 'string') {
-        const page = JSON.parse(result.value) as {
-          status?: string;
-          url: string;
-          readyState: string;
-          html: string;
-        };
-        lastPage = { status: page.status, url: page.url, readyState: page.readyState };
+        const page = JSON.parse(result.value) as { status?: string; html: string };
         stdout = page.html;
         if (page.status === 'passed' || page.status === 'failed') break;
       }
@@ -186,48 +150,21 @@ export async function browserDom(
     }
     return { stdout, stderr };
   } catch (error) {
-    let processState: string;
-    try {
-      processState =
-        child.pid === undefined
-          ? 'No PID'
-          : execFileSync('ps', ['-o', 'pid,ppid,stat,etime,comm', '-p', String(child.pid)], {
-              encoding: 'utf8',
-              timeout: 1000,
-            }).trim();
-    } catch {
-      processState = 'Process absent or ps unavailable';
-    }
     const report = JSON.stringify(
       {
-        error: String(error).slice(-16384),
+        error: String(error),
         phase,
         url,
         elapsedMs: Date.now() - launchedAt,
-        pid: child.pid,
         exitCode: child.exitCode,
         signalCode: child.signalCode,
-        killed: child.killed,
-        processEvents,
-        processState,
-        portContents: portContents?.slice(0, 256),
-        portReadError,
-        navigation,
-        lastPage,
-        stderrBytes,
-        stderrTail: stderr.slice(-16384),
+        stderr,
       },
       null,
       2,
     );
-    console.error(`Chrome failure diagnostic (before cleanup): ${report}`);
-    if (failureReport) {
-      try {
-        await writeFile(failureReport, `${report}\n`);
-      } catch (writeError) {
-        console.error(`Could not save Chrome diagnostic: ${String(writeError)}`);
-      }
-    }
+    console.error(`Chrome failure: ${report}`);
+    if (failureReport) await writeFile(failureReport, `${report}\n`);
     throw error;
   } finally {
     socket?.close();

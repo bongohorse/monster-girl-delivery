@@ -31,7 +31,6 @@ export type SourceFake = ReturnType<typeof createNode>;
 export const createAudioDevice = () => {
   const sources: SourceFake[] = [];
   const context = {
-    close: vi.fn(() => Promise.resolve()),
     createBiquadFilter: createNode,
     createBufferSource: () => {
       const source = createNode();
@@ -44,6 +43,7 @@ export const createAudioDevice = () => {
     decodeAudioData: vi.fn((file: ArrayBuffer): Promise<unknown> => Promise.resolve({ file })),
     destination: {},
     resume: vi.fn(() => Promise.resolve()),
+    state: 'suspended' as AudioContextState,
     suspend: vi.fn(() => Promise.resolve()),
   };
   return { context, sources };

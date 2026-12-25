@@ -92,9 +92,9 @@ const fetchFile = async (url: string): Promise<ArrayBuffer> => {
 
 const browserEnvironment: AudioEnvironment = {
   createContext: () =>
-    typeof window === 'undefined' || typeof window.AudioContext !== 'function'
-      ? null
-      : new window.AudioContext({ latencyHint: 'interactive' }),
+    typeof window.AudioContext === 'function'
+      ? new window.AudioContext({ latencyHint: 'interactive' })
+      : null,
   fetchFile,
 };
 
@@ -183,7 +183,8 @@ export class AudioService {
       // A new context runs at once, although the game may have been paused before it existed.
       if (this.isSilent()) this.suspendContext();
     }
-    if (!this.isSilent()) this.resumeContext();
+    // Every press comes through here, but only an interrupted context needs waking.
+    if (!this.isSilent() && this.graph.context.state !== 'running') this.resumeContext();
   };
 
   setMuted(muted: boolean): void {
@@ -252,12 +253,6 @@ export class AudioService {
     gain.gain.value = CUE_GAINS[cue] ?? 1;
     source.connect(gain).connect(graph.effects);
     source.start(now, start, duration);
-  }
-
-  destroy(): void {
-    void this.graph?.context.close().catch(() => undefined);
-    this.graph = null;
-    this.loopLevels.clear();
   }
 
   private isSilent(): boolean {
@@ -340,8 +335,8 @@ export class AudioService {
     const { file, markers } = EFFECTS[set];
     this.loadingEffects = true;
     const buffer = await this.decode(graph.context, file, () => this.soundSet === set);
-    // A later choice or a new graph finishes the loading itself.
-    if (this.graph !== graph || this.soundSet !== set || graph.loaded?.set === set) return;
+    // A later choice finishes the loading itself.
+    if (this.soundSet !== set || graph.loaded?.set === set) return;
     this.loadingEffects = false;
     if (buffer) {
       for (const { gain, source } of graph.loaded?.loops.values() ?? []) {

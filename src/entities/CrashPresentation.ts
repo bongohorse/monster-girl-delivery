@@ -5,7 +5,6 @@ import { ART_UNIT, addArt } from './GameArt';
 const DROP_DEPTH = 2;
 /** The hit throws it straight up, faster than her. */
 const TOSS = { offsetX: 14, speed: 820, turn: 9 } as const;
-const STAR_COUNT = 4;
 const STAR_ORBIT = { radiusX: 21, radiusY: 6, speed: 5.4, offsetY: -23 } as const;
 const STAR_TINTS = [0xfff2a0, 0xffd84a, 0xffffff, 0xffc04a] as const;
 /** Centre of a parcel or coin that lies on the street, above the soles of a standing courier. */
@@ -28,7 +27,7 @@ export class CrashPresentation {
 
   constructor(scene: Scene) {
     this.drop = addArt(scene, 'parcel', DROP_DEPTH).setVisible(false);
-    this.stars = STAR_TINTS.slice(0, STAR_COUNT).map((tint) =>
+    this.stars = STAR_TINTS.map((tint) =>
       addArt(scene, 'twinkle', DROP_DEPTH).setTint(tint).setVisible(false),
     );
   }
@@ -53,7 +52,7 @@ export class CrashPresentation {
       .setRotation(drop.rotation)
       .setVisible(true);
     this.stars.forEach((star, index) => {
-      const angle = restSeconds * STAR_ORBIT.speed + (index / STAR_COUNT) * Math.PI * 2;
+      const angle = restSeconds * STAR_ORBIT.speed + (index / STAR_TINTS.length) * Math.PI * 2;
       const near = (Math.sin(angle) + 1) / 2;
       star
         .setPosition(
@@ -71,10 +70,5 @@ export class CrashPresentation {
   hide(): void {
     this.drop.setVisible(false);
     for (const star of this.stars) star.setVisible(false);
-  }
-
-  destroy(): void {
-    this.drop.destroy();
-    for (const star of this.stars) star.destroy();
   }
 }

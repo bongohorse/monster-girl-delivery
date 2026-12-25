@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import { DIRECTOR_LASER_VARIANTS } from '../../src/generation/DirectorLaserCatalog';
 import type { LogicalHazardSpawnInstance } from '../../src/generation/PatternSpawnScheduler';
-import { PROTOTYPE_LASER_GROUP_PATTERNS } from '../../src/generation/PrototypeLaserLaneCatalog';
 import {
   createTelegraphedHazardSimulationState,
   getCollisionHazardsForTelegraphedSimulation,
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
 import { type PrototypeRunState, stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
+import { createRunState } from '../support/AirborneRunState';
 
 const playerTarget = Object.freeze({ positionY: 158, runDistance: 100 });
 const collisionContext = Object.freeze({
   playerRunDistance: 100,
   playerScreenX: 80,
   scrollSpeed: 0,
-  viewportLeft: 0,
   viewportRight: 800,
 });
 const runOptions = Object.freeze({
@@ -29,7 +29,7 @@ const runOptions = Object.freeze({
 });
 
 const createSweepSpawns = (): ReadonlyArray<Readonly<LogicalHazardSpawnInstance>> => {
-  const pattern = PROTOTYPE_LASER_GROUP_PATTERNS[3];
+  const pattern = DIRECTOR_LASER_VARIANTS.find(({ label }) => label === 'SW-DN')?.pattern;
   if (!pattern) {
     throw new Error('Expected downward Laser sweep pattern.');
   }
@@ -52,11 +52,7 @@ type DeltaSource = (stepIndex: number) => number;
 const simulateSweepGraze = (getDelta: DeltaSource): Readonly<PrototypeRunState> => {
   const spawns = createSweepSpawns();
   let lifecycle = createTelegraphedHazardSimulationState();
-  let runState: PrototypeRunState = {
-    phase: 'running',
-    motion: { distance: 100 },
-    flight: { positionY: 158, velocityY: 0 },
-  };
+  let runState: PrototypeRunState = createRunState(100, 158);
   let elapsedSeconds = 0;
   let stepIndex = 0;
   const simulationEndSeconds = 4.5;
@@ -78,8 +74,8 @@ const simulateSweepGraze = (getDelta: DeltaSource): Readonly<PrototypeRunState> 
 
 const expectOneMiddleBeamGraze = (state: Readonly<PrototypeRunState>): void => {
   expect(state.phase).toBe('running');
-  expect(state.graze?.count).toBe(1);
-  expect(state.graze?.pendingOccurrenceIds).toEqual([]);
+  expect(state.graze.count).toBe(1);
+  expect(state.graze.pendingOccurrenceIds).toEqual([]);
 };
 
 describe('Timed Laser group Graze ordering', () => {

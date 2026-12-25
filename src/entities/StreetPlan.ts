@@ -36,9 +36,11 @@ export interface RowPlan {
   readonly sizes: Range;
 }
 
-export interface PlannedBuilding {
+interface PlannedBuilding {
   readonly flipX: boolean;
   readonly kind: BuildingKind;
+  /** Speed of its place on the ground: things further back pass more slowly. */
+  readonly scale: number;
   readonly size: number;
   readonly tint: number;
   /** Run distance of its middle, counted from the start of the row. */
@@ -88,12 +90,14 @@ export const planBuildingRow = (
     }
     left -= 1;
     const size = roll(8, sizes);
+    const scale = scaleAt(kind.rise);
     // Distant things pass more slowly, so the same picture covers more of the run.
-    const half = (kind.width * size) / scaleAt(kind.rise) / 2;
+    const half = (kind.width * size) / scale / 2;
     if (x + half * 2 > length) break;
     buildings.push({
       flipX: kind.mirrors && roll(4) > 0.5,
       kind,
+      scale,
       size,
       tint: TINTS[Math.floor(roll(5) * TINTS.length)] ?? TINTS[0],
       x: x + half,

@@ -291,18 +291,15 @@ export class PlaceGatePresentation {
       glow
         .setPosition(screenX, feetY - STREET_HORIZON - (lampY - STREET_HORIZON) * scale)
         .setVisible(true);
-      const look = GATE_LOOKS[next];
-      if (side === 'back') {
-        streetLights.add({
-          color: look.lamp,
-          height: 80,
-          intensity: 2.6,
-          radius: 230,
-          rise: 14,
-          x: width / 2 + x,
-        });
-      }
     }
+    streetLights.add({
+      color: GATE_LOOKS[next].lamp,
+      height: 80,
+      intensity: 2.6,
+      radius: 230,
+      rise: 14,
+      x: width / 2 + x,
+    });
   }
 
   /**

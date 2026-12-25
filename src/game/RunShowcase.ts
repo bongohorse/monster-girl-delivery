@@ -155,11 +155,9 @@ export class RunShowcase {
     services.audio.setMuted(muted);
     services.haptics.setMuted(muted);
     this.hud.setMuted(muted);
-    if (typeof window !== 'undefined') {
-      window.addEventListener('pointerdown', services.audio.unlock);
-      window.addEventListener('pointerup', services.audio.unlock);
-      window.addEventListener('keydown', services.audio.unlock);
-    }
+    window.addEventListener('pointerdown', services.audio.unlock);
+    window.addEventListener('pointerup', services.audio.unlock);
+    window.addEventListener('keydown', services.audio.unlock);
   }
 
   showTitle(): void {
@@ -258,8 +256,8 @@ export class RunShowcase {
     }
 
     const { delivery, motion } = runState;
-    const carrying = delivery?.phase === 'carrying';
-    const deliveries = delivery?.completedCount ?? 0;
+    const carrying = delivery.phase === 'carrying';
+    const deliveries = delivery.completedCount;
     const stop = carrying ? deliveryRoute?.recipient : deliveryRoute?.pickup;
     const distanceToStop = stop ? stop.runDistance - motion.distance : null;
     const announced =
@@ -267,7 +265,7 @@ export class RunShowcase {
     this.hud.update({
       bestDistance: this.bestBeforeRun,
       carrying,
-      coins: (runState.collectibles?.earnedReward ?? 0) + calculateDeliveryReward(deliveries),
+      coins: runState.collectibles.collectedValue + calculateDeliveryReward(deliveries),
       customerIndex: deliveryRoute?.customerIndex ?? 0,
       deliveries,
       distanceToStop: announced ? distanceToStop : null,
@@ -342,22 +340,6 @@ export class RunShowcase {
     }
     this.placePicker.layout(viewport);
     this.effects.setResolution(resolution);
-  }
-
-  destroy(): void {
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('pointerdown', this.services.audio.unlock);
-      window.removeEventListener('pointerup', this.services.audio.unlock);
-      window.removeEventListener('keydown', this.services.audio.unlock);
-    }
-    this.services.audio.destroy();
-    this.effects.destroy();
-    this.recordMark.destroy();
-    this.hud.destroy();
-    this.titlePanel.destroy();
-    this.resultPanel.destroy();
-    this.pausePanel.destroy();
-    this.placePicker.destroy();
   }
 
   private readonly chooseSong = (song: Song): void => {

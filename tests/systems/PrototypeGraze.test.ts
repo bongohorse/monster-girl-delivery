@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { LogicalHazard } from '../../src/systems/HazardCollision';
+import { createPrototypeBroadphaseWorkCounters } from '../../src/systems/PrototypeBroadphaseWork';
 import {
   EMPTY_PROTOTYPE_GRAZE_RUN_STATE,
   evaluatePrototypeGrazeStep,
-  filterPrototypeHazardCandidatesForStep,
+  type PrototypeGrazeRunState,
 } from '../../src/systems/PrototypeGraze';
 import {
   createPrototypeRunState,
@@ -11,6 +12,7 @@ import {
   stepPrototypeRun,
 } from '../../src/systems/PrototypeRunSimulation';
 import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
+import { createRunState } from '../support/AirborneRunState';
 
 const BOUNDS = Object.freeze({ ceilingY: -100, floorY: 100 });
 const FLIGHT = Object.freeze({
@@ -30,10 +32,16 @@ const hazard = (
   horizontalVelocity?: number,
 ): Readonly<LogicalHazard> =>
   Object.freeze({
-    grazeOccurrenceId: id,
+    entryId: 'entry',
+    patternEntryIndex: 0,
+    patternId: id,
+    runDistance: 0,
     hitbox: Object.freeze({ left, right, top, bottom }),
     ...(horizontalVelocity === undefined ? {} : { horizontalVelocity }),
   }) as Readonly<LogicalHazard>;
+
+/** The id under which the run remembers `hazard(id, …)`. */
+const occurrenceIdOf = (id: string): string => `${id}:0:entry:0`;
 
 const context = (hazards: ReadonlyArray<Readonly<LogicalHazard>>) => ({
   flightBounds: BOUNDS,
@@ -43,17 +51,9 @@ const context = (hazards: ReadonlyArray<Readonly<LogicalHazard>>) => ({
   thrustHeld: false,
 });
 
-const START: PrototypeRunState = {
-  phase: 'running',
-  motion: { distance: 0 },
-  flight: { positionY: 0, velocityY: 0 },
-};
+const START: PrototypeRunState = createRunState(0, 0);
 
-const MOVING_START: PrototypeRunState = {
-  phase: 'running',
-  motion: { distance: 1000 },
-  flight: { positionY: 64.4, velocityY: 100 },
-};
+const MOVING_START: PrototypeRunState = createRunState(1000, 64.4, 100);
 
 const partitionDuration = (duration: number, hz: number): ReadonlyArray<number> => {
   const step = 1 / hz;
@@ -91,101 +91,43 @@ const LATER_VERTICAL_LETHAL_SCHEDULES: ReadonlyArray<readonly [string, ReadonlyA
 ];
 
 describe('prototype Graze skill layer', () => {
-  it('reuses the empty lethal result while a hazard-free run has no occurrence history', () => {
+  it('returns the same state object while nothing about near misses changes', () => {
     const trajectory = createVerticalFlightTrajectory(START.flight, 0.016, false, FLIGHT, BOUNDS);
-    const evaluate = () =>
-      evaluatePrototypeGrazeStep(
-        EMPTY_PROTOTYPE_GRAZE_RUN_STATE,
-        START.motion,
-        trajectory,
-        0.016,
-        MOTION,
-        [],
-      );
+    const scored = Object.freeze({ ...EMPTY_PROTOTYPE_GRAZE_RUN_STATE, count: 2 });
 
-    const first = evaluate();
-    const second = evaluate();
-    expect(first.resolvedLethalHazards).toEqual([]);
-    expect(first.resolvedLethalHazards).toBe(second.resolvedLethalHazards);
-    expect(first.state).toBe(EMPTY_PROTOTYPE_GRAZE_RUN_STATE);
-    expect(first.lethalCollision).toBe(false);
-
-    const scoredState = Object.freeze({ ...EMPTY_PROTOTYPE_GRAZE_RUN_STATE, count: 2 });
-    expect(
-      evaluatePrototypeGrazeStep(scoredState, START.motion, trajectory, 0.016, MOTION, []).state,
-    ).toBe(scoredState);
-
-    const pausedTrajectory = createVerticalFlightTrajectory(START.flight, 0, false, FLIGHT, BOUNDS);
-    expect(
-      evaluatePrototypeGrazeStep(
-        EMPTY_PROTOTYPE_GRAZE_RUN_STATE,
-        START.motion,
-        pausedTrajectory,
-        0,
-        MOTION,
-        [],
-      ).resolvedLethalHazards,
-    ).toBeNull();
+    for (const state of [EMPTY_PROTOTYPE_GRAZE_RUN_STATE, scored]) {
+      const result = evaluatePrototypeGrazeStep(state, START.motion, trajectory, 0.016, MOTION, []);
+      expect(result.lethalHazards).toEqual([]);
+      expect(result.state).toBe(state);
+    }
   });
 
-  it('preserves the original hazard array when every retained hazard can reach the player', () => {
-    const hazards = [hazard('near-a', 25, 30, 20, 30), hazard('near-b', -30, -25, 70, 80)] as const;
-
-    expect(filterPrototypeHazardCandidatesForStep(START.motion, 1, MOTION, hazards)).toBe(hazards);
-  });
-
-  it('rejects far hazards before exact vertical/contact work', () => {
-    const farHazard = Object.freeze({
-      grazeOccurrenceId: 'far-contact-poison',
-      hitbox: Object.freeze({
-        left: 1_000,
-        right: 1_020,
-        get top(): never {
-          throw new Error('far hazard reached exact vertical/contact work');
-        },
-        get bottom(): never {
-          throw new Error('far hazard reached exact vertical/contact work');
-        },
-      }),
-    }) as Readonly<LogicalHazard>;
-
-    expect(() => stepPrototypeRun(START, 0.1, context([farHazard]))).not.toThrow();
-    expect(stepPrototypeRun(START, 0.1, context([farHazard])).state.graze).toBeUndefined();
-  });
-
-  it('accounts for hazard horizontal velocity and active collision intervals', () => {
-    const movingCandidate = Object.freeze({
+  it('does no exact contact work for hazards that cannot reach the player while lethal', () => {
+    const counters = createPrototypeBroadphaseWorkCounters();
+    const reachable = Object.freeze({
+      ...hazard('reachable', 25, 30, 50, 60, 50),
       collisionInterval: Object.freeze({ startSeconds: 0.5, endSeconds: 0.6 }),
-      grazeOccurrenceId: 'moving-candidate',
-      hitbox: Object.freeze({ left: 50, right: 60, top: 25, bottom: 30 }),
-      horizontalVelocity: 50,
-    }) as Readonly<LogicalHazard>;
-    const inactiveWindow = Object.freeze({
-      ...movingCandidate,
-      collisionInterval: Object.freeze({ startSeconds: 0.1, endSeconds: 0.2 }),
-      grazeOccurrenceId: 'inactive-window',
-    }) as Readonly<LogicalHazard>;
+    });
+    const hazards = [
+      reachable,
+      Object.freeze({
+        ...reachable,
+        collisionInterval: Object.freeze({ startSeconds: 0.1, endSeconds: 0.2 }),
+        patternId: 'lethal-too-early',
+      }),
+      hazard('far-ahead', 25, 30, 1_000, 1_020),
+    ];
 
-    expect(
-      filterPrototypeHazardCandidatesForStep(START.motion, 1, MOTION, [
-        movingCandidate,
-        inactiveWindow,
-      ]),
-    ).toEqual([movingCandidate]);
-  });
+    const result = stepPrototypeRun(START, 1, {
+      ...context(hazards),
+      broadphaseWorkCounters: counters,
+    });
 
-  it('keeps malformed collision intervals on the historical exact-validation path', () => {
-    const malformed = Object.freeze({
-      collisionInterval: Object.freeze({ startSeconds: 0.8, endSeconds: 0.2 }),
-      grazeOccurrenceId: 'malformed-interval',
-      hitbox: Object.freeze({ left: 1_000, right: 1_020, top: 20, bottom: 30 }),
-    }) as Readonly<LogicalHazard>;
-    const hazards = [malformed] as const;
-
-    expect(filterPrototypeHazardCandidatesForStep(START.motion, 1, MOTION, hazards)).toBe(hazards);
-    expect(() => stepPrototypeRun(START, 1, context(hazards))).toThrow(
-      'Hazard collision interval must fall within the current simulation step.',
-    );
+    expect(counters.hazardRetainedCount).toBe(3);
+    expect(counters.hazardCandidateCount).toBe(1);
+    // Core and near miss of the one that can reach her.
+    expect(counters.hazardCollisionEvaluationCount).toBe(2);
+    expect(result.state.graze.pendingOccurrenceIds).toEqual([occurrenceIdOf('reachable')]);
   });
 
   it('keeps consumed Graze history for retained hazards rejected only from contact work', () => {
@@ -193,7 +135,7 @@ describe('prototype Graze skill layer', () => {
     const state: PrototypeRunState = {
       ...START,
       graze: Object.freeze({
-        consumedOccurrenceIds: Object.freeze(['retained-far']),
+        consumedOccurrenceIds: Object.freeze([occurrenceIdOf('retained-far')]),
         count: 1,
         pendingOccurrenceIds: Object.freeze([]),
       }),
@@ -201,8 +143,8 @@ describe('prototype Graze skill layer', () => {
 
     const result = stepPrototypeRun(state, 0.1, context([retainedFar])).state;
 
-    expect(result.graze?.count).toBe(1);
-    expect(result.graze?.consumedOccurrenceIds).toEqual(['retained-far']);
+    expect(result.graze.count).toBe(1);
+    expect(result.graze.consumedOccurrenceIds).toEqual([occurrenceIdOf('retained-far')]);
   });
 
   it('resolves pending Graze after the hazard leaves the contact broadphase', () => {
@@ -212,15 +154,15 @@ describe('prototype Graze skill layer', () => {
       graze: Object.freeze({
         consumedOccurrenceIds: Object.freeze([]),
         count: 0,
-        pendingOccurrenceIds: Object.freeze(['pending-passed']),
+        pendingOccurrenceIds: Object.freeze([occurrenceIdOf('pending-passed')]),
       }),
     };
 
     const result = stepPrototypeRun(state, 0.1, context([passedHazard])).state;
 
-    expect(result.graze?.count).toBe(1);
-    expect(result.graze?.pendingOccurrenceIds).toEqual([]);
-    expect(result.graze?.consumedOccurrenceIds).toEqual(['pending-passed']);
+    expect(result.graze.count).toBe(1);
+    expect(result.graze.pendingOccurrenceIds).toEqual([]);
+    expect(result.graze.consumedOccurrenceIds).toEqual([occurrenceIdOf('pending-passed')]);
   });
 
   it('bounds occurrence history to the retained hazard window without losing run totals', () => {
@@ -229,14 +171,14 @@ describe('prototype Graze skill layer', () => {
       const distance = state.motion.distance;
       const current = hazard(`pass-${index}`, 25, 30, distance + 40, distance + 60);
       state = stepPrototypeRun(state, 1, context([current])).state;
-      expect(state.graze?.count).toBe(index + 1);
-      expect(state.graze?.consumedOccurrenceIds).toHaveLength(1);
+      expect(state.graze.count).toBe(index + 1);
+      expect(state.graze.consumedOccurrenceIds).toHaveLength(1);
     }
 
     state = stepPrototypeRun(state, 0.1, context([])).state;
-    expect(state.graze?.consumedOccurrenceIds).toHaveLength(0);
-    expect(state.graze?.pendingOccurrenceIds).toHaveLength(0);
-    expect(state.graze?.count).toBe(100);
+    expect(state.graze.consumedOccurrenceIds).toHaveLength(0);
+    expect(state.graze.pendingOccurrenceIds).toHaveLength(0);
+    expect(state.graze.count).toBe(100);
     const dead = stepPrototypeRun(
       state,
       1,
@@ -246,50 +188,50 @@ describe('prototype Graze skill layer', () => {
   });
 
   it('distinguishes clear miss, Graze-only crossing, and lethal core overlap', () => {
-    expect(
-      stepPrototypeRun(START, 1, context([hazard('miss', 40, 45)])).state.graze,
-    ).toBeUndefined();
+    expect(stepPrototypeRun(START, 1, context([hazard('miss', 40, 45)])).state.graze).toBe(
+      EMPTY_PROTOTYPE_GRAZE_RUN_STATE,
+    );
 
     const grazed = stepPrototypeRun(START, 1, context([hazard('graze', 25, 30)]));
     expect(grazed.enteredDead).toBe(false);
-    expect(grazed.state.graze?.count).toBe(1);
+    expect(grazed.state.graze.count).toBe(1);
 
     const lethal = stepPrototypeRun(START, 1, context([hazard('lethal', 20, 30)]));
     expect(lethal.enteredDead).toBe(true);
-    expect(lethal.state.graze?.count ?? 0).toBe(0);
+    expect(lethal.state.graze.count).toBe(0);
     expect(lethal.state.finalResult?.grazeCount).toBe(0);
   });
 
   it('keeps positive-area core and Graze boundaries explicit', () => {
     const outerEdge = stepPrototypeRun(START, 1, context([hazard('outer-edge', 32, 40)]));
     expect(outerEdge.enteredDead).toBe(false);
-    expect(outerEdge.state.graze).toBeUndefined();
+    expect(outerEdge.state.graze).toBe(EMPTY_PROTOTYPE_GRAZE_RUN_STATE);
 
     const outerInside = stepPrototypeRun(START, 1, context([hazard('outer-inside', 31.999, 40)]));
     expect(outerInside.enteredDead).toBe(false);
-    expect(outerInside.state.graze?.count).toBe(1);
+    expect(outerInside.state.graze.count).toBe(1);
 
     const coreEdge = stepPrototypeRun(START, 1, context([hazard('core-edge', 24, 30)]));
     expect(coreEdge.enteredDead).toBe(false);
-    expect(coreEdge.state.graze?.count).toBe(1);
+    expect(coreEdge.state.graze.count).toBe(1);
 
     const coreInside = stepPrototypeRun(START, 1, context([hazard('core-inside', 23.999, 30)]));
     expect(coreInside.enteredDead).toBe(true);
-    expect(coreInside.state.graze?.count ?? 0).toBe(0);
+    expect(coreInside.state.graze.count).toBe(0);
   });
 
   it('does not duplicate one occurrence and allows a second occurrence independently', () => {
     const firstHazard = hazard('first', 25, 30, 40, 60);
     const first = stepPrototypeRun(START, 0.5, context([firstHazard])).state;
     const repeated = stepPrototypeRun(first, 0.5, context([firstHazard])).state;
-    expect(repeated.graze?.count).toBe(1);
+    expect(repeated.graze.count).toBe(1);
 
     const second = stepPrototypeRun(
       repeated,
       0.5,
       context([hazard('second', 25, 30, 100, 120)]),
     ).state;
-    expect(second.graze?.count).toBe(2);
+    expect(second.graze.count).toBe(2);
   });
 
   it('suppresses a later different-hazard Graze in a terminal enclosing step', () => {
@@ -300,7 +242,7 @@ describe('prototype Graze skill layer', () => {
     );
 
     expect(result.enteredDead).toBe(true);
-    expect(result.state.graze?.count ?? 0).toBe(0);
+    expect(result.state.graze.count).toBe(0);
     expect(result.state.finalResult?.grazeCount).toBe(0);
   });
 
@@ -317,7 +259,29 @@ describe('prototype Graze skill layer', () => {
       context([wall]),
     ).state;
     expect(throughOuterZone.phase).toBe('running');
-    expect(throughOuterZone.graze?.count ?? 0).toBe(0);
+    expect(throughOuterZone.graze.count).toBe(0);
+  });
+
+  it('remembers a survived hit even in the step in which an older hazard leaves the run', () => {
+    const wall = hazard('wall', -10, 10);
+    const step = (state: Readonly<PrototypeGrazeRunState>, positionY: number, distance: number) =>
+      evaluatePrototypeGrazeStep(
+        state,
+        { distance, simulationSeconds: 0 },
+        createVerticalFlightTrajectory({ positionY, velocityY: 0 }, 0.6, false, FLIGHT, BOUNDS),
+        0.6,
+        MOTION,
+        [wall],
+      );
+
+    const hit = step(
+      { consumedOccurrenceIds: [occurrenceIdOf('gone')], count: 0, pendingOccurrenceIds: [] },
+      0,
+      0,
+    );
+    expect(hit.lethalHazards).toEqual([wall]);
+    expect(hit.state.consumedOccurrenceIds).toEqual([occurrenceIdOf('wall')]);
+    expect(step(hit.state, 40, 60).state.count).toBe(0);
   });
 
   it('retains an earlier completed different-hazard Graze before a later lethal opportunity', () => {
@@ -328,7 +292,7 @@ describe('prototype Graze skill layer', () => {
     );
 
     expect(result.enteredDead).toBe(true);
-    expect(result.state.graze?.count).toBe(1);
+    expect(result.state.graze.count).toBe(1);
     expect(result.state.finalResult?.grazeCount).toBe(1);
   });
 
@@ -344,7 +308,7 @@ describe('prototype Graze skill layer', () => {
       ] as const) {
         const state = runPartitioned(steps, hazards, MOVING_START);
         expect(state.phase).toBe('dead');
-        expect(state.graze?.pendingOccurrenceIds ?? []).toHaveLength(0);
+        expect(state.graze.pendingOccurrenceIds).toHaveLength(0);
         expect(state.finalResult?.grazeCount).toBe(0);
       }
     },
@@ -386,7 +350,7 @@ describe('prototype Graze skill layer', () => {
 
     expect(repeated).toBe(dead);
     expect(repeated.finalResult?.grazeCount).toBe(1);
-    expect(createPrototypeRunState(BOUNDS).graze).toBeUndefined();
+    expect(createPrototypeRunState(BOUNDS).graze).toBe(EMPTY_PROTOTYPE_GRAZE_RUN_STATE);
   });
 
   it.each([30, 60, 90, 120, 144])('keeps one Graze across %i Hz partitions', (hz) => {
@@ -395,7 +359,7 @@ describe('prototype Graze skill layer', () => {
       Array.from({ length: hz }, () => step),
       [hazard('partitioned', 25, 30)],
     );
-    expect(state.graze?.count).toBe(1);
+    expect(state.graze.count).toBe(1);
   });
 
   it.each([30, 60, 90, 120, 144])(
@@ -429,7 +393,7 @@ describe('prototype Graze skill layer', () => {
       [0.07, 0.11, 0.03, 0.19, 0.08, 0.17, 0.05, 0.13, 0.09, 0.08],
       [hazard('jitter', 25, 30)],
     );
-    expect(state.graze?.count).toBe(1);
+    expect(state.graze.count).toBe(1);
   });
 
   it('keeps terminal ordering stable under deterministic jitter partitions', () => {
@@ -457,8 +421,8 @@ describe('prototype Graze skill layer', () => {
     const stepResult = stepPrototypeRun(START, 0.3, context([fastHazard]));
 
     expect(stepResult.enteredDead).toBe(false);
-    expect(stepResult.state.graze?.count).toBe(1);
-    expect(stepResult.state.graze?.pendingOccurrenceIds).toHaveLength(0);
+    expect(stepResult.state.graze.count).toBe(1);
+    expect(stepResult.state.graze.pendingOccurrenceIds).toHaveLength(0);
 
     // If the player dies on a later obstacle, this completed Graze must not be discarded.
     const deadResult = stepPrototypeRun(

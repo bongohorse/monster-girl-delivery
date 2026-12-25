@@ -37,7 +37,6 @@ interface Puff {
  */
 export class MissileSmoke {
   private readonly puffs: Puff[] = [];
-  private next = 0;
   private count = 0;
   private lastSeconds = 0;
 
@@ -66,7 +65,7 @@ export class MissileSmoke {
   }
 
   render(runState: Readonly<RunMotionState>, playerScreenX: number): void {
-    const seconds = runState.simulationSeconds ?? 0;
+    const seconds = runState.simulationSeconds;
     // A retry starts its clock at zero again and must not inherit the smoke.
     if (seconds < this.lastSeconds) {
       for (const puff of this.puffs) puff.bornAt = Number.NEGATIVE_INFINITY;
@@ -94,22 +93,16 @@ export class MissileSmoke {
     }
   }
 
-  destroy(): void {
-    for (const { image } of this.puffs) image.destroy();
-    this.puffs.length = 0;
-  }
-
   private emit({ runDistance, y }: Readonly<SmokeSource>, seconds: number): void {
     this.count += 1;
     // From -1 to 1, scattered but the same in every run.
     const spread = ((this.count * 61) % 97) / 48 - 1;
-    const puff = this.puffs[this.next];
+    const puff = this.puffs[(this.count - 1) % PUFF_LIMIT];
     if (puff) {
       Object.assign(puff, { bornAt: seconds, runDistance, spread, y });
     } else {
       const image = addArt(this.scene, 'puff', SMOKE_DEPTH).setVisible(false);
       this.puffs.push({ bornAt: seconds, image, runDistance, spread, y });
     }
-    this.next = (this.next + 1) % PUFF_LIMIT;
   }
 }

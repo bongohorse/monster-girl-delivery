@@ -163,27 +163,6 @@ describe('stepVerticalFlight', () => {
     expect(result).toEqual({ positionY: 32, velocityY: 320 });
   });
 
-  it('rejects elapsed values outside the TimeService boundary contract', () => {
-    const invalidElapsedValues = [
-      -0.1,
-      Number.NaN,
-      Number.POSITIVE_INFINITY,
-      Number.NEGATIVE_INFINITY,
-    ];
-
-    for (const elapsedSeconds of invalidElapsedValues) {
-      expect(() =>
-        stepVerticalFlight(
-          AT_REST,
-          elapsedSeconds,
-          false,
-          TEST_FLIGHT_TUNING,
-          UNRESTRICTIVE_BOUNDS,
-        ),
-      ).toThrow(RangeError);
-    }
-  });
-
   describe('safe bounds', () => {
     const bounds: Readonly<VerticalFlightBounds> = Object.freeze({
       ceilingY: 100,

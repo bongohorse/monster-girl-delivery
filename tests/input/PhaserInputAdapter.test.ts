@@ -1,8 +1,8 @@
+import { EventEmitter } from 'node:events';
 import type { Scene } from 'phaser';
 import { describe, expect, it, vi } from 'vitest';
 import { InputService } from '../../src/input/InputService';
 import { PhaserInputAdapter } from '../../src/input/PhaserInputAdapter';
-import { FakeEventEmitter } from '../support/FakeEventEmitter';
 
 vi.mock('phaser', () => ({
   Input: {
@@ -13,27 +13,14 @@ vi.mock('phaser', () => ({
     },
     Keyboard: { KeyCodes: { SPACE: 32 } },
   },
-  Scenes: { Events: { SHUTDOWN: 'shutdown' } },
 }));
 
-class FakeKeyboard extends FakeEventEmitter {
-  readonly addCapture = vi.fn<(keyCode: number) => void>();
-  readonly removeCapture = vi.fn<(keyCode: number) => void>();
-}
-
-class FakeInputPlugin extends FakeEventEmitter {
-  constructor(readonly keyboard: FakeKeyboard) {
-    super();
-  }
-}
-
 const createScene = () => {
-  const keyboard = new FakeKeyboard();
-  const input = new FakeInputPlugin(keyboard);
-  const events = new FakeEventEmitter();
-  const scene = { events, input } as unknown as Scene;
-
-  return { events, input, keyboard, scene };
+  const keyboard = Object.assign(new EventEmitter(), {
+    addCapture: vi.fn<(keyCode: number) => void>(),
+  });
+  const input = Object.assign(new EventEmitter(), { keyboard });
+  return { input, keyboard, scene: { input } as unknown as Scene };
 };
 
 const pointer = (
@@ -115,47 +102,6 @@ describe('PhaserInputAdapter', () => {
     expect(inputService.isThrustHeld()).toBe(false);
   });
 
-  it('removes every listener, uncaptures SPACE, and releases held input when the scene shuts down', () => {
-    const { events, input, keyboard, scene } = createScene();
-    const inputService = new InputService();
-    new PhaserInputAdapter(scene, inputService);
-
-    input.emit('pointerdown', pointer(3));
-    keyboard.emit('keydown-SPACE');
-    events.emit('shutdown');
-
-    expect(inputService.isThrustHeld()).toBe(false);
-    expect(inputService.getSnapshot()).toMatchObject({
-      activePointerId: null,
-      pointerHeld: false,
-      pointerSource: null,
-      spaceHeld: false,
-      thrustHeld: false,
-    });
-    expect(input.listenerCount('pointerdown')).toBe(0);
-    expect(input.listenerCount('pointerup')).toBe(0);
-    expect(input.listenerCount('pointerupoutside')).toBe(0);
-    expect(keyboard.listenerCount('keydown-SPACE')).toBe(0);
-    expect(keyboard.listenerCount('keyup-SPACE')).toBe(0);
-    expect(events.listenerCount('shutdown')).toBe(0);
-    expect(keyboard.removeCapture).toHaveBeenCalledExactlyOnceWith(32);
-
-    input.emit('pointerdown', pointer(9));
-    keyboard.emit('keydown-SPACE');
-    expect(inputService.isThrustHeld()).toBe(false);
-  });
-
-  it('can be destroyed repeatedly without repeating cleanup', () => {
-    const { keyboard, scene } = createScene();
-    const inputService = new InputService();
-    const adapter = new PhaserInputAdapter(scene, inputService);
-
-    adapter.destroy();
-    adapter.destroy();
-
-    expect(keyboard.removeCapture).toHaveBeenCalledExactlyOnceWith(32);
-  });
-
   it('does not turn a held Space key repeat into a fresh action press', () => {
     const { keyboard, scene } = createScene();
     const inputService = new InputService();
@@ -163,7 +109,9 @@ describe('PhaserInputAdapter', () => {
 
     keyboard.emit('keydown-SPACE', { repeat: false });
     expect(inputService.consumePrimaryActionPress()).toBe(true);
-    inputService.releaseAll();
+    expect(inputService.isThrustHeld()).toBe(true);
+    keyboard.emit('keyup-SPACE');
+    expect(inputService.isThrustHeld()).toBe(false);
 
     keyboard.emit('keydown-SPACE', { repeat: true });
     expect(inputService.consumePrimaryActionPress()).toBe(false);

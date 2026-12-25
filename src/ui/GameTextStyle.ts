@@ -19,21 +19,15 @@ export const defaultOutline = (size: number): number => Math.max(4, Math.round(s
 export const shadowDrop = (size: number): number => Math.max(1.5, size / 14);
 
 /** Rounded display lettering with the same dark contour as the drawings. */
-export const createGameText = (
-  scene: Scene,
-  size: number,
-  color: string,
-  outline = defaultOutline(size),
-): GameObjects.Text =>
+export const createGameText = (scene: Scene, size: number, color: string): GameObjects.Text =>
   scene.add
     .text(0, 0, '', {
       color,
       fontFamily: GAME_FONT_FAMILY,
       fontSize: `${size}px`,
       stroke: UI_COLORS.ink,
-      strokeThickness: outline,
+      strokeThickness: defaultOutline(size),
     })
-
     .setShadow(0, shadowDrop(size), UI_COLORS.ink, 0, true, true);
 
 /** Stretchable frame from the atlas; `corner` is the unstretched border in logical units. */

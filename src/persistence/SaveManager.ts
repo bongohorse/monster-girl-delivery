@@ -48,7 +48,7 @@ export const migrateSave = (stored: unknown): Readonly<SaveData> => {
 
 const resolveBrowserStorage = (): SaveStorage | null => {
   try {
-    return typeof window === 'undefined' ? null : window.localStorage;
+    return window.localStorage;
   } catch {
     // Storage access itself throws when the browser blocks site data.
     return null;
@@ -66,11 +66,9 @@ export class SaveManager {
     return this.data;
   }
 
-  /** Returns whether the finished run set a new best; a first run always does. */
-  recordRunDistance(distance: number): boolean {
-    if (!Number.isFinite(distance) || distance <= this.data.bestDistance) return false;
+  recordRunDistance(distance: number): void {
+    if (!Number.isFinite(distance) || distance <= this.data.bestDistance) return;
     this.write({ ...this.data, bestDistance: distance });
-    return this.data.bestDistance === distance;
   }
 
   setMuted(muted: boolean): void {

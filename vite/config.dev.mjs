@@ -6,20 +6,6 @@ export default defineConfig({
   base: './',
   plugins: [assetPipelinePlugin()],
   define: createBuildDefines(),
-  build: {
-    rolldownOptions: {
-      output: {
-        codeSplitting: {
-          groups: [
-            {
-              name: 'phaser',
-              test: /node_modules[\\/]phaser/,
-            },
-          ],
-        },
-      },
-    },
-  },
   server: {
     port: 8080,
   },

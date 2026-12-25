@@ -56,7 +56,7 @@ MGD uses milestone-aligned pre-release versions: M0=`0.0`, M1=`0.1`, continuing 
 
 The visible product version tracks the latest **completed** milestone. Package metadata uses the SemVer-compatible three-component equivalent (`0.4.0`, `0.5.0`, …, `1.0.0`). Work toward a milestone does not claim that milestone's version before its exit gate passes. A patch release such as `0.5.1` delivers an in-progress build for testing and claims no milestone.
 
-By M10 / `1.0`, the core game and core arcade loop must be clean, coherent, stable, and release-ready. M10 is a final release gate, not a new large feature-expansion milestone. Detailed sequencing and milestone scope remain owned by [`docs/ROADMAP.md`](docs/ROADMAP.md).
+By M10 / `1.0`, the core game and core arcade loop must be clean, coherent, stable, and release-ready. M10 is a final release gate, not a new large feature-expansion milestone. Detailed sequencing and milestone scope remain owned by [`docs/ROADMAP_NEU.md`](docs/ROADMAP_NEU.md).
 
 ---
 
@@ -275,9 +275,9 @@ M2 delivered:
 
 M3 extended this foundation with deterministic seeded pattern generation, explicit prototype fairness validation, bounded logical spawn scheduling, and a live generated hazard stream. The catalog, geometry, fairness constraints, retry bounds, and stream distances remain **PROTOTYPE**.
 
-M4 adds a reusable logical lifecycle for telegraphed hazards: Warning → Lock → Active → Expired. Warning and Lock are safe, Active is the only lethal phase, and targets sampled during warning freeze at the Lock boundary. Phase timing consumes simulation delta already normalized by `TimeService`; wall-clock timers and presentation callbacks do not own gameplay state. Each update crosses at most one boundary so an unexpectedly large delta cannot skip required safe phases, while unused boundary time carries forward for normal frame-rate independence. The first concrete **PROTOTYPE** use is a non-reactive one-shot timed pulse whose authored anchor remains fixed, whose collision is evaluated continuously over the Active portion of each simulation step under the [technical collision policy](ARCHITECTURE.md#5-time-authority-and-simulation-step-policy), and whose Phaser warning/lock/active/expired graphics only reflect logical state. Phase durations, warning geometry, and placeholder presentation remain configurable prototype values rather than final content or art.
+M4 adds a reusable logical lifecycle for telegraphed hazards: Warning → Lock → Active → Expired. Warning and Lock are safe, Active is the only lethal phase, and targets sampled during warning freeze at the Lock boundary. Phase timing consumes simulation delta already normalized by `TimeService`; wall-clock timers and presentation callbacks do not own gameplay state. Each update crosses at most one boundary so an unexpectedly large delta cannot skip required safe phases, while unused boundary time carries forward for normal frame-rate independence. Collision is evaluated continuously over the Active portion of each simulation step under the [technical collision policy](ARCHITECTURE.md#5-time-authority-and-simulation-step-policy), and Phaser graphics only reflect logical state. The first concrete **PROTOTYPE** use, a non-reactive one-shot timed pulse, is retired; the screen Laser with phases of its own took its place in M5. Phase durations, warning geometry, and placeholder presentation remain configurable prototype values rather than final content or art.
 
-The second concrete **PROTOTYPE** use is a reactive target-lock strike. During Warning it samples the player's logical vertical position, constrained to an authored target band that preserves a validator-visible escape corridor. At Lock the effective target freezes; later player movement cannot change it. Active resolves a fixed-width strike at the authored run-distance position and locked vertical target, then Expired becomes safe. This is a readable lane-strike prototype, not homing AI or a production missile/interceptor.
+The second concrete **PROTOTYPE** use is a reactive target-lock strike, the Missile. During Warning it samples the player's logical vertical position, constrained to an authored target band. At Lock the effective target freezes; later player movement cannot change it. Active sends the Missile from the right edge of the screen to the left at the locked height, then Expired becomes safe. It does not home in after Lock.
 
 M4 also adds a typed geometric hazard behavior boundary and one **PROTOTYPE** persistent moving example. Pattern entries and spawned hazards carry a serializable geometric behavior identity. The vertical-patrol example follows a deterministic triangle wave derived from authoritative logical run distance and its immutable spawn anchor, so pause and same-seed replay remain coherent without a second timer or random source. Its full swept extent must pass the existing pattern-fairness validator, and its resolved position uses the shared logical collision rule. Movement values and placeholder graphics remain **PROTOTYPE** rather than final hazard tuning or art.
 
@@ -327,7 +327,7 @@ Graze is optional skill/risk. A pattern must not require Graze merely to satisfy
 
 Exact hitbox dimensions, score/reward values, and presentation remain **PROTOTYPE / non-final** and may still be tuned through M5 acceptance.
 
-Scheduling belongs in [`docs/ROADMAP.md`](docs/ROADMAP.md) and parent Issue #197.
+Scheduling belongs in [`docs/ROADMAP_NEU.md`](docs/ROADMAP_NEU.md) and parent Issue #197.
 
 ---
 
@@ -362,9 +362,9 @@ Large randomized test samples are useful evidence but do not mathematically prov
 
 The current pattern catalog, fairness constraint values, retry limits, stream-window values, and fixed live seed are **PROTOTYPE**. M3 validation evidence is recorded in [`docs/milestones/M3-seeded-run-validation.md`](docs/milestones/M3-seeded-run-validation.md).
 
-M4 hazard approach scheduling derives its logical look-ahead distance from minimum reaction seconds × authoritative scroll speed. Existing scheduled hazards remain at immutable logical positions when speed changes. A requested increase is rejected unless every scheduled future hazard still meets the minimum reaction time, leaving the current applied speed authoritative; an accepted increase moves only the unscheduled cursor far enough to preserve the new minimum, while a decrease applies immediately and keeps the extra lead. Structured timing and speed-resolution snapshots expose the limiting target and maximum safe speed without making viewport width a gameplay input. The reaction-time value remains **PROTOTYPE**.
+M4 hazard approach scheduling derives its logical look-ahead distance from minimum reaction seconds × authoritative scroll speed. Existing scheduled hazards remain at immutable logical positions when speed changes. A requested change waits until accepted content has cleared, leaving the current applied speed authoritative, and then moves only the unscheduled cursor far enough to preserve the new minimum. Viewport width is not a gameplay input. The reaction-time value remains **PROTOTYPE**.
 
-The integrated M4 live policy additionally defers speed changes in either direction and flight-tuning changes until accepted content has cleared, leaving recovery space so pending changes can apply. Deferred encounters must preserve the current reaction horizon, and recoverable fairness rejection must not permanently end generation. Live transition checks retain representative trajectories that survive the accepted hazard geometry; the bounded sampling remains **PROTOTYPE** and may conservatively reject playable content. See `ARCHITECTURE.md` for state and timing ownership.
+The integrated M4 live policy defers speed changes in either direction and flight-tuning changes until accepted content has cleared, leaving recovery space so pending changes can apply. Deferred encounters must preserve the current reaction horizon, and recoverable fairness rejection must not permanently end generation. Live transition checks retain representative trajectories that survive the accepted hazard geometry; the bounded sampling remains **PROTOTYPE** and may conservatively reject playable content. See `ARCHITECTURE.md` for state and timing ownership.
 
 M4 pattern validation also checks whether a geometrically open corridor intersects a conservative vertical-flight envelope within the available reaction time. The envelope uses the existing flight equations, explicit flight tuning and current/representative vertical state, plus the logical player collision extents. Edge contact is safe under the existing positive-area collision rule. Reachability contexts and failure reasons are structured and deterministic; their current values remain **PROTOTYPE**.
 
@@ -372,11 +372,11 @@ Consecutive-encounter validation adds a pure layer above isolated pattern fairne
 
 M4 difficulty is derived deterministically from logical run distance and one explicit, capped **PROTOTYPE** tier configuration. Its immutable snapshot centralizes scroll-speed scaling, reaction-time and safe-corridor targets, reaction spacing, and pattern entry/density eligibility limits. Progression increases challenge across multiple parameters rather than only making the world faster. Difficulty has no viewport, FPS, wall-clock, failure-history, or pacing/intensity input. Typed adapters expose the snapshot to run motion, timing, validation, pattern selection, and Director diagnostics; full live encounter-policy integration landed in #120.
 
-M4 pacing now has a separate deterministic logical-distance authority. Its **PROTOTYPE** policy repeats Breather → Low → Medium → High → Peak → Breather, with explicit recovery windows and entry/density ceilings that request sparse content even after difficulty caps. Snapshots expose phase boundaries and intensity for encounter selection and Director diagnostics. Pacing does not consume random draws, depend on physical viewport size, or alter one-button input. Selection adapters narrow eligible patterns and prevent their authored spans from crossing phase boundaries; fairness validation remains mandatory. Live encounter-policy integration landed in #120, applying these pressure and recovery requests to the live stream.
+M4 pacing now has a separate deterministic logical-distance authority. Its **PROTOTYPE** policy repeats Low → Medium → Breather → Medium → High → Breather, with explicit recovery windows and entry/density ceilings that request sparse content even after difficulty caps. Snapshots expose phase boundaries and intensity for encounter selection and Director diagnostics. Pacing does not consume random draws, depend on physical viewport size, or alter one-button input. Selection adapters narrow eligible patterns and prevent their authored spans from crossing phase boundaries; fairness validation remains mandatory. Live encounter-policy integration landed in #120, applying these pressure and recovery requests to the live stream.
 
-M4 pattern data now includes an immutable typed encounter profile for policy integration. Each profile explicitly declares an inclusive difficulty-tier range, supported pacing intensities, available behavior tags, a stable variety-family identity, and bounded **PROTOTYPE** pressure/readability costs. These fields are deterministic, serializable, and independent of Phaser and physical viewport dimensions. Current prototype fixtures are explicitly profiled; combined live selection landed in #120.
+M4 pattern data now includes an immutable typed encounter profile for policy integration. Each profile explicitly declares the first difficulty tier that may use it, supported pacing intensities, a stable variety-family identity, and bounded **PROTOTYPE** pressure/readability costs. These fields are deterministic, serializable, and independent of Phaser and physical viewport dimensions. Every authored encounter is explicitly profiled; combined live selection landed in #120.
 
-The recent-history variety policy retains the last twelve accepted variety-family identities by default. Director playtesting found the earlier windows of two (M5) and four (0.5.10) families too repetitive. It consumes no random values, never records rejected candidates, and suppresses recent family repetition while fresh alternatives remain in the already-eligible catalog. Recent candidates stay available as an authored-order deterministic fallback when content is scarce or fresh candidates fail hard fairness, without restoring anything excluded by pacing or difficulty. Explicit **PROTOTYPE** policy data may allow deliberate family recurrence. History is immutable, serializable, bounded independently of run length, and unaffected by viewport dimensions; live orchestration with the other encounter policies landed in #120.
+The recent-history variety policy retains the last twelve accepted variety-family identities. Director playtesting found the earlier windows of two (M5) and four (0.5.10) families too repetitive. It consumes no random values, never records rejected candidates, and suppresses recent family repetition while fresh alternatives remain in the already-eligible catalog. Recent candidates stay available as an authored-order deterministic fallback when content is scarce or fresh candidates fail hard fairness, without restoring anything excluded by pacing or difficulty. History is immutable, serializable, bounded independently of run length, and unaffected by viewport dimensions; live orchestration with the other encounter policies landed in #120.
 
 M4 active readability policy reserves each pending/active encounter's profile pressure and readability costs across explicit relative simulation-time windows, with separate warning-channel and lethal-window concurrency. The default **PROTOTYPE** hard budget allows six combined pressure units, six combined readability units, two simultaneous warnings, two simultaneous lethal windows, and at most 32 tracked encounters. Higher requested pressure cannot raise those caps; a breather may request zero. Over-budget candidates are deferred with structured metric/time evidence and do not change occupancy. Half-open windows permit exact handoffs, expiry releases budget only through TimeService-normalized delta, and zero delta leaves state unchanged. The bounded serializable state has no Phaser, physical viewport, wall-clock, GPU, or audio-mixing input; live interval construction and combined encounter scheduling landed in #120.
 
@@ -390,7 +390,7 @@ The live AUTO catalog in `EndlessEncounterCatalog` replaces the M5 single-decisi
 
 Each wave is built around two **ingredients**, two kinds of danger such as mines and lasers. All ten pairs appear before one returns, and the seed decides their order. When the pressure peaks, encounters that combine both ingredients come first. Every encounter is flown 1.2 times as wide as it was authored (`PROTOTYPE_ENCOUNTER_BASE_STRETCH`), and at higher speed its hazards move further apart (`PROTOTYPE_ENCOUNTER_STRETCH_EXPONENT`), so a fast run stays the harder one without asking for impossible reactions.
 
-Five M5 pressure patterns and the M6 spike trial stay live beside it. The other M5 segments, line/corridor/offset demos and Phase-2 combinations remain focused reference/test content. `tests/generation/LiveRunRhythm.test.ts` protects the rhythm with simulated play styles: never touching, always holding and hovering must fail, while attentive play on a phone and on a tablet must survive, deliver and keep meeting encounters. It also requires that every segment can be passed at every speed at which it may appear, that nearly all families show up across seeds, and that encounters rarely return soon.
+Five M5 pressure patterns and the M6 spike trial stay live beside it. `tests/generation/LiveRunRhythm.test.ts` protects the rhythm with simulated play styles: never touching, always holding and hovering must fail, while attentive play on a phone and on a tablet must survive, deliver and keep meeting encounters. It also requires that every segment can be passed at every speed at which it may appear, that nearly all families show up across seeds, and that encounters rarely return soon.
 
 ### PROTOTYPE — gems, piggy bank and the lantern dragon
 
@@ -409,7 +409,7 @@ Values live in `PROTOTYPE_DRAGON_MOUNT_TUNING`, `PROTOTYPE_PIGGY_BANK_TUNING` an
 
 Difficulty and pacing values must be tuned through playtesting. Live encounter integration should realize readable pressure/recovery rather than permanent maximum intensity, keeping pacing separate from the difficulty tier.
 
-Scheduling belongs in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+Scheduling belongs in [`docs/ROADMAP_NEU.md`](docs/ROADMAP_NEU.md).
 
 ---
 
@@ -417,7 +417,7 @@ Scheduling belongs in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ### DECIDED M5 direction — implemented prototype foundation
 
-M5 provides the current minimal score/result/basic-reward model needed for the arcade loop. Issue #198 owns the authoritative score/result snapshot and basic reward foundation; #85 consumes that immutable result data for fail/results/retry presentation.
+M5 provides the current minimal result/basic-reward model needed for the arcade loop; the game neither calculates nor shows a separate score at present. Issue #198 owns the authoritative score/result snapshot and basic reward foundation; #85 consumes that immutable result data for fail/results/retry presentation.
 
 Score may reflect approved authoritative skill signals such as:
 
@@ -439,7 +439,7 @@ M5 requirements:
 
 Final economy, progression, shop, gacha, battle-pass, daily-mission, cloud-profile, and monetization behavior are outside M5.
 
-Scheduling belongs in [`docs/ROADMAP.md`](docs/ROADMAP.md) and parent Issue #197.
+Scheduling belongs in [`docs/ROADMAP_NEU.md`](docs/ROADMAP_NEU.md) and parent Issue #197.
 
 ---
 
@@ -489,7 +489,7 @@ Requirements when implemented:
 - development export/import/reset support;
 - gameplay systems do not access browser/platform storage directly.
 
-Exact schema remains **TBD**. Scheduling belongs in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+Exact schema remains **TBD**. Scheduling belongs in [`docs/ROADMAP_NEU.md`](docs/ROADMAP_NEU.md).
 
 ---
 

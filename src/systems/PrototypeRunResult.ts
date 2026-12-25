@@ -1,31 +1,16 @@
+import { assertNonNegativeFinite } from '../config/NumberChecks';
+
 export interface PrototypeRunResultTotals {
-  readonly collectedCount: number;
-  readonly collectedValue: number;
   /** Coin pickups before the delivery bonus is applied at run end. */
   readonly earnedReward: number;
   readonly grazeCount: number;
-  readonly deliveryCount?: number;
+  readonly deliveryCount: number;
 }
 
 export interface PrototypeRunResultSnapshot extends PrototypeRunResultTotals {
-  readonly deliveryCount: number;
   readonly deliveryReward: number;
   readonly finalDistance: number;
-  readonly score: number;
 }
-
-export const EMPTY_PROTOTYPE_RUN_RESULT_TOTALS: Readonly<PrototypeRunResultTotals> = Object.freeze({
-  collectedCount: 0,
-  collectedValue: 0,
-  earnedReward: 0,
-  grazeCount: 0,
-});
-
-const assertNonNegativeFinite = (value: number, name: string): void => {
-  if (!Number.isFinite(value) || value < 0) {
-    throw new RangeError(`${name} must be a finite non-negative number.`);
-  }
-};
 
 const assertNonNegativeInteger = (value: number, name: string): void => {
   assertNonNegativeFinite(value, name);
@@ -56,39 +41,23 @@ export const calculateDeliveryReward = (completedCount: number): number => {
   return total;
 };
 
-/**
- * M5 starts with distance as the only implemented authoritative score signal.
- * #84 and #90 own collectible/Graze qualification and may add explicitly approved prototype
- * coefficients later without presentation code recounting gameplay events.
- */
-export const calculatePrototypeRunScore = (finalDistance: number): number => {
-  assertNonNegativeFinite(finalDistance, 'finalDistance');
-  return Math.floor(finalDistance);
-};
-
 /** Creates the flat immutable value consumed by later fail/results presentation. */
 export const createPrototypeRunResultSnapshot = (
   finalDistance: number,
-  totals: Readonly<PrototypeRunResultTotals> = EMPTY_PROTOTYPE_RUN_RESULT_TOTALS,
+  { deliveryCount, earnedReward: coinReward, grazeCount }: Readonly<PrototypeRunResultTotals>,
 ): Readonly<PrototypeRunResultSnapshot> => {
   assertNonNegativeFinite(finalDistance, 'finalDistance');
-  assertNonNegativeInteger(totals.collectedCount, 'collectedCount');
-  assertNonNegativeFinite(totals.collectedValue, 'collectedValue');
-  assertNonNegativeFinite(totals.earnedReward, 'earnedReward');
-  assertNonNegativeInteger(totals.grazeCount, 'grazeCount');
-  const deliveryCount = totals.deliveryCount ?? 0;
+  assertNonNegativeFinite(coinReward, 'earnedReward');
+  assertNonNegativeInteger(grazeCount, 'grazeCount');
   const deliveryReward = calculateDeliveryReward(deliveryCount);
-  const earnedReward = totals.earnedReward + deliveryReward;
+  const earnedReward = coinReward + deliveryReward;
   assertNonNegativeFinite(earnedReward, 'total earnedReward');
 
   return Object.freeze({
     finalDistance,
-    score: calculatePrototypeRunScore(finalDistance),
-    collectedCount: totals.collectedCount,
-    collectedValue: totals.collectedValue,
     deliveryCount,
     deliveryReward,
     earnedReward,
-    grazeCount: totals.grazeCount,
+    grazeCount,
   });
 };

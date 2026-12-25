@@ -56,7 +56,6 @@ const createLoader = (textures: ReadonlySet<string> = new Set()) => {
     image: vi.fn(add('image')),
     inflight: new Set<{ xhrLoader: { abort: () => void } }>(),
     list,
-    off: vi.fn(),
     on: vi.fn(),
     queue: new Set<{ onProcessError: () => void }>(),
   };
@@ -308,11 +307,9 @@ describe('loading scenes', () => {
     expect(onProcessError).toHaveBeenCalledOnce();
   });
 
-  it('removes its listeners exactly once on shutdown', () => {
-    const { emit, events, load, scale } = createPreloaderHarness();
+  it('stops following the scale, which outlives the scene', () => {
+    const { emit, events, scale } = createPreloaderHarness();
     emit(events.once);
-    emit(events.once);
-    expect(load.off.mock.calls).toEqual(load.on.mock.calls);
     expect(scale.off.mock.calls).toEqual(scale.on.mock.calls);
   });
 });

@@ -1,17 +1,13 @@
-import {
-  assertValidFlightTuningValues,
-  type FlightTuningValues,
-} from '../config/FlightTuningConfig';
-import { assertValidBaseScrollSpeed, type RunMotionValues } from '../config/RunMotionConfig';
+import type { FlightTuningValues } from '../config/FlightTuningConfig';
+import { assertNonNegativeFinite, assertPositiveFinite } from '../config/NumberChecks';
 import { validateOnce } from '../config/ValidateOnce';
-import type { HazardReactionTimeConstraint } from '../generation/HazardApproachTiming';
 import type { HazardPattern } from '../generation/HazardPattern';
 import {
   type PatternValidationConstraints,
   PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
 } from '../generation/PatternValidator';
 
-export interface DifficultyParameters {
+interface DifficultyParameters {
   readonly maximumHazardsPer1000Distance: number;
   readonly maximumPatternEntries: number;
   readonly minimumReactionSpacing: number;
@@ -20,7 +16,7 @@ export interface DifficultyParameters {
   readonly scrollSpeedMultiplier: number;
 }
 
-export interface DifficultyTierDefinition extends DifficultyParameters {
+interface DifficultyTierDefinition extends DifficultyParameters {
   readonly id: string;
   readonly startDistance: number;
 }
@@ -32,19 +28,8 @@ export interface DifficultyConfig {
 export interface DifficultySnapshot extends DifficultyParameters {
   readonly capped: boolean;
   readonly nextTierStartDistance: number | null;
-  readonly runDistance: number;
   readonly tierId: string;
   readonly tierIndex: number;
-}
-
-export type PatternDifficultyIneligibilityReason =
-  'profile-difficulty-tier' | 'pattern-density-limit' | 'pattern-entry-limit';
-
-export interface PatternDifficultyEligibility {
-  readonly eligible: boolean;
-  readonly hazardDensityPer1000Distance: number;
-  readonly patternEntryCount: number;
-  readonly reasons: ReadonlyArray<PatternDifficultyIneligibilityReason>;
 }
 
 const createTier = (definition: DifficultyTierDefinition): Readonly<DifficultyTierDefinition> =>
@@ -187,18 +172,6 @@ export const PROTOTYPE_DIFFICULTY_CONFIG: Readonly<DifficultyConfig> = Object.fr
   ]),
 });
 
-const assertPositiveFinite = (value: number, name: string): void => {
-  if (!Number.isFinite(value) || value <= 0) {
-    throw new RangeError(`${name} must be a positive finite number.`);
-  }
-};
-
-const assertNonNegativeFinite = (value: number, name: string): void => {
-  if (!Number.isFinite(value) || value < 0) {
-    throw new RangeError(`${name} must be a non-negative finite number.`);
-  }
-};
-
 const assertValidParameters = (parameters: Readonly<DifficultyParameters>): void => {
   assertPositiveFinite(parameters.maximumHazardsPer1000Distance, 'maximumHazardsPer1000Distance');
 
@@ -233,7 +206,7 @@ const assertMonotonicProgression = (
   }
 };
 
-export const assertValidDifficultyConfig = validateOnce<DifficultyConfig>((config) => {
+const assertValidDifficultyConfig = validateOnce<DifficultyConfig>((config) => {
   if (config.tiers.length === 0) {
     throw new RangeError('Difficulty config must contain at least one tier.');
   }
@@ -263,7 +236,7 @@ export const assertValidDifficultyConfig = validateOnce<DifficultyConfig>((confi
   }
 });
 
-/** Derives the complete deterministic difficulty state from logical run distance alone. */
+/** Derives the difficulty from logical run distance alone. It holds until `nextTierStartDistance`. */
 export const calculateDifficulty = (
   runDistance: number,
   config: Readonly<DifficultyConfig> = PROTOTYPE_DIFFICULTY_CONFIG,
@@ -298,23 +271,10 @@ export const calculateDifficulty = (
     minimumReactionTimeSeconds: tier.minimumReactionTimeSeconds,
     minimumVerticalCorridor: tier.minimumVerticalCorridor,
     nextTierStartDistance: nextTier?.startDistance ?? null,
-    runDistance,
     scrollSpeedMultiplier: tier.scrollSpeedMultiplier,
     tierId: tier.id,
     tierIndex,
   });
-};
-
-export const scaleRunMotionForDifficulty = (
-  baseRunMotion: Readonly<RunMotionValues>,
-  difficulty: Readonly<DifficultySnapshot>,
-): Readonly<RunMotionValues> => {
-  assertValidBaseScrollSpeed(baseRunMotion.baseScrollSpeed);
-  assertValidParameters(difficulty);
-  const baseScrollSpeed = baseRunMotion.baseScrollSpeed * difficulty.scrollSpeedMultiplier;
-  assertValidBaseScrollSpeed(baseScrollSpeed);
-
-  return Object.freeze({ baseScrollSpeed });
 };
 
 const FLIGHT_ACCELERATION_RESPONSE_GAIN = 0.45;
@@ -329,87 +289,34 @@ export const scaleFlightTuningForDifficulty = (
   baseFlightTuning: Readonly<FlightTuningValues>,
   difficulty: Readonly<DifficultySnapshot>,
 ): Readonly<FlightTuningValues> => {
-  assertValidFlightTuningValues(baseFlightTuning);
-  assertValidParameters(difficulty);
   const speedIncrease = difficulty.scrollSpeedMultiplier - 1;
   const accelerationMultiplier = 1 + speedIncrease * FLIGHT_ACCELERATION_RESPONSE_GAIN;
   const velocityMultiplier = 1 + speedIncrease * FLIGHT_VELOCITY_RESPONSE_GAIN;
-  const flightTuning = {
+  return Object.freeze({
     gravity: baseFlightTuning.gravity * accelerationMultiplier,
     thrust: baseFlightTuning.thrust * accelerationMultiplier,
     maxFallVelocity: baseFlightTuning.maxFallVelocity * velocityMultiplier,
     maxRiseVelocity: baseFlightTuning.maxRiseVelocity * velocityMultiplier,
-  };
-  assertValidFlightTuningValues(flightTuning);
-  return Object.freeze(flightTuning);
-};
-
-export const createDifficultyReactionTimeConstraint = (
-  difficulty: Readonly<DifficultySnapshot>,
-): Readonly<HazardReactionTimeConstraint> => {
-  assertValidParameters(difficulty);
-
-  return Object.freeze({
-    minimumReactionTimeSeconds: difficulty.minimumReactionTimeSeconds,
   });
 };
 
 export const createDifficultyPatternValidationConstraints = (
   difficulty: Readonly<DifficultySnapshot>,
-  base: Readonly<PatternValidationConstraints> = PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-): Readonly<PatternValidationConstraints> => {
-  assertValidParameters(difficulty);
-
-  return Object.freeze({
-    ...base,
+): Readonly<PatternValidationConstraints> =>
+  Object.freeze({
+    ...PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
     minimumReactionSpacing: difficulty.minimumReactionSpacing,
     minimumVerticalCorridor: difficulty.minimumVerticalCorridor,
   });
-};
-
-export const evaluatePatternDifficultyEligibility = (
-  pattern: Readonly<HazardPattern>,
-  difficulty: Readonly<DifficultySnapshot>,
-): Readonly<PatternDifficultyEligibility> => {
-  assertValidParameters(difficulty);
-  const patternEntryCount = pattern.entries.length;
-  const hazardDensityPer1000Distance = (patternEntryCount / pattern.runLength) * 1_000;
-
-  if (!Number.isFinite(hazardDensityPer1000Distance)) {
-    throw new RangeError('Pattern hazard density must remain finite.');
-  }
-
-  const reasons: PatternDifficultyIneligibilityReason[] = [];
-  const { minimumTierIndex, maximumTierIndex } = pattern.profile.difficultyTierRange;
-
-  if (
-    difficulty.tierIndex < minimumTierIndex ||
-    (maximumTierIndex !== null && difficulty.tierIndex > maximumTierIndex)
-  ) {
-    reasons.push('profile-difficulty-tier');
-  }
-
-  if (patternEntryCount > difficulty.maximumPatternEntries) {
-    reasons.push('pattern-entry-limit');
-  }
-
-  if (hazardDensityPer1000Distance > difficulty.maximumHazardsPer1000Distance) {
-    reasons.push('pattern-density-limit');
-  }
-
-  return Object.freeze({
-    eligible: reasons.length === 0,
-    hazardDensityPer1000Distance,
-    patternEntryCount,
-    reasons: Object.freeze(reasons),
-  });
-};
 
 /** Narrows candidate availability only; callers must still run geometry/reachability validation. */
 export const filterPatternsForDifficulty = (
   catalog: ReadonlyArray<Readonly<HazardPattern>>,
   difficulty: Readonly<DifficultySnapshot>,
 ): ReadonlyArray<Readonly<HazardPattern>> =>
-  Object.freeze(
-    catalog.filter((pattern) => evaluatePatternDifficultyEligibility(pattern, difficulty).eligible),
+  catalog.filter(
+    ({ entries, profile, runLength }) =>
+      difficulty.tierIndex >= profile.minimumTierIndex &&
+      entries.length <= difficulty.maximumPatternEntries &&
+      (entries.length / runLength) * 1_000 <= difficulty.maximumHazardsPer1000Distance,
   );

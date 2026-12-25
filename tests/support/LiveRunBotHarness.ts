@@ -1,14 +1,10 @@
-import {
-  type FlightTuningValues,
-  PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-} from '../../src/config/FlightTuningConfig';
+import type { FlightTuningValues } from '../../src/config/FlightTuningConfig';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import {
   getPrototypePlayerX,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
 } from '../../src/game/PrototypeFlightLayout';
 import { createFirstDeliveryRoute } from '../../src/generation/FirstDeliveryRoute';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
   type LogicalCollectibleSpawnInstance,
   reconcileGeneratedCollectibles,
@@ -16,18 +12,13 @@ import {
 import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
-  type GeneratedHazardStreamContext,
   planGeneratedHazardMotion,
   removeStreamHazards,
 } from '../../src/generation/GeneratedHazardStream';
-import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/LiveEncounterPolicy';
-import { LIVE_PROTECTED_INTERVALS } from '../../src/generation/LiveProtectedIntervals';
-import { PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG } from '../../src/generation/M6MoltenSpikeTrial';
 import {
   getLogicalHazardSpawnIdentity,
   type LogicalHazardSpawnInstance,
 } from '../../src/generation/PatternSpawnScheduler';
-import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from '../../src/generation/PatternValidator';
 import {
   getHazardSweptHitbox,
   isLaserHazardBehavior,
@@ -73,8 +64,9 @@ import {
   stepVerticalFlight,
   type VerticalFlightBounds,
 } from '../../src/systems/VerticalFlightSimulation';
+import { LIVE_STREAM_CONTEXT } from './TestStreamContext';
 
-export interface BotView {
+interface BotView {
   readonly bounds: Readonly<VerticalFlightBounds>;
   readonly collectibles: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>>;
   readonly deliveryRoute: Readonly<ParcelDeliveryRoute>;
@@ -167,7 +159,7 @@ const readThreats = ({
       const lifecycle = getTelegraphedHazardLifecycle(telegraphed, hazard);
       const target = lifecycle?.lockedTarget;
       const { lifecycle: timing, missile } = hazard.behavior;
-      if (!target || !missile || lifecycle.phase === 'expired') return [];
+      if (!target || lifecycle.phase === 'expired') return [];
       const halfHeight = hazard.behavior.strikeHeight / 2;
       // Where the run will be when the incoming missile crosses the courier.
       const flightSeconds = (viewAhead + missile.offscreenPadding) / missile.travelSpeed;
@@ -188,32 +180,16 @@ const readThreats = ({
     return [getHazardSweptHitbox(hazard)];
   });
 
-/** What separates a thumb on a phone from a planner that acts at once and hits every lane. */
-export interface BotLimits {
-  /** Largest miss of the lane it steers toward, in logical units. */
-  readonly aimError: number;
-  /** Time between two decisions, and between seeing something and acting on it. */
-  readonly decisionSeconds: number;
-  readonly reactionSeconds: number;
-}
-
-const ATTENTIVE_LIMITS: Readonly<BotLimits> = {
-  aimError: 0,
-  decisionSeconds: 0.12,
-  reactionSeconds: 0,
-};
-/** Somebody who plays well, but with ordinary eyes and hands. */
-export const HUMAN_LIMITS: Readonly<BotLimits> = {
-  aimError: 18,
-  decisionSeconds: 0.2,
-  reactionSeconds: 0.32,
-};
+/** Shortest time between two decisions of the attentive player. */
+const DECISION_SECONDS = 0.12;
+/** Room it keeps above and below itself, in logical units. */
+const AIM_MARGIN = 10;
 
 /**
  * Attentive: it re-plans several times per second, only steers toward a lane, and sees nothing the
  * screen does not show. It is evidence for solvability, not a perfect player.
  */
-export const createSkilledBot = (skillSeed: number, limits = ATTENTIVE_LIMITS): BotPolicy => {
+export const createSkilledBot = (skillSeed: number): BotPolicy => {
   let noise = skillSeed * 48_271 + 11;
   const random = (): number => {
     noise = (noise * 48_271) % 2_147_483_647;
@@ -221,7 +197,6 @@ export const createSkilledBot = (skillSeed: number, limits = ATTENTIVE_LIMITS): 
   };
   let nextDecisionSeconds = 0;
   let targetY = 195;
-  let decided = { fromSeconds: 0, targetY };
   const holdFor = (positionY: number, velocityY: number, target: number): boolean =>
     positionY + velocityY * 0.13 > target;
 
@@ -235,9 +210,8 @@ export const createSkilledBot = (skillSeed: number, limits = ATTENTIVE_LIMITS): 
       scrollSpeed,
       state,
     } = view;
-    if (elapsedSeconds >= decided.fromSeconds) targetY = decided.targetY;
-    if (elapsedSeconds >= nextDecisionSeconds && targetY === decided.targetY) {
-      nextDecisionSeconds = elapsedSeconds + limits.decisionSeconds * (1 + random());
+    if (elapsedSeconds >= nextDecisionSeconds) {
+      nextDecisionSeconds = elapsedSeconds + DECISION_SECONDS * (1 + random());
       const visibleUntil = state.motion.distance + view.viewAhead;
       const threats = readThreats(view).filter(
         ({ left, right }) => left < visibleUntil && right > state.motion.distance - 100,
@@ -249,29 +223,21 @@ export const createSkilledBot = (skillSeed: number, limits = ATTENTIVE_LIMITS): 
           bounds.ceilingY + ((bounds.floorY - bounds.ceilingY) * lane) / (LANE_COUNT - 1);
         let flight = state.flight;
         let score = -Math.abs(candidate - 195) / 400;
-        // Hands do not change their mind between two equally good ways around a hazard.
-        if (limits.reactionSeconds > 0) score -= Math.abs(candidate - targetY) / 100;
         for (let time = 0; time < PLANNING_SECONDS; time += PLANNING_STEP_SECONDS) {
           flight = stepVerticalFlight(
             flight,
             PLANNING_STEP_SECONDS,
-            holdFor(
-              flight.positionY,
-              flight.velocityY,
-              // It knows its own delay and plans with it.
-              time < limits.reactionSeconds ? targetY : candidate,
-            ),
+            holdFor(flight.positionY, flight.velocityY, candidate),
             flightTuning,
             bounds,
           );
           const distance = state.motion.distance + scrollSpeed * (time + PLANNING_STEP_SECONDS);
-          const margin = 10 + limits.aimError;
           const blocked = threats.some(
             (threat) =>
               threat.right > distance - extents.left &&
               threat.left < distance + extents.right &&
-              threat.bottom > flight.positionY - extents.top - margin &&
-              threat.top < flight.positionY + extents.bottom + margin,
+              threat.bottom > flight.positionY - extents.top - AIM_MARGIN &&
+              threat.top < flight.positionY + extents.bottom + AIM_MARGIN,
           );
           if (blocked) {
             score -= 100 * (1 + PLANNING_SECONDS - time);
@@ -285,7 +251,7 @@ export const createSkilledBot = (skillSeed: number, limits = ATTENTIVE_LIMITS): 
               score += 0.35;
           }
           const stop =
-            state.delivery?.phase === 'carrying' ? deliveryRoute.recipient : deliveryRoute.pickup;
+            state.delivery.phase === 'carrying' ? deliveryRoute.recipient : deliveryRoute.pickup;
           if (
             Math.abs(stop.runDistance - distance) < 20 &&
             Math.abs(stop.y - flight.positionY) < 36
@@ -294,14 +260,9 @@ export const createSkilledBot = (skillSeed: number, limits = ATTENTIVE_LIMITS): 
         }
         if (score > bestScore) {
           bestScore = score;
-          decided = {
-            fromSeconds: elapsedSeconds + limits.reactionSeconds,
-            targetY: candidate,
-          };
+          targetY = candidate;
         }
       }
-      decided.targetY += (random() * 2 - 1) * limits.aimError;
-      if (limits.reactionSeconds === 0) targetY = decided.targetY;
     }
     return holdFor(state.flight.positionY, state.flight.velocityY, targetY);
   };
@@ -319,19 +280,11 @@ export const runLiveBot = (
 ): Readonly<BotRunReport> => {
   const bounds = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
   const playerScreenX = getPrototypePlayerX(viewport);
-  const context: GeneratedHazardStreamContext = {
-    baseFlightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-    catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
-    constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-    policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-    protectedIntervals: LIVE_PROTECTED_INTERVALS,
-    reachability: {
-      flightState: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.flightState,
-      flightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-      playerExtents: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
-    },
-  };
-  let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
+  let stream = createGeneratedHazardStream(
+    seed,
+    LIVE_STREAM_CONTEXT,
+    PROTOTYPE_RUN_MOTION_DEFAULTS,
+  );
   let state = createPrototypeRunState(bounds);
   let telegraphed = createTelegraphedHazardSimulationState();
   let timed = createTimedZapperSimulationState();
@@ -355,14 +308,14 @@ export const runLiveBot = (
       previous = arrival;
     }
     return Object.freeze({
-      deliveries: state.delivery?.completedCount ?? 0,
+      deliveries: state.delivery.completedCount,
       died,
       distance: state.motion.distance,
       encounterCount,
       encounters,
-      grazes: state.graze?.count ?? 0,
+      grazes: state.graze.count,
       longestQuietSeconds,
-      pickups: state.collectibles?.collectedCount ?? 0,
+      pickups: state.collectibles.collectedCount,
       jackpotCoins,
       seconds: elapsedSeconds,
     });
@@ -372,7 +325,7 @@ export const runLiveBot = (
     stream = advanceGeneratedHazardStream(
       stream,
       state.motion.distance,
-      context,
+      LIVE_STREAM_CONTEXT,
       PROTOTYPE_RUN_MOTION_DEFAULTS,
       0,
       false,
@@ -382,20 +335,16 @@ export const runLiveBot = (
     const layout = {
       playerRunDistance: state.motion.distance,
       playerScreenX,
-      viewportLeft: 0,
       viewportRight: viewport.width,
     };
-    const riding = state.mount?.riding ?? false;
+    const riding = state.mount.riding;
     const climbs = policy({
       bounds,
-      collectibles: mergePiggyBankCoins(collectibles, state.piggyBank?.coins ?? []),
+      collectibles: mergePiggyBankCoins(collectibles, state.piggyBank.coins),
       deliveryRoute: route,
       elapsedSeconds,
-      flightTuning: resolveFlightControl(
-        state.mount,
-        false,
-        stream.policy?.flightTuning ?? PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-      ).flightTuning,
+      flightTuning: resolveFlightControl(state.mount, false, stream.policy.flightTuning)
+        .flightTuning,
       hazards: active,
       scrollSpeed,
       state,
@@ -406,7 +355,7 @@ export const runLiveBot = (
     const thrustHeld = riding ? !climbs : climbs;
     const plan = planGeneratedHazardMotion(
       stream,
-      context,
+      LIVE_STREAM_CONTEXT,
       PROTOTYPE_RUN_MOTION_DEFAULTS,
       FRAME_SECONDS,
     );
@@ -446,7 +395,6 @@ export const runLiveBot = (
         collectibles,
         deliveryRoute: route,
         coinReach: PROTOTYPE_COIN_MAGNET_REACH,
-        mountsEnabled: true,
         piggyBanksEnabled: true,
         flightBounds: bounds,
         flightTuning: segment.flightTuning,
@@ -482,9 +430,9 @@ export const runLiveBot = (
         retained = retained.filter((spawn) => !isDestroyedByDragonBlast(arrived, spawn));
         active = [...stream.spawns, ...retained];
       }
-      if (state.piggyBank?.burst && !piggyBank?.burst) events.push(elapsedSeconds);
-      jackpotCoins += countCollectedCoins(piggyBank?.burst, state.piggyBank?.burst).count;
-      if (state.delivery?.phase === 'delivered' || state.delivery?.phase === 'missed') {
+      if (state.piggyBank.burst && !piggyBank.burst) events.push(elapsedSeconds);
+      jackpotCoins += countCollectedCoins(piggyBank.burst, state.piggyBank.burst).count;
+      if (state.delivery.phase === 'delivered' || state.delivery.phase === 'missed') {
         if (state.delivery.routeId === route.id) {
           routeIndex += 1;
           route = createFirstDeliveryRoute(bounds, routeIndex);
@@ -497,7 +445,7 @@ export const runLiveBot = (
     stream = advanceGeneratedHazardStream(
       plannedStream,
       state.motion.distance,
-      context,
+      LIVE_STREAM_CONTEXT,
       PROTOTYPE_RUN_MOTION_DEFAULTS,
       0,
       true,
@@ -512,7 +460,6 @@ export const runLiveBot = (
     collectibles = reconcileGeneratedCollectibles(
       collectibles,
       stream.spawns,
-      PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
       state.motion.distance,
     );
 

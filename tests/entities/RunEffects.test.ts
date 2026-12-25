@@ -117,6 +117,7 @@ describe('RunEffects', () => {
     const trail: CourierTrail = {
       grounded: false,
       landed: false,
+      onWater: false,
       streetY: 416,
       thrusting: true,
       x: 300,

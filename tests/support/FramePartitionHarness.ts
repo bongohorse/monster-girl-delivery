@@ -11,51 +11,29 @@ export interface FrameSchedule {
   readonly name: string;
 }
 
-export const createFixedRateSchedule = (name: string, fps: number): FrameSchedule => {
-  if (!Number.isFinite(fps) || fps <= 0) {
-    throw new RangeError(`Frame rate fps must be a positive finite number, received ${fps}`);
-  }
-  return {
-    name,
-    getNextDelta: () => 1 / fps,
-  };
-};
-
-export const createJitteredSchedule = (
-  name: string,
-  deltas: ReadonlyArray<number>,
-): FrameSchedule => {
-  if (deltas.length === 0) {
-    throw new RangeError('Jittered schedule must contain at least one delta.');
-  }
-  for (const delta of deltas) {
-    if (!Number.isFinite(delta) || delta <= 0) {
-      throw new RangeError(`Jittered deltas must be positive finite numbers, received ${delta}`);
-    }
-  }
-  return {
-    name,
-    getNextDelta: (_elapsed, stepIndex) => deltas[stepIndex % deltas.length],
-  };
-};
+export const createFixedRateSchedule = (fps: number): FrameSchedule => ({
+  getNextDelta: () => 1 / fps,
+  name: `${fps}hz`,
+});
 
 /** Deterministic sequence of varying frame deltas within normal simulation delta limits (<0.05s). */
-export const DETERMINISTIC_JITTER_DELTAS: ReadonlyArray<number> = Object.freeze([
-  0.011, 0.023, 0.008, 0.031, 0.019, 0.007, 0.025, 0.016,
-]);
+const JITTER_DELTAS = [0.011, 0.023, 0.008, 0.031, 0.019, 0.007, 0.025, 0.016] as const;
 
 export const STANDARD_FRAME_SCHEDULES: Readonly<Record<string, FrameSchedule>> = Object.freeze({
-  '30hz': createFixedRateSchedule('30hz', 30),
-  '60hz': createFixedRateSchedule('60hz', 60),
-  '90hz': createFixedRateSchedule('90hz', 90),
-  '120hz': createFixedRateSchedule('120hz', 120),
-  '144hz': createFixedRateSchedule('144hz', 144),
-  jittered: createJitteredSchedule('jittered', DETERMINISTIC_JITTER_DELTAS),
+  '30hz': createFixedRateSchedule(30),
+  '60hz': createFixedRateSchedule(60),
+  '90hz': createFixedRateSchedule(90),
+  '120hz': createFixedRateSchedule(120),
+  '144hz': createFixedRateSchedule(144),
+  jittered: {
+    getNextDelta: (_elapsed, stepIndex) => JITTER_DELTAS[stepIndex % JITTER_DELTAS.length] ?? 0,
+    name: 'jittered',
+  },
 });
 
 export interface ScriptedInputTransition {
-  /** The exact simulation time in seconds when this transition takes effect. */
   readonly thrustHeld: boolean;
+  /** The exact simulation time in seconds when this transition takes effect. */
   readonly time: number;
 }
 
@@ -63,7 +41,14 @@ export interface PartitionedSimulationOptions {
   readonly collectibles?: ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>>;
   readonly flightBounds: Readonly<VerticalFlightBounds>;
   readonly flightTuning?: Readonly<FlightTuningValues>;
-  readonly hazards?: ReadonlyArray<Readonly<LogicalHazard>>;
+  /** A function advances clocks of its own before every step and answers what is lethal then. */
+  readonly hazards?:
+    | ReadonlyArray<Readonly<LogicalHazard>>
+    | ((
+        state: Readonly<PrototypeRunState>,
+        stepDelta: number,
+        thrustHeld: boolean,
+      ) => ReadonlyArray<Readonly<LogicalHazard>>);
   readonly initialThrustHeld?: boolean;
   readonly initialState: Readonly<PrototypeRunState>;
   readonly inputScript?: ReadonlyArray<ScriptedInputTransition>;
@@ -76,7 +61,6 @@ export interface PartitionedSimulationResult {
   readonly deathRecordedAtDistance: number | null;
   readonly deathRecordedAtTime: number | null;
   readonly finalState: Readonly<PrototypeRunState>;
-  readonly totalSimulatedTime: number;
 }
 
 const EPSILON = 1e-12;
@@ -97,20 +81,7 @@ export const runPartitionedSimulation = (
     inputScript = [],
   } = options;
 
-  if (!Number.isFinite(totalDuration) || totalDuration <= 0) {
-    throw new RangeError(
-      `totalDuration must be a positive finite number, received ${totalDuration}`,
-    );
-  }
-
   const sortedScript = [...inputScript].sort((a, b) => a.time - b.time);
-  for (const transition of sortedScript) {
-    if (!Number.isFinite(transition.time) || transition.time < 0) {
-      throw new RangeError(
-        `Input transition time must be a non-negative finite number, received ${transition.time}`,
-      );
-    }
-  }
 
   let state = initialState;
   let currentSimulatedTime = 0;
@@ -129,11 +100,6 @@ export const runPartitionedSimulation = (
 
   while (currentSimulatedTime < totalDuration - EPSILON) {
     const nominalDelta = schedule.getNextDelta(currentSimulatedTime, logicalFrames);
-    if (!Number.isFinite(nominalDelta) || nominalDelta <= 0) {
-      throw new RangeError(
-        `Schedule ${schedule.name} returned a non-positive delta: ${nominalDelta}`,
-      );
-    }
     logicalFrames += 1;
 
     // Clamp the logical frame end time to totalDuration so total simulated time is exact
@@ -159,7 +125,8 @@ export const runPartitionedSimulation = (
           collectibles,
           flightBounds,
           flightTuning,
-          hazards,
+          hazards:
+            typeof hazards === 'function' ? hazards(state, stepDelta, currentThrustHeld) : hazards,
           runMotionTuning,
           thrustHeld: currentThrustHeld,
         });
@@ -202,6 +169,5 @@ export const runPartitionedSimulation = (
     deathRecordedAtDistance,
     deathRecordedAtTime,
     finalState: state,
-    totalSimulatedTime: totalDuration,
   };
 };

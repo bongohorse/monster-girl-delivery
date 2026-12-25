@@ -83,11 +83,11 @@ export class DirectorEncounterDiagnostics {
         return [
           `Seed: ${stream.generationState.seed}`,
           `PRNG: ${stream.generationState.prngState}`,
-          `Distance: ${number(stream.runDistance)} | ${stream.status}`,
+          `Distance: ${number(stream.runDistance)}`,
           `Applied speed: ${number(stream.schedulingWindow.scrollSpeed)}`,
-          `Tier: ${policy?.difficulty.tierId ?? 'off'}${policy?.difficulty.capped ? ' (cap)' : ''}`,
-          `Pacing: ${policy?.pacing.intensity ?? 'off'} / ${policy?.pacing.cycleIndex ?? '-'}`,
-          `Phase ends: ${number(policy?.pacing.phaseEndDistance)}`,
+          `Tier: ${policy.difficulty.tierId}${policy.difficulty.capped ? ' (cap)' : ''}`,
+          `Pacing: ${policy.pacing.intensity} / ${policy.pacing.cycleIndex}`,
+          `Phase ends: ${number(policy.pacing.phaseEndDistance)}`,
           `Latest: ${this.latest?.kind ?? 'not observed'}`,
         ];
       case 1: {
@@ -160,13 +160,12 @@ export class DirectorEncounterDiagnostics {
           `Selection pacing: ${this.selection?.pacing.intensity ?? '--'}`,
           `Preferred: ${this.selection?.primaryCatalog.length ?? 0} | Deferred: ${this.selection?.deferredCatalog.length ?? 0}`,
           `Last accepted fallback: ${this.accepted?.fallbackUsed ? 'yes' : 'no'}`,
-          `Family latest: ${policy?.variety.recentFamilyIds[policy.variety.recentFamilyIds.length - 1] ?? 'none'}`,
-          `Family previous: ${policy?.variety.recentFamilyIds[policy.variety.recentFamilyIds.length - 2] ?? 'none'}`,
-          `Recent suppressed: ${this.selection?.variety.evaluations.filter((value) => value.recentlyUsed && !value.preferred).length ?? 0}`,
-          `Repeat exemptions: ${this.selection?.variety.evaluations.filter((value) => value.repeatable).length ?? 0}`,
+          `Family latest: ${policy.variety.recentFamilyIds[policy.variety.recentFamilyIds.length - 1] ?? 'none'}`,
+          `Family previous: ${policy.variety.recentFamilyIds[policy.variety.recentFamilyIds.length - 2] ?? 'none'}`,
+          `Recent suppressed: ${this.selection?.variety.recentlyUsedCount ?? 0}`,
         ];
       case 4: {
-        const reservations = policy?.readability.reservations ?? [];
+        const reservations = policy.readability.reservations;
         const active = reservations.filter(
           (value) => value.activeWindow.startSeconds <= 0 && value.activeWindow.endSeconds > 0,
         );

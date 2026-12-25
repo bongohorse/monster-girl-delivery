@@ -9,18 +9,19 @@ import {
   PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
   validatePattern,
 } from '../../src/generation/PatternValidator';
-import {
-  PROTOTYPE_CORRIDOR_PATTERN,
-  PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
-  PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
+import { PROTOTYPE_MISSILE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
 import {
   createPrototypePlayerHitbox,
   doLogicalHitboxesOverlap,
-  isPlayerCollidingWithHazard,
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
 } from '../../src/systems/HazardCollision';
 import type { VerticalFlightState } from '../../src/systems/VerticalFlightSimulation';
+import { motionAt } from '../support/AirborneRunState';
+import { isTouchingHazardNow } from '../support/HazardContacts';
+import {
+  PROTOTYPE_CORRIDOR_PATTERN,
+  PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
+} from '../support/HazardPatternSamples';
 
 describe('Issue #177: permanent floor safe lane regression', () => {
   const corridorBottomHazard = PROTOTYPE_CORRIDOR_PATTERN.entries.find(
@@ -36,7 +37,7 @@ describe('Issue #177: permanent floor safe lane regression', () => {
       velocityY: 0,
     };
     const playerHitboxAtFloor = createPrototypePlayerHitbox(
-      { distance: 180 },
+      motionAt(180),
       floorFlightState,
       PROTOTYPE_PLAYER_COLLISION_EXTENTS,
     );
@@ -50,14 +51,7 @@ describe('Issue #177: permanent floor safe lane regression', () => {
     expect(corridorBottomHazard.hitbox.bottom).toBe(342);
 
     expect(doLogicalHitboxesOverlap(playerHitboxAtFloor, corridorBottomHazard.hitbox)).toBe(true);
-    expect(
-      isPlayerCollidingWithHazard(
-        { distance: 180 },
-        floorFlightState,
-        corridorBottomHazard,
-        PROTOTYPE_PLAYER_COLLISION_EXTENTS,
-      ),
-    ).toBe(true);
+    expect(isTouchingHazardNow(motionAt(180), floorFlightState, corridorBottomHazard)).toBe(true);
   });
 
   it('retains the authored baseline for pattern validation, reachability and hazard templates', () => {
@@ -114,11 +108,11 @@ describe('Issue #177: permanent floor safe lane regression', () => {
     expect(reachableFloorY).toBe(318);
     expect((reachableCeilingY + reachableFloorY) / 2).toBe(195);
 
-    // In target-lock-strike: minimumTargetY matches reachability ceiling
-    const targetLockBehavior = PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN.entries[0]?.behavior;
-    if (targetLockBehavior && 'minimumTargetY' in targetLockBehavior) {
-      expect(targetLockBehavior.minimumTargetY).toBe(72);
-    }
+    // A missile follows her everywhere, down to the floor and up to the ceiling
+    expect(PROTOTYPE_MISSILE_PATTERN.entries[0]?.behavior).toMatchObject({
+      minimumTargetY: 28,
+      maximumTargetY: 362,
+    });
 
     // 7. Authored hazard templates stay within [0, 390] and pass validation with 0 issues
     for (const pattern of PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES) {
@@ -151,7 +145,7 @@ describe('Issue #177: permanent floor safe lane regression', () => {
           // Any entry authored to reach the floor zone must overlap with player at floor
           const overlap = doLogicalHitboxesOverlap(
             createPrototypePlayerHitbox(
-              { distance: entry.hitbox.left + 20 },
+              motionAt(entry.hitbox.left + 20),
               floorFlightState,
               PROTOTYPE_PLAYER_COLLISION_EXTENTS,
             ),

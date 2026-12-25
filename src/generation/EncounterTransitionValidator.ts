@@ -1,32 +1,25 @@
-import {
-  assertValidFlightTuningValues,
-  type FlightTuningValues,
-} from '../config/FlightTuningConfig';
+import type { FlightTuningValues } from '../config/FlightTuningConfig';
 import {
   getHazardSweptHitbox,
-  type HazardBehavior,
   isLaserHazardBehavior,
-  isPlayerSeekingHazard,
-  type LaserHazardBehavior,
+  isTelegraphedHazardBehavior,
 } from '../hazards/HazardArchetype';
 import {
-  assertValidPlayerCollisionExtents,
+  PROTOTYPE_PLAYER_COLLISION_EXTENTS,
   type PrototypePlayerCollisionExtents,
 } from '../systems/HazardCollision';
 import type { VerticalFlightState } from '../systems/VerticalFlightSimulation';
 import {
-  evaluateFlightReachability,
-  type FlightReachabilityResult,
+  getReachableCenterRange,
+  isAnyCorridorReachable,
   type VerticalCorridor,
 } from './FlightReachability';
 import type { HazardPattern, HazardPatternEntry } from './HazardPattern';
 import {
-  assertValidPatternValidationConstraints,
+  getPatternWalls,
   getSafeVerticalCorridors,
   type PatternValidationConstraints,
 } from './PatternValidator';
-
-const MAX_PROTOTYPE_EXIT_STATES = 64;
 
 /** Correlated representative states at the point where the previous encounter releases the player. */
 export interface EncounterExitStateEnvelope {
@@ -42,109 +35,49 @@ export interface EncounterTransitionContext {
   readonly scrollSpeed: number;
 }
 
-export interface EncounterEntryRequirement {
+interface EncounterEntryRequirement {
   readonly absoluteRunDistance: number;
-  readonly entryIds: ReadonlyArray<string>;
-  readonly localRunDistance: number;
   readonly safeCorridors: ReadonlyArray<Readonly<VerticalCorridor>>;
 }
 
-export interface EncounterTransitionStateEvaluation {
-  readonly exitState: Readonly<VerticalFlightState>;
-  readonly exitStateIndex: number;
-  readonly reachability: Readonly<FlightReachabilityResult>;
-}
-
-export type EncounterTransitionFailureReason =
+type EncounterTransitionFailureReason =
   'non-positive-transition-window' | 'next-entry-unreachable-from-exit-envelope';
 
 export interface EncounterTransitionValidationResult {
+  /** Null when the encounter has no wall the courier has to line up for. */
   readonly availableTransitionTimeSeconds: number | null;
-  readonly entryRequirement: Readonly<EncounterEntryRequirement> | null;
-  readonly exitEnvelope: Readonly<EncounterExitStateEnvelope>;
   readonly failureReason: EncounterTransitionFailureReason | null;
-  readonly reachableExitStateIndex: number | null;
-  readonly stateEvaluations: ReadonlyArray<Readonly<EncounterTransitionStateEvaluation>>;
-  readonly transitionDistance: number | null;
   readonly valid: boolean;
 }
-
-const assertNonNegativeFinite = (value: number, name: string): void => {
-  if (!Number.isFinite(value) || value < 0) {
-    throw new RangeError(`${name} must be a non-negative finite number.`);
-  }
-};
-
-/** Validates and snapshots a bounded, deterministic set of correlated exit states. */
-export const createEncounterExitStateEnvelope = (
-  envelope: Readonly<EncounterExitStateEnvelope>,
-): Readonly<EncounterExitStateEnvelope> => {
-  assertNonNegativeFinite(envelope.runDistance, 'Encounter exit runDistance');
-
-  if (envelope.states.length === 0 || envelope.states.length > MAX_PROTOTYPE_EXIT_STATES) {
-    throw new RangeError(
-      `Encounter exit envelope must contain between 1 and ${MAX_PROTOTYPE_EXIT_STATES} states.`,
-    );
-  }
-
-  const states = envelope.states.map((state) => {
-    if (!Number.isFinite(state.positionY) || !Number.isFinite(state.velocityY)) {
-      throw new RangeError('Encounter exit flight states must be finite.');
-    }
-
-    return Object.freeze({ positionY: state.positionY, velocityY: state.velocityY });
-  });
-
-  return Object.freeze({ runDistance: envelope.runDistance, states: Object.freeze(states) });
-};
 
 const getEntryRequirement = (
   pattern: Readonly<HazardPattern>,
   patternStartDistance: number,
   constraints: Readonly<PatternValidationConstraints>,
 ): Readonly<EncounterEntryRequirement> | null => {
-  const relevantEntries = pattern.entries.filter((entry) => {
-    if (isPlayerSeekingHazard(entry)) return false;
-    const sweptHitbox = getHazardSweptHitbox(entry);
-    return (
-      sweptHitbox.bottom > constraints.playableTop && sweptHitbox.top < constraints.playableBottom
-    );
-  });
+  const walls = getPatternWalls(pattern, constraints);
+  if (walls.length === 0) return null;
 
-  if (relevantEntries.length === 0) {
-    return null;
-  }
-
-  const localRunDistance = Math.min(
-    ...relevantEntries.map((entry) => getHazardSweptHitbox(entry).left),
-  );
-  const activeEntries = relevantEntries.filter((entry) => {
-    const sweptHitbox = getHazardSweptHitbox(entry);
-    return sweptHitbox.left <= localRunDistance && sweptHitbox.right > localRunDistance;
-  });
-  const safeCorridors = getSafeVerticalCorridors(activeEntries, constraints).filter(
-    (corridor) => corridor.bottom - corridor.top >= constraints.minimumVerticalCorridor,
-  );
-  const absoluteRunDistance = patternStartDistance + localRunDistance;
-
-  if (!Number.isFinite(absoluteRunDistance)) {
-    throw new RangeError('Encounter entry run distance must remain finite.');
-  }
-
-  return Object.freeze({
-    absoluteRunDistance,
-    entryIds: Object.freeze(activeEntries.map((entry) => entry.id)),
-    localRunDistance,
-    safeCorridors: Object.freeze(safeCorridors),
-  });
+  const localRunDistance = Math.min(...walls.map(({ swept }) => swept.left));
+  const atEntry = walls
+    .filter(({ swept }) => swept.left <= localRunDistance && swept.right > localRunDistance)
+    .map(({ entry }) => entry);
+  return {
+    absoluteRunDistance: patternStartDistance + localRunDistance,
+    safeCorridors: getSafeVerticalCorridors(atEntry, constraints).filter(
+      (corridor) => corridor.bottom - corridor.top >= constraints.minimumVerticalCorridor,
+    ),
+  };
 };
 
 const createResult = (
-  result: EncounterTransitionValidationResult,
+  availableTransitionTimeSeconds: number | null,
+  failureReason: EncounterTransitionFailureReason | null,
 ): Readonly<EncounterTransitionValidationResult> =>
   Object.freeze({
-    ...result,
-    stateEvaluations: Object.freeze([...result.stateEvaluations]),
+    availableTransitionTimeSeconds,
+    failureReason,
+    valid: failureReason === null,
   });
 
 /**
@@ -159,100 +92,34 @@ export const validateEncounterTransition = (
   constraints: Readonly<PatternValidationConstraints>,
   context: Readonly<EncounterTransitionContext>,
 ): Readonly<EncounterTransitionValidationResult> => {
-  assertNonNegativeFinite(patternStartDistance, 'Pattern start distance');
-  assertValidPatternValidationConstraints(constraints);
-  assertValidFlightTuningValues(context.flightTuning);
-  assertValidPlayerCollisionExtents(context.playerExtents);
-
-  if (!Number.isFinite(context.scrollSpeed) || context.scrollSpeed <= 0) {
-    throw new RangeError('Encounter transition scrollSpeed must be a positive finite number.');
-  }
-
-  const exitEnvelope = createEncounterExitStateEnvelope(context.exitEnvelope);
-  const ceilingY = constraints.playableTop + context.playerExtents.top;
-  const floorY = constraints.playableBottom - context.playerExtents.bottom;
-
-  if (floorY < ceilingY) {
-    throw new RangeError('Player collision extents must fit within the playable vertical band.');
-  }
-
-  for (const state of exitEnvelope.states) {
-    if (state.positionY < ceilingY || state.positionY > floorY) {
-      throw new RangeError('Encounter exit state position must remain within playable bounds.');
-    }
-  }
-
+  const { exitEnvelope, flightTuning, playerExtents, scrollSpeed } = context;
+  const bounds = {
+    ceilingY: constraints.playableTop + playerExtents.top,
+    floorY: constraints.playableBottom - playerExtents.bottom,
+  };
   const entryRequirement = getEntryRequirement(pattern, patternStartDistance, constraints);
 
-  if (entryRequirement === null) {
-    return createResult({
-      availableTransitionTimeSeconds: null,
-      entryRequirement: null,
-      exitEnvelope,
-      failureReason: null,
-      reachableExitStateIndex: null,
-      stateEvaluations: [],
-      transitionDistance: null,
-      valid: true,
-    });
-  }
+  if (entryRequirement === null) return createResult(null, null);
 
   const transitionDistance = entryRequirement.absoluteRunDistance - exitEnvelope.runDistance;
+  if (transitionDistance <= 0) return createResult(0, 'non-positive-transition-window');
 
-  if (transitionDistance <= 0) {
-    return createResult({
-      availableTransitionTimeSeconds: 0,
-      entryRequirement,
-      exitEnvelope,
-      failureReason: 'non-positive-transition-window',
-      reachableExitStateIndex: null,
-      stateEvaluations: [],
-      transitionDistance,
-      valid: false,
-    });
-  }
-
-  const availableTransitionTimeSeconds = transitionDistance / context.scrollSpeed;
-  const stateEvaluations = exitEnvelope.states.map((exitState, exitStateIndex) =>
-    Object.freeze({
-      exitState,
-      exitStateIndex,
-      reachability: evaluateFlightReachability(
-        entryRequirement.safeCorridors,
-        { ceilingY, floorY },
-        {
-          availableReactionTimeSeconds: availableTransitionTimeSeconds,
-          flightState: exitState,
-          flightTuning: context.flightTuning,
-          playerExtents: context.playerExtents,
-        },
-      ),
-    }),
+  const availableReactionTimeSeconds = transitionDistance / scrollSpeed;
+  const reachable = exitEnvelope.states.some((flightState) =>
+    isAnyCorridorReachable(
+      entryRequirement.safeCorridors,
+      getReachableCenterRange(bounds, { availableReactionTimeSeconds, flightState, flightTuning }),
+      playerExtents,
+    ),
   );
-  const reachableExitStateIndex =
-    stateEvaluations.find((evaluation) => evaluation.reachability.reachable)?.exitStateIndex ??
-    null;
-  const valid = reachableExitStateIndex !== null;
-
-  return createResult({
-    availableTransitionTimeSeconds,
-    entryRequirement,
-    exitEnvelope,
-    failureReason: valid ? null : 'next-entry-unreachable-from-exit-envelope',
-    reachableExitStateIndex,
-    stateEvaluations,
-    transitionDistance,
-    valid,
-  });
+  return createResult(
+    availableReactionTimeSeconds,
+    reachable ? null : 'next-entry-unreachable-from-exit-envelope',
+  );
 };
 
 /** Geometry in absolute run distance: a pending hazard, or a beam as `placeBeams` puts it there. */
 export type PlacedHazard = Readonly<Pick<HazardPatternEntry, 'behavior' | 'hitbox'>>;
-
-const isScreenBeam = (behavior: Readonly<HazardBehavior>): behavior is LaserHazardBehavior =>
-  isLaserHazardBehavior(behavior) &&
-  behavior.orientation === 'horizontal' &&
-  behavior.span === 'screen';
 
 /**
  * A screen laser fires on its own clock and closes its height everywhere at once, so the wall it was
@@ -264,10 +131,9 @@ export const placeBeams = (
   pattern: Readonly<HazardPattern>,
   admissionDistance: number,
   scrollSpeed: number,
-  playerExtents: Readonly<PrototypePlayerCollisionExtents>,
 ): ReadonlyArray<PlacedHazard> =>
   pattern.entries.flatMap(({ behavior, hitbox }) => {
-    if (!isScreenBeam(behavior)) return [];
+    if (!isLaserHazardBehavior(behavior)) return [];
     const { activeSeconds, lockSeconds, warningSeconds } = behavior.lifecycle.durations;
     const lightsUp = admissionDistance + (warningSeconds + lockSeconds) * scrollSpeed;
     const goesOut = lightsUp + activeSeconds * scrollSpeed;
@@ -276,8 +142,8 @@ export const placeBeams = (
         behavior,
         hitbox: Object.freeze({
           ...hitbox,
-          left: lightsUp + playerExtents.right,
-          right: goesOut - playerExtents.left,
+          left: lightsUp + PROTOTYPE_PLAYER_COLLISION_EXTENTS.right,
+          right: goesOut - PROTOTYPE_PLAYER_COLLISION_EXTENTS.left,
         }),
       }),
     ];
@@ -289,7 +155,7 @@ export const placeWalls = (
   patternStartDistance: number,
 ): ReadonlyArray<PlacedHazard> =>
   pattern.entries.flatMap((entry) => {
-    if (isPlayerSeekingHazard(entry) || isScreenBeam(entry.behavior)) return [];
+    if (isTelegraphedHazardBehavior(entry.behavior)) return [];
     const { behavior, hitbox } = entry;
     return [
       {
@@ -311,11 +177,14 @@ export const leavesCorridorUnderBeams = (
   beams: ReadonlyArray<PlacedHazard>,
   walls: ReadonlyArray<PlacedHazard>,
   constraints: Readonly<PatternValidationConstraints>,
-  playerExtents: Readonly<PrototypePlayerCollisionExtents>,
 ): boolean => {
   const place = (hazard: PlacedHazard) => {
     const { left, right } = getHazardSweptHitbox(hazard);
-    return { from: left - playerExtents.right, hazard, to: right + playerExtents.left };
+    return {
+      from: left - PROTOTYPE_PLAYER_COLLISION_EXTENTS.right,
+      hazard,
+      to: right + PROTOTYPE_PLAYER_COLLISION_EXTENTS.left,
+    };
   };
   const lit = beams.map(place);
   const passed = [...lit, ...walls.map(place)];
@@ -338,8 +207,8 @@ export const lightsEveryGuide = (
   beams: ReadonlyArray<PlacedHazard>,
   pattern: Readonly<HazardPattern>,
   patternStartDistance: number,
-  playerExtents: Readonly<PrototypePlayerCollisionExtents>,
 ): boolean => {
+  const { bottom, left, right, top } = PROTOTYPE_PLAYER_COLLISION_EXTENTS;
   const guides = (pattern.collectiblePaths ?? []).filter(({ intent }) => intent === 'safe-guide');
   return (
     guides.length > 0 &&
@@ -347,10 +216,10 @@ export const lightsEveryGuide = (
       points.some(({ runDistance, y }) =>
         beams.some(
           ({ hitbox }) =>
-            hitbox.left - playerExtents.right < patternStartDistance + runDistance &&
-            hitbox.right + playerExtents.left > patternStartDistance + runDistance &&
-            hitbox.top < y + playerExtents.bottom &&
-            hitbox.bottom > y - playerExtents.top,
+            hitbox.left - right < patternStartDistance + runDistance &&
+            hitbox.right + left > patternStartDistance + runDistance &&
+            hitbox.top < y + bottom &&
+            hitbox.bottom > y - top,
         ),
       ),
     )

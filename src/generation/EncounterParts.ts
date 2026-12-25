@@ -16,7 +16,6 @@ import {
   createBitmapCollectiblePaths,
   createUniformPolylineCollectiblePath,
 } from './CollectibleFormationGenerator';
-import type { EncounterBehaviorTag } from './EncounterProfile';
 import {
   type CollectiblePathIntent,
   type CollectiblePathPoint,
@@ -37,8 +36,8 @@ const SHORTEST_PICTURE_LENGTH = 510;
 export const { short, medium, long } = PROTOTYPE_ZAPPER_LENGTHS;
 export const RELAXED: ReadonlyArray<PacingIntensity> = Object.freeze(['low', 'medium']);
 export const STEADY: ReadonlyArray<PacingIntensity> = Object.freeze(['low', 'medium', 'high']);
-export const PRESSURE: ReadonlyArray<PacingIntensity> = Object.freeze(['medium', 'high', 'peak']);
-export const CLIMAX: ReadonlyArray<PacingIntensity> = Object.freeze(['high', 'peak']);
+export const PRESSURE: ReadonlyArray<PacingIntensity> = Object.freeze(['medium', 'high']);
+export const CLIMAX: ReadonlyArray<PacingIntensity> = Object.freeze(['high']);
 
 export type RoutePoint = readonly [runDistance: number, y: number];
 
@@ -50,6 +49,7 @@ export const zapper = (
   length: number,
   options: Readonly<{
     rotation?: keyof typeof PROTOTYPE_ZAPPER_ROTATION_SPEEDS;
+    counterclockwise?: boolean;
     /** Switches off and on again; the pause is a chance, never the only way through. */
     timed?: boolean;
   }> = {},
@@ -61,7 +61,7 @@ export const zapper = (
       options.rotation === undefined
         ? undefined
         : {
-            direction: 'clockwise',
+            direction: options.counterclockwise ? 'counterclockwise' : 'clockwise',
             speedDegreesPerSecond: PROTOTYPE_ZAPPER_ROTATION_SPEEDS[options.rotation],
           },
     ),
@@ -80,7 +80,7 @@ export const spike = (
   centerX: number,
   centerY: number,
 ): HazardPatternEntryDefinition => ({
-  behavior: { archetype: 'geometric', kind: 'static' },
+  behavior: { kind: 'static' },
   id,
   type: 'molten-spike',
   hitbox: { left: centerX - 24, right: centerX + 24, top: centerY - 24, bottom: centerY + 24 },
@@ -97,7 +97,6 @@ export const driftingMine = (
 ): HazardPatternEntryDefinition => ({
   ...spike(id, centerX, centerY),
   behavior: {
-    archetype: 'geometric',
     kind: 'vertical-patrol',
     amplitudeY,
     cycleDistance,
@@ -111,12 +110,12 @@ export const laser = (
   centerY: number,
   delaySeconds = 0,
 ): HazardPatternEntryDefinition => ({
-  behavior: createPrototypeLaserBehavior('horizontal', 'screen', {
-    lifecycle: createTimedLaserLifecycleConfig({
+  behavior: createPrototypeLaserBehavior(
+    createTimedLaserLifecycleConfig({
       ...PROTOTYPE_TIMED_LASER_CONFIG,
       chargeSeconds: PROTOTYPE_TIMED_LASER_CONFIG.chargeSeconds + delaySeconds,
     }),
-  }),
+  ),
   id,
   type: 'placeholder-barrier',
   hitbox: { left: 120, right: 184, top: centerY - 12, bottom: centerY + 12 },
@@ -129,16 +128,14 @@ export const laser = (
  */
 export const missile = (id: string, delaySeconds = 0): HazardPatternEntryDefinition => ({
   behavior: {
-    archetype: 'reactive',
     kind: 'target-lock-strike',
     lifecycle: {
       durations: { warningSeconds: 1.5 + delaySeconds, lockSeconds: 0.6, activeSeconds: 1.4 },
-      warningGeometry: { leftOffset: -18, rightOffset: 18, topOffset: -22, bottomOffset: 22 },
     },
     minimumTargetY: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.ceilingY,
     maximumTargetY: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS.floorY,
     strikeHeight: 44,
-    missile: { launchSide: 'right', offscreenPadding: 48, trackingSpeed: 200, travelSpeed: 1_150 },
+    missile: { offscreenPadding: 48, trackingSpeed: 200, travelSpeed: 1_150 },
   },
   id,
   type: 'placeholder-barrier',
@@ -167,7 +164,6 @@ export interface SegmentDefinition {
   readonly risk?: ReadonlyArray<RoutePoint>;
   readonly route?: ReadonlyArray<RoutePoint>;
   readonly runLength: number;
-  readonly tags: ReadonlyArray<EncounterBehaviorTag>;
 }
 
 export const segment = (definition: Readonly<SegmentDefinition>): Readonly<HazardPattern> =>
@@ -175,8 +171,7 @@ export const segment = (definition: Readonly<SegmentDefinition>): Readonly<Hazar
     id: `endless-${definition.id}`,
     runLength: definition.runLength,
     profile: {
-      behaviorTags: definition.tags,
-      difficultyTierRange: { minimumTierIndex: definition.minimumTier, maximumTierIndex: null },
+      minimumTierIndex: definition.minimumTier,
       pacingIntensities: definition.pacing,
       pressureCost: definition.pressure,
       readabilityCost: definition.readability,
@@ -202,8 +197,7 @@ export const coinShape = (
     id: `endless-coins-${id}`,
     runLength: Math.max(SHORTEST_PICTURE_LENGTH, originRunDistance + width + 40),
     profile: {
-      behaviorTags: ['static-barrier'],
-      difficultyTierRange: { minimumTierIndex: 0, maximumTierIndex: null },
+      minimumTierIndex: 0,
       pacingIntensities: RELAXED,
       pressureCost: 1,
       readabilityCost: 1,

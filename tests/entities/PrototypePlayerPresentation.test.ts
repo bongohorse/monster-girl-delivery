@@ -12,15 +12,18 @@ const FRAME = 1 / 60;
 
 const createCourier = () => {
   const display = createDisplayScene();
-  const courier = new PrototypePlayerPresentation(display.scene, 120, 240);
+  const courier = new PrototypePlayerPresentation(display.scene);
   const container = display.objects.find(({ kind }) => kind === 'container');
   if (!container) throw new Error('The courier is one container.');
   const animate = (seconds: number, motion: Partial<CourierMotion> = {}): void => {
     for (let elapsed = 0; elapsed < seconds; elapsed += FRAME) {
       courier.animate({
         bounds: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
+        carrying: false,
+        deliveries: 0,
         elapsedSeconds: FRAME,
         positionY: floorY,
+        riding: false,
         scrollSpeed: 320,
         thrusting: false,
         velocityY: 0,
@@ -132,8 +135,11 @@ describe('courier presentation', () => {
     const flying = pose();
     courier.animate({
       bounds: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
+      carrying: false,
+      deliveries: 0,
       elapsedSeconds: 0,
       positionY: floorY,
+      riding: false,
       scrollSpeed: 320,
       thrusting: false,
       velocityY: 0,

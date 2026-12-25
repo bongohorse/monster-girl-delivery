@@ -36,7 +36,7 @@ export interface CourierTrail {
   readonly grounded: boolean;
   /** True only in the frame that touches the street after a flight. */
   readonly landed: boolean;
-  readonly onWater?: boolean;
+  readonly onWater: boolean;
   readonly streetY: number;
   readonly thrusting: boolean;
   readonly x: number;
@@ -256,7 +256,7 @@ export class RunEffects {
 
   /** Continuous effects that follow the courier: jet, stirred dust, footfall and shadow. */
   follow(trail: Readonly<CourierTrail>): void {
-    const { grounded, landed, onWater = false, streetY, thrusting, x, y } = trail;
+    const { grounded, landed, onWater, streetY, thrusting, x, y } = trail;
     this.onWater = onWater;
     const jetX = x + NOZZLE.x;
     this.exhaust.setPosition(jetX, y + NOZZLE.y);
@@ -275,12 +275,6 @@ export class RunEffects {
       .setPosition(x - 2, streetY + 5)
       .setScale(ART_UNIT * Math.max(0.35, 0.95 - height / 520), ART_UNIT * 0.8)
       .setAlpha(Math.max(0.2, 0.9 - height / 420));
-  }
-
-  stopTrail(): void {
-    for (const emitter of [this.exhaust, this.smoke, this.splash, this.dust, this.fireBreath]) {
-      emitter.stop();
-    }
   }
 
   /** The dragon's breath; `null` closes its mouth. */
@@ -397,7 +391,9 @@ export class RunEffects {
   }
 
   death(x: number, y: number): void {
-    this.stopTrail();
+    for (const emitter of [this.exhaust, this.smoke, this.splash, this.dust, this.fireBreath]) {
+      emitter.stop();
+    }
     this.bursts.explode(46, x, y);
     this.dustBursts.explode(16, x, y);
     this.ring(x, y, 0xffffff, 2.4);
@@ -425,32 +421,6 @@ export class RunEffects {
     for (let index = 0; index < 18; index += 1) {
       this.streaks.emitParticleAt(width + (index % 6) * 90, ((index * 67) % 100) * 0.01 * height);
     }
-  }
-
-  destroy(): void {
-    for (const emitter of [
-      this.bursts,
-      this.confetti,
-      this.debris,
-      this.dust,
-      this.dustBursts,
-      this.exhaust,
-      this.fireballs,
-      this.fireBreath,
-      this.hearts,
-      this.scrapeDust,
-      this.shards,
-      this.smoke,
-      this.splash,
-      this.streaks,
-      this.twinkles,
-    ]) {
-      emitter.destroy();
-    }
-    this.shadow.destroy();
-    const marks = [this.blaze, this.grazeMark, ...this.popups, ...this.rings];
-    this.scene.tweens.killTweensOf(marks);
-    for (const mark of marks) mark.destroy();
   }
 
   /**

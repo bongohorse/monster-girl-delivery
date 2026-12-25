@@ -1,5 +1,5 @@
 import type { Scene } from 'phaser';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioService } from '../../src/audio/AudioService';
 import { SILENT_SOUNDSCAPE } from '../../src/audio/HazardSoundscape';
 import { Haptics } from '../../src/core/Haptics';
@@ -11,11 +11,10 @@ import { PROTOTYPE_GEM_VALUE } from '../../src/generation/GeneratedCollectibles'
 import { SaveManager } from '../../src/persistence/SaveManager';
 import { EMPTY_DRAGON_MOUNT_RUN_STATE } from '../../src/systems/DragonMount';
 import { EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE } from '../../src/systems/PrototypeCollectibles';
-import { createPrototypeRunResultSnapshot } from '../../src/systems/PrototypeRunResult';
-import type { PrototypeRunState } from '../../src/systems/PrototypeRunSimulation';
 import { PlacePicker } from '../../src/ui/PlacePicker';
 import { RunHud } from '../../src/ui/RunHud';
 import { PausePanel, ResultPanel } from '../../src/ui/RunPanels';
+import { createRunResult, createRunState, motionAt } from '../support/AirborneRunState';
 import { createAudioDevice, settle } from '../support/AudioDeviceFake';
 
 vi.mock('../../src/entities/RunEffects');
@@ -50,11 +49,7 @@ const createFrame = (overrides: Partial<RunShowcaseFrame> = {}): RunShowcaseFram
   fire: null,
   frozen: false,
   onWater: false,
-  runState: {
-    phase: 'running',
-    motion: { distance: 500 },
-    flight: { positionY: 195, velocityY: 0 },
-  } satisfies PrototypeRunState,
+  runState: createRunState(500, 195),
   scrollSpeed: 350,
   soundscape: SILENT_SOUNDSCAPE,
   stepCount: 0,
@@ -76,10 +71,11 @@ const createShowcase = (save = new SaveManager(null)) => {
     setSong: vi.fn<AudioService['setSong']>(),
     setSoundSet: vi.fn<AudioService['setSoundSet']>(),
     setThrust: vi.fn(),
+    unlock: vi.fn(),
   };
   const showcase = new RunShowcase(
     {} as Scene,
-    { audio: audio as unknown as AudioService, haptics: new Haptics({}), save },
+    { audio: audio as unknown as AudioService, haptics: new Haptics(), save },
     { onPauseToggle: vi.fn(), onPlaceChoice: vi.fn() },
   );
   showcase.layout(new ViewportService(1_040, 480).getSnapshot(), 1);
@@ -92,7 +88,11 @@ const latest = <T>(type: new (...args: never[]) => T): T => {
   return instance as T;
 };
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubGlobal('window', new EventTarget());
+});
+afterEach(() => vi.unstubAllGlobals());
 
 describe('RunShowcase', () => {
   it('uses the saved sounds before it loads any', () => {
@@ -149,11 +149,12 @@ describe('RunShowcase', () => {
     });
     new RunShowcase(
       {} as Scene,
-      { audio, haptics: new Haptics({}), save: new SaveManager(null) },
+      { audio, haptics: new Haptics(), save: new SaveManager(null) },
       { onPauseToggle: () => audio.setPaused(true), onPlaceChoice: vi.fn() },
     );
-    audio.unlock();
+    window.dispatchEvent(new Event('pointerdown'));
     await settle();
+    expect(sources).not.toHaveLength(0);
     sources.length = 0;
     vi.mocked(RunHud).mock.lastCall?.[1].onPauseToggle();
     audio.setPaused(false);
@@ -166,7 +167,7 @@ describe('RunShowcase', () => {
     const pickup = createFirstDeliveryRoute(BOUNDS).pickup.runDistance;
     const flyAt = (distance: number) => {
       const frame = createFrame();
-      showcase.update({ ...frame, runState: { ...frame.runState, motion: { distance } } });
+      showcase.update({ ...frame, runState: { ...frame.runState, motion: motionAt(distance) } });
     };
     showcase.beginRun(false);
     flyAt(500);
@@ -180,7 +181,7 @@ describe('RunShowcase', () => {
     const effects = latest(RunEffects);
     const flyAt = (distance: number) => {
       const frame = createFrame();
-      showcase.update({ ...frame, runState: { ...frame.runState, motion: { distance } } });
+      showcase.update({ ...frame, runState: { ...frame.runState, motion: motionAt(distance) } });
     };
     showcase.beginRun(false);
     flyAt(4_000);
@@ -279,7 +280,7 @@ describe('RunShowcase', () => {
     showcase.update(createFrame());
     expect(picker.hide).toHaveBeenCalledOnce();
     expect(picker.show).toHaveBeenCalledOnce();
-    showcase.showResult(createPrototypeRunResultSnapshot(500), 0, false);
+    showcase.showResult(createRunResult(500), 0, false);
     expect(picker.show).toHaveBeenLastCalledWith('top');
   });
 
@@ -371,7 +372,7 @@ describe('RunShowcase', () => {
     showcase.beginRun(false);
     showcase.saveRecord(1_000);
     vi.spyOn(save, 'getSnapshot').mockReturnValue({ ...save.getSnapshot(), bestDistance: 5_000 });
-    const result = createPrototypeRunResultSnapshot(3_000);
+    const result = createRunResult(3_000);
     showcase.endRun(result, 200, 195, true);
     showcase.showResult(result, 0, true);
     expect(latest(ResultPanel).show).toHaveBeenLastCalledWith(
@@ -387,7 +388,7 @@ describe('RunShowcase', () => {
     showcase.beginRun(false);
     const flyAt = (distance: number) => {
       const frame = createFrame();
-      showcase.update({ ...frame, runState: { ...frame.runState, motion: { distance } } });
+      showcase.update({ ...frame, runState: { ...frame.runState, motion: motionAt(distance) } });
     };
     flyAt(3_900);
     showcase.saveRecord(3_900);
@@ -403,7 +404,7 @@ describe('RunShowcase', () => {
     );
 
     // The hit can come in the very frame in which the run goes on.
-    const result = createPrototypeRunResultSnapshot(4_100);
+    const result = createRunResult(4_100);
     showcase.endRun(result, 200, 195, true);
     audio.play.mockClear();
     showcase.showResult(result, 0, true);
@@ -413,8 +414,8 @@ describe('RunShowcase', () => {
     expect(audio.play).toHaveBeenCalledWith('record');
 
     showcase.beginRun(false);
-    showcase.endRun(createPrototypeRunResultSnapshot(900), 200, 195, true);
-    showcase.showResult(createPrototypeRunResultSnapshot(900), 0, true);
+    showcase.endRun(createRunResult(900), 200, 195, true);
+    showcase.showResult(createRunResult(900), 0, true);
     expect(latest(ResultPanel).show).toHaveBeenLastCalledWith(
       expect.objectContaining({ newRecord: false, previousBest: 4_100 }),
     );
@@ -422,7 +423,7 @@ describe('RunShowcase', () => {
 
   it('stores and announces a record only for runs that count', () => {
     const { audio, save, showcase } = createShowcase();
-    const result = createPrototypeRunResultSnapshot(8_000);
+    const result = createRunResult(8_000);
     showcase.beginRun(false);
     showcase.endRun(result, 200, 195, false);
     showcase.showResult(result, 0, true);

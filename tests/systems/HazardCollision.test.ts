@@ -1,22 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { ViewportService } from '../../src/core/ViewportService';
-import {
-  getPrototypePlayerX,
-  PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
-} from '../../src/game/PrototypeFlightLayout';
-import {
-  PROTOTYPE_PLACEHOLDER_HAZARD,
-  projectHazardHitboxToScreen,
-} from '../../src/hazards/PrototypeHazard';
+import { PROTOTYPE_LOGICAL_FLIGHT_BOUNDS } from '../../src/game/PrototypeFlightLayout';
 import {
   createPrototypePlayerHitbox,
   doLogicalHitboxesOverlap,
-  isPlayerCollidingWithHazard,
   isPlayerCollidingWithHazardDuringStep,
 } from '../../src/systems/HazardCollision';
 import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
+import { motionAt } from '../support/AirborneRunState';
+import { isTouchingHazardNow, TEST_BARRIER } from '../support/HazardContacts';
 
-const CENTERED_FLIGHT_STATE = Object.freeze({ positionY: 195, velocityY: 0 });
 const LINEAR_FLIGHT_TUNING = Object.freeze({
   gravity: 0,
   thrust: 0,
@@ -33,7 +25,7 @@ const testContinuousCollision = (
   scrollSpeed = 350,
 ) =>
   isPlayerCollidingWithHazardDuringStep(
-    { distance: 0 },
+    motionAt(0),
     createVerticalFlightTrajectory(
       initialFlight,
       elapsedSeconds,
@@ -48,16 +40,6 @@ const testContinuousCollision = (
   );
 
 describe('hazard collision', () => {
-  it('reports a clear miss when logical bounds do not overlap', () => {
-    expect(
-      isPlayerCollidingWithHazard(
-        { distance: 1_000 },
-        CENTERED_FLIGHT_STATE,
-        PROTOTYPE_PLACEHOLDER_HAZARD,
-      ),
-    ).toBe(false);
-  });
-
   it('treats exact edge contact as non-overlap', () => {
     expect(
       doLogicalHitboxesOverlap(
@@ -73,101 +55,31 @@ describe('hazard collision', () => {
     ).toBe(false);
   });
 
-  it('detects a clear player-hazard overlap deterministically', () => {
-    const runState = Object.freeze({ distance: 1_200 });
+  it('touches a barrier in the middle of the corridor but not from the ceiling or the street', () => {
+    const { ceilingY, floorY } = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
 
-    const first = isPlayerCollidingWithHazard(
-      runState,
-      CENTERED_FLIGHT_STATE,
-      PROTOTYPE_PLACEHOLDER_HAZARD,
-    );
-    const repeated = isPlayerCollidingWithHazard(
-      runState,
-      CENTERED_FLIGHT_STATE,
-      PROTOTYPE_PLACEHOLDER_HAZARD,
-    );
-
-    expect(first).toBe(true);
-    expect(repeated).toBe(first);
-  });
-
-  it('does not make the safe flight ceiling or floor lethal', () => {
-    const bounds = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
-    const runState = { distance: 1_200 };
-
-    expect(
-      isPlayerCollidingWithHazard(
-        runState,
-        { positionY: bounds.ceilingY, velocityY: 0 },
-        PROTOTYPE_PLACEHOLDER_HAZARD,
-      ),
-    ).toBe(false);
-    expect(
-      isPlayerCollidingWithHazard(
-        runState,
-        { positionY: bounds.floorY, velocityY: 0 },
-        PROTOTYPE_PLACEHOLDER_HAZARD,
-      ),
-    ).toBe(false);
-  });
-
-  it('keeps collision independent of representative viewport sizes', () => {
-    const landscapePhone = new ViewportService(844, 390).getSnapshot();
-    const largeLandscape = new ViewportService(1_280, 720).getSnapshot();
-    const runState = { distance: 1_200 };
-    const phoneProjection = projectHazardHitboxToScreen(
-      PROTOTYPE_PLACEHOLDER_HAZARD,
-      runState,
-      getPrototypePlayerX(landscapePhone),
-    );
-    const largeProjection = projectHazardHitboxToScreen(
-      PROTOTYPE_PLACEHOLDER_HAZARD,
-      runState,
-      getPrototypePlayerX(largeLandscape),
-    );
-
-    expect(phoneProjection.left).not.toBe(largeProjection.left);
-    expect(
-      isPlayerCollidingWithHazard(runState, CENTERED_FLIGHT_STATE, PROTOTYPE_PLACEHOLDER_HAZARD),
-    ).toBe(true);
-    expect(
-      isPlayerCollidingWithHazard(runState, CENTERED_FLIGHT_STATE, PROTOTYPE_PLACEHOLDER_HAZARD),
-    ).toBe(true);
+    expect(isTouchingHazardNow(motionAt(1_200), { positionY: 195 }, TEST_BARRIER)).toBe(true);
+    expect(isTouchingHazardNow(motionAt(1_000), { positionY: 195 }, TEST_BARRIER)).toBe(false);
+    for (const positionY of [ceilingY, floorY]) {
+      expect(isTouchingHazardNow(motionAt(1_200), { positionY }, TEST_BARRIER)).toBe(false);
+    }
   });
 
   it('creates a player hitbox from logical state and configurable extents', () => {
     expect(
       createPrototypePlayerHitbox(
-        { distance: 600 },
+        motionAt(600),
         { positionY: 140, velocityY: -20 },
         { left: 10, right: 20, top: 30, bottom: 40 },
       ),
     ).toEqual({ left: 590, right: 620, top: 110, bottom: 180 });
   });
 
-  it('rejects non-finite state and invalid player extents', () => {
-    expect(() =>
-      createPrototypePlayerHitbox({ distance: Number.NaN }, CENTERED_FLIGHT_STATE),
-    ).toThrow(RangeError);
-    expect(() =>
-      createPrototypePlayerHitbox({ distance: 0 }, CENTERED_FLIGHT_STATE, {
-        left: -1,
-        right: 1,
-        top: 1,
-        bottom: 1,
-      }),
-    ).toThrow(RangeError);
-  });
-
   it('detects a coarse start-clear/end-clear crossing without inflating either hitbox', () => {
     const hazard = { hitbox: { left: 40, right: 50, top: -5, bottom: 5 } };
 
-    expect(
-      isPlayerCollidingWithHazard({ distance: 0 }, { positionY: 0, velocityY: 0 }, hazard),
-    ).toBe(false);
-    expect(
-      isPlayerCollidingWithHazard({ distance: 70 }, { positionY: 0, velocityY: 0 }, hazard),
-    ).toBe(false);
+    expect(isTouchingHazardNow(motionAt(0), { positionY: 0 }, hazard)).toBe(false);
+    expect(isTouchingHazardNow(motionAt(70), { positionY: 0 }, hazard)).toBe(false);
     expect(testContinuousCollision({ positionY: 0, velocityY: 0 }, 0.2, hazard)).toBe(true);
   });
 
@@ -208,7 +120,6 @@ describe('hazard collision', () => {
     const movingHazard = {
       behavior: {
         amplitudeY: 20,
-        archetype: 'geometric' as const,
         cycleDistance: 140,
         kind: 'vertical-patrol' as const,
         phaseOffset: 0.25,
@@ -230,7 +141,7 @@ describe('hazard collision', () => {
     );
     expect(
       isPlayerCollidingWithHazardDuringStep(
-        { distance: 0 },
+        motionAt(0),
         cappedTrajectory,
         0.2,
         { baseScrollSpeed: 100 },
@@ -248,7 +159,7 @@ describe('hazard collision', () => {
     );
     expect(
       isPlayerCollidingWithHazardDuringStep(
-        { distance: 0 },
+        motionAt(0),
         boundedTrajectory,
         0.1,
         { baseScrollSpeed: 100 },
@@ -270,7 +181,7 @@ describe('hazard collision', () => {
     expect(trajectory.finalState.positionY).toBeCloseTo(101.714_546_482_928, 10);
     expect(
       isPlayerCollidingWithHazardDuringStep(
-        { distance: 0 },
+        motionAt(0),
         trajectory,
         0.05,
         { baseScrollSpeed: 0 },

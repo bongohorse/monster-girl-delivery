@@ -3,16 +3,15 @@ import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/Fli
 import {
   createLiveEncounterPolicyState,
   evaluateLiveEncounterReadability,
-  scaleLiveEncounterRunMotion,
   selectLiveEncounterCandidates,
 } from '../../src/generation/LiveEncounterPolicy';
 import { M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS } from '../../src/generation/M5AuthoredPressureEncounterSegments';
-import { M5_AUTHORED_SINGLE_ENCOUNTER_SEGMENTS } from '../../src/generation/M5AuthoredSingleEncounterSegments';
-import { PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG } from '../../src/generation/M5LiveEncounterCatalog';
+import { PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG } from '../../src/generation/M6MoltenSpikeTrial';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import { validatePattern } from '../../src/generation/PatternValidator';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
+import { TEST_FLIGHT_TUNING } from '../support/SimulationTuning';
 
 const countCollectibles = (pattern: (typeof M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS)[number]) =>
   (pattern.collectiblePaths ?? []).reduce((total, path) => total + path.points.length, 0);
@@ -21,17 +20,14 @@ const evaluateAt = (
   pattern: (typeof M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS)[number],
   runDistance: number,
 ) => {
-  const state = createLiveEncounterPolicyState(
+  const state = createLiveEncounterPolicyState(runDistance, TEST_FLIGHT_TUNING, M5_POLICY_CONFIG);
+  const selection = selectLiveEncounterCandidates(
+    [pattern],
     runDistance,
-    PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+    state,
     M5_POLICY_CONFIG,
+    createRunGenerationState('m5-pressure-segment'),
   );
-  const selection = selectLiveEncounterCandidates([pattern], runDistance, state, M5_POLICY_CONFIG);
-  const scrollSpeed = scaleLiveEncounterRunMotion(
-    { baseScrollSpeed: 350 },
-    runDistance,
-    M5_POLICY_CONFIG,
-  ).baseScrollSpeed;
   const evaluations = evaluateLiveEncounterReadability(
     [...selection.primaryCatalog, ...selection.deferredCatalog],
     state,
@@ -39,15 +35,14 @@ const evaluateAt = (
     0,
     runDistance,
     runDistance,
-    scrollSpeed,
-    PROTOTYPE_PATTERN_REACHABILITY_CONTEXT.playerExtents,
+    350 * selection.difficulty.scrollSpeedMultiplier,
     M5_POLICY_CONFIG,
   );
   return { evaluations, selection };
 };
 
 describe('M5 authored pressure encounter segments', () => {
-  it('adds five unique live pressure segments for twelve authored segments total', () => {
+  it('adds five unique pressure segments to the live catalog', () => {
     expect(M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS).toHaveLength(5);
     expect(new Set(M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS.map((pattern) => pattern.id)).size).toBe(
       5,
@@ -57,13 +52,10 @@ describe('M5 authored pressure encounter segments', () => {
         M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS.map((pattern) => pattern.profile.varietyFamilyId),
       ).size,
     ).toBe(5);
-    expect(
-      M5_AUTHORED_SINGLE_ENCOUNTER_SEGMENTS.length + M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS.length,
-    ).toBe(12);
 
     for (const pattern of M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS) {
       expect(pattern.entries).toHaveLength(2);
-      expect(PROTOTYPE_M5_LIVE_HAZARD_PATTERN_CATALOG).toContain(pattern);
+      expect(PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG).toContain(pattern);
     }
   });
 
@@ -114,22 +106,6 @@ describe('M5 authored pressure encounter segments', () => {
         primaryCatalog: [pattern],
       });
       expect(high.evaluations[0]).toMatchObject({
-        intrinsicallyEligible: true,
-        decision: { status: 'reserved' },
-      });
-    },
-  );
-
-  it.each(M5_AUTHORED_PRESSURE_ENCOUNTER_SEGMENTS)(
-    '$id remains eligible for the authored Peak beat',
-    (pattern) => {
-      const peak = evaluateAt(pattern, 11_500);
-      expect(peak.selection).toMatchObject({
-        difficulty: { tierIndex: 2 },
-        pacing: { intensity: 'peak' },
-        primaryCatalog: [pattern],
-      });
-      expect(peak.evaluations[0]).toMatchObject({
         intrinsicallyEligible: true,
         decision: { status: 'reserved' },
       });

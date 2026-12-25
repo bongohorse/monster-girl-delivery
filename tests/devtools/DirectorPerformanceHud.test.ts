@@ -1,120 +1,164 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ViewportService } from '../../src/core/ViewportService';
-import { DirectorPerformanceHud } from '../../src/devtools/DirectorPerformanceHud';
-import { PerformanceSampler } from '../../src/devtools/PerformanceSampler';
+import {
+  DirectorPerformanceHud,
+  type DirectorPerformanceHudControls,
+} from '../../src/devtools/DirectorPerformanceHud';
 import { InputService } from '../../src/input/InputService';
-import { createPrototypeZapperCollisionWorkCounters } from '../../src/systems/HazardCollision';
+import { FakeDocument, FakeElement } from '../support/FakeDom';
 
-type FakeEventHandler = (event: Event) => void;
-
-class FakeElement {
-  readonly children: FakeElement[] = [];
-  readonly dataset: Record<string, string | undefined> = {};
-  readonly listeners = new Map<string, Set<FakeEventHandler>>();
-  readonly style: Record<string, string> = {};
-  checked = false;
-  className = '';
-  hidden = false;
-  removed = false;
-  textWriteCount = 0;
-  title = '';
-  type = '';
-  private attributes = new Map<string, string>();
-  private text = '';
-
-  constructor(readonly ownerDocument: FakeDocument) {}
-
-  get textContent(): string {
-    return this.text;
-  }
-
-  set textContent(value: string) {
-    this.text = value;
-    this.textWriteCount += 1;
-  }
-
-  append(...children: FakeElement[]): void {
-    this.children.push(...children);
-  }
-
-  addEventListener(type: string, handler: FakeEventHandler): void {
-    const handlers = this.listeners.get(type) ?? new Set<FakeEventHandler>();
-    handlers.add(handler);
-    this.listeners.set(type, handlers);
-  }
-
-  removeEventListener(type: string, handler: FakeEventHandler): void {
-    this.listeners.get(type)?.delete(handler);
-  }
-
-  setAttribute(name: string, value: string): void {
-    this.attributes.set(name, value);
-  }
-
-  getAttribute(name: string): string | null {
-    return this.attributes.get(name) ?? null;
-  }
-
-  remove(): void {
-    this.removed = true;
-  }
-
-  dispatch(type: string) {
-    const event = {
-      preventDefault: vi.fn(),
-      stopPropagation: vi.fn(),
-    } as unknown as Event;
-
-    for (const handler of this.listeners.get(type) ?? []) {
-      handler(event);
-    }
-
-    return event as Event & {
-      preventDefault: ReturnType<typeof vi.fn>;
-      stopPropagation: ReturnType<typeof vi.fn>;
-    };
-  }
-}
-
-class FakeDocument {
-  readonly elements: FakeElement[] = [];
-
-  createElement(): FakeElement {
-    const element = new FakeElement(this);
-    this.elements.push(element);
-    return element;
-  }
-}
+/** Every benchmark waits for this many frames. */
+const WINDOW = 300;
+const AUTO = 'Automatic encounter generation';
+const EVIDENCE = 'Copy structured performance evidence JSON';
+const GOD_MODE = 'Godmode';
+const MEMORY = 'Run 60-second no-thrust heap';
+const MISSILE = 'Spawn Missile';
+const NORMAL_BENCHMARK = 'Run 60 FPS normal benchmark';
+const RESET = 'Reset performance statistics';
+const WIREFRAMES = 'Show collision and gameplay wireframes';
+const ZAPPER_BENCHMARK = 'Run 60 FPS Zapper benchmark';
 
 const createHarness = () => {
-  const ownerDocument = new FakeDocument();
-  const container = new FakeElement(ownerDocument);
+  const container = new FakeElement(new FakeDocument());
   const input = new InputService();
-  const sampler = new PerformanceSampler({ sampleWindowSize: 8 });
-  const zapperWorkCounters = createPrototypeZapperCollisionWorkCounters();
-  const setFpsLimit = vi.fn();
-  const setWireframesEnabled = vi.fn();
-  const setGodModeEnabled = vi.fn();
-  const setAutoHazardsEnabled = vi.fn();
-  const spawnMissile = vi.fn();
-  const spawnSpike = vi.fn();
-  const spawnZapper = vi.fn();
-  const spawnZapperGroup = vi.fn();
-  const spawnLaser = vi.fn();
-  const clearHazards = vi.fn();
-  const setSimulationFrozen = vi.fn();
-  const triggerDeath = vi.fn();
-  const skipAhead = vi.fn();
-  const startNormalPerformancePreset = vi.fn();
-  const startZapperPerformancePreset = vi.fn();
-  const startMemoryEvidenceBenchmark = vi.fn();
-  const cancelMemoryEvidenceBenchmark = vi.fn();
-  const readMemoryEvidenceProgress = vi.fn<() => number | null>(() => null);
-  const resetWorkCounters = vi.fn();
-  const readRuntimeMetrics = vi.fn(() => ({
-    activeCollectibleCount: 5,
-    activeHazardCount: 7,
-    broadphaseWork: {
+  const controls = {
+    cancelMemoryBenchmark: vi.fn(),
+    clearHazards: vi.fn(),
+    exportEvidence: vi.fn<DirectorPerformanceHudControls['exportEvidence']>(),
+    readMemoryProgress: vi.fn<() => number | null>(() => null),
+    readRuntime: vi.fn(() => ({
+      activeCollectibleCount: 5,
+      activeHazardCount: 7,
+      laserPresentationCount: 1,
+      presentedCollectibleCount: 5,
+      presentedHazardCount: 7,
+      primitiveHazardPresentationCount: 2,
+      sceneGameObjectCount: 12,
+      zapperPresentationCount: 4,
+    })),
+    setAutoHazards: vi.fn(),
+    setFpsLimit: vi.fn(),
+    setFrozen: vi.fn(),
+    setGodMode: vi.fn(),
+    setWireframes: vi.fn(),
+    skipAhead: vi.fn(),
+    spawnHazard: vi.fn(),
+    startPreset: vi.fn(),
+    triggerDeath: vi.fn(),
+  } satisfies DirectorPerformanceHudControls;
+  const hud = new DirectorPerformanceHud(container as unknown as HTMLElement, input, controls);
+  const [root] = container.children;
+  const [eye, fixedControls, values] = root?.children ?? [];
+  const [frameTime, statistics, zapperWork, runtime, benchmarkStatus] = values?.children ?? [];
+  if (
+    !root ||
+    !eye ||
+    !fixedControls ||
+    !values ||
+    !frameTime ||
+    !statistics ||
+    !zapperWork ||
+    !runtime ||
+    !benchmarkStatus
+  ) {
+    throw new Error('Expected the Director HUD structure.');
+  }
+  let timestamp = 0;
+  const find = (description: string) => container.find(description);
+  return {
+    benchmarkStatus,
+    click: (description: string) => find(description).dispatch('click'),
+    container,
+    controls,
+    eye,
+    find,
+    fixedControls,
+    fps: find('FPS limit'),
+    frameTime,
+    hud,
+    input,
+    root,
+    /** Lets frames of this length pass. The very first one only starts the measurement. */
+    run: (milliseconds: number, frames = 1, counts = true): void => {
+      if (timestamp === 0) hud.update(timestamp, true);
+      for (let frame = 0; frame < frames; frame += 1) {
+        timestamp += milliseconds;
+        hud.update(timestamp, counts);
+      }
+    },
+    runtime,
+    /** Switches the collision wireframes like a tap on the box. */
+    setWireframes: (checked: boolean): void => {
+      const checkbox = find(WIREFRAMES);
+      checkbox.checked = checked;
+      checkbox.dispatch('change');
+    },
+    statistics,
+    values,
+    zapperWork,
+  };
+};
+
+describe('DirectorPerformanceHud', () => {
+  it('creates one compact DOM row and lays it out inside safe-area bounds', () => {
+    const { container, fixedControls, hud, root, values } = createHarness();
+    const safeArea = { bottom: 0, left: 44, right: 44, top: 12 };
+    hud.layout(new ViewportService(844, 390, safeArea).getSnapshot());
+
+    expect(container.children).toHaveLength(1);
+    expect(root.className).toBe('director-performance-hud');
+    expect(root.style).toMatchObject({ left: '52px', top: '20px', maxWidth: '740px' });
+    expect(fixedControls.children).toHaveLength(5);
+    expect(values.children).toHaveLength(5);
+    const [, wireframes, playground] = fixedControls.children;
+    expect(wireframes?.children).toHaveLength(2);
+    expect(playground?.children.map(({ textContent }) => textContent)).toEqual(
+      'GOD AUTO M Z ZG L SP CLR ⏸ ☠ NP ZP MEM +1K'.split(' '),
+    );
+  });
+
+  it('samples every frame but refreshes formatted values at most every 250 ms', () => {
+    const { controls, fps, frameTime, run, statistics } = createHarness();
+    run(16, 17);
+
+    // Once when the bar was made, with the first frame, and 250 ms later.
+    expect(controls.readRuntime).toHaveBeenCalledTimes(3);
+    expect(fps.textContent).toBe('63 FPS [∞]');
+    expect(frameTime.textContent).toBe(' | 16.0 ms');
+    expect(statistics.textContent).toContain('P95 16.0 | P99 16.0');
+    expect(fps.dataset.health).toBe('good');
+    expect(frameTime.dataset.health).toBe('good');
+  });
+
+  it('refreshes authoritative Zapper work only on the existing HUD cadence', () => {
+    const { hud, run, zapperWork } = createHarness();
+    Object.assign(hud.zapperWork, {
+      broadphaseRejectedCallCount: 1,
+      candidateSampleCount: 40,
+      collisionCallCount: 2,
+      evaluatedSampleCount: 30,
+      geometryResolutionCount: 30,
+      primaryNarrowphaseCheckCount: 30,
+      secondaryNarrowphaseCheckCount: 12,
+    });
+    run(16);
+    expect(zapperWork.textContent).toBe(' | Z C 2 B 1 Sm 30/40 G 30 N 30/12');
+    const writesAfterRefresh = zapperWork.textWriteCount;
+
+    hud.zapperWork.evaluatedSampleCount = 99;
+    run(16, 15);
+    expect(zapperWork.textWriteCount).toBe(writesAfterRefresh);
+    expect(zapperWork.textContent).toContain('Sm 30/40');
+
+    run(16);
+    expect(zapperWork.textContent).toContain('Sm 99/40');
+    expect(zapperWork.textWriteCount).toBe(writesAfterRefresh + 1);
+  });
+
+  it('reads and formats runtime counts only on the existing HUD cadence', () => {
+    const { controls, hud, run, runtime } = createHarness();
+    Object.assign(hud.broadphaseWork, {
       collectibleCandidateCount: 8,
       collectibleCollisionEvaluationCount: 6,
       collectibleContactResolutionCount: 4,
@@ -122,655 +166,270 @@ const createHarness = () => {
       hazardCandidateCount: 10,
       hazardCollisionEvaluationCount: 12,
       hazardRetainedCount: 70,
-    },
-    laserPresentationCount: 1,
-    presentedCollectibleCount: 5,
-    presentedHazardCount: 7,
-    primitiveHazardPresentationCount: 2,
-    sceneGameObjectCount: 12,
-    zapperPresentationCount: 4,
-  }));
-  const exportPerformanceEvidence = vi.fn();
-  const hud = new DirectorPerformanceHud(
-    container as unknown as HTMLElement,
-    input,
-    sampler,
-    {
-      setFpsLimit,
-      setWireframesEnabled,
-      setGodModeEnabled,
-      setAutoHazardsEnabled,
-      spawnMissile,
-      spawnSpike,
-      spawnZapper,
-      spawnZapperGroup,
-      spawnLaser,
-      clearHazards,
-      setSimulationFrozen,
-      triggerDeath,
-      skipAhead,
-      startNormalPerformancePreset,
-      startZapperPerformancePreset,
-      startMemoryEvidenceBenchmark,
-      cancelMemoryEvidenceBenchmark,
-      readMemoryEvidenceProgress,
-      readRuntimeMetrics,
-      resetWorkCounters,
-      exportPerformanceEvidence,
-    },
-    zapperWorkCounters,
-  );
-  const root = container.children[0];
-  const visibilityButton = root?.children[0];
-  const fixedControls = root?.children[1];
-  const values = root?.children[2];
-  const fpsButton = fixedControls?.children[0];
-  const wireframeLabel = fixedControls?.children[1];
-  const playgroundControls = fixedControls?.children[2];
-  const resetButton = fixedControls?.children[3];
-  const evidenceButton = fixedControls?.children[4];
-  const zapperWorkValue = values?.children[2];
-  const runtimeValue = values?.children[3];
-  const benchmarkStatusValue = values?.children[4];
-  const wireframeCheckbox = wireframeLabel?.children[0];
-  const godModeButton = playgroundControls?.children[0];
-  const autoHazardsButton = playgroundControls?.children[1];
-  const missileButton = playgroundControls?.children[2];
-  const zapperButton = playgroundControls?.children[3];
-  const zapperGroupButton = playgroundControls?.children[4];
-  const laserButton = playgroundControls?.children[5];
-  const spikeButton = playgroundControls?.children[6];
-  const clearButton = playgroundControls?.children[7];
-  const freezeButton = playgroundControls?.children[8];
-  const deathButton = playgroundControls?.children[9];
-  const normalPerformanceButton = playgroundControls?.children[10];
-  const zapperPerformanceButton = playgroundControls?.children[11];
-  const memoryEvidenceButton = playgroundControls?.children[12];
-  const skipButton = playgroundControls?.children[13];
-
-  if (
-    !root ||
-    !visibilityButton ||
-    !fixedControls ||
-    !values ||
-    !wireframeLabel ||
-    !playgroundControls ||
-    !resetButton ||
-    !evidenceButton ||
-    !fpsButton ||
-    !zapperWorkValue ||
-    !runtimeValue ||
-    !benchmarkStatusValue ||
-    !wireframeCheckbox ||
-    !godModeButton ||
-    !autoHazardsButton ||
-    !missileButton ||
-    !zapperButton ||
-    !zapperGroupButton ||
-    !laserButton ||
-    !spikeButton ||
-    !clearButton ||
-    !freezeButton ||
-    !deathButton ||
-    !normalPerformanceButton ||
-    !zapperPerformanceButton ||
-    !memoryEvidenceButton ||
-    !skipButton
-  ) {
-    throw new Error('Expected the Director HUD structure.');
-  }
-
-  return {
-    autoHazardsButton,
-    benchmarkStatusValue,
-    cancelMemoryEvidenceBenchmark,
-    clearButton,
-    clearHazards,
-    container,
-    deathButton,
-    evidenceButton,
-    exportPerformanceEvidence,
-    fixedControls,
-    fpsButton,
-    freezeButton,
-    godModeButton,
-    hud,
-    input,
-    laserButton,
-    missileButton,
-    normalPerformanceButton,
-    playgroundControls,
-    readMemoryEvidenceProgress,
-    readRuntimeMetrics,
-    resetButton,
-    resetWorkCounters,
-    root,
-    startMemoryEvidenceBenchmark,
-    runtimeValue,
-    sampler,
-    setAutoHazardsEnabled,
-    setFpsLimit,
-    setGodModeEnabled,
-    setSimulationFrozen,
-    setWireframesEnabled,
-    skipAhead,
-    skipButton,
-    spawnLaser,
-    spawnMissile,
-    spawnSpike,
-    spawnZapper,
-    spawnZapperGroup,
-    startNormalPerformancePreset,
-    startZapperPerformancePreset,
-    triggerDeath,
-    values,
-    visibilityButton,
-    wireframeCheckbox,
-    wireframeLabel,
-    zapperButton,
-    zapperGroupButton,
-    spikeButton,
-    zapperPerformanceButton,
-    memoryEvidenceButton,
-    zapperWorkCounters,
-    zapperWorkValue,
-  };
-};
-
-const gameStepTimestampByHud = new WeakMap<DirectorPerformanceHud, number>();
-
-const updateHud = (
-  hud: DirectorPerformanceHud,
-  elapsedMilliseconds: number,
-  lifecyclePaused = false,
-  discardCurrentSample = false,
-): void => {
-  if (!gameStepTimestampByHud.has(hud)) {
-    gameStepTimestampByHud.set(hud, 0);
-    hud.update(0, false);
-  }
-
-  const timestamp = (gameStepTimestampByHud.get(hud) ?? 0) + elapsedMilliseconds;
-  gameStepTimestampByHud.set(hud, timestamp);
-  hud.update(timestamp, lifecyclePaused, discardCurrentSample);
-};
-
-describe('DirectorPerformanceHud', () => {
-  it('creates one compact DOM row and lays it out inside safe-area bounds', () => {
-    const { container, fixedControls, hud, playgroundControls, root, values, wireframeLabel } =
-      createHarness();
-    const viewport = new ViewportService(844, 390, {
-      top: 12,
-      right: 44,
-      bottom: 0,
-      left: 44,
-    }).getSnapshot();
-
-    hud.layout(viewport);
-
-    expect(container.children).toHaveLength(1);
-    expect(root.className).toBe('director-performance-hud');
-    expect(root.style).toMatchObject({ left: '52px', top: '20px', maxWidth: '740px' });
-    expect(fixedControls.children).toHaveLength(5);
-    expect(values.children).toHaveLength(5);
-    expect(wireframeLabel.children).toHaveLength(2);
-    expect(playgroundControls.children).toHaveLength(14);
-  });
-
-  it('samples every frame but refreshes formatted values at most every 250 ms', () => {
-    const { fpsButton, hud, sampler, values } = createHarness();
-    const createSnapshot = vi.spyOn(sampler, 'createSnapshot');
-
-    updateHud(hud, 16, false);
-    for (let frame = 0; frame < 16; frame += 1) {
-      updateHud(hud, 16, false);
-    }
-
-    expect(sampler.createSnapshot().sampleCount).toBe(8);
-    expect(createSnapshot).toHaveBeenCalledTimes(3);
-    expect(fpsButton.textContent).toBe('63 FPS [∞]');
-    expect(values.children[0]?.textContent).toBe(' | 16.0 ms');
-    expect(values.children[1]?.textContent).toContain('P95 16.0 | P99 16.0');
-    expect(fpsButton.dataset.health).toBe('good');
-    expect(values.children[0]?.dataset.health).toBe('good');
-  });
-
-  it('refreshes authoritative Zapper work only on the existing HUD cadence', () => {
-    const { hud, zapperWorkCounters, zapperWorkValue } = createHarness();
-    zapperWorkCounters.collisionCallCount = 2;
-    zapperWorkCounters.broadphaseRejectedCallCount = 1;
-    zapperWorkCounters.candidateSampleCount = 40;
-    zapperWorkCounters.evaluatedSampleCount = 30;
-    zapperWorkCounters.geometryResolutionCount = 30;
-    zapperWorkCounters.primaryNarrowphaseCheckCount = 30;
-    zapperWorkCounters.secondaryNarrowphaseCheckCount = 12;
-
-    updateHud(hud, 16, false);
-    expect(zapperWorkValue.textContent).toBe(' | Z C 2 B 1 Sm 30/40 G 30 N 30/12');
-    const writesAfterRefresh = zapperWorkValue.textWriteCount;
-
-    zapperWorkCounters.evaluatedSampleCount = 99;
-    for (let frame = 0; frame < 15; frame += 1) {
-      updateHud(hud, 16, false);
-    }
-    expect(zapperWorkValue.textWriteCount).toBe(writesAfterRefresh);
-    expect(zapperWorkValue.textContent).toContain('Sm 30/40');
-
-    updateHud(hud, 16, false);
-    expect(zapperWorkValue.textContent).toContain('Sm 99/40');
-    expect(zapperWorkValue.textWriteCount).toBe(writesAfterRefresh + 1);
-  });
-
-  it('reads and formats runtime counts only on the existing HUD cadence', () => {
-    const { hud, readRuntimeMetrics, runtimeValue } = createHarness();
-    expect(readRuntimeMetrics).toHaveBeenCalledTimes(1);
-
-    updateHud(hud, 16, false);
-    expect(readRuntimeMetrics).toHaveBeenCalledTimes(2);
-    expect(runtimeValue.textContent).toBe(
+    });
+    run(16);
+    expect(controls.readRuntime).toHaveBeenCalledTimes(2);
+    expect(runtime.textContent).toBe(
       ' | R H 7/7 C 5/5 P 2 L 1 Z 4 GO 12 | BP H 10/70 E 12 C 8/50 E 6 T 4',
     );
-
-    for (let frame = 0; frame < 15; frame += 1) {
-      updateHud(hud, 16, false);
-    }
-    expect(readRuntimeMetrics).toHaveBeenCalledTimes(2);
-
-    updateHud(hud, 16, false);
-    expect(readRuntimeMetrics).toHaveBeenCalledTimes(3);
+    run(16, 15);
+    expect(controls.readRuntime).toHaveBeenCalledTimes(2);
+    run(16);
+    expect(controls.readRuntime).toHaveBeenCalledTimes(3);
   });
 
   it('cycles runtime FPS limits from unlimited through all requested presets', () => {
-    const { fpsButton, hud, setFpsLimit } = createHarness();
-    updateHud(hud, 16, false);
-
-    for (const expected of [30, 60, 90, 120, 144, 0]) {
-      fpsButton.dispatch('click');
-      expect(setFpsLimit).toHaveBeenLastCalledWith(expected);
+    const { controls, fps, run } = createHarness();
+    run(16);
+    expect(fps.title).toBe('FPS limit ∞; click for 30');
+    const limits = [30, 60, 90, 120, 144, 0];
+    for (const limit of limits) {
+      fps.dispatch('click');
+      expect(controls.setFpsLimit).toHaveBeenLastCalledWith(limit);
+      expect(fps.textContent).toBe(`-- FPS [${limit || '∞'}]`);
     }
-
-    expect(setFpsLimit.mock.calls.map(([limit]) => limit)).toEqual([30, 60, 90, 120, 144, 0]);
-    expect(fpsButton.textContent).toBe('-- FPS [∞]');
+    expect(controls.setFpsLimit.mock.calls.map(([limit]) => limit)).toEqual(limits);
   });
 
   it('derives measured FPS from actual game-step wall-clock intervals', () => {
-    const { evidenceButton, exportPerformanceEvidence, hud } = createHarness();
-
-    for (let frame = 0; frame < 8; frame += 1) {
-      updateHud(hud, 1000 / 60);
-    }
-    evidenceButton.dispatch('click');
-
-    expect(exportPerformanceEvidence).toHaveBeenCalledOnce();
-    expect(exportPerformanceEvidence.mock.calls[0]?.[1]).toBeCloseTo(60, 9);
+    const { click, controls, run } = createHarness();
+    run(1000 / 60, 8);
+    click(EVIDENCE);
+    expect(controls.exportEvidence).toHaveBeenCalledOnce();
+    expect(controls.exportEvidence.mock.calls[0]?.[0].measuredFps).toBeCloseTo(60, 9);
   });
 
-  it('uses the specified frame-time and FPS health bands', () => {
-    const { fpsButton, hud, values } = createHarness();
-
-    updateHud(hud, 20, false);
-    expect(fpsButton.dataset.health).toBe('mild');
-    expect(values.children[0]?.dataset.health).toBe('mild');
-
-    for (let frame = 0; frame < 13; frame += 1) {
-      updateHud(hud, 30, false);
-    }
-    expect(fpsButton.dataset.health).toBe('noticeable');
-    expect(values.children[0]?.dataset.health).toBe('noticeable');
-
-    for (let frame = 0; frame < 9; frame += 1) {
-      updateHud(hud, 60, false);
-    }
-    expect(fpsButton.dataset.health).toBe('severe');
-    expect(values.children[0]?.dataset.health).toBe('severe');
-  });
-
-  it('hides values and playground controls together while sampling continues', () => {
-    const {
-      fixedControls,
-      hud,
-      playgroundControls,
-      resetButton,
-      evidenceButton,
-      sampler,
-      values,
-      visibilityButton,
-      wireframeLabel,
-    } = createHarness();
-    updateHud(hud, 16, false);
-    const writesBeforeHide = values.children.reduce(
-      (total, child) => total + child.textWriteCount,
-      0,
-    );
-
-    visibilityButton.dispatch('click');
-    for (let frame = 0; frame < 20; frame += 1) {
-      updateHud(hud, 30, false);
-    }
-
-    expect(fixedControls.hidden).toBe(true);
-    expect(fixedControls.style.display).toBe('none');
-    expect(values.hidden).toBe(true);
-    expect(values.style.display).toBe('none');
-    expect(wireframeLabel.hidden).toBe(false);
-    expect(playgroundControls.hidden).toBe(false);
-    expect(resetButton.hidden).toBe(false);
-    expect(evidenceButton.hidden).toBe(false);
-    expect(sampler.createSnapshot().sampleCount).toBe(8);
-    expect(values.children.reduce((total, child) => total + child.textWriteCount, 0)).toBe(
-      writesBeforeHide,
-    );
-
-    visibilityButton.dispatch('click');
-    expect(fixedControls.hidden).toBe(false);
-    expect(fixedControls.style.display).toBe('');
-    expect(values.hidden).toBe(false);
-    expect(values.style.display).toBe('');
-    expect(wireframeLabel.hidden).toBe(false);
-    expect(playgroundControls.hidden).toBe(false);
-    expect(resetButton.hidden).toBe(false);
-    expect(evidenceButton.hidden).toBe(false);
-    expect(values.children[0]?.textContent).toBe(' | 30.0 ms');
-    expect(values.children[1]?.textContent).toContain('S 20');
-  });
-
-  it('toggles authoritative wireframe rendering from the compact HB control', () => {
-    const { setWireframesEnabled, wireframeCheckbox } = createHarness();
-
-    wireframeCheckbox.checked = true;
-    wireframeCheckbox.dispatch('change');
-    expect(setWireframesEnabled).toHaveBeenLastCalledWith(true);
-
-    wireframeCheckbox.checked = false;
-    wireframeCheckbox.dispatch('change');
-    expect(setWireframesEnabled).toHaveBeenLastCalledWith(false);
-  });
-
-  it('dispatches compact playground toggles and hazard actions', () => {
-    const {
-      autoHazardsButton,
-      clearButton,
-      clearHazards,
-      deathButton,
-      freezeButton,
-      godModeButton,
-      laserButton,
-      missileButton,
-      setAutoHazardsEnabled,
-      setGodModeEnabled,
-      setSimulationFrozen,
-      skipAhead,
-      skipButton,
-      spawnLaser,
-      spawnMissile,
-      spawnSpike,
-      spawnZapper,
-      spawnZapperGroup,
-      triggerDeath,
-      zapperButton,
-      zapperGroupButton,
-      spikeButton,
-    } = createHarness();
-
-    expect(autoHazardsButton.getAttribute('aria-pressed')).toBe('true');
-    expect(autoHazardsButton.dataset.active).toBe('true');
-
-    godModeButton.dispatch('click');
-    expect(setGodModeEnabled).toHaveBeenLastCalledWith(true);
-    expect(godModeButton.getAttribute('aria-pressed')).toBe('true');
-
-    autoHazardsButton.dispatch('click');
-    expect(setAutoHazardsEnabled).toHaveBeenLastCalledWith(false);
-    expect(autoHazardsButton.getAttribute('aria-pressed')).toBe('false');
-
-    missileButton.dispatch('click');
-    zapperButton.dispatch('click');
-    zapperGroupButton.dispatch('click');
-    laserButton.dispatch('click');
-    spikeButton.dispatch('click');
-    clearButton.dispatch('click');
-    expect(spawnMissile).toHaveBeenCalledOnce();
-    expect(spawnZapper).toHaveBeenCalledOnce();
-    expect(spawnZapperGroup).toHaveBeenCalledOnce();
-    expect(spawnLaser).toHaveBeenCalledOnce();
-    expect(spawnSpike).toHaveBeenCalledOnce();
-    expect(clearHazards).toHaveBeenCalledOnce();
-
-    freezeButton.dispatch('click');
-    expect(setSimulationFrozen).toHaveBeenLastCalledWith(true);
-    expect(freezeButton.textContent).toBe('▶');
-    freezeButton.dispatch('click');
-    expect(setSimulationFrozen).toHaveBeenLastCalledWith(false);
-    expect(freezeButton.textContent).toBe('⏸');
-
-    deathButton.dispatch('click');
-    expect(triggerDeath).toHaveBeenCalledOnce();
-
-    skipButton.dispatch('click');
-    expect(skipAhead).toHaveBeenCalledOnce();
-  });
-
-  it('runs the normal preset at 60 FPS and auto-captures the first full sample window', () => {
-    const {
-      autoHazardsButton,
-      benchmarkStatusValue,
-      exportPerformanceEvidence,
-      freezeButton,
-      godModeButton,
-      hud,
-      normalPerformanceButton,
-      sampler,
-      setAutoHazardsEnabled,
-      setFpsLimit,
-      setGodModeEnabled,
-      setSimulationFrozen,
-      setWireframesEnabled,
-      startNormalPerformancePreset,
-      wireframeCheckbox,
-      zapperWorkCounters,
-    } = createHarness();
-
-    updateHud(hud, 30, false);
-    zapperWorkCounters.candidateSampleCount = 50;
-    autoHazardsButton.dispatch('click');
-    wireframeCheckbox.checked = true;
-    wireframeCheckbox.dispatch('change');
-    freezeButton.dispatch('click');
-
-    normalPerformanceButton.dispatch('click');
-
-    expect(setFpsLimit).toHaveBeenLastCalledWith(60);
-    expect(setGodModeEnabled).toHaveBeenLastCalledWith(true);
-    expect(setAutoHazardsEnabled).toHaveBeenLastCalledWith(true);
-    expect(setSimulationFrozen).toHaveBeenLastCalledWith(false);
-    expect(setWireframesEnabled).toHaveBeenLastCalledWith(false);
-    expect(startNormalPerformancePreset).toHaveBeenCalledOnce();
-    expect(godModeButton.dataset.active).toBe('true');
-    expect(autoHazardsButton.dataset.active).toBe('true');
-    expect(normalPerformanceButton.dataset.benchmarkState).toBe('running');
-    expect(benchmarkStatusValue.textContent).toBe(' | BENCH NP 0/8');
-    expect(freezeButton.dataset.active).toBe('false');
-    expect(freezeButton.textContent).toBe('⏸');
-    expect(wireframeCheckbox.checked).toBe(false);
-    expect(sampler.getSampleCount()).toBe(0);
-    expect(zapperWorkCounters.candidateSampleCount).toBe(0);
-
-    updateHud(hud, 16, false);
-    expect(sampler.getSampleCount()).toBe(0);
-    for (let sample = 0; sample < 8; sample += 1) {
-      updateHud(hud, 16, false);
-    }
-
-    expect(sampler.getSampleCount()).toBe(8);
-    expect(normalPerformanceButton.dataset.benchmarkState).toBe('captured');
-    expect(benchmarkStatusValue.textContent).toBe(' | BENCH NP 8/8 ✓');
-    expect(exportPerformanceEvidence).toHaveBeenCalledOnce();
-    expect(exportPerformanceEvidence).toHaveBeenCalledWith(
-      expect.objectContaining({ sampleCount: 8, windowCapacity: 8 }),
-      62.5,
-      60,
-      expect.any(Object),
-      expect.any(Object),
-      { targetSampleCount: 8, trigger: 'auto-window-full' },
-    );
-  });
-
-  it('runs the Zapper preset at 60 FPS and auto-captures the first full sample window', () => {
-    const {
-      autoHazardsButton,
-      benchmarkStatusValue,
-      exportPerformanceEvidence,
-      freezeButton,
-      godModeButton,
-      hud,
-      sampler,
-      setAutoHazardsEnabled,
-      setFpsLimit,
-      setGodModeEnabled,
-      setSimulationFrozen,
-      setWireframesEnabled,
-      startZapperPerformancePreset,
-      wireframeCheckbox,
-      zapperPerformanceButton,
-      zapperWorkCounters,
-    } = createHarness();
-
-    updateHud(hud, 30, false);
-    zapperWorkCounters.candidateSampleCount = 50;
-    wireframeCheckbox.checked = true;
-    wireframeCheckbox.dispatch('change');
-    freezeButton.dispatch('click');
-
-    zapperPerformanceButton.dispatch('click');
-
-    expect(setFpsLimit).toHaveBeenLastCalledWith(60);
-    expect(setGodModeEnabled).toHaveBeenLastCalledWith(true);
-    expect(setAutoHazardsEnabled).toHaveBeenLastCalledWith(false);
-    expect(setSimulationFrozen).toHaveBeenLastCalledWith(false);
-    expect(setWireframesEnabled).toHaveBeenLastCalledWith(false);
-    expect(startZapperPerformancePreset).toHaveBeenCalledOnce();
-    expect(godModeButton.dataset.active).toBe('true');
-    expect(autoHazardsButton.dataset.active).toBe('false');
-    expect(zapperPerformanceButton.dataset.benchmarkState).toBe('running');
-    expect(benchmarkStatusValue.textContent).toBe(' | BENCH ZP 0/8');
-    expect(freezeButton.dataset.active).toBe('false');
-    expect(freezeButton.textContent).toBe('⏸');
-    expect(wireframeCheckbox.checked).toBe(false);
-    expect(sampler.getSampleCount()).toBe(0);
-    expect(zapperWorkCounters.candidateSampleCount).toBe(0);
-
-    updateHud(hud, 16, false);
-    for (let sample = 0; sample < 8; sample += 1) {
-      updateHud(hud, 16, false);
-    }
-
-    expect(zapperPerformanceButton.dataset.benchmarkState).toBe('captured');
-    expect(benchmarkStatusValue.textContent).toBe(' | BENCH ZP 8/8 ✓');
-    expect(exportPerformanceEvidence).toHaveBeenCalledOnce();
-    expect(exportPerformanceEvidence.mock.calls[0]?.[5]).toEqual({
-      targetSampleCount: 8,
-      trigger: 'auto-window-full',
+  it('leaves out frames that do not count, however long they were', () => {
+    const { click, controls, run } = createHarness();
+    run(16);
+    run(5_000, 2, false);
+    run(17);
+    click(EVIDENCE);
+    expect(controls.exportEvidence.mock.calls[0]?.[0].frameTime).toMatchObject({
+      averageFrameTimeMilliseconds: 16.5,
+      currentFrameTimeMilliseconds: 17,
+      sampleCount: 2,
+      slowFrameCount: 0,
+      worstFrameTimeMilliseconds: 17,
     });
   });
 
+  it('uses the specified frame-time and FPS health bands', () => {
+    const { click, fps, frameTime, run } = createHarness();
+    expect(fps.dataset.health).toBe('unknown');
+    expect(frameTime.dataset.health).toBe('unknown');
+    for (const [milliseconds, health] of [
+      [16, 'good'],
+      [20, 'mild'],
+      [30, 'noticeable'],
+      [60, 'severe'],
+    ] as const) {
+      click(RESET);
+      run(milliseconds, 20);
+      expect(fps.dataset.health).toBe(health);
+      expect(frameTime.dataset.health).toBe(health);
+    }
+  });
+
+  it('hides values and playground controls together while sampling continues', () => {
+    const { click, controls, eye, fixedControls, frameTime, root, run, statistics, values } =
+      createHarness();
+    run(16);
+    const countWrites = () =>
+      values.children.reduce((total, child) => total + child.textWriteCount, 0);
+    const writesBeforeHide = countWrites();
+
+    eye.dispatch('click');
+    run(30, 20);
+    for (const part of [fixedControls, values]) {
+      expect(part.hidden).toBe(true);
+      expect(part.style.display).toBe('none');
+    }
+    expect(eye.getAttribute('aria-pressed')).toBe('true');
+    expect(root.dataset.collapsed).toBe('true');
+    expect(countWrites()).toBe(writesBeforeHide);
+
+    eye.dispatch('click');
+    for (const part of [fixedControls, values]) {
+      expect(part.hidden).toBe(false);
+      expect(part.style.display).toBe('');
+    }
+    expect(eye.getAttribute('aria-pressed')).toBe('false');
+    expect(frameTime.textContent).toBe(' | 30.0 ms');
+    expect(statistics.textContent).toContain('S 20');
+    click(EVIDENCE);
+    expect(controls.exportEvidence.mock.calls[0]?.[0].frameTime.sampleCount).toBe(21);
+  });
+
+  it('toggles authoritative wireframe rendering from the compact HB control', () => {
+    const { controls, setWireframes } = createHarness();
+    setWireframes(true);
+    expect(controls.setWireframes).toHaveBeenLastCalledWith(true);
+    setWireframes(false);
+    expect(controls.setWireframes).toHaveBeenLastCalledWith(false);
+  });
+
+  it.each([
+    [GOD_MODE, 'setGodMode', false],
+    [AUTO, 'setAutoHazards', true],
+    ['Freeze gameplay', 'setFrozen', false],
+  ] as const)('switches %s and shows its state', (description, control, initial) => {
+    const { controls, find } = createHarness();
+    const button = find(description);
+    expect(button.dataset.active).toBe(String(initial));
+    for (const active of [!initial, initial]) {
+      button.dispatch('click');
+      expect(controls[control]).toHaveBeenLastCalledWith(active);
+      expect(button.dataset.active).toBe(String(active));
+      expect(button.getAttribute('aria-pressed')).toBe(String(active));
+    }
+  });
+
+  it('turns the freeze button into a play button', () => {
+    const { find } = createHarness();
+    const button = find('Freeze gameplay simulation');
+    button.dispatch('click');
+    expect(button.textContent).toBe('▶');
+    expect(button.title).toBe('Resume gameplay simulation');
+    button.dispatch('click');
+    expect(button.textContent).toBe('⏸');
+    expect(button.title).toBe('Freeze gameplay simulation');
+  });
+
+  it.each([
+    [MISSILE, 'missile'],
+    ['Spawn next deterministic Zapper variant', 'zapper'],
+    ['Spawn next deterministic Zapper test group', 'zapper-group'],
+    ['Spawn Timed Laser', 'laser'],
+    ['Spawn Spike hazard', 'spike'],
+  ])('%s: puts one %s on the course', (description, kind) => {
+    const { click, controls } = createHarness();
+    click(description);
+    expect(controls.spawnHazard).toHaveBeenCalledExactlyOnceWith(kind);
+  });
+
+  it.each([
+    ['Clear active test hazards', 'clearHazards'],
+    ['Trigger normal death / fail-state flow', 'triggerDeath'],
+    ['Skip ahead by 1,000 m', 'skipAhead'],
+  ] as const)('%s: acts once', (description, control) => {
+    const { click, controls } = createHarness();
+    click(description);
+    expect(controls[control]).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    [NORMAL_BENCHMARK, 'NP', 'normal-run-v1', true],
+    [ZAPPER_BENCHMARK, 'ZP', 'zapper-heavy-v1', false],
+  ] as const)(
+    '%s: captures the first full sample window under fixed conditions',
+    (description, label, presetId, autoHazards) => {
+      const { benchmarkStatus, click, controls, find, hud, run, setWireframes } = createHarness();
+      const button = find(description);
+      const freeze = find('Freeze gameplay simulation');
+      const checkbox = find(WIREFRAMES);
+      run(30);
+      hud.zapperWork.candidateSampleCount = 50;
+      if (autoHazards) click(AUTO);
+      setWireframes(true);
+      freeze.dispatch('click');
+
+      button.dispatch('click');
+
+      expect(controls.setFpsLimit).toHaveBeenLastCalledWith(60);
+      expect(controls.setGodMode).toHaveBeenLastCalledWith(true);
+      expect(controls.setAutoHazards).toHaveBeenLastCalledWith(autoHazards);
+      expect(controls.setFrozen).toHaveBeenLastCalledWith(false);
+      expect(controls.setWireframes).toHaveBeenLastCalledWith(false);
+      expect(controls.startPreset).toHaveBeenCalledExactlyOnceWith(presetId);
+      expect(find(GOD_MODE).dataset.active).toBe('true');
+      expect(find(AUTO).dataset.active).toBe(String(autoHazards));
+      expect(button.dataset.benchmarkState).toBe('running');
+      expect(benchmarkStatus.hidden).toBe(false);
+      expect(benchmarkStatus.textContent).toBe(` | BENCH ${label} 0/300`);
+      expect(freeze.dataset.active).toBe('false');
+      expect(freeze.textContent).toBe('⏸');
+      expect(checkbox.checked).toBe(false);
+      expect(hud.zapperWork.candidateSampleCount).toBe(0);
+
+      // The first frame has nothing to be measured from.
+      run(16, WINDOW);
+      expect(controls.exportEvidence).not.toHaveBeenCalled();
+      run(16);
+      expect(button.dataset.benchmarkState).toBe('captured');
+      expect(benchmarkStatus.textContent).toBe(` | BENCH ${label} 300/300 ✓`);
+      run(16, WINDOW);
+      expect(controls.exportEvidence).toHaveBeenCalledOnce();
+      expect(controls.exportEvidence.mock.calls[0]?.[0]).toMatchObject({
+        fpsLimit: 60,
+        frameTime: { sampleCount: WINDOW, windowCapacity: WINDOW },
+        measuredFps: 62.5,
+        targetSampleCount: WINDOW,
+        trigger: 'auto-window-full',
+      });
+    },
+  );
+
   it('starts the 60-second memory evidence preset and reflects progress', () => {
-    const {
-      autoHazardsButton,
-      hud,
-      memoryEvidenceButton,
-      readMemoryEvidenceProgress,
-      setAutoHazardsEnabled,
-      setFpsLimit,
-      setGodModeEnabled,
-      startMemoryEvidenceBenchmark,
-    } = createHarness();
+    const { click, controls, find, run } = createHarness();
+    const button = find(MEMORY);
+    click(AUTO);
+    controls.readMemoryProgress.mockReturnValue(0);
+    button.dispatch('click');
 
-    autoHazardsButton.dispatch('click');
-    expect(autoHazardsButton.dataset.active).toBe('false');
-
-    readMemoryEvidenceProgress.mockReturnValue(0);
-    memoryEvidenceButton.dispatch('click');
-
-    expect(setFpsLimit).toHaveBeenLastCalledWith(60);
-    expect(setGodModeEnabled).toHaveBeenLastCalledWith(true);
-    expect(setAutoHazardsEnabled).toHaveBeenLastCalledWith(true);
-    expect(startMemoryEvidenceBenchmark).toHaveBeenCalledOnce();
-    expect(memoryEvidenceButton.dataset.benchmarkState).toBe('running');
-    expect(memoryEvidenceButton.textContent).toBe('MEM 0s');
-
-    readMemoryEvidenceProgress.mockReturnValue(0.5);
-    for (let frame = 0; frame < 16; frame += 1) {
-      updateHud(hud, 16, false);
+    expect(controls.setFpsLimit).toHaveBeenLastCalledWith(60);
+    expect(controls.setGodMode).toHaveBeenLastCalledWith(true);
+    expect(controls.setAutoHazards).toHaveBeenLastCalledWith(true);
+    expect(controls.startPreset).toHaveBeenCalledExactlyOnceWith('allocation-long-run-v1');
+    for (const [progress, label, state] of [
+      [0, 'MEM 0s', 'running'],
+      [0.5, 'MEM 30s', 'running'],
+      [1, 'MEM✓', 'captured'],
+      [null, 'MEM', undefined],
+    ] as const) {
+      controls.readMemoryProgress.mockReturnValue(progress);
+      run(16, 20);
+      expect(button.textContent).toBe(label);
+      expect(button.dataset.benchmarkState).toBe(state);
     }
-    expect(memoryEvidenceButton.textContent).toBe('MEM 30s');
-
-    readMemoryEvidenceProgress.mockReturnValue(1);
-    for (let frame = 0; frame < 16; frame += 1) {
-      updateHud(hud, 16, false);
-    }
-    expect(memoryEvidenceButton.textContent).toBe('MEM✓');
-    expect(memoryEvidenceButton.dataset.benchmarkState).toBe('captured');
-
-    readMemoryEvidenceProgress.mockReturnValue(null);
-    for (let frame = 0; frame < 16; frame += 1) {
-      updateHud(hud, 16, false);
-    }
-    expect(memoryEvidenceButton.textContent).toBe('MEM');
-    expect(memoryEvidenceButton.dataset.benchmarkState).toBeUndefined();
   });
 
   it('cancels an active memory evidence run when a workload control changes', () => {
-    const {
-      cancelMemoryEvidenceBenchmark,
-      memoryEvidenceButton,
-      missileButton,
-      readMemoryEvidenceProgress,
-    } = createHarness();
+    const { click, controls, find } = createHarness();
+    controls.readMemoryProgress.mockReturnValue(0);
+    click(MEMORY);
+    expect(find(MEMORY).dataset.benchmarkState).toBe('running');
+    controls.cancelMemoryBenchmark.mockClear();
+    controls.cancelMemoryBenchmark.mockImplementation(() =>
+      controls.readMemoryProgress.mockReturnValue(null),
+    );
 
-    readMemoryEvidenceProgress.mockReturnValue(0);
-    memoryEvidenceButton.dispatch('click');
-    expect(memoryEvidenceButton.dataset.benchmarkState).toBe('running');
+    click(MISSILE);
 
-    missileButton.dispatch('click');
-
-    expect(cancelMemoryEvidenceBenchmark).toHaveBeenCalledOnce();
-    expect(memoryEvidenceButton.textContent).toBe('MEM');
-    expect(memoryEvidenceButton.dataset.benchmarkState).toBeUndefined();
+    expect(controls.cancelMemoryBenchmark).toHaveBeenCalledOnce();
+    expect(find(MEMORY).textContent).toBe('MEM');
+    expect(find(MEMORY).dataset.benchmarkState).toBeUndefined();
   });
 
   it('cancels automated capture when a manual workload control changes the run', () => {
-    const {
-      benchmarkStatusValue,
-      exportPerformanceEvidence,
-      hud,
-      missileButton,
-      normalPerformanceButton,
-      sampler,
-    } = createHarness();
+    const { benchmarkStatus, click, controls, find, run } = createHarness();
+    click(NORMAL_BENCHMARK);
+    run(16, 20);
+    expect(find(NORMAL_BENCHMARK).dataset.benchmarkState).toBe('running');
 
-    normalPerformanceButton.dispatch('click');
-    expect(normalPerformanceButton.dataset.benchmarkState).toBe('running');
-    expect(benchmarkStatusValue.hidden).toBe(false);
+    click(MISSILE);
 
-    missileButton.dispatch('click');
-
-    expect(normalPerformanceButton.dataset.benchmarkState).toBeUndefined();
-    expect(benchmarkStatusValue.hidden).toBe(true);
-
-    updateHud(hud, 16, false);
-    for (let sample = 0; sample < sampler.getWindowCapacity(); sample += 1) {
-      updateHud(hud, 16, false);
-    }
-
-    expect(exportPerformanceEvidence).not.toHaveBeenCalled();
+    expect(find(NORMAL_BENCHMARK).dataset.benchmarkState).toBeUndefined();
+    expect(benchmarkStatus.hidden).toBe(true);
+    run(16, WINDOW + 1);
+    expect(controls.exportEvidence).not.toHaveBeenCalled();
   });
 
   it('blocks gameplay and suppresses DOM control events without queuing thrust', () => {
-    const { godModeButton, input, visibilityButton, wireframeLabel } = createHarness();
+    const { eye, find, fixedControls, input } = createHarness();
     input.pressPointer(7, 'touch');
 
-    const down = visibilityButton.dispatch('pointerdown');
-
+    const down = eye.dispatch('pointerdown');
     expect(down.preventDefault).toHaveBeenCalledOnce();
     expect(down.stopPropagation).toHaveBeenCalledOnce();
     expect(input.getSnapshot()).toMatchObject({
@@ -780,130 +439,85 @@ describe('DirectorPerformanceHud', () => {
       thrustHeld: false,
     });
 
-    const up = visibilityButton.dispatch('pointerup');
+    const up = eye.dispatch('pointerup');
     expect(up.preventDefault).toHaveBeenCalledOnce();
     expect(up.stopPropagation).toHaveBeenCalledOnce();
     expect(input.getSnapshot().gameplayBlocked).toBe(false);
     expect(input.consumePrimaryActionPress()).toBe(false);
 
-    wireframeLabel.dispatch('pointerdown');
-    expect(input.getSnapshot().gameplayBlocked).toBe(true);
-    wireframeLabel.dispatch('pointerup');
-    expect(input.getSnapshot().gameplayBlocked).toBe(false);
-
-    godModeButton.dispatch('pointerdown');
-    expect(input.getSnapshot().gameplayBlocked).toBe(true);
-    godModeButton.dispatch('pointerup');
-    expect(input.getSnapshot().gameplayBlocked).toBe(false);
+    const wireframes = fixedControls.children[1];
+    for (const control of [find(GOD_MODE), wireframes]) {
+      for (const release of ['pointerup', 'pointercancel', 'pointerleave']) {
+        control?.dispatch('pointerdown');
+        expect(input.getSnapshot().gameplayBlocked).toBe(true);
+        control?.dispatch(release);
+        expect(input.getSnapshot().gameplayBlocked).toBe(false);
+      }
+    }
+    // The browser still has to tick the box itself.
+    expect(wireframes?.dispatch('pointerdown').preventDefault).not.toHaveBeenCalled();
   });
 
   it('exports one structured snapshot on demand without retaining live counter references', () => {
-    const { evidenceButton, exportPerformanceEvidence, hud, zapperWorkCounters } = createHarness();
-    updateHud(hud, 16, false);
-    zapperWorkCounters.collisionCallCount = 3;
-    zapperWorkCounters.candidateSampleCount = 40;
-    zapperWorkCounters.evaluatedSampleCount = 12;
+    const { click, controls, hud, run } = createHarness();
+    run(16);
+    Object.assign(hud.zapperWork, {
+      candidateSampleCount: 40,
+      collisionCallCount: 3,
+      evaluatedSampleCount: 12,
+    });
+    hud.broadphaseWork.hazardCandidateCount = 10;
 
-    evidenceButton.dispatch('click');
+    click(EVIDENCE);
 
-    expect(exportPerformanceEvidence).toHaveBeenCalledOnce();
-    expect(exportPerformanceEvidence).toHaveBeenCalledWith(
-      expect.objectContaining({
-        currentFrameTimeMilliseconds: 16,
-        sampleCount: 1,
-      }),
-      62.5,
-      0,
-      expect.objectContaining({
-        candidateSampleCount: 40,
-        collisionCallCount: 3,
-        evaluatedSampleCount: 12,
-      }),
-      expect.objectContaining({
+    expect(controls.exportEvidence).toHaveBeenCalledOnce();
+    const capture = controls.exportEvidence.mock.calls[0]?.[0];
+    const expected = {
+      fpsLimit: 0,
+      frameTime: { currentFrameTimeMilliseconds: 16, sampleCount: 1 },
+      measuredFps: 62.5,
+      runtime: {
         activeCollectibleCount: 5,
         activeHazardCount: 7,
-        broadphaseWork: expect.objectContaining({
-          collectibleCandidateCount: 8,
-          hazardCandidateCount: 10,
-        }),
+        broadphaseWork: { hazardCandidateCount: 10 },
         sceneGameObjectCount: 12,
-      }),
-      { targetSampleCount: null, trigger: 'manual' },
-    );
-
-    const exportedCounters = exportPerformanceEvidence.mock.calls[0]?.[3] as
-      | { evaluatedSampleCount: number }
-      | undefined;
-    zapperWorkCounters.evaluatedSampleCount = 99;
-    expect(exportedCounters?.evaluatedSampleCount).toBe(12);
+      },
+      targetSampleCount: null,
+      trigger: 'manual',
+      zapperWork: { candidateSampleCount: 40, collisionCallCount: 3, evaluatedSampleCount: 12 },
+    };
+    expect(capture).toMatchObject(expected);
+    hud.zapperWork.evaluatedSampleCount = 99;
+    hud.broadphaseWork.hazardCandidateCount = 99;
+    expect(capture).toMatchObject(expected);
   });
 
   it('resets frame metrics and collision work without replacing either owner', () => {
-    const {
-      hud,
-      resetButton,
-      resetWorkCounters,
-      sampler,
-      values,
-      zapperWorkCounters,
-      zapperWorkValue,
-    } = createHarness();
-    updateHud(hud, 30, false);
-    zapperWorkCounters.collisionCallCount = 4;
-    zapperWorkCounters.candidateSampleCount = 80;
-    zapperWorkCounters.evaluatedSampleCount = 60;
-    zapperWorkCounters.geometryResolutionCount = 60;
-    zapperWorkCounters.primaryNarrowphaseCheckCount = 60;
-    zapperWorkCounters.secondaryNarrowphaseCheckCount = 20;
+    const { click, frameTime, hud, run, runtime, statistics, zapperWork } = createHarness();
+    const { broadphaseWork, zapperWork: zapperCounters } = hud;
+    run(30);
+    for (const counters of [broadphaseWork, zapperCounters]) {
+      for (const name of Object.keys(counters)) Reflect.set(counters, name, 60);
+    }
 
-    resetButton.dispatch('click');
+    click(RESET);
 
-    expect(sampler.createSnapshot().sampleCount).toBe(0);
-    expect(resetWorkCounters).toHaveBeenCalledOnce();
-    expect(zapperWorkCounters).toEqual({
-      broadphaseRejectedCallCount: 0,
-      candidateSampleCount: 0,
-      collisionCallCount: 0,
-      evaluatedSampleCount: 0,
-      geometryResolutionCount: 0,
-      primaryNarrowphaseCheckCount: 0,
-      secondaryNarrowphaseCheckCount: 0,
-    });
-    expect(values.children[0]?.textContent).toBe(' | -- ms');
-    expect(values.children[1]?.textContent).toContain('M -- | S 0');
-    expect(zapperWorkValue.textContent).toBe(' | Z C 0 B 0 Sm 0/0 G 0 N 0/0');
+    expect(hud.broadphaseWork).toBe(broadphaseWork);
+    expect(hud.zapperWork).toBe(zapperCounters);
+    for (const counters of [broadphaseWork, zapperCounters]) {
+      expect(Object.values(counters).every((count) => count === 0)).toBe(true);
+    }
+    expect(frameTime.textContent).toBe(' | -- ms');
+    expect(statistics.textContent).toContain('M -- | S 0');
+    expect(zapperWork.textContent).toBe(' | Z C 0 B 0 Sm 0/0 G 0 N 0/0');
+    expect(runtime.textContent).toContain(' | BP H 0/0 E 0 C 0/0 E 0 T 0');
   });
 
-  it('removes its DOM and listeners idempotently on shutdown', () => {
-    const harness = createHarness();
-    harness.visibilityButton.dispatch('pointerdown');
-
-    harness.hud.destroy();
-    harness.hud.destroy();
-
-    expect(harness.root.removed).toBe(true);
-    expect(harness.input.getSnapshot().gameplayBlocked).toBe(false);
-    for (const element of [
-      harness.visibilityButton,
-      harness.fpsButton,
-      harness.resetButton,
-      harness.evidenceButton,
-      harness.wireframeLabel,
-      harness.wireframeCheckbox,
-      harness.godModeButton,
-      harness.autoHazardsButton,
-      harness.missileButton,
-      harness.zapperButton,
-      harness.zapperGroupButton,
-      harness.laserButton,
-      harness.clearButton,
-      harness.freezeButton,
-      harness.deathButton,
-      harness.normalPerformanceButton,
-      harness.zapperPerformanceButton,
-      harness.memoryEvidenceButton,
-    ]) {
-      expect([...element.listeners.values()].every((listeners) => listeners.size === 0)).toBe(true);
-    }
+  it('takes its DOM away and gives the input back when diagnostics are switched off', () => {
+    const { eye, hud, input, root } = createHarness();
+    eye.dispatch('pointerdown');
+    hud.destroy();
+    expect(root.removed).toBe(true);
+    expect(input.getSnapshot().gameplayBlocked).toBe(false);
   });
 });

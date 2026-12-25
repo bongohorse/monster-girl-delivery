@@ -159,8 +159,4 @@ export class CounterText {
     for (const layer of [this.outline, this.fill]) layer.setVisible(visible);
     return this;
   }
-
-  destroy(): void {
-    for (const layer of [this.outline, this.fill]) layer.destroy();
-  }
 }

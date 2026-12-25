@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG } from '../../src/generation/EncounterReadabilityBudget';
-import { PROTOTYPE_ENCOUNTER_VARIETY_POLICY } from '../../src/generation/EncounterVarietyPolicy';
+import { RECENT_FAMILY_WINDOW_SIZE } from '../../src/generation/EncounterVarietyPolicy';
 import { createHazardPattern } from '../../src/generation/HazardPattern';
 import { PROTOTYPE_PACING_CONFIG } from '../../src/pacing/PacingSystem';
 import {
@@ -63,7 +63,7 @@ describe('LongRunEncounterHarness', () => {
           expect(recentFamilies).not.toContain(familyId);
         }
         recentFamilies.push(familyId);
-        while (recentFamilies.length > PROTOTYPE_ENCOUNTER_VARIETY_POLICY.recentFamilyWindowSize) {
+        while (recentFamilies.length > RECENT_FAMILY_WINDOW_SIZE) {
           recentFamilies.shift();
         }
       }
@@ -127,9 +127,7 @@ describe('LongRunEncounterHarness', () => {
     expect(maxReservations).toBeLessThanOrEqual(
       PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG.maximumTrackedEncounters,
     );
-    expect(maxRecentFamilies).toBeLessThanOrEqual(
-      PROTOTYPE_ENCOUNTER_VARIETY_POLICY.recentFamilyWindowSize,
-    );
+    expect(maxRecentFamilies).toBeLessThanOrEqual(RECENT_FAMILY_WINDOW_SIZE);
 
     // Accepted concurrency usage must respect the configured hard readability limits.
     expect(maxConcurrentWarnings).toBeLessThanOrEqual(
@@ -157,7 +155,7 @@ describe('LongRunEncounterHarness', () => {
         PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG.maximumTrackedEncounters,
       );
       expect(finalState.policy.variety.recentFamilyIds.length).toBeLessThanOrEqual(
-        PROTOTYPE_ENCOUNTER_VARIETY_POLICY.recentFamilyWindowSize,
+        RECENT_FAMILY_WINDOW_SIZE,
       );
     }
   });
@@ -198,8 +196,7 @@ describe('LongRunEncounterHarness', () => {
       (t) =>
         t.type === 'rejected' &&
         t.reason === 'scheduler-rejected' &&
-        t.patternId === 'blocked-validation-pattern' &&
-        t.rejectionReason === 'pattern',
+        t.patternId === 'blocked-validation-pattern',
     );
     expect(geometryRejections.length).toBeGreaterThan(0);
     for (const rejection of geometryRejections) {

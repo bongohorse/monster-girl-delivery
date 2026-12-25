@@ -11,6 +11,11 @@ import {
   PROTOTYPE_ZAPPER_ROTATION_SPEEDS,
 } from '../../src/hazards/PrototypeZapperHazard';
 import { PROTOTYPE_TIMED_ZAPPER_CONFIG } from '../../src/hazards/TimedZapperLifecycle';
+import {
+  createTimedZapperSimulationState,
+  type TimedZapperSimulationState,
+} from '../../src/hazards/TimedZapperSimulation';
+import type { RunMotionState } from '../../src/systems/RunMotionSimulation';
 import { createDisplayScene } from '../support/DisplayObjectFake';
 
 const createSpawn = (
@@ -45,12 +50,18 @@ const createSpawn = (
   });
 };
 
-const createZappers = (width = 1_000, zoom = 1) => {
-  const display = createDisplayScene({ height: 480 * zoom, width: width * zoom, zoom });
+const createZappers = (viewWidth = 1_000) => {
+  const display = createDisplayScene();
   const presentation = new PrototypeZapperPresentation(display.scene);
+  const render = (
+    spawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>,
+    motion: Readonly<RunMotionState>,
+    timedZappers: Readonly<TimedZapperSimulationState> = createTimedZapperSimulationState(),
+    offsetY = 0,
+  ): void => presentation.render(spawns, motion, 100, timedZappers, offsetY, viewWidth);
   const beams = () =>
     display.objects.filter(({ texture, visible }) => visible && texture.startsWith('zapper-beam-'));
-  return { ...display, beams, presentation };
+  return { ...display, beams, render };
 };
 
 const timedState = (
@@ -58,25 +69,22 @@ const timedState = (
   phase: 'charge' | 'on',
   elapsedPhaseSeconds: number,
 ) => ({
-  timedZappers: {
-    stepElapsedSeconds: elapsedPhaseSeconds,
-    instances: [
-      {
-        spawnIdentity: `${spawn.patternId}:${spawn.patternEntryIndex}:${spawn.entryId}:${spawn.runDistance}`,
-        lethalIntervals: [],
-        lifecycle: { complete: false, elapsedPhaseSeconds, phase },
-      },
-    ],
-  },
+  instances: [
+    {
+      spawnIdentity: `${spawn.patternId}:${spawn.patternEntryIndex}:${spawn.entryId}:${spawn.runDistance}`,
+      lethalInterval: null,
+      lifecycle: { elapsedPhaseSeconds, phase },
+    },
+  ],
 });
 
 describe('PrototypeZapperPresentation', () => {
   it.each([0, 45, 90])(
     'stretches the bolt between both nodes of a beam at %i degrees',
     (angleDegrees) => {
-      const { beams, presentation, shown } = createZappers();
+      const { beams, render, shown } = createZappers();
       const spawn = createSpawn('zapper', angleDegrees, 400);
-      presentation.render([spawn], { distance: 0, simulationSeconds: 0 }, 100);
+      render([spawn], { distance: 0, simulationSeconds: 0 });
 
       const [a, b] = shown('zapper-node');
       const [beam] = beams();
@@ -91,34 +99,31 @@ describe('PrototypeZapperPresentation', () => {
   );
 
   it('draws only Zappers that touch the logical viewport', () => {
-    const { beams, presentation } = createZappers(400, 2);
+    const { beams, render } = createZappers(400);
     const passed = Array.from({ length: 12 }, (_, index) =>
       createSpawn(`old-${index}`, 90, 100 + index * 10),
     );
-    presentation.render(
-      [...passed, createSpawn('visible', 0, 850), createSpawn('future', 0, 1_400)],
-      { distance: 700, simulationSeconds: 0 },
-      100,
-    );
+    render([...passed, createSpawn('visible', 0, 850), createSpawn('future', 0, 1_400)], {
+      distance: 700,
+      simulationSeconds: 0,
+    });
     expect(beams()).toHaveLength(1);
     expect(beams()[0]?.x).toBeCloseTo(250);
   });
 
   it('reuses its sprites from frame to frame', () => {
-    const { objects, presentation } = createZappers();
+    const { objects, render } = createZappers();
     const spawns = [createSpawn('first', 0, 280), createSpawn('second', 90, 520)];
-    presentation.render(spawns, { distance: 0, simulationSeconds: 0 }, 100);
+    render(spawns, { distance: 0, simulationSeconds: 0 });
     const created = objects.length;
-    presentation.render(spawns, { distance: 20, simulationSeconds: 0.1 }, 100);
+    render(spawns, { distance: 20, simulationSeconds: 0.1 });
     expect(objects).toHaveLength(created);
 
-    presentation.render([], { distance: 40, simulationSeconds: 0.2 }, 100);
+    render([], { distance: 40, simulationSeconds: 0.2 });
     expect(objects.some(({ visible }) => visible)).toBe(false);
-    presentation.destroy();
-    expect(objects.every(({ destroyed }) => destroyed)).toBe(true);
   });
 
-  it('derives ON, CHARGE, OFF, disabled, and destroyed visuals only from authoritative state', () => {
+  it('derives ON, CHARGE and OFF visuals only from authoritative state', () => {
     const permanent = createSpawn('permanent', 0, 280);
     const timed = createSpawn('timed', 0, 520, { timed: true });
 
@@ -132,57 +137,38 @@ describe('PrototypeZapperPresentation', () => {
     });
     expect(
       resolvePrototypeZapperPresentationSample(timed, {
-        complete: false,
         elapsedPhaseSeconds: 0.3,
         phase: 'charge',
       }),
     ).toEqual({ chargeProgress: 0.25, state: 'charge' });
     expect(
       resolvePrototypeZapperPresentationSample(timed, {
-        complete: false,
         elapsedPhaseSeconds: 0.2,
         phase: 'on',
       }),
     ).toEqual({ chargeProgress: 1, state: 'on' });
-    expect(
-      resolvePrototypeZapperPresentationSample(
-        timed,
-        { complete: false, elapsedPhaseSeconds: 0.2, phase: 'on' },
-        'disabled',
-      ),
-    ).toEqual({ chargeProgress: 0, state: 'disabled' });
-    expect(
-      resolvePrototypeZapperPresentationSample(
-        timed,
-        { complete: false, elapsedPhaseSeconds: 0.2, phase: 'on' },
-        'destroyed',
-      ),
-    ).toEqual({ chargeProgress: 0, state: 'destroyed' });
   });
 
   it('turns with authoritative simulation time and follows the vertical projection', () => {
-    const { presentation, shown } = createZappers();
+    const { render, shown } = createZappers();
     const spawn = createSpawn('rotating', 45, 400, { rotating: true });
     const readNode = () => {
       const node = shown('zapper-node')[0];
       return { x: node?.x ?? 0, y: node?.y ?? 0 };
     };
-    presentation.render([spawn], { distance: 0, simulationSeconds: 0 }, 100);
+    render([spawn], { distance: 0, simulationSeconds: 0 });
     const start = readNode();
-    presentation.render([spawn], { distance: 0, simulationSeconds: 1 }, 100);
+    render([spawn], { distance: 0, simulationSeconds: 1 });
     expect(readNode()).not.toEqual(start);
-    presentation.render([spawn], { distance: 0, simulationSeconds: 0 }, 100, {
-      offsetY: 20,
-      scaleY: 0.5,
-    });
-    expect(readNode()).toEqual({ x: start.x, y: 20 + start.y * 0.5 });
+    render([spawn], { distance: 0, simulationSeconds: 0 }, undefined, 20);
+    expect(readNode()).toEqual({ x: start.x, y: 20 + start.y });
   });
 
   it('spins the ends of a turning Zapper evenly and flickers without a jump', () => {
-    const { presentation, shown } = createZappers();
+    const { render, shown } = createZappers();
     const spawn = createSpawn('rotating', 45, 400, { rotating: true });
     const read = (simulationSeconds: number) => {
-      presentation.render([spawn], { distance: 0, simulationSeconds }, 100);
+      render([spawn], { distance: 0, simulationSeconds });
       return { halo: shown('zapper-halo')[0]?.alpha ?? 0, node: shown('zapper-node')[0]?.rotation };
     };
     let before = read(0);
@@ -196,16 +182,16 @@ describe('PrototypeZapperPresentation', () => {
 
   it('tells a timed Zapper that is off, charging and live apart', () => {
     const timed = createSpawn('timed', 0, 400, { timed: true });
-    const { beams, presentation, shown } = createZappers();
+    const { beams, render, shown } = createZappers();
     const motion = { distance: 0, simulationSeconds: 0.3 };
 
-    presentation.render([timed], motion, 100);
+    render([timed], motion);
     expect(beams()).toHaveLength(0);
     expect(shown('zapper-node')).toHaveLength(2);
 
-    presentation.render([timed], motion, 100, 0, timedState(timed, 'charge', 0.3));
+    render([timed], motion, timedState(timed, 'charge', 0.3));
     const charging = { ...beams()[0] };
-    presentation.render([timed], motion, 100, 0, timedState(timed, 'on', 0.2));
+    render([timed], motion, timedState(timed, 'on', 0.2));
     const live = beams()[0];
     expect(charging.height).toBeLessThan((live?.height ?? 0) / 2);
     expect(charging.alpha).toBeLessThan(live?.alpha ?? 0);

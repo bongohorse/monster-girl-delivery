@@ -66,7 +66,7 @@ The report records:
 - cumulative run broadphase work: retained/candidate hazard and collectible counts plus exact contact evaluations;
 - active logical hazard and unconsumed collectible counts;
 - retained presentation counts for hazards and collectibles;
-- primitive-hazard, Laser, and Zapper presentation-family counts;
+- Missile (`primitive`), Laser, and Zapper presentation-family counts;
 - Phaser Scene Display List Game Object count.
 
 Every exported report is also persisted as the latest performance evidence in browser local storage. The browser path requests a JSON download for automated captures, with preset, commit and timestamp in its filename; clipboard/console fallback is also available. The [Android wrapper](../android/app/src/main/java/com/bongohorse/monstergirldelivery/MainActivity.java) intercepts evidence Blob requests and shares the persisted payload through the existing native export plugin. This implementation path is not proof of successful export on a device. Follow the platform export instructions linked above and preserve the report before uninstalling or clearing data; runtime identity alone does not prove download/share succeeded.
@@ -95,7 +95,7 @@ Runtime counts are read only on the existing low-frequency Director HUD refresh 
 - **active hazards** are the logical generated/retained/manual hazards currently owned by Foundation;
 - **active collectibles** are retained logical collectible spawns that have not been consumed;
 - **presented hazards / collectibles** are the current entries retained by their presentation owners;
-- **primitive / Laser / Zapper** counts describe the hazard presentation families, not renderer draw calls;
+- **primitive / Laser / Zapper** counts describe the hazard presentation families, not renderer draw calls; `primitive` keeps its recorded name and counts Missiles;
 - **Scene Game Objects** is the size of Phaser's public Scene Display List returned by `children.getChildren()`;
 - **BP H candidate/retained** accumulates hazards admitted by the shared horizontal broadphase versus hazards presented to it;
 - **BP H E** accumulates top-level exact hazard contact-authority evaluations after broadphase;

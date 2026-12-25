@@ -5,9 +5,9 @@ import {
   type ParcelDeliveryRunState,
   stepParcelDelivery,
 } from '../../src/systems/ParcelDelivery';
-import { stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
+import { endPrototypeRun, stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
 import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
-import { createAirborneRunState } from '../support/AirborneRunState';
+import { createAirborneRunState, motionAt } from '../support/AirborneRunState';
 
 const route = Object.freeze({
   customerIndex: 0,
@@ -28,7 +28,7 @@ const advance = (state: Readonly<ParcelDeliveryRunState>, from: number, seconds:
   stepParcelDelivery(
     state,
     route,
-    { distance: from },
+    motionAt(from),
     createVerticalFlightTrajectory(
       { positionY: y, velocityY: 0 },
       seconds,
@@ -66,13 +66,7 @@ describe('one optional parcel in the Endless run', () => {
     }).state;
 
     expect(second.delivery).toMatchObject({ phase: 'delivered', completedCount: 2 });
-    const dead = stepPrototypeRun(second, 0, {
-      flightBounds: bounds,
-      flightTuning,
-      hazards: [{ hitbox: { left: 1_200, right: 1_220, top: 175, bottom: 215 } }],
-      runMotionTuning: { baseScrollSpeed: 100 },
-      thrustHeld: false,
-    }).state;
+    const dead = endPrototypeRun(second);
     expect(dead.finalResult).toMatchObject({ deliveryCount: 2, deliveryReward: 250 });
   });
 
@@ -89,7 +83,7 @@ describe('one optional parcel in the Endless run', () => {
     const delivered = stepParcelDelivery(
       missed,
       laterRoute,
-      { distance: 600 },
+      motionAt(600),
       createVerticalFlightTrajectory(
         { positionY: 195, velocityY: 0 },
         6,
@@ -112,20 +106,13 @@ describe('one optional parcel in the Endless run', () => {
       runMotionTuning: { baseScrollSpeed: 100 },
       thrustHeld: false,
     }).state;
-    const dead = stepPrototypeRun(delivered, 0, {
-      flightBounds: bounds,
-      flightTuning,
-      hazards: [{ hitbox: { left: 600, right: 620, top: 175, bottom: 215 } }],
-      runMotionTuning: { baseScrollSpeed: 100 },
-      thrustHeld: false,
-    }).state;
+    const dead = endPrototypeRun(delivered);
 
     expect(dead.finalResult).toMatchObject({
       deliveryCount: 1,
       deliveryReward: 100,
       earnedReward: 100,
       finalDistance: 600,
-      score: 600,
     });
   });
 
@@ -177,15 +164,9 @@ describe('one optional parcel in the Endless run', () => {
       runMotionTuning: { baseScrollSpeed: 100 },
       thrustHeld: false,
     }).state;
-    expect(pickedUp.delivery?.phase).toBe('carrying');
-    const death = stepPrototypeRun(pickedUp, 0, {
-      flightBounds: bounds,
-      flightTuning,
-      hazards: [{ hitbox: { left: 300, right: 320, top: 175, bottom: 215 } }],
-      runMotionTuning: { baseScrollSpeed: 100 },
-      thrustHeld: false,
-    });
-    expect(death.state.finalResult).toMatchObject({
+    expect(pickedUp.delivery.phase).toBe('carrying');
+    const dead = endPrototypeRun(pickedUp);
+    expect(dead.finalResult).toMatchObject({
       deliveryCount: 0,
       deliveryReward: 0,
       earnedReward: 0,
@@ -203,7 +184,7 @@ describe('one optional parcel in the Endless run', () => {
     );
 
     expect(
-      stepParcelDelivery(carrying, route, { distance: 350 }, rising, 1.5, {
+      stepParcelDelivery(carrying, route, motionAt(350), rising, 1.5, {
         baseScrollSpeed: 100,
       }),
     ).toMatchObject({ phase: 'delivered', completedCount: 1 });

@@ -1,15 +1,10 @@
-import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
-import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
   type GeneratedHazardSpawnInstance,
-  type GeneratedHazardStreamContext,
   planGeneratedHazardMotion,
 } from '../../src/generation/GeneratedHazardStream';
-import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../src/generation/LiveEncounterPolicy';
-import { LIVE_PROTECTED_INTERVALS } from '../../src/generation/LiveProtectedIntervals';
 import type { SeedInput } from '../../src/generation/SeededPrng';
 import { isLaserHazardBehavior } from '../../src/hazards/HazardArchetype';
 import { isPrototypeZapperHazard } from '../../src/hazards/PrototypeZapperHazard';
@@ -23,18 +18,9 @@ import {
   stepTimedZapperSimulation,
 } from '../../src/hazards/TimedZapperSimulation';
 import { createFixedRateSchedule, type FrameSchedule } from './FramePartitionHarness';
-import { LIVE_HAZARD_CONTENT } from './LiveHazardContent';
+import { LIVE_STREAM_CONTEXT } from './TestStreamContext';
 
-/** Everything a normal run feeds into the stream. */
-export const LIVE_STREAM_CONTEXT: Readonly<GeneratedHazardStreamContext> = Object.freeze({
-  ...LIVE_HAZARD_CONTENT,
-  baseFlightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-  policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-  protectedIntervals: LIVE_PROTECTED_INTERVALS,
-  reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
-});
-
-export interface LiveCourseEncounter {
+interface LiveCourseEncounter {
   readonly admittedAt: number;
   readonly patternId: string;
   readonly spawns: Array<Readonly<GeneratedHazardSpawnInstance>>;
@@ -42,7 +28,7 @@ export interface LiveCourseEncounter {
 }
 
 /** Where the courier is while a beam is on. */
-export interface LiveCourseBeam {
+interface LiveCourseBeam {
   from: number;
   readonly spawn: Readonly<GeneratedHazardSpawnInstance>;
   to: number;
@@ -65,7 +51,7 @@ const isBlinking = (spawn: Readonly<GeneratedHazardSpawnInstance>): boolean =>
 export const flyLiveCourse = (
   seed: SeedInput,
   distance: number,
-  schedule: FrameSchedule = createFixedRateSchedule('20hz', 20),
+  schedule: FrameSchedule = createFixedRateSchedule(20),
 ): Readonly<LiveCourse> => {
   const encounters = new Map<number, LiveCourseEncounter>();
   const beams = new Map<Readonly<GeneratedHazardSpawnInstance>, LiveCourseBeam>();
@@ -111,15 +97,13 @@ export const flyLiveCourse = (
         const at = startRunDistance + (durationSeconds - now.elapsedPhaseSeconds) * scrollSpeed;
         blinks.push({ at, patternId: spawn.patternId });
       }
-      for (const [index, { laserLethalIntervals }] of telegraphed.instances.entries()) {
+      for (const [index, { activeInterval }] of telegraphed.instances.entries()) {
         const spawn = lasers[index];
-        for (const { endSeconds, startSeconds } of laserLethalIntervals) {
-          if (!spawn) continue;
-          const from = startRunDistance + startSeconds * scrollSpeed;
-          const beam = beams.get(spawn) ?? { from, spawn, to: from };
-          beam.to = startRunDistance + endSeconds * scrollSpeed;
-          beams.set(spawn, beam);
-        }
+        if (!activeInterval || !spawn) continue;
+        const from = startRunDistance + activeInterval.startSeconds * scrollSpeed;
+        const beam = beams.get(spawn) ?? { from, spawn, to: from };
+        beam.to = startRunDistance + activeInterval.endSeconds * scrollSpeed;
+        beams.set(spawn, beam);
       }
       lasers = lasers.filter(
         (_, index) => telegraphed.instances[index]?.lifecycle.phase !== 'expired',
@@ -127,7 +111,7 @@ export const flyLiveCourse = (
     }
     stream = advanceGeneratedHazardStream(
       plan.stream,
-      plan.endRunDistance,
+      plan.stream.runDistance,
       LIVE_STREAM_CONTEXT,
       motion,
     );

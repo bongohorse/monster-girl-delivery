@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   DIRECTOR_ZAPPER_GROUPS,
   DIRECTOR_ZAPPER_PERFORMANCE_PRESET,
-  DIRECTOR_ZAPPER_PERFORMANCE_PRESET_ID,
   DIRECTOR_ZAPPER_VARIANTS,
 } from '../../src/generation/DirectorZapperCatalog';
 import { validatePattern } from '../../src/generation/PatternValidator';
@@ -38,7 +37,6 @@ describe('Director Zapper catalog', () => {
   });
 
   it('defines one bounded stress preset with real static, timed, and rotating Zappers', () => {
-    expect(DIRECTOR_ZAPPER_PERFORMANCE_PRESET_ID).toBe('zapper-heavy-v1');
     expect(DIRECTOR_ZAPPER_PERFORMANCE_PRESET.label).toBe('ZPERF');
     expect(DIRECTOR_ZAPPER_PERFORMANCE_PRESET.pattern.runLength).toBe(2_320);
     expect(DIRECTOR_ZAPPER_PERFORMANCE_PRESET.pattern.entries).toHaveLength(14);
@@ -87,7 +85,6 @@ describe('Director Zapper catalog', () => {
       offSeconds: 0.8,
       chargeSeconds: 1.2,
       onSeconds: 1.2,
-      mode: 'cyclic',
     });
   });
 });

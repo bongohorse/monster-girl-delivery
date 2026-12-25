@@ -2,24 +2,6 @@ import { defineConfig } from 'vite';
 import { assetPipelinePlugin } from '../scripts/assets/AssetEntrypoints.ts';
 import { createBuildDefines } from './buildMetadata.mjs';
 
-const phasermsg = () => {
-  return {
-    name: 'phasermsg',
-
-    buildStart() {
-      process.stdout.write(`Building for production...\n`);
-    },
-
-    buildEnd() {
-      const line = '---------------------------------------------------------';
-      const msg = `❤️❤️❤️ Tell us about your game! - games@phaser.io ❤️❤️❤️`;
-
-      process.stdout.write(`${line}\n${msg}\n${line}\n`);
-      process.stdout.write(`✨ Done ✨\n`);
-    },
-  };
-};
-
 const androidDirectorBuild = process.env.MGD_ANDROID_DIRECTOR_BUILD === '1';
 
 export default defineConfig({
@@ -30,9 +12,11 @@ export default defineConfig({
     ...(androidDirectorBuild ? { 'import.meta.env.DEV': 'true' } : {}),
   },
 
-  logLevel: 'warning',
+  logLevel: 'warn',
 
   build: {
+    // Phaser alone is 1.5 MB; warn only when something beyond that grows.
+    chunkSizeWarningLimit: 1_600,
     rolldownOptions: {
       output: {
         codeSplitting: {
@@ -47,9 +31,5 @@ export default defineConfig({
     },
   },
 
-  server: {
-    port: 8080,
-  },
-
-  plugins: [assetPipelinePlugin(), phasermsg()],
+  plugins: [assetPipelinePlugin()],
 });

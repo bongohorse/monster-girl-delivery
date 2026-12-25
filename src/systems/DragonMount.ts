@@ -121,10 +121,9 @@ const getLanternInReach = (
 
 /** A riding or freshly thrown-off courier survives every hit of this step. */
 export const isShieldedByDragon = (
-  state: Readonly<DragonMountRunState> | undefined,
+  state: Readonly<DragonMountRunState>,
   simulationSeconds: number,
-): boolean =>
-  state !== undefined && (state.riding || simulationSeconds < state.guardedUntilSeconds);
+): boolean => state.riding || simulationSeconds < state.guardedUntilSeconds;
 
 export const stepDragonMount = (
   state: Readonly<DragonMountRunState>,
@@ -136,7 +135,6 @@ export const stepDragonMount = (
   elapsedSeconds: number,
   tuning: Readonly<RunMotionValues>,
 ): Readonly<DragonMountRunState> => {
-  if (elapsedSeconds === 0) return state;
   if (state.riding) {
     return lethalHazards.length > 0
       ? Object.freeze({
@@ -149,9 +147,7 @@ export const stepDragonMount = (
             Math.min(...lethalHazards.map(({ hitbox }) => hitbox.left)),
           ),
           guardedUntilSeconds:
-            (motion.simulationSeconds ?? 0) +
-            elapsedSeconds +
-            PROTOTYPE_DRAGON_MOUNT_TUNING.guardSeconds,
+            motion.simulationSeconds + elapsedSeconds + PROTOTYPE_DRAGON_MOUNT_TUNING.guardSeconds,
         })
       : state;
   }
@@ -192,7 +188,7 @@ export function* splitMotionAtLantern(
 ): Generator<Readonly<GeneratedHazardMotionSegment>> {
   for (const segment of segments) {
     const { durationSeconds, flightTuning, scrollSpeed } = segment;
-    const { flight, motion, mount = EMPTY_DRAGON_MOUNT_RUN_STATE } = readRun();
+    const { flight, motion, mount } = readRun();
     const lantern = mount.riding
       ? null
       : getLanternInReach(mount, motion, bounds, durationSeconds, scrollSpeed);

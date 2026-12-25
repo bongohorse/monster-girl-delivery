@@ -3,7 +3,7 @@ import type { HazardPattern } from './HazardPattern';
 import { stepSeededPrng } from './SeededPrng';
 
 /** Kinds of danger a wave is made of. `restless` are zappers that turn or switch on and off. */
-export type EncounterIngredient = 'laser' | 'mine' | 'missile' | 'restless' | 'zapper';
+type EncounterIngredient = 'laser' | 'mine' | 'missile' | 'restless' | 'zapper';
 
 type Pair = readonly [EncounterIngredient, EncounterIngredient];
 
@@ -40,7 +40,7 @@ const readIngredients = (pattern: Readonly<HazardPattern>): ReadonlySet<Encounte
 
 const ingredientCache = new WeakMap<Readonly<HazardPattern>, ReadonlySet<EncounterIngredient>>();
 
-export const getEncounterIngredients = (
+const getEncounterIngredients = (
   pattern: Readonly<HazardPattern>,
 ): ReadonlySet<EncounterIngredient> => {
   let ingredients = ingredientCache.get(pattern);

@@ -68,8 +68,6 @@ describe('ResultPanel', () => {
     const panel = new ResultPanel(scene);
     panel.layout(viewport);
     const result = createPrototypeRunResultSnapshot(12_340, {
-      collectedCount: 7,
-      collectedValue: 7,
       deliveryCount: 2,
       earnedReward: 7,
       grazeCount: 3,

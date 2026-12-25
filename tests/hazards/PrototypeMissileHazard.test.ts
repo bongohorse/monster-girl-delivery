@@ -2,25 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import { PROTOTYPE_MISSILE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
-import { isTargetLockStrikeHazardBehavior } from '../../src/hazards/HazardArchetype';
-import {
-  isPrototypeMissileBehavior,
-  resolvePrototypeMissileTravelHitbox,
-} from '../../src/hazards/PrototypeMissileHazard';
 import {
   createTelegraphedHazardSimulationState,
-  getLethalHazardsForTelegraphedSimulation,
   getPrototypeMissileLaunchRelativeLeft,
   getTelegraphedHazardLifecycle,
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
-import { isPlayerCollidingWithHazard } from '../../src/systems/HazardCollision';
+import { motionAt } from '../support/AirborneRunState';
 import { STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
+import {
+  getLethalHazardsForTelegraphedSimulation,
+  isTouchingHazardNow,
+} from '../support/HazardContacts';
 
 const MISSILE_LAYOUT = Object.freeze({
   playerRunDistance: 630,
   playerScreenX: 100,
-  viewportLeft: 0,
   viewportRight: 400,
 });
 
@@ -194,12 +191,8 @@ describe('M5 bait-and-dodge Missile', () => {
       throw new Error('Expected active Missile crossing the player lane.');
     }
 
-    expect(
-      isPlayerCollidingWithHazard({ distance: 805 }, { positionY: 170, velocityY: 0 }, crossing),
-    ).toBe(true);
-    expect(
-      isPlayerCollidingWithHazard({ distance: 805 }, { positionY: 60, velocityY: 0 }, crossing),
-    ).toBe(false);
+    expect(isTouchingHazardNow(motionAt(805), { positionY: 170 }, crossing)).toBe(true);
+    expect(isTouchingHazardNow(motionAt(805), { positionY: 60 }, crossing)).toBe(false);
   });
 
   it('freezes the Active launch offset so resize cannot change an in-flight Missile trajectory', () => {
@@ -237,7 +230,6 @@ describe('M5 bait-and-dodge Missile', () => {
     const wideLayout = {
       playerRunDistance: 805,
       playerScreenX: 160,
-      viewportLeft: 0,
       viewportRight: 640,
     };
     const narrow = getLethalHazardsForTelegraphedSimulation(state, [spawn], narrowLayout)[0];
@@ -255,33 +247,6 @@ describe('M5 bait-and-dodge Missile', () => {
     expect(narrowScreenLeft - narrowLayout.playerScreenX).toBe(-2);
     expect(wideScreenLeft - wideLayout.playerScreenX).toBe(-2);
     expect(getLifecycle(state, spawn).lockedTarget?.positionY).toBeCloseTo(170, 9);
-  });
-
-  it('models launch side as data so a left-side Missile travels right', () => {
-    const spawn = createMissileSpawn();
-    if (
-      !isTargetLockStrikeHazardBehavior(spawn.behavior) ||
-      !isPrototypeMissileBehavior(spawn.behavior)
-    ) {
-      throw new Error('Expected M5 Missile behavior.');
-    }
-
-    const target = Object.freeze({ positionY: 142, runDistance: 490 });
-    const leftLaunch = Object.freeze({
-      ...spawn,
-      behavior: Object.freeze({
-        ...spawn.behavior,
-        missile: Object.freeze({ ...spawn.behavior.missile, launchSide: 'left' as const }),
-      }),
-    });
-    const launch = resolvePrototypeMissileTravelHitbox(leftLaunch, target, 0, MISSILE_LAYOUT);
-    const later = resolvePrototypeMissileTravelHitbox(leftLaunch, target, 0.5, MISSILE_LAYOUT);
-
-    expect(launch.left - MISSILE_LAYOUT.playerRunDistance + MISSILE_LAYOUT.playerScreenX).toBe(
-      -112,
-    );
-    expect(later.left - MISSILE_LAYOUT.playerRunDistance + MISSILE_LAYOUT.playerScreenX).toBe(238);
-    expect(later.left).toBeGreaterThan(launch.left);
   });
 
   it('does not advance targeting or lifecycle on zero delta', () => {

@@ -16,7 +16,7 @@ import { encodeWav, SAMPLE_RATE, seconds, type Track } from './synth';
 const OUTPUT = 'public/assets/audio';
 const MARKERS = 'src/audio';
 /** Padding that hides codec delay: loops repeat into it, single effects leave silence. */
-export const LOOP_PADDING_SECONDS = 0.1;
+const LOOP_PADDING_SECONDS = 0.1;
 const EFFECT_GAP_SECONDS = 0.1;
 
 const ffmpeg = process.env.FFMPEG ?? 'ffmpeg';
@@ -82,13 +82,12 @@ const encodeSprite = async (file: string, effects: ReadonlyArray<SoundEffect>) =
   const sprite = new Float32Array(
     parts.reduce((total, { samples }) => total + samples.length + gap, gap),
   );
-  const markers: Record<string, { duration: number; loop: boolean; start: number }> = {};
+  const markers: Record<string, { duration: number; start: number }> = {};
   let cursor = gap;
   for (const { loop, name, samples, seconds: duration } of parts) {
     sprite.set(samples, cursor);
     markers[name] = {
       duration: Number(duration.toFixed(4)),
-      loop,
       start: Number((cursor / SAMPLE_RATE + (loop ? LOOP_PADDING_SECONDS : 0)).toFixed(4)),
     };
     cursor += samples.length + gap;

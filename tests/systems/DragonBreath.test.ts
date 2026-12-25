@@ -19,7 +19,7 @@ import {
 import { EMPTY_DRAGON_MOUNT_RUN_STATE } from '../../src/systems/DragonMount';
 import type { LogicalHazard } from '../../src/systems/HazardCollision';
 import { type PrototypeRunState, stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
-import { createAirborneRunState } from '../support/AirborneRunState';
+import { createRunState } from '../support/AirborneRunState';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
 
 const BOUNDS = Object.freeze({ ceilingY: 28, floorY: 362 });
@@ -48,12 +48,7 @@ const ride = (
     schedule = AT_60HZ,
   } = {},
 ) => {
-  let state: PrototypeRunState = {
-    ...createAirborneRunState(BOUNDS),
-    flight: { positionY, velocityY: 0 },
-    motion: { distance: 0, simulationSeconds: 0 },
-    mount,
-  };
+  let state: PrototypeRunState = { ...createRunState(0, positionY), mount };
   let left = hazards;
   let fireSeconds = 0;
   const burnt: Readonly<LogicalHazard>[] = [];
@@ -70,7 +65,6 @@ const ride = (
       flightBounds: BOUNDS,
       flightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
       hazards: left,
-      mountsEnabled: true,
       runMotionTuning: { baseScrollSpeed: SPEED },
       thrustHeld: isHeld(elapsed + 1e-9),
     });
@@ -98,14 +92,12 @@ describe('dragon flight', () => {
 
   it('leaves her own flight alone', () => {
     const flightTuning = PROTOTYPE_FLIGHT_TUNING_DEFAULTS;
-    expect(resolveFlightControl(undefined, true, flightTuning)).toEqual({
-      flightTuning,
-      thrustHeld: true,
-    });
-    expect(resolveFlightControl(EMPTY_DRAGON_MOUNT_RUN_STATE, false, flightTuning)).toEqual({
-      flightTuning,
-      thrustHeld: false,
-    });
+    for (const thrustHeld of [true, false]) {
+      expect(resolveFlightControl(EMPTY_DRAGON_MOUNT_RUN_STATE, thrustHeld, flightTuning)).toEqual({
+        flightTuning,
+        thrustHeld,
+      });
+    }
   });
 });
 
@@ -143,7 +135,7 @@ describe('dragon fire', () => {
       const mine = place(spike('mine', 0, 200), DRAGON_FIRE_EXTENTS.right + 60);
       const { burnt, state } = ride(1.5, held, { hazards: [mine], schedule });
       expect(burnt).toEqual([mine]);
-      expect(state.mount?.riding).toBe(true);
+      expect(state.mount.riding).toBe(true);
     },
   );
 
@@ -171,8 +163,7 @@ describe('dragon fire', () => {
 
     const { burntHazards } = stepPrototypeRun(
       {
-        ...createAirborneRunState(BOUNDS),
-        flight: { positionY: 180, velocityY: 0 },
+        ...createRunState(100, 180),
         motion: { distance: 100, simulationSeconds: 5 },
         mount: RIDING,
       },
@@ -181,7 +172,6 @@ describe('dragon fire', () => {
         flightBounds: BOUNDS,
         flightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
         hazards: getCollisionHazardsForTimedZapperSimulation(timed, [bar]),
-        mountsEnabled: true,
         runMotionTuning: { baseScrollSpeed: SPEED },
         thrustHeld: true,
       },

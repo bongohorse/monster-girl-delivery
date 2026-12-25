@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DIAGNOSTICS_HOLD_MILLISECONDS,
   DIAGNOSTICS_JOIN_WINDOW_MILLISECONDS,
@@ -6,16 +6,19 @@ import {
   DiagnosticsAccess,
 } from '../../src/devtools/DiagnosticsAccess';
 
-const createStorage = (initial: Record<string, string> = {}) => {
-  const values = new Map(Object.entries(initial));
-  return {
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      values.set(key, value);
+/** What the browser remembers between two visits. */
+const stubStorage = () => {
+  const values = new Map<string, string>();
+  vi.stubGlobal('window', {
+    localStorage: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
     },
-    values,
-  };
+  });
+  return values;
 };
+
+afterEach(() => vi.unstubAllGlobals());
 
 const putFourTouchesDown = (access: DiagnosticsAccess, startedAt = 1_000): number => {
   for (let index = 0; index < 4; index += 1) {
@@ -26,39 +29,39 @@ const putFourTouchesDown = (access: DiagnosticsAccess, startedAt = 1_000): numbe
 
 describe('DiagnosticsAccess', () => {
   it('accepts four contacts within 1000 ms and toggles exactly once after 2000 ms', () => {
-    const storage = createStorage();
-    const access = new DiagnosticsAccess(storage);
+    const stored = stubStorage();
+    const access = new DiagnosticsAccess();
     access.setEligible(true);
     const holdStart = putFourTouchesDown(access);
     expect(access.getGestureSnapshot(holdStart)).toMatchObject({
       phase: 'holding',
-      claimed: true,
       joinElapsedMilliseconds: 60,
     });
+    expect(access.isGestureClaimed()).toBe(true);
     expect(access.update(holdStart + DIAGNOSTICS_HOLD_MILLISECONDS - 1)).toBeNull();
     expect(access.getGestureSnapshot(holdStart + 1_999).holdElapsedMilliseconds).toBe(1_999);
     expect(access.update(holdStart + DIAGNOSTICS_HOLD_MILLISECONDS)).toBe(true);
     expect(access.getGestureSnapshot(holdStart + 2_000).phase).toBe('completed-await-release');
     expect(access.update(holdStart + 10_000)).toBeNull();
-    expect(storage.values.get(DIAGNOSTICS_STORAGE_KEY)).toBe('true');
+    expect(stored.get(DIAGNOSTICS_STORAGE_KEY)).toBe('true');
 
     for (let index = 1; index <= 4; index += 1) access.pointerUp(index);
     const secondHold = putFourTouchesDown(access, 20_000);
     expect(access.update(secondHold + 2_000)).toBe(false);
-    expect(new DiagnosticsAccess(storage).isEnabled()).toBe(false);
+    expect(new DiagnosticsAccess().isEnabled()).toBe(false);
   });
 
   it('switches at once from a keyboard and remembers it', () => {
-    const storage = createStorage();
-    const access = new DiagnosticsAccess(storage);
+    stubStorage();
+    const access = new DiagnosticsAccess();
     expect(access.toggle()).toBe(true);
-    expect(new DiagnosticsAccess(storage).isEnabled()).toBe(true);
+    expect(new DiagnosticsAccess().isEnabled()).toBe(true);
     expect(access.toggle()).toBe(false);
-    expect(new DiagnosticsAccess(storage).isEnabled()).toBe(false);
+    expect(new DiagnosticsAccess().isEnabled()).toBe(false);
   });
 
   it('keeps ordinary one-finger input unclaimed and three contacts below activation', () => {
-    const access = new DiagnosticsAccess(createStorage());
+    const access = new DiagnosticsAccess();
     access.setEligible(true);
     access.pointerDown(1, 100);
     expect(access.isGestureClaimed()).toBe(false);
@@ -70,7 +73,7 @@ describe('DiagnosticsAccess', () => {
   });
 
   it('rejects the fourth contact beyond the join deadline and requires full release', () => {
-    const access = new DiagnosticsAccess(createStorage());
+    const access = new DiagnosticsAccess();
     access.setEligible(true);
     for (let id = 1; id <= 3; id += 1) access.pointerDown(id, id * 10);
     access.pointerDown(4, 11 + DIAGNOSTICS_JOIN_WINDOW_MILLISECONDS);
@@ -87,15 +90,13 @@ describe('DiagnosticsAccess', () => {
   });
 
   it('rejects a fifth contact without toggling and accepts a new four-finger hold', () => {
-    const access = new DiagnosticsAccess(createStorage());
+    const access = new DiagnosticsAccess();
     access.setEligible(true);
     const holdStart = putFourTouchesDown(access);
     expect(access.getGestureSnapshot(holdStart).touchCount).toBe(4);
     access.pointerDown(5, holdStart + 1);
-    expect(access.getGestureSnapshot(holdStart + 1)).toMatchObject({
-      phase: 'failed-await-release',
-      claimed: true,
-    });
+    expect(access.getGestureSnapshot(holdStart + 1).phase).toBe('failed-await-release');
+    expect(access.isGestureClaimed()).toBe(true);
     expect(access.update(holdStart + 5_000)).toBeNull();
     for (let id = 1; id <= 5; id += 1) access.pointerUp(id);
     const nextHold = putFourTouchesDown(access, 10_000);
@@ -103,7 +104,7 @@ describe('DiagnosticsAccess', () => {
   });
 
   it('fails an interrupted hold and cannot reactivate during a completed contact sequence', () => {
-    const access = new DiagnosticsAccess(createStorage());
+    const access = new DiagnosticsAccess();
     access.setEligible(true);
     let holdStart = putFourTouchesDown(access);
     access.pointerUp(4);
@@ -119,14 +120,12 @@ describe('DiagnosticsAccess', () => {
   });
 
   it('resets transient state when ineligible and tolerates inaccessible storage', () => {
-    const access = new DiagnosticsAccess({
-      getItem: () => {
-        throw new Error('blocked');
-      },
-      setItem: () => {
+    vi.stubGlobal('window', {
+      get localStorage() {
         throw new Error('blocked');
       },
     });
+    const access = new DiagnosticsAccess();
     expect(access.isEnabled()).toBe(false);
     putFourTouchesDown(access);
     expect(access.isGestureClaimed()).toBe(false);

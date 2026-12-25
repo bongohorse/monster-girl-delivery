@@ -13,6 +13,7 @@ import {
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
 } from '../../src/game/PrototypeFlightLayout';
 import { resolveStageSize } from '../../src/game/Stage';
+import { deriveLiveEncounterExitEnvelope } from '../../src/generation/EncounterExitSearch';
 import {
   getEncounterStretch,
   stretchEncounterCatalog,
@@ -28,17 +29,12 @@ import {
 } from '../../src/generation/GeneratedHazardStream';
 import {
   createLiveEncounterReadabilityReservation,
-  deriveLiveEncounterExitEnvelope,
   getEncounterRestSeconds,
   PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
 } from '../../src/generation/LiveEncounterPolicy';
-import { LIVE_PROTECTED_INTERVALS } from '../../src/generation/LiveProtectedIntervals';
 import { PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG } from '../../src/generation/M6MoltenSpikeTrial';
 import { getLogicalHazardSpawnIdentity } from '../../src/generation/PatternSpawnScheduler';
-import {
-  PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-  validatePattern,
-} from '../../src/generation/PatternValidator';
+import { validatePattern } from '../../src/generation/PatternValidator';
 import { combinesWaveIngredients, getWaveIngredients } from '../../src/generation/WaveIngredients';
 import { calculatePacing, PROTOTYPE_PACING_CONFIG } from '../../src/pacing/PacingSystem';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
@@ -52,23 +48,13 @@ import {
   runLiveBot,
   TABLET_VIEWPORT,
 } from '../support/LiveRunBotHarness';
+import { LIVE_STREAM_CONTEXT } from '../support/TestStreamContext';
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
 
-const createWaveContext = (
-  onAccepted: (patternId: string) => void = () => {},
-): GeneratedHazardStreamContext => ({
-  baseFlightTuning: PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-  catalog: PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
-  policy: PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-  protectedIntervals: LIVE_PROTECTED_INTERVALS,
-  observeEncounter: ({ kind, schedule }) => {
-    if (kind === 'accepted' && schedule?.status === 'accepted') onAccepted(schedule.patternId);
-  },
-  reachability: PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
-});
-
 const WAVE_STEP = 60;
+/** Far behind the start of the last tier. */
+const LONG_FLIGHT = 170_000;
 
 const TIERS = PROTOTYPE_DIFFICULTY_CONFIG.tiers.map(({ scrollSpeedMultiplier, startDistance }) => {
   const difficulty = calculateDifficulty(startDistance);
@@ -79,17 +65,58 @@ const TIERS = PROTOTYPE_DIFFICULTY_CONFIG.tiers.map(({ scrollSpeedMultiplier, st
   };
 });
 
-const advanceWave = (
-  stream: Readonly<GeneratedHazardStreamState>,
-  context: Readonly<GeneratedHazardStreamContext>,
-): Readonly<GeneratedHazardStreamState> =>
-  advanceGeneratedHazardStream(
-    stream,
-    stream.runDistance + WAVE_STEP,
-    context,
-    PROTOTYPE_RUN_MOTION_DEFAULTS,
-    WAVE_STEP / stream.schedulingWindow.scrollSpeed,
-  );
+interface Admission {
+  readonly end: number;
+  /** The run it was admitted into; nothing for one the run began with. */
+  readonly into: Readonly<GeneratedHazardStreamState> | undefined;
+  readonly patternId: string;
+  readonly start: number;
+}
+interface Flight {
+  readonly admissions: Admission[];
+  readonly context: GeneratedHazardStreamContext;
+  readonly states: Array<Readonly<GeneratedHazardStreamState>>;
+}
+const flights = new Map<number, Flight>();
+
+const startFlight = (seed: number): Flight => {
+  const admissions: Admission[] = [];
+  const states: Array<Readonly<GeneratedHazardStreamState>> = [];
+  const context: GeneratedHazardStreamContext = {
+    ...LIVE_STREAM_CONTEXT,
+    observeEncounter: ({ kind, patternStartDistance: start, schedule }) => {
+      if (kind !== 'accepted' || schedule?.status !== 'accepted') return;
+      const { nextPatternStartDistance: end, patternId } = schedule;
+      admissions.push({ end, into: states[states.length - 1], patternId, start });
+    },
+  };
+  states.push(createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS));
+  return { admissions, context, states };
+};
+
+/**
+ * The undisturbed run of a seed up to `distance`: every state it passes and every encounter it
+ * admits. All questions about a seed share its one flight, which goes on where the last one ended.
+ */
+const flyWaves = (seed: number, distance: number): Readonly<Omit<Flight, 'context'>> => {
+  const flight = flights.get(seed) ?? startFlight(seed);
+  flights.set(seed, flight);
+  const { admissions, context, states } = flight;
+  for (let last = states[states.length - 1]; last && last.runDistance < distance; ) {
+    last = advanceGeneratedHazardStream(
+      last,
+      last.runDistance + WAVE_STEP,
+      context,
+      PROTOTYPE_RUN_MOTION_DEFAULTS,
+      WAVE_STEP / last.schedulingWindow.scrollSpeed,
+    );
+    states.push(last);
+  }
+  return {
+    admissions: admissions.filter(({ into }) => !into || into.runDistance < distance),
+    states: states.slice(0, states.findIndex(({ runDistance }) => runDistance >= distance) + 1),
+  };
+};
 
 describe('Endless encounter vocabulary', () => {
   it.each(ENDLESS_ENCOUNTER_SEGMENTS)('$id is fair under the default constraints', (pattern) => {
@@ -102,7 +129,7 @@ describe('Endless encounter vocabulary', () => {
   ])('attacks the %s lane from the very first tier', (_name, laneY) => {
     const attackers = ENDLESS_ENCOUNTER_SEGMENTS.filter(
       ({ entries, profile }) =>
-        profile.difficultyTierRange.minimumTierIndex === 0 &&
+        profile.minimumTierIndex === 0 &&
         profile.pacingIntensities.includes('low') &&
         entries.some(
           ({ hitbox }) =>
@@ -176,27 +203,15 @@ describe('Endless delivery waves', () => {
     expect(restSeconds).toBeGreaterThanOrEqual(0.3);
     for (const seed of SEEDS) {
       let freeFrom = 0;
-      const context: GeneratedHazardStreamContext = {
-        ...createWaveContext(),
-        observeEncounter: ({ kind, patternStartDistance, schedule }) => {
-          if (kind !== 'accepted' || schedule?.status !== 'accepted') return;
-          expect(patternStartDistance).toBeGreaterThanOrEqual(freeFrom - 1e-6);
-          expect(schedule.nextPatternStartDistance).toBeGreaterThan(patternStartDistance);
-          freeFrom = schedule.nextPatternStartDistance + rest * speed;
-        },
-      };
-      let speed = PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed;
-      let rest = restSeconds;
-      let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
-      while (stream.runDistance < 170_000) {
-        speed = stream.schedulingWindow.scrollSpeed;
-        if (stream.policy) {
-          rest = getEncounterRestSeconds(
-            PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
-            stream.policy.difficulty,
-          );
-        }
-        stream = advanceWave(stream, context);
+      for (const { end, into, start } of flyWaves(seed, LONG_FLIGHT).admissions) {
+        expect(start).toBeGreaterThanOrEqual(freeFrom - 1e-6);
+        expect(end).toBeGreaterThan(start);
+        const rest = into?.policy
+          ? getEncounterRestSeconds(PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG, into.policy.difficulty)
+          : restSeconds;
+        const speed =
+          into?.schedulingWindow.scrollSpeed ?? PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed;
+        freeFrom = end + rest * speed;
       }
     }
   });
@@ -215,41 +230,37 @@ describe('Endless delivery waves', () => {
   });
 
   it('speeds up only while the screen is calm', { timeout: 30_000 }, () => {
-    const context = createWaveContext();
     for (const seed of SEEDS) {
-      let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
-      while (stream.policy?.difficulty.nextTierStartDistance !== null) {
-        const { scrollSpeed } = stream.schedulingWindow;
-        stream = advanceWave(stream, context);
-        if (stream.schedulingWindow.scrollSpeed === scrollSpeed) continue;
-        const ahead = stream.spawns.filter(({ hitbox }) => hitbox.right > stream.runDistance);
+      const { states } = flyWaves(seed, LONG_FLIGHT);
+      expect(states[states.length - 1]?.policy?.difficulty.nextTierStartDistance).toBeNull();
+      states.slice(1).forEach(({ runDistance, schedulingWindow, spawns }, index) => {
+        if (schedulingWindow.scrollSpeed === states[index]?.schedulingWindow.scrollSpeed) return;
+        const ahead = spawns.filter(({ hitbox }) => hitbox.right > runDistance);
         const nearest = Math.min(...ahead.map(({ hitbox }) => hitbox.left));
-        expect(nearest - stream.runDistance).toBeGreaterThanOrEqual(
-          PROTOTYPE_MINIMUM_ADMISSION_DISTANCE,
-        );
-      }
+        expect(nearest - runDistance).toBeGreaterThanOrEqual(PROTOTYPE_MINIMUM_ADMISSION_DISTANCE);
+      });
     }
   });
 
   it('admits every encounter beyond the right edge of the widest phone', () => {
-    const context = createWaveContext();
     // 2.4:1 is wider than any current phone; the courier stands at `getPrototypePlayerX`.
     const stage = resolveStageSize(1_152, 480);
     const safeArea = { bottom: 0, left: 0, right: 0, top: 0 };
     const visibleAhead = stage.width - getPrototypePlayerX({ safeArea, width: stage.width });
     for (const seed of SEEDS) {
-      let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
-      let known = stream.spawns.length;
-      while (stream.runDistance < 20_000) {
-        const before = new Set(stream.spawns.map(getLogicalHazardSpawnIdentity));
-        stream = advanceWave(stream, context);
-        for (const spawn of stream.spawns) {
-          if (before.has(getLogicalHazardSpawnIdentity(spawn))) continue;
-          known += 1;
-          expect(spawn.hitbox.left - stream.runDistance).toBeGreaterThan(visibleAhead);
+      const known = new Set<string>();
+      for (const { runDistance, spawns } of flyWaves(seed, 20_000).states) {
+        for (const spawn of spawns) {
+          const identity = getLogicalHazardSpawnIdentity(spawn);
+          if (known.has(identity)) continue;
+          known.add(identity);
+          // The run begins with the first encounters already in place.
+          if (runDistance > 0) {
+            expect(spawn.hitbox.left - runDistance).toBeGreaterThan(visibleAhead);
+          }
         }
       }
-      expect(known).toBeGreaterThan(20);
+      expect(known.size).toBeGreaterThan(20);
     }
   });
 
@@ -266,28 +277,27 @@ describe('Endless delivery waves', () => {
     );
     const { firstWave, waveInterval } = PROTOTYPE_PIGGY_BANK_TUNING;
     const used = new Set<string>();
-    let run: string[] = [];
-    const context = createWaveContext((patternId) => run.push(families.get(patternId) ?? ''));
     // The first run goes on into the last tier.
     const lastTier =
       PROTOTYPE_DIFFICULTY_CONFIG.tiers[PROTOTYPE_DIFFICULTY_CONFIG.tiers.length - 1];
     const allWaves = Math.ceil((lastTier?.startDistance ?? 0) / PROTOTYPE_WAVE_TUNING.distance) + 2;
     for (const seed of [...SEEDS, 7, 8, 9, 10]) {
       const waves = seed === 1 ? allWaves : 12;
-      run = [];
-      let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
+      const { admissions, states } = flyWaves(seed, waves * PROTOTYPE_WAVE_TUNING.distance);
+      const countAt = (distance: number): number =>
+        states.find(({ runDistance }) => runDistance >= distance)?.scheduledPatternCount ?? 0;
       for (let wave = 1; wave <= waves; wave += 1) {
-        const before = stream.scheduledPatternCount;
-        while (stream.runDistance < wave * PROTOTYPE_WAVE_TUNING.distance) {
-          stream = advanceWave(stream, context);
-        }
+        const end = wave * PROTOTYPE_WAVE_TUNING.distance;
+        const scheduled = countAt(end) - countAt(end - PROTOTYPE_WAVE_TUNING.distance);
         // Long segments fill a wave alone; the play styles below bound the quiet time itself.
         // At high speed the whole scene of the piggy bank takes up its wave.
         const isJackpot = (wave - 1) % waveInterval === firstWave;
-        expect(stream.scheduledPatternCount - before).toBeGreaterThanOrEqual(isJackpot ? 0 : 1);
+        expect(scheduled).toBeGreaterThanOrEqual(isJackpot ? 0 : 1);
       }
-      expect(stream.scheduledPatternCount).toBeGreaterThanOrEqual(40);
-      if (seed === 1) expect(stream.policy?.difficulty.nextTierStartDistance).toBeNull();
+      const last = states[states.length - 1];
+      expect(last?.scheduledPatternCount).toBeGreaterThanOrEqual(40);
+      if (seed === 1) expect(last?.policy?.difficulty.nextTierStartDistance).toBeNull();
+      const run = admissions.map(({ patternId }) => families.get(patternId) ?? '');
       const soonRepeated = run.filter((family, index) =>
         run.slice(Math.max(0, index - 8), index).includes(family),
       );
@@ -310,24 +320,15 @@ describe('Endless delivery waves', () => {
     const peaks = new Map<string, boolean[]>();
     for (let seed = 1; seed <= 24; seed += 1) {
       const combined = new Map<number, boolean>();
-      const context: GeneratedHazardStreamContext = {
-        ...createWaveContext(),
-        observeEncounter: ({ kind, patternStartDistance, schedule }) => {
-          if (kind !== 'accepted' || schedule?.status !== 'accepted') return;
-          const pattern = encounters.get(schedule.patternId);
-          // The first peak comes before some themes have an encounter that combines them.
-          if (!pattern || patternStartDistance < 2 * distance) return;
-          if (calculatePacing(patternStartDistance).intensity !== 'high') return;
-          const wave = Math.floor(patternStartDistance / distance);
-          const pair = getWaveIngredients(seed, patternStartDistance);
-          combined.set(
-            wave,
-            (combined.get(wave) ?? false) || combinesWaveIngredients(pattern, pair),
-          );
-        },
-      };
-      let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
-      while (stream.runDistance < 10 * distance) stream = advanceWave(stream, context);
+      for (const { patternId, start } of flyWaves(seed, 10 * distance).admissions) {
+        const pattern = encounters.get(patternId);
+        // The first peak comes before some themes have an encounter that combines them.
+        if (!pattern || start < 2 * distance) continue;
+        if (calculatePacing(start).intensity !== 'high') continue;
+        const wave = Math.floor(start / distance);
+        const pair = getWaveIngredients(seed, start);
+        combined.set(wave, (combined.get(wave) ?? false) || combinesWaveIngredients(pattern, pair));
+      }
       for (const [wave, found] of combined) {
         const theme = getWaveIngredients(seed, (wave + 0.5) * distance).join('+');
         peaks.set(theme, [...(peaks.get(theme) ?? []), found]);
@@ -341,8 +342,7 @@ describe('Endless delivery waves', () => {
   });
 
   it('knows a way through and out of every encounter at every speed', () => {
-    const { flightState, playerExtents } = PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
-    const constraints = PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS;
+    const { flightState } = PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
     for (const { flightTuning, speed } of TIERS) {
       const start = 0.6 * speed;
       const blocked = stretchEncounterCatalog(
@@ -355,8 +355,8 @@ describe('Endless delivery waves', () => {
             pattern,
             start,
             speed,
-            { flightState, flightTuning, playerExtents },
-            constraints,
+            flightTuning,
+            [],
           ) === null,
       );
       expect(blocked.map(({ id }) => id)).toEqual([]);
@@ -373,7 +373,7 @@ describe('Endless delivery waves', () => {
       )
         .filter(
           ({ entries, profile }) =>
-            profile.difficultyTierRange.minimumTierIndex <= difficulty.tierIndex &&
+            profile.minimumTierIndex <= difficulty.tierIndex &&
             entries.some(({ behavior }) => behavior.kind === 'laser'),
         )
         .filter(({ collectiblePaths: _coins, ...pattern }) => {
@@ -397,7 +397,6 @@ describe('Endless delivery waves', () => {
   });
 
   it('counts no encounter as more simultaneous danger than its own pacing allows', () => {
-    const { playerExtents } = PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
     const { hardLimits } = PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG.readability;
     for (const pattern of PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG) {
       const { lethalWindows } = createLiveEncounterReadabilityReservation(
@@ -406,7 +405,6 @@ describe('Endless delivery waves', () => {
         1_000,
         0,
         PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed,
-        playerExtents,
       );
       const busiest = Math.max(
         ...lethalWindows.map(

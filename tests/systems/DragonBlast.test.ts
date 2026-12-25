@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import { getBlastPoints } from '../../src/entities/HazardPlaces';
 import { laser, missile, spike, zapper } from '../../src/generation/EncounterParts';
-import { ENDLESS_ENCOUNTER_SEGMENTS } from '../../src/generation/EndlessEncounterCatalog';
 import {
   createGeneratedHazardStream,
   type GeneratedHazardStreamState,
@@ -23,6 +22,7 @@ import {
   EMPTY_DRAGON_MOUNT_RUN_STATE,
   getDragonLanternDistance,
 } from '../../src/systems/DragonMount';
+import { LIVE_STREAM_CONTEXT } from '../support/TestStreamContext';
 
 const LANTERN = getDragonLanternDistance(1);
 const MOUNT = {
@@ -49,12 +49,11 @@ const spawnAt = (entry: HazardPatternEntryDefinition, left: number): LogicalHaza
 describe('DragonBlast', () => {
   it('goes off when the dragon comes and when it is lost, once each', () => {
     const thrown = { ...MOUNT, riding: false };
-    expect(hasDragonBlasted(undefined, MOUNT)).toBe(true);
+    expect(hasDragonBlasted(EMPTY_DRAGON_MOUNT_RUN_STATE, MOUNT)).toBe(true);
     expect(hasDragonBlasted(thrown, MOUNT)).toBe(true);
     expect(hasDragonBlasted(MOUNT, thrown)).toBe(true);
     expect(hasDragonBlasted(MOUNT, MOUNT)).toBe(false);
     expect(hasDragonBlasted(thrown, thrown)).toBe(false);
-    expect(hasDragonBlasted(undefined, undefined)).toBe(false);
   });
 
   it('destroys everything on the screen and leaves what is still beyond it', () => {
@@ -76,7 +75,7 @@ describe('DragonBlast', () => {
   it('takes hazards out of the stream without touching pacing or what follows', () => {
     const stream = createGeneratedHazardStream(
       7,
-      { catalog: ENDLESS_ENCOUNTER_SEGMENTS },
+      LIVE_STREAM_CONTEXT,
       PROTOTYPE_RUN_MOTION_DEFAULTS,
     );
     const later = spawnAt(spike('later', 0, 100), LANTERN + 2_000);
@@ -104,9 +103,8 @@ describe('DragonBlast', () => {
       { positionY: 180, runDistance: LANTERN },
     );
     const points = getBlastPoints(spawns, telegraphed, {
-      height: 480,
       courierX: 200,
-      projection: { offsetY: 0, scaleY: 1 },
+      projection: 0,
       runDistance: LANTERN,
       simulationSeconds: 3,
       width: 1_000,
@@ -116,7 +114,7 @@ describe('DragonBlast', () => {
       { x: 34, y: 300 },
       { x: 500, y: 300 },
       { x: 966, y: 300 },
-      { x: 966, y: 180 },
+      { x: 962, y: 180 },
     ]);
   });
 });

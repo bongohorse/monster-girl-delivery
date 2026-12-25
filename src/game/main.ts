@@ -1,21 +1,17 @@
 import { AUTO, Game, Renderer, Scale } from 'phaser';
 import { createAppServices } from '../core/AppServices';
-import { DEFAULT_RENDER_SCALE_CAP, measureRenderResolution } from './RenderResolution';
+import { measureRenderResolution } from './RenderResolution';
 import { Boot } from './scenes/Boot';
 import { Foundation } from './scenes/Foundation';
 import { Preloader } from './scenes/Preloader';
 
 interface StartGameOptions {
   directorMode: boolean;
-  renderScaleCap?: number;
 }
 
 const StartGame = (parent: string, options: StartGameOptions) => {
   const services = createAppServices();
-  const renderResolution = measureRenderResolution(
-    parent,
-    options.renderScaleCap ?? DEFAULT_RENDER_SCALE_CAP,
-  );
+  const renderResolution = measureRenderResolution(parent);
   const config: Phaser.Types.Core.GameConfig = {
     type: AUTO,
     backgroundColor: '#121426',
@@ -25,6 +21,8 @@ const StartGame = (parent: string, options: StartGameOptions) => {
     antialiasGL: false,
     pixelArt: false,
     disableContextMenu: true,
+    // AudioService plays everything; Phaser would only open a second, silent audio device.
+    audio: { noAudio: true },
     input: {
       activePointers: 6,
       keyboard: true,

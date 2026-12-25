@@ -13,7 +13,7 @@ import {
   type PiggyBankRunState,
 } from '../../src/systems/PiggyBank';
 import { type PrototypeRunState, stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
-import { createAirborneRunState } from '../support/AirborneRunState';
+import { createRunState } from '../support/AirborneRunState';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
 
 const BOUNDS = Object.freeze({ ceilingY: 28, floorY: 362 });
@@ -46,11 +46,7 @@ const fly = (
     runSeed = undefined as number | undefined,
   } = {},
 ) => {
-  let state: PrototypeRunState = {
-    ...createAirborneRunState(BOUNDS),
-    flight: { positionY, velocityY: 0 },
-    motion: { distance: from, simulationSeconds: 0 },
-  };
+  let state: PrototypeRunState = createRunState(from, positionY);
   const seen: Readonly<PiggyBankRunState>[] = [];
   let elapsed = 0;
   for (let index = 0; state.motion.distance < untilDistance; index += 1) {
@@ -65,9 +61,9 @@ const fly = (
       ...(runSeed === undefined ? {} : { runSeed }),
       thrustHeld: false,
     }));
-    if (state.piggyBank) seen.push(state.piggyBank);
+    seen.push(state.piggyBank);
   }
-  return { bag: state.collectibles?.collectedCount ?? 0, seen, state };
+  return { bag: state.collectibles.collectedCount, seen, state };
 };
 
 const getLastBurst = (seen: ReadonlyArray<Readonly<PiggyBankRunState>>) =>
@@ -95,7 +91,7 @@ describe('PiggyBank', () => {
   });
 
   it('never appears in a run that does not ask for it', () => {
-    expect(fly(MIDDLE, end, { enabled: false }).state.piggyBank).toBeUndefined();
+    expect(fly(MIDDLE, end, { enabled: false }).state.piggyBank).toBe(EMPTY_PIGGY_BANK_RUN_STATE);
   });
 
   it('puts the coins of the burst into the bag, the same ones at every frame rate', () => {
@@ -149,9 +145,7 @@ describe('PiggyBank', () => {
     expect(value).toBeGreaterThan(superCount * PROTOTYPE_SUPER_COIN_TUNING.value);
     for (const { bag, state } of flights) {
       expect(bag).toBe(flights[0]?.bag);
-      expect(state.collectibles?.collectedValue).toBe(
-        flights[0]?.state.collectibles?.collectedValue,
-      );
+      expect(state.collectibles.collectedValue).toBe(flights[0]?.state.collectibles.collectedValue);
     }
   });
 

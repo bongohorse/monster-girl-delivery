@@ -14,11 +14,11 @@ import {
  * "Nachtschicht": the original run theme, 32 bars of funk in D minor. It is rendered as two stems
  * of identical length, so the game can start the groove under the melody when a run begins.
  */
-export const BEATS_PER_MINUTE = 136;
-export const BARS = 32;
+const BEATS_PER_MINUTE = 136;
+const BARS = 32;
 const STEP = 60 / BEATS_PER_MINUTE / 4;
 const STEPS_PER_BAR = 16;
-export const LOOP_SECONDS = BARS * STEPS_PER_BAR * STEP;
+const LOOP_SECONDS = BARS * STEPS_PER_BAR * STEP;
 
 type Note = readonly [step: number, midi: number, length: number];
 

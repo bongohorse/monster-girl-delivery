@@ -1,31 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createPrototypeZapperBehavior,
-  createPrototypeZapperHitbox,
   doesHitboxOverlapPrototypeZapper,
   PROTOTYPE_ZAPPER_ENDPOINT_DIAMETER,
   PROTOTYPE_ZAPPER_LENGTHS,
   PROTOTYPE_ZAPPER_ROTATION_SPEEDS,
   resolvePrototypeZapperGeometry,
 } from '../../src/hazards/PrototypeZapperHazard';
+import { createZapperHazard } from '../support/HazardContacts';
 
-const createFastLongRotatingZapper = () => {
-  const behavior = createPrototypeZapperBehavior(0, PROTOTYPE_ZAPPER_LENGTHS.long, {
-    direction: 'clockwise',
-    speedDegreesPerSecond: PROTOTYPE_ZAPPER_ROTATION_SPEEDS.fast,
+const createFastLongRotatingZapper = () =>
+  createZapperHazard({
+    centerX: 0,
+    centerY: 0,
+    length: PROTOTYPE_ZAPPER_LENGTHS.long,
+    rotation: {
+      direction: 'clockwise',
+      speedDegreesPerSecond: PROTOTYPE_ZAPPER_ROTATION_SPEEDS.fast,
+    },
   });
-  const hitbox = createPrototypeZapperHitbox(0, 0, behavior);
-
-  return Object.freeze({
-    behavior,
-    entryId: 'rotation-sampling-evidence',
-    hitbox,
-    patternEntryIndex: 0,
-    patternId: 'rotation-sampling-evidence',
-    runDistance: hitbox.left,
-    type: 'placeholder-barrier' as const,
-  });
-};
 
 const createNearTangentPlayerHitbox = (targetAngleDegrees: number, endpointPenetration: number) => {
   const radians = (targetAngleDegrees * Math.PI) / 180;

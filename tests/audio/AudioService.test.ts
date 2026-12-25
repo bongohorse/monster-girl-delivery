@@ -71,7 +71,6 @@ describe('AudioService', () => {
       audio.setPaused(true);
       audio.setPaused(false);
       audio.play('coin');
-      audio.destroy();
     }
   });
 
@@ -393,6 +392,17 @@ describe('AudioService', () => {
     audio.unlock();
     expect(context.resume).not.toHaveBeenCalled();
     audio.setPaused(false);
+    expect(context.resume).toHaveBeenCalledOnce();
+  });
+
+  it('wakes an interrupted device with the next tap and leaves a running one alone', async () => {
+    const { audio, context } = await createUnlockedDevice();
+    context.resume.mockClear();
+    context.state = 'running';
+    audio.unlock();
+    expect(context.resume).not.toHaveBeenCalled();
+    context.state = 'interrupted';
+    audio.unlock();
     expect(context.resume).toHaveBeenCalledOnce();
   });
 

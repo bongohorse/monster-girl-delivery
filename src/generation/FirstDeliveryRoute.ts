@@ -14,13 +14,12 @@ const {
 const firstDropDistance = firstPickupDistance + pickupToDropDistance;
 
 /** Pickup and handoff are protected separately so the long carry still has encounters. */
-export const FIRST_DELIVERY_PROTECTED_INTERVAL = Object.freeze({
-  start: firstPickupDistance - pickupSafeBefore,
-  end: firstPickupDistance + pickupSafeAfter,
-  repeatDistance: routeRepeatDistance,
-});
 export const FIRST_DELIVERY_PROTECTED_INTERVALS = Object.freeze([
-  FIRST_DELIVERY_PROTECTED_INTERVAL,
+  Object.freeze({
+    start: firstPickupDistance - pickupSafeBefore,
+    end: firstPickupDistance + pickupSafeAfter,
+    repeatDistance: routeRepeatDistance,
+  }),
   Object.freeze({
     start: firstDropDistance - dropSafeBefore,
     end: firstDropDistance + dropSafeAfter,
@@ -32,9 +31,6 @@ export const createFirstDeliveryRoute = (
   bounds: Readonly<VerticalFlightBounds>,
   routeIndex = 0,
 ): Readonly<ParcelDeliveryRoute> => {
-  if (!Number.isSafeInteger(routeIndex) || routeIndex < 0) {
-    throw new RangeError('Delivery route index must be a non-negative safe integer.');
-  }
   const centerY = (bounds.ceilingY + bounds.floorY) / 2;
   const offset = routeIndex * routeRepeatDistance;
   return Object.freeze({

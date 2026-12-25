@@ -1,23 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { TimeService } from '../../src/core/TimeService';
 import {
-  createEncounterReadabilityBudgetConfig,
-  createEncounterReadabilityBudgetState,
   createEncounterReadabilityCandidate,
+  EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE,
+  type EncounterReadabilityBudgetState,
   type EncounterReadabilityLimits,
   type EncounterReadabilityTiming,
   PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG,
   reserveEncounterReadabilityBudget,
-  resolveEncounterReadabilityLimits,
   stepEncounterReadabilityBudget,
 } from '../../src/generation/EncounterReadabilityBudget';
 import { createHazardPattern, type HazardPattern } from '../../src/generation/HazardPattern';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
-import {
-  PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
-  PROTOTYPE_TIMED_PULSE_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
+import { PROTOTYPE_MISSILE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
+import { PROTOTYPE_LASER_PATTERN } from '../support/HazardPatternSamples';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
 const createStaticPattern = (
@@ -53,29 +50,22 @@ const createTiming = (
   warningWindows,
 });
 
-const createTimedPulseCandidate = (
-  pattern = PROTOTYPE_TIMED_PULSE_PATTERN,
-  encounterId = pattern.id,
-) =>
+const createLaserCandidate = (pattern = PROTOTYPE_LASER_PATTERN, encounterId = pattern.id) =>
   createEncounterReadabilityCandidate(
     pattern,
     encounterId,
     createTiming(
-      2.75,
-      [{ startSeconds: 1.85, endSeconds: 2.75 }],
-      [{ startSeconds: 0, endSeconds: 1.85 }],
+      3.2,
+      [{ startSeconds: 2.5, endSeconds: 3.2 }],
+      [{ startSeconds: 0, endSeconds: 2.5 }],
     ),
   );
 
-const createTargetLockCandidate = () =>
+const createMissileCandidate = () =>
   createEncounterReadabilityCandidate(
-    PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
-    PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN.id,
-    createTiming(
-      2.8,
-      [{ startSeconds: 1.8, endSeconds: 2.8 }],
-      [{ startSeconds: 0, endSeconds: 1.8 }],
-    ),
+    PROTOTYPE_MISSILE_PATTERN,
+    PROTOTYPE_MISSILE_PATTERN.id,
+    createTiming(6.2, [{ startSeconds: 3, endSeconds: 6.2 }], [{ startSeconds: 0, endSeconds: 3 }]),
   );
 
 const UNBOUNDED_REQUEST: Readonly<EncounterReadabilityLimits> = Object.freeze({
@@ -87,8 +77,8 @@ const UNBOUNDED_REQUEST: Readonly<EncounterReadabilityLimits> = Object.freeze({
 
 describe('encounter readability budget', () => {
   it('reserves a single active telegraphed hazard under the prototype budget', () => {
-    const candidate = createTimedPulseCandidate();
-    const decision = reserveEncounterReadabilityBudget(createEncounterReadabilityBudgetState(), {
+    const candidate = createLaserCandidate();
+    const decision = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
       candidate,
     });
 
@@ -99,18 +89,18 @@ describe('encounter readability budget', () => {
         activePressureCost: { actual: 1, atSeconds: 0, limit: 6 },
         activeReadabilityCost: { actual: 3, atSeconds: 0, limit: 6 },
         concurrentWarnings: { actual: 1, atSeconds: 0, limit: 2 },
-        concurrentLethalWindows: { actual: 1, atSeconds: 1.85, limit: 2 },
+        concurrentLethalWindows: { actual: 1, atSeconds: 2.5, limit: 2 },
       },
     });
     expect(decision.state.reservations).toEqual([candidate]);
   });
 
   it('allows compatible timed and reactive warnings and lethal windows at exact limits', () => {
-    const timed = reserveEncounterReadabilityBudget(createEncounterReadabilityBudgetState(), {
-      candidate: createTimedPulseCandidate(),
+    const timed = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
+      candidate: createLaserCandidate(),
     });
     const combined = reserveEncounterReadabilityBudget(timed.state, {
-      candidate: createTargetLockCandidate(),
+      candidate: createMissileCandidate(),
     });
 
     expect(combined).toMatchObject({
@@ -126,22 +116,22 @@ describe('encounter readability budget', () => {
   });
 
   it('defers an overlapping warning burst with structured evidence despite a higher request', () => {
-    const secondPulsePattern = createHazardPattern({
-      ...PROTOTYPE_TIMED_PULSE_PATTERN,
-      id: 'prototype-timed-pulse-second',
+    const secondLaserPattern = createHazardPattern({
+      ...PROTOTYPE_LASER_PATTERN,
+      id: 'prototype-laser-second',
       profile: {
-        ...PROTOTYPE_TIMED_PULSE_PATTERN.profile,
-        varietyFamilyId: 'timed-pulse-second',
+        ...PROTOTYPE_LASER_PATTERN.profile,
+        varietyFamilyId: 'laser-second',
       },
     });
-    const first = reserveEncounterReadabilityBudget(createEncounterReadabilityBudgetState(), {
-      candidate: createTimedPulseCandidate(),
+    const first = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
+      candidate: createLaserCandidate(),
     });
     const second = reserveEncounterReadabilityBudget(first.state, {
-      candidate: createTargetLockCandidate(),
+      candidate: createMissileCandidate(),
     });
     const burst = reserveEncounterReadabilityBudget(second.state, {
-      candidate: createTimedPulseCandidate(secondPulsePattern),
+      candidate: createLaserCandidate(secondLaserPattern),
       requestedLimits: UNBOUNDED_REQUEST,
     });
 
@@ -156,7 +146,7 @@ describe('encounter readability budget', () => {
         limit: 6,
       },
       { actual: 3, atSeconds: 0, code: 'warning-concurrency-exceeded', limit: 2 },
-      { actual: 3, atSeconds: 1.85, code: 'lethal-concurrency-exceeded', limit: 2 },
+      { actual: 3, atSeconds: 3, code: 'lethal-concurrency-exceeded', limit: 2 },
     ]);
     expect(burst.state.reservations).toHaveLength(2);
   });
@@ -174,7 +164,7 @@ describe('encounter readability budget', () => {
         createTiming(4, [{ startSeconds, endSeconds }]),
       );
     };
-    const first = reserveEncounterReadabilityBudget(createEncounterReadabilityBudgetState(), {
+    const first = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
       candidate: candidate(0, 2, 3),
     });
     const second = reserveEncounterReadabilityBudget(first.state, {
@@ -198,8 +188,12 @@ describe('encounter readability budget', () => {
 
   it('releases expired reservations exactly and permits their stable ids to be reused', () => {
     const pattern = createStaticPattern('expiring-encounter', 3, 3);
-    const candidate = createEncounterReadabilityCandidate(pattern, pattern.id, createTiming(1));
-    const reserved = reserveEncounterReadabilityBudget(createEncounterReadabilityBudgetState(), {
+    const candidate = createEncounterReadabilityCandidate(
+      pattern,
+      pattern.id,
+      createTiming(1, [{ startSeconds: 0.75, endSeconds: 1 }]),
+    );
+    const reserved = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
       candidate,
     });
     const active = stepEncounterReadabilityBudget(reserved.state, 0.5);
@@ -207,13 +201,16 @@ describe('encounter readability budget', () => {
     const reused = reserveEncounterReadabilityBudget(expired, { candidate });
 
     expect(active.reservations[0]?.activeWindow).toEqual({ startSeconds: 0, endSeconds: 0.5 });
-    expect(expired).toBe(createEncounterReadabilityBudgetState());
+    expect(active.reservations[0]?.lethalWindows).toEqual([
+      { startSeconds: 0.25, endSeconds: 0.5 },
+    ]);
+    expect(expired).toBe(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE);
     expect(reused.status).toBe('reserved');
   });
 
   it('holds occupancy on zero normalized delta while paused', () => {
-    const candidate = createTimedPulseCandidate();
-    const reserved = reserveEncounterReadabilityBudget(createEncounterReadabilityBudgetState(), {
+    const candidate = createLaserCandidate();
+    const reserved = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
       candidate,
     });
     const time = new TimeService({ maxDeltaSeconds: 1 });
@@ -233,12 +230,12 @@ describe('encounter readability budget', () => {
       maximumConcurrentWarnings: 0,
       maximumConcurrentLethalWindows: 0,
     };
-    const pressured = reserveEncounterReadabilityBudget(createEncounterReadabilityBudgetState(), {
-      candidate: createTimedPulseCandidate(),
+    const pressured = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
+      candidate: createLaserCandidate(),
       requestedLimits: zeroLimits,
     });
     const quietPattern = createStaticPattern('quiet-breather', 0, 0);
-    const quiet = reserveEncounterReadabilityBudget(createEncounterReadabilityBudgetState(), {
+    const quiet = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
       candidate: createEncounterReadabilityCandidate(
         quietPattern,
         quietPattern.id,
@@ -256,17 +253,11 @@ describe('encounter readability budget', () => {
   });
 
   it('bounds pending state and returns capacity diagnostics instead of growing indefinitely', () => {
-    const config = createEncounterReadabilityBudgetConfig({
-      hardLimits: UNBOUNDED_REQUEST,
-      maximumTrackedEncounters: 2,
-    });
+    const config = { hardLimits: UNBOUNDED_REQUEST, maximumTrackedEncounters: 2 };
     const patterns = ['bounded-a', 'bounded-b', 'bounded-c'].map((id) =>
       createStaticPattern(id, 0, 0),
     );
-    const reservePattern = (
-      state: ReturnType<typeof createEncounterReadabilityBudgetState>,
-      index: number,
-    ) => {
+    const reservePattern = (state: Readonly<EncounterReadabilityBudgetState>, index: number) => {
       const pattern = patterns[index];
       if (pattern === undefined) throw new Error('Expected bounded-state test pattern.');
       return reserveEncounterReadabilityBudget(
@@ -277,7 +268,7 @@ describe('encounter readability budget', () => {
         config,
       );
     };
-    const first = reservePattern(createEncounterReadabilityBudgetState([], config), 0);
+    const first = reservePattern(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, 0);
     const second = reservePattern(first.state, 1);
     const third = reservePattern(second.state, 2);
 
@@ -288,10 +279,10 @@ describe('encounter readability budget', () => {
     expect(third.state.reservations).toHaveLength(2);
   });
 
-  it('replays the same seeded candidate decision and ignores physical viewport dimensions', () => {
-    const replay = (_viewportWidth: number) => {
+  it('replays the same seeded candidate decision as an immutable value', () => {
+    const replay = () => {
       const existingPattern = createStaticPattern('readability-existing');
-      const existing = reserveEncounterReadabilityBudget(createEncounterReadabilityBudgetState(), {
+      const existing = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
         candidate: createEncounterReadabilityCandidate(
           existingPattern,
           'readability-existing:0',
@@ -299,15 +290,15 @@ describe('encounter readability budget', () => {
         ),
       });
       const schedule = scheduleNextPattern({
-        catalog: [PROTOTYPE_TIMED_PULSE_PATTERN, PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN],
+        catalog: [PROTOTYPE_LASER_PATTERN, PROTOTYPE_MISSILE_PATTERN],
         patternStartDistance: 1_000,
         state: createRunGenerationState('readability-replay'),
       });
       if (schedule.status !== 'accepted') throw new Error('Expected a seeded candidate.');
       const pattern =
-        schedule.patternId === PROTOTYPE_TIMED_PULSE_PATTERN.id
-          ? PROTOTYPE_TIMED_PULSE_PATTERN
-          : PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN;
+        schedule.patternId === PROTOTYPE_LASER_PATTERN.id
+          ? PROTOTYPE_LASER_PATTERN
+          : PROTOTYPE_MISSILE_PATTERN;
       const candidate = createEncounterReadabilityCandidate(
         pattern,
         `${pattern.id}:1000`,
@@ -318,51 +309,23 @@ describe('encounter readability budget', () => {
         decision: reserveEncounterReadabilityBudget(existing.state, { candidate }),
       };
     };
-    const first = replay(640);
-    const wide = replay(2_560);
+    const first = replay();
 
-    expect(wide).toEqual(first);
+    expect(replay()).toEqual(first);
     expect(JSON.parse(JSON.stringify(first))).toEqual(first);
     expect(Object.isFrozen(first.decision)).toBe(true);
     expect(Object.isFrozen(first.decision.state)).toBe(true);
     expect(Object.isFrozen(first.decision.state.reservations)).toBe(true);
     expect(first.decision.state.reservations.every(Object.isFrozen)).toBe(true);
     expect(Object.isFrozen(first.decision.issues)).toBe(true);
-    expect(first.decision).not.toHaveProperty('viewport');
   });
 
-  it('rejects malformed configs, limits, reservations, duplicate ids, and elapsed time', () => {
-    expect(() =>
-      createEncounterReadabilityBudgetConfig({
-        hardLimits: PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG.hardLimits,
-        maximumTrackedEncounters: 0,
-      }),
-    ).toThrow(RangeError);
-    expect(() =>
-      resolveEncounterReadabilityLimits({
-        ...PROTOTYPE_ENCOUNTER_READABILITY_BUDGET_CONFIG.hardLimits,
-        maximumConcurrentWarnings: -1,
-      }),
-    ).toThrow(RangeError);
-    expect(() =>
-      createEncounterReadabilityCandidate(
-        PROTOTYPE_TIMED_PULSE_PATTERN,
-        PROTOTYPE_TIMED_PULSE_PATTERN.id,
-        {
-          activeWindow: { startSeconds: 1, endSeconds: 2 },
-          lethalWindows: [],
-          warningWindows: [{ startSeconds: 0, endSeconds: 1.5 }],
-        },
-      ),
-    ).toThrow(RangeError);
+  it('rejects a second reservation for the same encounter', () => {
+    const candidate = createLaserCandidate();
+    const { state } = reserveEncounterReadabilityBudget(EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE, {
+      candidate,
+    });
 
-    const candidate = createTimedPulseCandidate();
-    const state = createEncounterReadabilityBudgetState([candidate]);
-    expect(() => createEncounterReadabilityBudgetState([candidate, candidate])).toThrow(TypeError);
     expect(() => reserveEncounterReadabilityBudget(state, { candidate })).toThrow(TypeError);
-    expect(() => stepEncounterReadabilityBudget(state, -1)).toThrow(RangeError);
-    expect(() => stepEncounterReadabilityBudget(state, Number.POSITIVE_INFINITY)).toThrow(
-      RangeError,
-    );
   });
 });

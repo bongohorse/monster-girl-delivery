@@ -1,36 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createPrototypeZapperBehavior,
-  createPrototypeZapperHitbox,
   doesHitboxOverlapPrototypeZapper,
-  doesHitboxOverlapPrototypeZapperWithCanonicalPadding,
   type LogicalPoint,
   PROTOTYPE_ZAPPER_GRAZE_PADDING,
   PROTOTYPE_ZAPPER_LENGTHS,
   type PrototypeZapperGeometry,
-  type PrototypeZapperGeometryPadding,
   resolvePrototypeZapperGeometry,
 } from '../../src/hazards/PrototypeZapperHazard';
 import {
   isPlayerCollidingWithHazardDuringStep,
   type LogicalHitbox,
 } from '../../src/systems/HazardCollision';
-import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
+import { motionAt } from '../support/AirborneRunState';
 import { STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
+import { createStraightTrajectory, createZapperHazard } from '../support/HazardContacts';
 
-const createZapper = (angleDegrees: number, length: number, centerX = 600, centerY = 195) => {
-  const behavior = createPrototypeZapperBehavior(angleDegrees, length);
-  const hitbox = createPrototypeZapperHitbox(centerX, centerY, behavior);
-  return Object.freeze({
-    behavior,
-    entryId: 'zapper-test',
-    hitbox,
-    patternEntryIndex: 0,
-    patternId: 'zapper-test-pattern',
-    runDistance: hitbox.left,
-    type: 'placeholder-barrier' as const,
-  });
-};
+const createZapper = (angleDegrees: number, length: number, centerX = 600, centerY = 195) =>
+  createZapperHazard({ angleDegrees, centerX, centerY, length });
 
 const expectHitboxClose = (
   actual: Readonly<LogicalHitbox>,
@@ -140,11 +126,11 @@ const legacySegmentToHitboxDistanceSquared = (
 const legacyDoesHitboxOverlapPrototypeZapper = (
   hitbox: Readonly<LogicalHitbox>,
   geometry: Readonly<PrototypeZapperGeometry>,
-  padding: Readonly<PrototypeZapperGeometryPadding>,
+  padding: number,
 ): boolean => {
-  const beamRadius = geometry.beam.radius + padding.beam;
-  const endpointARadius = geometry.endpointA.radius + padding.endpoints;
-  const endpointBRadius = geometry.endpointB.radius + padding.endpoints;
+  const beamRadius = geometry.beam.radius + padding;
+  const endpointARadius = geometry.endpointA.radius + padding;
+  const endpointBRadius = geometry.endpointB.radius + padding;
 
   return (
     legacySegmentToHitboxDistanceSquared(geometry.beam.start, geometry.beam.end, hitbox) <
@@ -159,7 +145,7 @@ const legacyDoesHitboxOverlapPrototypeZapper = (
 describe('M5 static Zapper geometry', () => {
   it('resolves horizontal and vertical variants from free angle/length data', () => {
     const horizontal = createZapper(0, PROTOTYPE_ZAPPER_LENGTHS.medium, 280, 195);
-    const horizontalGeometry = resolvePrototypeZapperGeometry(horizontal);
+    const horizontalGeometry = resolvePrototypeZapperGeometry(horizontal, 0);
     expect(horizontalGeometry).not.toBeNull();
     expect(horizontalGeometry?.endpointA.center).toEqual({ x: 210, y: 195 });
     expect(horizontalGeometry?.endpointB.center).toEqual({ x: 350, y: 195 });
@@ -168,7 +154,7 @@ describe('M5 static Zapper geometry', () => {
     expectHitboxClose(horizontal.hitbox, { left: 194, right: 366, top: 179, bottom: 211 });
 
     const vertical = createZapper(90, PROTOTYPE_ZAPPER_LENGTHS.short, 300, 200);
-    const verticalGeometry = resolvePrototypeZapperGeometry(vertical);
+    const verticalGeometry = resolvePrototypeZapperGeometry(vertical, 0);
     expect(verticalGeometry).not.toBeNull();
     expect(verticalGeometry?.endpointA.center.x).toBeCloseTo(300, 9);
     expect(verticalGeometry?.endpointA.center.y).toBeCloseTo(160, 9);
@@ -179,7 +165,7 @@ describe('M5 static Zapper geometry', () => {
 
   it('keeps arbitrary diagonal angles rather than collapsing to orientation categories', () => {
     const zapper = createZapper(30, PROTOTYPE_ZAPPER_LENGTHS.long, 400, 200);
-    const geometry = resolvePrototypeZapperGeometry(zapper);
+    const geometry = resolvePrototypeZapperGeometry(zapper, 0);
     if (!geometry) {
       throw new Error('Expected Zapper geometry.');
     }
@@ -191,15 +177,14 @@ describe('M5 static Zapper geometry', () => {
   });
 
   it('matches the legacy narrowphase across angle, hitbox, and padding grids', () => {
-    const lethalPadding = Object.freeze({ beam: 0, endpoints: 0 });
-    const paddings = [lethalPadding, PROTOTYPE_ZAPPER_GRAZE_PADDING] as const;
+    const paddings = [0, PROTOTYPE_ZAPPER_GRAZE_PADDING] as const;
     const angles = [0, 15, 30, 45, 60, 89, 90, 135, 179] as const;
     const offsets = [-120, -80, -40, 0, 40, 80, 120] as const;
     const halfSizes = [1, 8, 24] as const;
 
     for (const angle of angles) {
       const zapper = createZapper(angle, PROTOTYPE_ZAPPER_LENGTHS.long, 200, 200);
-      const geometry = resolvePrototypeZapperGeometry(zapper);
+      const geometry = resolvePrototypeZapperGeometry(zapper, 0);
       if (!geometry) {
         throw new Error('Expected Zapper geometry.');
       }
@@ -225,50 +210,19 @@ describe('M5 static Zapper geometry', () => {
     }
   });
 
-  it('keeps public padding validation and rejects custom padding on the canonical-only seam', () => {
-    const zapper = createZapper(0, PROTOTYPE_ZAPPER_LENGTHS.medium, 280, 195);
-    const geometry = resolvePrototypeZapperGeometry(zapper);
-    if (!geometry) {
-      throw new Error('Expected Zapper geometry.');
-    }
-    const hitbox = { left: 270, right: 290, top: 190, bottom: 200 };
-
-    expect(() =>
-      doesHitboxOverlapPrototypeZapper(hitbox, geometry, {
-        beam: Number.NaN,
-        endpoints: 0,
-      }),
-    ).toThrow('Zapper geometry padding must be finite and non-negative.');
-
-    expect(() =>
-      doesHitboxOverlapPrototypeZapperWithCanonicalPadding(hitbox, geometry, {
-        beam: 0,
-        endpoints: 0,
-      }),
-    ).toThrow('Canonical Zapper overlap requires a prototype padding constant.');
-
-    expect(
-      doesHitboxOverlapPrototypeZapperWithCanonicalPadding(
-        hitbox,
-        geometry,
-        PROTOTYPE_ZAPPER_GRAZE_PADDING,
-      ),
-    ).toBe(doesHitboxOverlapPrototypeZapper(hitbox, geometry, PROTOTYPE_ZAPPER_GRAZE_PADDING));
-  });
-
   it('does not turn a diagonal Zapper bounding box corner into a false lethal hit', () => {
     const zapper = createZapper(45, PROTOTYPE_ZAPPER_LENGTHS.long, 200, 200);
-    const geometry = resolvePrototypeZapperGeometry(zapper);
+    const geometry = resolvePrototypeZapperGeometry(zapper, 0);
     if (!geometry) {
       throw new Error('Expected Zapper geometry.');
     }
 
     const emptyBoundingCorner = { left: 265, right: 280, top: 120, bottom: 135 };
     expect(
-      emptyBoundingCorner.left < geometry.bounds.right &&
-        emptyBoundingCorner.right > geometry.bounds.left &&
-        emptyBoundingCorner.top < geometry.bounds.bottom &&
-        emptyBoundingCorner.bottom > geometry.bounds.top,
+      emptyBoundingCorner.left < zapper.hitbox.right &&
+        emptyBoundingCorner.right > zapper.hitbox.left &&
+        emptyBoundingCorner.top < zapper.hitbox.bottom &&
+        emptyBoundingCorner.bottom > zapper.hitbox.top,
     ).toBe(true);
     expect(doesHitboxOverlapPrototypeZapper(emptyBoundingCorner, geometry)).toBe(false);
 
@@ -279,7 +233,7 @@ describe('M5 static Zapper geometry', () => {
 
   it('keeps exact beam and endpoint tangency outside positive-area lethal overlap', () => {
     const zapper = createZapper(0, PROTOTYPE_ZAPPER_LENGTHS.medium, 280, 195);
-    const geometry = resolvePrototypeZapperGeometry(zapper);
+    const geometry = resolvePrototypeZapperGeometry(zapper, 0);
     if (!geometry) {
       throw new Error('Expected Zapper geometry.');
     }
@@ -299,7 +253,7 @@ describe('M5 static Zapper geometry', () => {
 
   it('treats endpoint nodes as lethal and gives beam/nodes the configured Graze shell', () => {
     const zapper = createZapper(0, PROTOTYPE_ZAPPER_LENGTHS.medium, 280, 195);
-    const geometry = resolvePrototypeZapperGeometry(zapper);
+    const geometry = resolvePrototypeZapperGeometry(zapper, 0);
     if (!geometry) {
       throw new Error('Expected Zapper geometry.');
     }
@@ -327,16 +281,9 @@ describe('M5 static Zapper geometry', () => {
       while (elapsed < 2.2 && !collided) {
         const delta = Math.min(schedule.getNextDelta(elapsed, stepIndex), 2.2 - elapsed);
         stepIndex += 1;
-        const trajectory = createVerticalFlightTrajectory(
-          { positionY: 195, velocityY: 0 },
-          delta,
-          false,
-          { gravity: 0, thrust: 0, maxFallVelocity: 1_000, maxRiseVelocity: 1_000 },
-          { ceilingY: 0, floorY: 400 },
-        );
         collided = isPlayerCollidingWithHazardDuringStep(
-          { distance },
-          trajectory,
+          motionAt(distance),
+          createStraightTrajectory(195, delta),
           delta,
           { baseScrollSpeed: 350 },
           zapper,
@@ -352,18 +299,11 @@ describe('M5 static Zapper geometry', () => {
 
   it('does not miss fast vertical crossing when world scroll is low but nonzero', () => {
     const zapper = createZapper(0, PROTOTYPE_ZAPPER_LENGTHS.medium, 600, 195);
-    const trajectory = createVerticalFlightTrajectory(
-      { positionY: 100, velocityY: 500 },
-      0.4,
-      false,
-      { gravity: 0, thrust: 0, maxFallVelocity: 1_000, maxRiseVelocity: 1_000 },
-      { ceilingY: 0, floorY: 400 },
-    );
 
     expect(
       isPlayerCollidingWithHazardDuringStep(
-        { distance: 600 },
-        trajectory,
+        motionAt(600),
+        createStraightTrajectory(100, 0.4, 500),
         0.4,
         { baseScrollSpeed: 1 },
         zapper,

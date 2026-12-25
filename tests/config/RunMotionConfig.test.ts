@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  PROTOTYPE_RUN_MOTION_DEFAULTS,
-  RunMotionConfig,
-  type RunMotionUpdate,
-} from '../../src/config/RunMotionConfig';
+import { PROTOTYPE_RUN_MOTION_DEFAULTS, RunMotionConfig } from '../../src/config/RunMotionConfig';
 import { createAppServices } from '../../src/core/AppServices';
 
 describe('RunMotionConfig', () => {
@@ -26,29 +22,17 @@ describe('RunMotionConfig', () => {
   });
 
   it('rejects invalid speeds without changing state', () => {
-    const invalidValues = [
+    for (const baseScrollSpeed of [
       -1,
       Number.NaN,
       Number.POSITIVE_INFINITY,
       Number.NEGATIVE_INFINITY,
-      undefined,
-    ];
-
-    for (const value of invalidValues) {
+    ]) {
       const config = new RunMotionConfig();
-      const update: RunMotionUpdate = { baseScrollSpeed: value };
 
-      expect(() => config.update(update)).toThrow(RangeError);
+      expect(() => config.update({ baseScrollSpeed })).toThrow(RangeError);
       expect(config.getSnapshot()).toEqual(PROTOTYPE_RUN_MOTION_DEFAULTS);
     }
-  });
-
-  it('ignores empty partial updates', () => {
-    const config = new RunMotionConfig();
-
-    config.update({});
-
-    expect(config.getSnapshot()).toEqual(PROTOTYPE_RUN_MOTION_DEFAULTS);
   });
 
   it('reuses immutable snapshots until run motion actually changes', () => {
@@ -60,7 +44,6 @@ describe('RunMotionConfig', () => {
     expect(Reflect.set(original, 'baseScrollSpeed', 999)).toBe(false);
     expect(config.getSnapshot()).toBe(original);
 
-    config.update({});
     config.update({ baseScrollSpeed: original.baseScrollSpeed });
     expect(config.getSnapshot()).toBe(original);
 

@@ -1,12 +1,9 @@
+import { assertPositiveFinite } from '../config/NumberChecks';
 import {
   createHazardBehavior,
   type HazardBehavior,
   STATIC_GEOMETRIC_HAZARD_BEHAVIOR,
 } from '../hazards/HazardArchetype';
-import {
-  createHazardReactionPolicy,
-  type HazardReactionPolicy,
-} from '../hazards/HazardReactionState';
 import type { LogicalHitbox } from '../systems/HazardCollision';
 import { createEncounterProfile, type EncounterProfile } from './EncounterProfile';
 
@@ -14,17 +11,15 @@ export type HazardPatternEntryType = 'placeholder-barrier' | 'molten-spike';
 
 export interface HazardPatternEntry {
   readonly behavior: Readonly<HazardBehavior>;
-  /** Stable identity within this pattern, used by later diagnostics and spawn mapping. */
+  /** Stable identity within this pattern. */
   readonly id: string;
   /** Pattern-local logical bounds: left/right are run-distance offsets; top/bottom are vertical. */
   readonly hitbox: Readonly<LogicalHitbox>;
-  /** Omitted for the default disable/destroy semantics; explicit content may override either effect. */
-  readonly reactionPolicy?: Readonly<HazardReactionPolicy>;
   readonly type: HazardPatternEntryType;
 }
 
 export interface HazardPatternEntryDefinition extends Omit<HazardPatternEntry, 'behavior'> {
-  /** Omitted only by legacy/test definitions; authored runtime fixtures declare behavior explicitly. */
+  /** A barrier without a behavior stands still. */
   readonly behavior?: Readonly<HazardBehavior>;
 }
 
@@ -55,7 +50,7 @@ export interface HazardPattern {
   readonly id: string;
   /** Entries retain this authored order; construction does not sort them. */
   readonly entries: ReadonlyArray<Readonly<HazardPatternEntry>>;
-  /** Explicit immutable metadata for later difficulty, pacing, variety, and readability policy. */
+  /** Metadata for the difficulty, pacing, variety, and readability policy. */
   readonly profile: Readonly<EncounterProfile>;
   /** Logical run-distance span; every entry and collectible point must remain within this value. */
   readonly runLength: number;
@@ -70,12 +65,6 @@ export interface HazardPatternDefinition
 const assertNonEmptyId = (id: string, name: string): void => {
   if (id.trim().length === 0) {
     throw new TypeError(`${name} must not be empty.`);
-  }
-};
-
-const assertValidRunLength = (runLength: number): void => {
-  if (!Number.isFinite(runLength) || runLength <= 0) {
-    throw new RangeError('Pattern runLength must be a positive finite number.');
   }
 };
 
@@ -160,13 +149,13 @@ const createCollectiblePaths = (
 
 /**
  * Validates and snapshots one Phaser-independent logical hazard pattern.
- * Structural geometry checks here do not replace the focused M3 fairness validator.
+ * The checks here cover its structure only; `validatePattern` decides whether it is fair.
  */
 export const createHazardPattern = (
   definition: Readonly<HazardPatternDefinition>,
 ): Readonly<HazardPattern> => {
   assertNonEmptyId(definition.id, 'Pattern id');
-  assertValidRunLength(definition.runLength);
+  assertPositiveFinite(definition.runLength, 'Pattern runLength');
 
   if (definition.entries.length === 0) {
     throw new RangeError('Pattern must contain at least one hazard entry.');
@@ -193,17 +182,12 @@ export const createHazardPattern = (
     }
 
     assertValidPatternHitbox(entry.hitbox, definition.runLength);
-    const reactionPolicy =
-      entry.reactionPolicy === undefined
-        ? undefined
-        : createHazardReactionPolicy(entry.reactionPolicy);
 
     return Object.freeze({
       behavior: createHazardBehavior(entry.behavior ?? STATIC_GEOMETRIC_HAZARD_BEHAVIOR),
       id: entry.id,
       type: entry.type,
       hitbox: Object.freeze({ ...entry.hitbox }),
-      ...(reactionPolicy === undefined ? {} : { reactionPolicy }),
     });
   });
   const collectiblePaths = createCollectiblePaths(

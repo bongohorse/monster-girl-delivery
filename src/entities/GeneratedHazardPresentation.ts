@@ -1,5 +1,4 @@
 import type { Scene } from 'phaser';
-import type { PrototypeVerticalOffsetOrProjection } from '../game/PrototypeFlightLayout';
 import {
   getLogicalHazardSpawnIdentity,
   type LogicalHazardSpawnInstance,
@@ -7,38 +6,28 @@ import {
 import { isPrototypeLaserHazard } from '../hazards/PrototypeLaserHazard';
 import { isPrototypeZapperHazard } from '../hazards/PrototypeZapperHazard';
 import {
-  getPrototypeMissileLaunchRelativeLeft,
-  getTelegraphedHazardLifecycle,
   getTimedLaserLifecycle,
   type TelegraphedHazardSimulationState,
 } from '../hazards/TelegraphedHazardSimulation';
+import type { TimedZapperSimulationState } from '../hazards/TimedZapperSimulation';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
-import { MissileSmoke, type SmokeSource } from './MissileSmoke';
+import type { ScreenPoint } from './HazardPlaces';
+import { MissileSmoke } from './MissileSmoke';
 import { MoltenSpikePresentation } from './MoltenSpikePresentation';
-import { PrototypeHazardPresentation, type ScreenPlace } from './PrototypeHazardPresentation';
 import { PrototypeLaserPresentation } from './PrototypeLaserPresentation';
-import {
-  PrototypeZapperPresentation,
-  type PrototypeZapperPresentationStateSources,
-} from './PrototypeZapperPresentation';
+import { PrototypeMissilePresentation } from './PrototypeMissilePresentation';
+import { PrototypeZapperPresentation } from './PrototypeZapperPresentation';
 
-interface ActiveHazardPresentation {
-  readonly presentation: PrototypeHazardPresentation;
-  /** Where the smoke of its rocket ends so far. */
-  smokeEnd: Readonly<SmokeSource> | null;
-}
-
-/** Synchronizes temporary Phaser graphics to the authoritative logical generated-spawn window. */
+/** Shows every hazard of the logical generated-spawn window as long as it is part of it. */
 export class GeneratedHazardPresentation {
-  private readonly active = new Map<string, ActiveHazardPresentation>();
-  private readonly spikeActive = new Map<string, MoltenSpikePresentation>();
-  private readonly laserActive = new Map<string, PrototypeLaserPresentation>();
+  private readonly lasers = new Map<string, PrototypeLaserPresentation>();
+  private readonly missiles = new Map<string, PrototypeMissilePresentation>();
+  private readonly spikes = new Map<string, MoltenSpikePresentation>();
   /** Glow of the flying rockets, until the next frame. */
-  private readonly nozzles: Readonly<ScreenPlace>[] = [];
+  private readonly nozzles: Readonly<ScreenPoint>[] = [];
   private readonly smoke: MissileSmoke;
   private readonly zapperPresentation: PrototypeZapperPresentation;
   private readonly zapperSpawns: LogicalHazardSpawnInstance[] = [];
-  private destroyed = false;
 
   constructor(private readonly scene: Scene) {
     this.smoke = new MissileSmoke(scene);
@@ -50,17 +39,13 @@ export class GeneratedHazardPresentation {
     runState: Readonly<RunMotionState>,
     playerScreenX: number,
     telegraphedHazards: Readonly<TelegraphedHazardSimulationState>,
-    verticalProjection: PrototypeVerticalOffsetOrProjection = 0,
-    zapperStateSources?: Readonly<PrototypeZapperPresentationStateSources>,
+    offsetY: number,
+    timedZappers: Readonly<TimedZapperSimulationState>,
   ): void {
-    if (this.destroyed) {
-      return;
-    }
-
+    const { width, zoom } = this.scene.cameras.main;
+    const viewWidth = width / zoom;
+    const retained = new Set<string>();
     this.nozzles.length = 0;
-    const retainedIdentities = new Set<string>();
-    const retainedSpikeIdentities = new Set<string>();
-    const retainedLaserIdentities = new Set<string>();
     this.zapperSpawns.length = 0;
 
     for (const spawn of spawns) {
@@ -70,100 +55,67 @@ export class GeneratedHazardPresentation {
       }
 
       const identity = getLogicalHazardSpawnIdentity(spawn);
+      retained.add(identity);
       if (spawn.type === 'molten-spike') {
-        retainedSpikeIdentities.add(identity);
-        let presentation = this.spikeActive.get(identity);
-        if (!presentation) {
-          presentation = new MoltenSpikePresentation(this.scene, spawn);
-          this.spikeActive.set(identity, presentation);
+        let spike = this.spikes.get(identity);
+        if (!spike) {
+          spike = new MoltenSpikePresentation(this.scene, spawn);
+          this.spikes.set(identity, spike);
         }
-        presentation.render(runState, playerScreenX, verticalProjection);
+        spike.render(runState, playerScreenX, offsetY);
         continue;
       }
       if (isPrototypeLaserHazard(spawn)) {
-        retainedLaserIdentities.add(identity);
-        let presentation = this.laserActive.get(identity);
-        if (!presentation) {
-          presentation = new PrototypeLaserPresentation(this.scene, spawn);
-          this.laserActive.set(identity, presentation);
+        let laser = this.lasers.get(identity);
+        if (!laser) {
+          laser = new PrototypeLaserPresentation(this.scene, spawn);
+          this.lasers.set(identity, laser);
         }
-        presentation.render(
-          runState,
-          playerScreenX,
-          getTimedLaserLifecycle(telegraphedHazards, spawn),
-          verticalProjection,
-        );
+        laser.render(getTimedLaserLifecycle(telegraphedHazards, spawn), offsetY, viewWidth);
         continue;
       }
 
-      retainedIdentities.add(identity);
-      let active = this.active.get(identity);
-
-      if (!active) {
-        active = {
-          presentation: new PrototypeHazardPresentation(this.scene, spawn),
-          smokeEnd: null,
-        };
-        this.active.set(identity, active);
+      let missile = this.missiles.get(identity);
+      if (!missile) {
+        missile = new PrototypeMissilePresentation(this.scene, spawn);
+        this.missiles.set(identity, missile);
       }
-
-      active.presentation.render(
-        runState,
-        playerScreenX,
-        getTelegraphedHazardLifecycle(telegraphedHazards, spawn),
-        verticalProjection,
-        getPrototypeMissileLaunchRelativeLeft(telegraphedHazards, spawn),
-      );
-      const nozzle = active.presentation.getMissileNozzle();
+      missile.render(runState, playerScreenX, telegraphedHazards, offsetY, viewWidth);
+      const { nozzle } = missile;
       if (nozzle) this.nozzles.push(nozzle);
-      active.smokeEnd =
-        nozzle === null
-          ? null
-          : this.smoke.trail(
-              active.smokeEnd,
-              { runDistance: runState.distance + nozzle.x - playerScreenX, y: nozzle.y },
-              runState.simulationSeconds ?? 0,
-            );
+      missile.smokeEnd = nozzle
+        ? this.smoke.trail(
+            missile.smokeEnd,
+            { runDistance: runState.distance + nozzle.x - playerScreenX, y: nozzle.y },
+            runState.simulationSeconds,
+          )
+        : null;
     }
     this.smoke.render(runState, playerScreenX);
-
     this.zapperPresentation.render(
       this.zapperSpawns,
       runState,
       playerScreenX,
-      verticalProjection,
-      zapperStateSources,
+      timedZappers,
+      offsetY,
+      viewWidth,
     );
 
-    for (const [identity, active] of this.active) {
-      if (retainedIdentities.has(identity)) {
-        continue;
+    for (const presentations of [this.lasers, this.missiles, this.spikes]) {
+      for (const [identity, presentation] of presentations) {
+        if (retained.has(identity)) continue;
+        presentation.destroy();
+        presentations.delete(identity);
       }
-
-      active.presentation.destroy();
-      this.active.delete(identity);
-    }
-    for (const [identity, presentation] of this.spikeActive) {
-      if (retainedSpikeIdentities.has(identity)) continue;
-      presentation.destroy();
-      this.spikeActive.delete(identity);
-    }
-
-    for (const [identity, presentation] of this.laserActive) {
-      if (retainedLaserIdentities.has(identity)) {
-        continue;
-      }
-      presentation.destroy();
-      this.laserActive.delete(identity);
     }
   }
 
   getPrimitivePresentationCount(): number {
-    return this.active.size;
+    return this.missiles.size;
   }
 
   getLaserPresentationCount(): number {
-    return this.laserActive.size;
+    return this.lasers.size;
   }
 
   getZapperPresentationCount(): number {
@@ -171,38 +123,11 @@ export class GeneratedHazardPresentation {
   }
 
   getPresentedHazardCount(): number {
-    return (
-      this.active.size + this.spikeActive.size + this.laserActive.size + this.zapperSpawns.length
-    );
+    return this.missiles.size + this.spikes.size + this.lasers.size + this.zapperSpawns.length;
   }
 
   /** Where the flying rockets burn on the screen. */
-  getNozzles(): ReadonlyArray<Readonly<ScreenPlace>> {
+  getNozzles(): ReadonlyArray<Readonly<ScreenPoint>> {
     return this.nozzles;
-  }
-
-  destroy(): void {
-    if (this.destroyed) {
-      return;
-    }
-
-    this.destroyed = true;
-
-    for (const active of this.active.values()) {
-      active.presentation.destroy();
-    }
-    for (const presentation of this.spikeActive.values()) {
-      presentation.destroy();
-    }
-    for (const presentation of this.laserActive.values()) {
-      presentation.destroy();
-    }
-
-    this.active.clear();
-    this.spikeActive.clear();
-    this.laserActive.clear();
-    this.zapperSpawns.length = 0;
-    this.smoke.destroy();
-    this.zapperPresentation.destroy();
   }
 }

@@ -7,7 +7,6 @@ import {
   advanceGeneratedHazardStream,
   createGeneratedHazardStream,
   type GeneratedHazardStreamContext,
-  PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
   planGeneratedHazardMotion,
 } from '../../src/generation/GeneratedHazardStream';
 
@@ -15,49 +14,79 @@ import {
   type LogicalHazardSpawnInstance,
   scheduleNextPattern,
 } from '../../src/generation/PatternSpawnScheduler';
-import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from '../../src/generation/PatternValidator';
-import {
-  PROTOTYPE_HAZARD_PATTERN_FIXTURES,
-  PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
-  PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN,
-  PROTOTYPE_TIMED_PULSE_PATTERN,
-  PROTOTYPE_ZAPPER_PATTERN,
-} from '../../src/generation/PrototypeHazardPatternFixtures';
+import { PROTOTYPE_MISSILE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
 import {
   createTelegraphedHazardSimulationState,
   getCollisionHazardsForTelegraphedSimulation,
-  getLethalHazardsForTelegraphedSimulation,
   getTelegraphedHazardLifecycle,
   stepTelegraphedHazardSimulation,
   type TelegraphedHazardSimulationState,
 } from '../../src/hazards/TelegraphedHazardSimulation';
-import {
-  createPrototypeRunState,
-  type PrototypeRunState,
-  stepPrototypeRun,
-} from '../../src/systems/PrototypeRunSimulation';
+import { createPrototypeRunState } from '../../src/systems/PrototypeRunSimulation';
 import { stepRunMotion } from '../../src/systems/RunMotionSimulation';
 import {
   stepVerticalFlight,
   type VerticalFlightBounds,
 } from '../../src/systems/VerticalFlightSimulation';
-import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
-import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 import {
-  TEST_FLIGHT_TUNING,
-  TEST_REACHABILITY_CONTEXT,
-  TEST_RUN_MOTION,
-} from '../support/SimulationTuning';
+  type FrameSchedule,
+  runPartitionedSimulation,
+  type ScriptedInputTransition,
+  STANDARD_FRAME_SCHEDULES,
+} from '../support/FramePartitionHarness';
+import { getLethalHazardsForTelegraphedSimulation } from '../support/HazardContacts';
+import {
+  PROTOTYPE_HAZARD_PATTERN_FIXTURES,
+  PROTOTYPE_LASER_PATTERN,
+  PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
+  PROTOTYPE_ZAPPER_PATTERN,
+} from '../support/HazardPatternSamples';
+import { TEST_FLIGHT_TUNING, TEST_RUN_MOTION } from '../support/SimulationTuning';
+import { createSteadyPolicyConfig, createTestStreamContext } from '../support/TestStreamContext';
 
 const SCHEDULE_ENTRIES = Object.entries(STANDARD_FRAME_SCHEDULES);
 const FLOATING_POINT_TOLERANCE = 1e-9;
 const EPSILON = 1e-12;
 
+/** Drives the stream frame by frame in the order of the Foundation scene. */
+const runGeneratedStream = (
+  seed: string,
+  context: Readonly<GeneratedHazardStreamContext>,
+  schedule: FrameSchedule,
+  totalDuration: number,
+) => {
+  let stream = createGeneratedHazardStream(seed, context, TEST_RUN_MOTION);
+  let elapsed = 0;
+  for (let stepIndex = 0; elapsed < totalDuration - EPSILON; stepIndex += 1) {
+    const delta = Math.min(schedule.getNextDelta(elapsed, stepIndex), totalDuration - elapsed);
+    stream = advanceGeneratedHazardStream(
+      stream,
+      stream.runDistance,
+      context,
+      TEST_RUN_MOTION,
+      0,
+      false,
+    );
+    const plan = planGeneratedHazardMotion(stream, context, TEST_RUN_MOTION, delta);
+    stream = advanceGeneratedHazardStream(
+      plan.stream,
+      plan.stream.runDistance,
+      context,
+      TEST_RUN_MOTION,
+    );
+    elapsed += delta;
+  }
+  return { distance: stream.runDistance, elapsed, stream };
+};
+
 const FLIGHT_BOUNDS: Readonly<VerticalFlightBounds> = Object.freeze({
   ceilingY: 28,
   floorY: 362,
 });
+
+/** The courier at distance 0; a missile starts 348 ahead of her and flies 700 per second. */
+const LAYOUT = Object.freeze({ playerRunDistance: 0, playerScreenX: 100, viewportRight: 400 });
 
 /**
  * Advances telegraphed simulation to an exact target time across any frame schedule.
@@ -95,276 +124,178 @@ const runTelegraphedPartitionToTime = (
   return simState;
 };
 
-interface ScriptedInputTransition {
-  readonly thrustHeld: boolean;
-  readonly time: number;
-}
-
-interface ScriptedTelegraphedRunOptions {
-  readonly flightBounds: Readonly<VerticalFlightBounds>;
-  readonly initialRunState: Readonly<PrototypeRunState>;
-  readonly inputScript?: ReadonlyArray<ScriptedInputTransition>;
-  readonly schedule: FrameSchedule;
-  readonly telegraphedSpawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>;
-  readonly totalDuration: number;
-}
-
-interface ScriptedTelegraphedRunResult {
-  readonly deathRecordedAtDistance: number | null;
-  readonly deathRecordedAtTime: number | null;
-  readonly finalRunState: Readonly<PrototypeRunState>;
-}
-
-/**
- * Scenario-local runner for telegraphed hazards with exact input-transition frame splitting.
- * If a frame spans across an input transition timestamp, the step is subdivided at the exact
- * transition time so input application remains frame-rate independent.
- */
-const runScriptedTelegraphedSimulation = (
-  options: ScriptedTelegraphedRunOptions,
-): ScriptedTelegraphedRunResult => {
-  const {
-    flightBounds,
-    initialRunState,
-    inputScript = [],
-    schedule,
-    telegraphedSpawns,
-    totalDuration,
-  } = options;
-
-  const sortedScript = [...inputScript].sort((a, b) => a.time - b.time);
-  let scriptIndex = 0;
-  let currentThrustHeld = false;
-
-  while (scriptIndex < sortedScript.length && sortedScript[scriptIndex].time <= EPSILON) {
-    currentThrustHeld = sortedScript[scriptIndex].thrustHeld;
-    scriptIndex += 1;
-  }
-
-  let runState = initialRunState;
-  let telegraphedState = createTelegraphedHazardSimulationState();
-  let currentSimulatedTime = 0;
-  let logicalFrames = 0;
-  let deathRecordedAtTime: number | null = null;
-  let deathRecordedAtDistance: number | null = null;
-
-  while (currentSimulatedTime < totalDuration - EPSILON) {
-    const nominalDelta = schedule.getNextDelta(currentSimulatedTime, logicalFrames);
-    logicalFrames += 1;
-    const frameEndTime = Math.min(totalDuration, currentSimulatedTime + nominalDelta);
-
-    while (currentSimulatedTime < frameEndTime - EPSILON) {
-      let nextTargetTime = frameEndTime;
-      let transitionToApply: ScriptedInputTransition | null = null;
-
-      if (
-        scriptIndex < sortedScript.length &&
-        sortedScript[scriptIndex].time < frameEndTime - EPSILON
-      ) {
-        nextTargetTime = sortedScript[scriptIndex].time;
-        transitionToApply = sortedScript[scriptIndex];
-      }
-
-      const stepDelta = nextTargetTime - currentSimulatedTime;
-      if (stepDelta > EPSILON) {
-        // Pre-step player target observation matching live Foundation ordering
-        const preStepTarget = {
-          positionY: runState.flight.positionY,
-          runDistance: runState.motion.distance,
-        };
-
-        const initialFlight = runState.flight;
-        const initialMotion = runState.motion;
-        const resolvePlayerTargetAtDelta = (delta: number) => {
-          const subMotion = stepRunMotion(initialMotion, delta, TEST_RUN_MOTION);
-          const subFlight = stepVerticalFlight(
-            initialFlight,
+/** Flies a scripted course past telegraphed hazards, which observe the courier like in the scene. */
+const flyPastTelegraphs = (
+  schedule: FrameSchedule,
+  totalDuration: number,
+  spawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>,
+  inputScript: ReadonlyArray<ScriptedInputTransition>,
+) => {
+  let telegraphed = createTelegraphedHazardSimulationState();
+  return runPartitionedSimulation({
+    flightBounds: FLIGHT_BOUNDS,
+    hazards: ({ flight, motion }, stepDelta, thrustHeld) => {
+      telegraphed = stepTelegraphedHazardSimulation(
+        telegraphed,
+        spawns,
+        stepDelta,
+        { positionY: flight.positionY, runDistance: motion.distance },
+        (delta) => ({
+          positionY: stepVerticalFlight(
+            flight,
             delta,
-            currentThrustHeld,
+            thrustHeld,
             TEST_FLIGHT_TUNING,
-            flightBounds,
-          );
-          return {
-            positionY: subFlight.positionY,
-            runDistance: subMotion.distance,
-          };
-        };
-
-        telegraphedState = stepTelegraphedHazardSimulation(
-          telegraphedState,
-          telegraphedSpawns,
-          stepDelta,
-          preStepTarget,
-          resolvePlayerTargetAtDelta,
-        );
-
-        const lethalHazards = getCollisionHazardsForTelegraphedSimulation(
-          telegraphedState,
-          telegraphedSpawns,
-        );
-
-        const stepResult = stepPrototypeRun(runState, stepDelta, {
-          flightBounds,
-          flightTuning: TEST_FLIGHT_TUNING,
-          hazards: lethalHazards,
-          runMotionTuning: TEST_RUN_MOTION,
-          thrustHeld: currentThrustHeld,
-        });
-
-        runState = stepResult.state;
-        currentSimulatedTime = nextTargetTime;
-
-        if (stepResult.enteredDead && deathRecordedAtTime === null) {
-          deathRecordedAtTime = currentSimulatedTime;
-          deathRecordedAtDistance = runState.motion.distance;
-          break;
-        }
-      } else {
-        currentSimulatedTime = nextTargetTime;
-      }
-
-      if (transitionToApply !== null) {
-        currentThrustHeld = transitionToApply.thrustHeld;
-        scriptIndex += 1;
-        while (
-          scriptIndex < sortedScript.length &&
-          Math.abs(sortedScript[scriptIndex].time - currentSimulatedTime) <= EPSILON
-        ) {
-          currentThrustHeld = sortedScript[scriptIndex].thrustHeld;
-          scriptIndex += 1;
-        }
-      }
-    }
-
-    if (deathRecordedAtTime !== null) {
-      break;
-    }
-
-    while (
-      scriptIndex < sortedScript.length &&
-      Math.abs(sortedScript[scriptIndex].time - currentSimulatedTime) <= EPSILON
-    ) {
-      currentThrustHeld = sortedScript[scriptIndex].thrustHeld;
-      scriptIndex += 1;
-    }
-  }
-
-  return {
-    deathRecordedAtDistance,
-    deathRecordedAtTime,
-    finalRunState: runState,
-  };
+            FLIGHT_BOUNDS,
+          ).positionY,
+          runDistance: stepRunMotion(motion, delta, TEST_RUN_MOTION).distance,
+        }),
+      );
+      return getCollisionHazardsForTelegraphedSimulation(telegraphed, spawns, {
+        ...LAYOUT,
+        playerRunDistance: motion.distance,
+        scrollSpeed: TEST_RUN_MOTION.baseScrollSpeed,
+      });
+    },
+    initialState: createPrototypeRunState(FLIGHT_BOUNDS),
+    inputScript,
+    schedule,
+    totalDuration,
+  });
 };
 
 describe('system frame partition evidence', () => {
   describe('authority 1: timed/telegraphed hazard lifecycle progression', () => {
-    // Authored PROTOTYPE_TIMED_PULSE_PATTERN lifecycle durations:
-    // warning: 1.60s, lock: 0.25s, active: 0.90s.
+    // Authored PROTOTYPE_MISSILE_PATTERN lifecycle durations:
+    // warning: 2.20s, lock: 0.80s, active: 3.20s.
     // Cumulative phase boundaries:
-    // - warning: [0.00s, 1.60s)
-    // - lock:    [1.60s, 1.85s)
-    // - active:  [1.85s, 2.75s)
-    // - expired: [2.75s, +inf)
+    // - warning: [0.00s, 2.20s)
+    // - lock:    [2.20s, 3.00s)
+    // - active:  [3.00s, 6.20s)
+    // - expired: [6.20s, +inf)
     const scheduleResult = scheduleNextPattern({
-      catalog: [PROTOTYPE_TIMED_PULSE_PATTERN],
+      catalog: [PROTOTYPE_MISSILE_PATTERN],
       patternStartDistance: 0,
-      state: createRunGenerationState('timed-pulse-evidence-seed'),
+      state: createRunGenerationState('telegraphed-missile-evidence-seed'),
     });
 
     if (scheduleResult.status !== 'accepted') {
-      throw new Error('Expected PROTOTYPE_TIMED_PULSE_PATTERN to be accepted.');
+      throw new Error('Expected PROTOTYPE_MISSILE_PATTERN to be accepted.');
     }
 
-    const pulseSpawn = scheduleResult.spawns[0];
+    const missileSpawn = scheduleResult.spawns[0];
     const fixedTarget = { positionY: 195, runDistance: 0 };
 
     it('evaluates warning phase with identical elapsed time and non-lethal state at t=0.80s', () => {
       const targetTime = 0.8;
       const results = SCHEDULE_ENTRIES.map(([name, schedule]) => ({
         name,
-        state: runTelegraphedPartitionToTime(schedule, targetTime, [pulseSpawn], () => fixedTarget),
+        state: runTelegraphedPartitionToTime(
+          schedule,
+          targetTime,
+          [missileSpawn],
+          () => fixedTarget,
+        ),
       }));
 
       for (const { state } of results) {
-        const lifecycle = getTelegraphedHazardLifecycle(state, pulseSpawn);
+        const lifecycle = getTelegraphedHazardLifecycle(state, missileSpawn);
         expect(lifecycle).not.toBeNull();
         expect(lifecycle?.phase).toBe('warning');
         expect(lifecycle?.elapsedPhaseSeconds).toBeCloseTo(0.8, 9);
-        const lethals = getLethalHazardsForTelegraphedSimulation(state, [pulseSpawn]);
+        const lethals = getLethalHazardsForTelegraphedSimulation(state, [missileSpawn], LAYOUT);
         expect(lethals).toHaveLength(0);
       }
     });
 
-    it('evaluates lock phase with identical elapsed phase time and non-lethal state at t=1.70s', () => {
-      const targetTime = 1.7; // 1.60s + 0.10s into lock
+    it('evaluates lock phase with identical elapsed phase time and non-lethal state at t=2.30s', () => {
+      const targetTime = 2.3; // 2.20s + 0.10s into lock
       const results = SCHEDULE_ENTRIES.map(([name, schedule]) => ({
         name,
-        state: runTelegraphedPartitionToTime(schedule, targetTime, [pulseSpawn], () => fixedTarget),
+        state: runTelegraphedPartitionToTime(
+          schedule,
+          targetTime,
+          [missileSpawn],
+          () => fixedTarget,
+        ),
       }));
 
       for (const { state } of results) {
-        const lifecycle = getTelegraphedHazardLifecycle(state, pulseSpawn);
+        const lifecycle = getTelegraphedHazardLifecycle(state, missileSpawn);
         expect(lifecycle).not.toBeNull();
         expect(lifecycle?.phase).toBe('lock');
         expect(lifecycle?.elapsedPhaseSeconds).toBeCloseTo(0.1, 9);
-        const lethals = getLethalHazardsForTelegraphedSimulation(state, [pulseSpawn]);
+        const lethals = getLethalHazardsForTelegraphedSimulation(state, [missileSpawn], LAYOUT);
         expect(lethals).toHaveLength(0);
       }
     });
 
-    it('evaluates active phase with identical elapsed phase time and lethal membership at t=2.20s', () => {
-      const targetTime = 2.2; // 1.85s + 0.35s into active
+    it('evaluates active phase with identical elapsed phase time and lethal membership at t=3.35s', () => {
+      const targetTime = 3.35; // 3.00s + 0.35s into active
       const results = SCHEDULE_ENTRIES.map(([name, schedule]) => ({
         name,
-        state: runTelegraphedPartitionToTime(schedule, targetTime, [pulseSpawn], () => fixedTarget),
+        state: runTelegraphedPartitionToTime(
+          schedule,
+          targetTime,
+          [missileSpawn],
+          () => fixedTarget,
+        ),
       }));
 
       for (const { state } of results) {
-        const lifecycle = getTelegraphedHazardLifecycle(state, pulseSpawn);
+        const lifecycle = getTelegraphedHazardLifecycle(state, missileSpawn);
         expect(lifecycle).not.toBeNull();
         expect(lifecycle?.phase).toBe('active');
         expect(lifecycle?.elapsedPhaseSeconds).toBeCloseTo(0.35, 9);
-        const lethals = getLethalHazardsForTelegraphedSimulation(state, [pulseSpawn]);
+        const lethals = getLethalHazardsForTelegraphedSimulation(state, [missileSpawn], LAYOUT);
         expect(lethals).toHaveLength(1);
-        expect(lethals[0].hitbox).toEqual(pulseSpawn.hitbox);
+        // 0.35 seconds after the launch it has come 245 closer.
+        expect(lethals[0].hitbox.left).toBeCloseTo(103, 6);
+        expect(lethals[0].hitbox.right).toBeCloseTo(167, 6);
+        expect(lethals[0].hitbox).toMatchObject({ top: 171, bottom: 219 });
       }
     });
 
-    it('evaluates expired phase with zero elapsed time and non-lethal state at t=3.00s', () => {
-      const targetTime = 3.0; // expired after 2.75s
+    it('evaluates expired phase with zero elapsed time and non-lethal state at t=6.50s', () => {
+      const targetTime = 6.5; // expired after 6.20s
       const results = SCHEDULE_ENTRIES.map(([name, schedule]) => ({
         name,
-        state: runTelegraphedPartitionToTime(schedule, targetTime, [pulseSpawn], () => fixedTarget),
+        state: runTelegraphedPartitionToTime(
+          schedule,
+          targetTime,
+          [missileSpawn],
+          () => fixedTarget,
+        ),
       }));
 
       for (const { state } of results) {
-        const lifecycle = getTelegraphedHazardLifecycle(state, pulseSpawn);
+        const lifecycle = getTelegraphedHazardLifecycle(state, missileSpawn);
         expect(lifecycle).not.toBeNull();
         expect(lifecycle?.phase).toBe('expired');
         expect(lifecycle?.elapsedPhaseSeconds).toBe(0);
-        const lethals = getLethalHazardsForTelegraphedSimulation(state, [pulseSpawn]);
+        const lethals = getLethalHazardsForTelegraphedSimulation(state, [missileSpawn], LAYOUT);
         expect(lethals).toHaveLength(0);
       }
     });
 
     it('produces identical locked target and lethal strike hitbox across all 6 schedules with boundary-sampled target lock', () => {
-      // Authored PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN has warning duration = 1.40s.
+      // Authored PROTOTYPE_MISSILE_PATTERN has warning duration = 2.20s.
       // Under boundary sampling, the warning -> lock transition samples the player target at the
-      // exact boundary time t = 1.40s instead of freezing the pre-step observation.
+      // exact boundary time t = 2.20s instead of freezing the pre-step observation.
       // With player moving at vy = 50 px/s (y(t) = 100 + 50 * t) and vx = 350 px/s (x(t) = 350 * t),
-      // the frozen target at t = 1.40s is exactly y = 170.000 px, distance = 490.000 across all schedules.
+      // the frozen target at t = 2.20s is exactly y = 210.000 px, distance = 770.000 across all schedules.
       const strikeSchedule = scheduleNextPattern({
-        catalog: [PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN],
+        catalog: [PROTOTYPE_MISSILE_PATTERN],
         patternStartDistance: 0,
         state: createRunGenerationState('target-lock-strike-seed'),
       });
 
       if (strikeSchedule.status !== 'accepted') {
-        throw new Error('Expected PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN to be accepted.');
+        throw new Error('Expected PROTOTYPE_MISSILE_PATTERN to be accepted.');
       }
 
       const strikeSpawn = strikeSchedule.spawns[0];
-      const targetTime = 2.0; // warning (1.4s) + lock (0.4s) + active (0.2s)
+      const targetTime = 3.2; // warning (2.2s) + lock (0.8s) + active (0.2s)
 
       const results = Object.fromEntries(
         SCHEDULE_ENTRIES.map(([name, schedule]) => {
@@ -373,8 +304,14 @@ describe('system frame partition evidence', () => {
             runDistance: 350 * t,
           }));
           const lifecycle = getTelegraphedHazardLifecycle(state, strikeSpawn);
-          const lethals = getCollisionHazardsForTelegraphedSimulation(state, [strikeSpawn]);
-          return [name, { lethalHitbox: lethals[0]?.hitbox, lifecycle }];
+          const [lethal] = getCollisionHazardsForTelegraphedSimulation(state, [strikeSpawn], {
+            ...LAYOUT,
+            scrollSpeed: 0,
+          });
+          // The collision sweeps the hitbox through the last frame, however long that is.
+          const sweep =
+            (lethal?.horizontalVelocity ?? 0) * (lethal?.collisionInterval?.endSeconds ?? 0);
+          return [name, { lethalHitbox: lethal?.hitbox, lifecycle, sweep }];
         }),
       );
 
@@ -384,46 +321,48 @@ describe('system frame partition evidence', () => {
         expect(result.lethalHitbox).toBeDefined();
 
         expect(
-          Math.abs((result.lifecycle?.lockedTarget?.positionY ?? 0) - 170.0),
+          Math.abs((result.lifecycle?.lockedTarget?.positionY ?? 0) - 210.0),
         ).toBeLessThanOrEqual(FLOATING_POINT_TOLERANCE);
         expect(
-          Math.abs((result.lifecycle?.lockedTarget?.runDistance ?? 0) - 490.0),
+          Math.abs((result.lifecycle?.lockedTarget?.runDistance ?? 0) - 770.0),
         ).toBeLessThanOrEqual(FLOATING_POINT_TOLERANCE);
-        expect(Math.abs((result.lethalHitbox?.top ?? 0) - 146.0)).toBeLessThanOrEqual(
+        expect(Math.abs((result.lethalHitbox?.top ?? 0) - 186.0)).toBeLessThanOrEqual(
           FLOATING_POINT_TOLERANCE,
         );
-        expect(Math.abs((result.lethalHitbox?.bottom ?? 0) - 194.0)).toBeLessThanOrEqual(
+        expect(Math.abs((result.lethalHitbox?.bottom ?? 0) - 234.0)).toBeLessThanOrEqual(
           FLOATING_POINT_TOLERANCE,
         );
-        expect(result.lethalHitbox?.left).toBe(120);
-        expect(result.lethalHitbox?.right).toBe(184);
+        // 0.2 seconds after the launch it has come 140 closer.
+        expect(result.sweep).toBeLessThan(0);
+        expect((result.lethalHitbox?.left ?? 0) + result.sweep).toBeCloseTo(208, 9);
+        expect((result.lethalHitbox?.right ?? 0) + result.sweep).toBeCloseTo(272, 9);
       }
 
       // Concrete assertions across individual schedules confirm exact values:
-      expect(results['30hz'].lifecycle?.lockedTarget?.positionY).toBeCloseTo(170.0, 9);
-      expect(results['60hz'].lifecycle?.lockedTarget?.positionY).toBeCloseTo(170.0, 9);
-      expect(results['90hz'].lifecycle?.lockedTarget?.positionY).toBeCloseTo(170.0, 9);
-      expect(results['120hz'].lifecycle?.lockedTarget?.positionY).toBeCloseTo(170.0, 9);
-      expect(results['144hz'].lifecycle?.lockedTarget?.positionY).toBeCloseTo(170.0, 9);
-      expect(results.jittered.lifecycle?.lockedTarget?.positionY).toBeCloseTo(170.0, 9);
+      expect(results['30hz'].lifecycle?.lockedTarget?.positionY).toBeCloseTo(210.0, 9);
+      expect(results['60hz'].lifecycle?.lockedTarget?.positionY).toBeCloseTo(210.0, 9);
+      expect(results['90hz'].lifecycle?.lockedTarget?.positionY).toBeCloseTo(210.0, 9);
+      expect(results['120hz'].lifecycle?.lockedTarget?.positionY).toBeCloseTo(210.0, 9);
+      expect(results['144hz'].lifecycle?.lockedTarget?.positionY).toBeCloseTo(210.0, 9);
+      expect(results.jittered.lifecycle?.lockedTarget?.positionY).toBeCloseTo(210.0, 9);
 
-      expect(results['30hz'].lethalHitbox?.top).toBeCloseTo(146.0, 9);
-      expect(results['120hz'].lethalHitbox?.top).toBeCloseTo(146.0, 9);
+      expect(results['30hz'].lethalHitbox?.top).toBeCloseTo(186.0, 9);
+      expect(results['120hz'].lethalHitbox?.top).toBeCloseTo(186.0, 9);
     });
 
     it('falls back to pre-step observation when no target resolver is provided', () => {
       const strikeSchedule = scheduleNextPattern({
-        catalog: [PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN],
+        catalog: [PROTOTYPE_MISSILE_PATTERN],
         patternStartDistance: 0,
         state: createRunGenerationState('target-lock-strike-seed-fallback'),
       });
 
       if (strikeSchedule.status !== 'accepted') {
-        throw new Error('Expected PROTOTYPE_TARGET_LOCK_STRIKE_PATTERN to be accepted.');
+        throw new Error('Expected PROTOTYPE_MISSILE_PATTERN to be accepted.');
       }
 
       const strikeSpawn = strikeSchedule.spawns[0];
-      const targetTime = 2.0;
+      const targetTime = 3.2;
 
       const runWithoutResolver = (schedule: FrameSchedule) => {
         let simState = createTelegraphedHazardSimulationState();
@@ -454,60 +393,25 @@ describe('system frame partition evidence', () => {
       const lifecycle120 = getTelegraphedHazardLifecycle(state120, strikeSpawn);
 
       // Unadjusted discrete pre-step sampling exhibits frame-rate lag:
-      expect(lifecycle30?.lockedTarget?.positionY).toBeCloseTo(168.333, 3);
-      expect(lifecycle120?.lockedTarget?.positionY).toBeCloseTo(170.0, 3);
+      expect(lifecycle30?.lockedTarget?.positionY).toBeCloseTo(208.333, 3);
+      expect(lifecycle120?.lockedTarget?.positionY).toBeCloseTo(210.0, 3);
     });
   });
 
   describe('authority 2: generated hazard stream & PRNG state across schedules', () => {
     it('produces identical PRNG state, pattern sequence, and spawn geometry in contiguous stream across all 6 schedules in sampled scenario', () => {
-      const legacyContext: GeneratedHazardStreamContext = Object.freeze({
-        catalog: PROTOTYPE_HAZARD_PATTERN_FIXTURES,
-        config: PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
+      const context = createTestStreamContext(PROTOTYPE_HAZARD_PATTERN_FIXTURES, {
+        policy: createSteadyPolicyConfig('high'),
       });
 
       const seed = 'm3-contiguous-stream-seed';
-      const totalDuration = 8.5; // reaches distance 2975 logical distance units at 350 px/s
-      const runMotion = TEST_RUN_MOTION;
-
-      const runLegacyStream = (schedule: FrameSchedule) => {
-        let stream = createGeneratedHazardStream(seed, legacyContext, runMotion);
-        let elapsed = 0;
-        let distance = 0;
-        let stepIndex = 0;
-
-        while (elapsed < totalDuration - EPSILON) {
-          const nominalDelta = schedule.getNextDelta(elapsed, stepIndex);
-          stepIndex += 1;
-          const delta = Math.min(nominalDelta, totalDuration - elapsed);
-
-          stream = advanceGeneratedHazardStream(
-            stream,
-            distance,
-            legacyContext,
-            runMotion,
-            0,
-            false,
-          );
-
-          distance += stream.schedulingWindow.scrollSpeed * delta;
-          elapsed += delta;
-
-          stream = advanceGeneratedHazardStream(
-            stream,
-            distance,
-            legacyContext,
-            runMotion,
-            delta,
-            true,
-          );
-        }
-
-        return { distance, elapsed, stream };
-      };
+      const totalDuration = 13.5; // reaches distance 4725 logical distance units at 350 px/s
 
       const results = Object.fromEntries(
-        SCHEDULE_ENTRIES.map(([name, schedule]) => [name, runLegacyStream(schedule)]),
+        SCHEDULE_ENTRIES.map(([name, schedule]) => [
+          name,
+          runGeneratedStream(seed, context, schedule, totalDuration),
+        ]),
       );
 
       const baseline = results['60hz'];
@@ -556,61 +460,21 @@ describe('system frame partition evidence', () => {
       }
     });
 
-    it('produces identical PRNG state, pattern sequence, and exact spawn/cursor placement across all 6 schedules under policy mode', () => {
+    it('produces identical PRNG state, pattern sequence, and exact spawn/cursor placement across all 6 schedules from the first boundary on', () => {
       // The opening breather must advance the cursor to the exact LOW boundary at 1600 without
       // consuming RNG. The current tier-0 Zapper is intentionally the single simple live hazard
       // eligible there, so this isolates policy-boundary recovery and seeded scheduling from the
       // broader catalog's challenge gating.
-      const policyContext: GeneratedHazardStreamContext = Object.freeze({
-        catalog: Object.freeze([PROTOTYPE_ZAPPER_PATTERN]),
-        config: PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
-        policy: M5_POLICY_CONFIG,
-        reachability: TEST_REACHABILITY_CONTEXT,
-        constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-      });
+      const context = createTestStreamContext([PROTOTYPE_ZAPPER_PATTERN]);
 
       const seed = 'm4-cross-partition-generation-seed';
       const totalDuration = 4.4; // the look-ahead still ends inside the first LOW beat
-      const runMotion = TEST_RUN_MOTION;
-
-      const runPolicyStream = (schedule: FrameSchedule) => {
-        let stream = createGeneratedHazardStream(seed, policyContext, runMotion);
-        let elapsed = 0;
-        let distance = 0;
-        let stepIndex = 0;
-
-        while (elapsed < totalDuration - EPSILON) {
-          const nominalDelta = schedule.getNextDelta(elapsed, stepIndex);
-          stepIndex += 1;
-          const delta = Math.min(nominalDelta, totalDuration - elapsed);
-
-          stream = advanceGeneratedHazardStream(
-            stream,
-            distance,
-            policyContext,
-            runMotion,
-            0,
-            false,
-          );
-
-          distance += stream.schedulingWindow.scrollSpeed * delta;
-          elapsed += delta;
-
-          stream = advanceGeneratedHazardStream(
-            stream,
-            distance,
-            policyContext,
-            runMotion,
-            delta,
-            true,
-          );
-        }
-
-        return { distance, elapsed, stream };
-      };
 
       const results = Object.fromEntries(
-        SCHEDULE_ENTRIES.map(([name, schedule]) => [name, runPolicyStream(schedule)]),
+        SCHEDULE_ENTRIES.map(([name, schedule]) => [
+          name,
+          runGeneratedStream(seed, context, schedule, totalDuration),
+        ]),
       );
 
       const baseline = results['60hz'];
@@ -656,7 +520,7 @@ describe('system frame partition evidence', () => {
       // Concrete placement proves the no-content breather handed off at exactly 1600.
       const authoredEntry = stretchEncounterCatalog(
         [PROTOTYPE_ZAPPER_PATTERN],
-        getEncounterStretch(runMotion.baseScrollSpeed),
+        getEncounterStretch(TEST_RUN_MOTION.baseScrollSpeed),
       )[0]?.entries[0];
       if (!authoredEntry) {
         throw new Error('Expected the tier-0 Zapper fixture to contain one entry.');
@@ -676,85 +540,43 @@ describe('system frame partition evidence', () => {
 
   describe('authority 3: integrated difficulty and pacing snapshots across schedules', () => {
     it('maintains identical difficulty tier and pacing phase snapshots in the live stream across all 6 schedules', () => {
-      const context: GeneratedHazardStreamContext = Object.freeze({
-        catalog: PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
-        config: PROTOTYPE_GENERATED_HAZARD_STREAM_CONFIG,
-        policy: M5_POLICY_CONFIG,
-        reachability: TEST_REACHABILITY_CONTEXT,
-        constraints: PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-      });
-
+      const context = createTestStreamContext(PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES);
       const totalDuration = 9; // crosses the new tier-1 boundary at 3000 logical distance units
-      const runMotion = TEST_RUN_MOTION;
-
-      const runToFinish = (schedule: FrameSchedule) => {
-        let stream = createGeneratedHazardStream('policy-snapshot-seed', context, runMotion);
-        let elapsed = 0;
-        let distance = 0;
-        let stepIndex = 0;
-
-        while (elapsed < totalDuration - EPSILON) {
-          const nominalDelta = schedule.getNextDelta(elapsed, stepIndex);
-          stepIndex += 1;
-          const delta = Math.min(nominalDelta, totalDuration - elapsed);
-
-          stream = advanceGeneratedHazardStream(stream, distance, context, runMotion, 0, false);
-          const motionPlan = planGeneratedHazardMotion(stream, context, runMotion, delta);
-          distance = motionPlan.endRunDistance;
-          elapsed += delta;
-          stream = advanceGeneratedHazardStream(
-            motionPlan.stream,
-            distance,
-            context,
-            runMotion,
-            0,
-            true,
-          );
-        }
-
-        return stream.policy;
-      };
 
       const results = Object.fromEntries(
-        SCHEDULE_ENTRIES.map(([name, schedule]) => [name, runToFinish(schedule)]),
+        SCHEDULE_ENTRIES.map(([name, schedule]) => [
+          name,
+          runGeneratedStream('policy-snapshot-seed', context, schedule, totalDuration).stream,
+        ]),
       );
 
       const baseline = results['60hz'];
-      expect(baseline).not.toBeNull();
-      expect(baseline?.difficulty.tierIndex).toBe(1); // successfully crossed into tier 1
+      expect(baseline.policy.difficulty.tierIndex).toBe(1); // successfully crossed into tier 1
 
-      const baselineDistance = baseline?.difficulty.runDistance;
-      expect(baselineDistance).toBeDefined();
-
-      for (const [_name, policy] of Object.entries(results)) {
-        expect(policy).not.toBeNull();
-        expect(policy?.difficulty.tierIndex).toBe(baseline?.difficulty.tierIndex);
-        if (baselineDistance !== undefined) {
-          expect(policy?.difficulty.runDistance).toBeCloseTo(baselineDistance, 9);
-        }
-        expect(policy?.pacing.intensity).toBe(baseline?.pacing.intensity);
-        expect(policy?.pacing.phaseIndex).toBe(baseline?.pacing.phaseIndex);
-        expect(policy?.pacing.phaseEndDistance).toBe(baseline?.pacing.phaseEndDistance);
+      for (const { policy, runDistance } of Object.values(results)) {
+        expect(runDistance).toBeCloseTo(baseline.runDistance, 9);
+        expect(policy.difficulty.tierIndex).toBe(baseline.policy.difficulty.tierIndex);
+        expect(policy.pacing.intensity).toBe(baseline.policy.pacing.intensity);
+        expect(policy.pacing.phaseEndDistance).toBe(baseline.policy.pacing.phaseEndDistance);
       }
     });
   });
 
   describe('authority 4: scripted flight around a timed hazard encounter', () => {
     it('safely passes through a timed hazard spatial volume during warning phase with exact input splitting across all schedules', () => {
-      // Place PROTOTYPE_TIMED_PULSE_PATTERN at start distance 0.
-      // Pulse hitbox: left: 120, right: 184, top: 155, bottom: 219.
-      // Warning duration: 1.60s. Active window: [1.85s, 2.75s].
-      // Player starts at y = 195, speed = 350 px/s.
+      // The beam of PROTOTYPE_LASER_PATTERN crosses the whole screen from y = 183 to 207.
+      // Off and warning: 1.70s. Lethal window: [2.50s, 3.20s].
+      // Player starts at y = 195, inside the beam, speed = 350 px/s.
       // Player scripts thrust from t = 0.10s to 0.35s, with frames split at exact transition times.
       // Because the hazard is in WARNING phase, no collision occurs across any schedule.
       const scheduleResult = scheduleNextPattern({
-        catalog: [PROTOTYPE_TIMED_PULSE_PATTERN],
+        catalog: [PROTOTYPE_LASER_PATTERN],
         patternStartDistance: 0,
         state: createRunGenerationState('timed-encounter-input-seed'),
       });
 
       if (scheduleResult.status !== 'accepted') {
-        throw new Error('Expected PROTOTYPE_TIMED_PULSE_PATTERN to be accepted.');
+        throw new Error('Expected PROTOTYPE_LASER_PATTERN to be accepted.');
       }
 
       const totalDuration = 0.8;
@@ -766,82 +588,66 @@ describe('system frame partition evidence', () => {
       const results = Object.fromEntries(
         SCHEDULE_ENTRIES.map(([name, schedule]) => [
           name,
-          runScriptedTelegraphedSimulation({
-            flightBounds: FLIGHT_BOUNDS,
-            initialRunState: createPrototypeRunState(FLIGHT_BOUNDS),
-            inputScript,
-            schedule,
-            telegraphedSpawns: scheduleResult.spawns,
-            totalDuration,
-          }),
+          flyPastTelegraphs(schedule, totalDuration, scheduleResult.spawns, inputScript),
         ]),
       );
 
       const baseline = results['60hz'];
-      expect(baseline.finalRunState.phase).toBe('running');
+      expect(baseline.finalState.phase).toBe('running');
       expect(baseline.deathRecordedAtTime).toBeNull();
 
       for (const [_name, result] of Object.entries(results)) {
-        expect(result.finalRunState.phase).toBe('running');
+        expect(result.finalState.phase).toBe('running');
         expect(result.deathRecordedAtTime).toBeNull();
         expect(result.deathRecordedAtDistance).toBeNull();
 
         // Exact trajectory assertions (distance, positionY, velocityY):
         expect(
-          Math.abs(result.finalRunState.motion.distance - baseline.finalRunState.motion.distance),
+          Math.abs(result.finalState.motion.distance - baseline.finalState.motion.distance),
         ).toBeLessThanOrEqual(FLOATING_POINT_TOLERANCE);
         expect(
-          Math.abs(result.finalRunState.flight.positionY - baseline.finalRunState.flight.positionY),
+          Math.abs(result.finalState.flight.positionY - baseline.finalState.flight.positionY),
         ).toBeLessThanOrEqual(FLOATING_POINT_TOLERANCE);
         expect(
-          Math.abs(result.finalRunState.flight.velocityY - baseline.finalRunState.flight.velocityY),
+          Math.abs(result.finalState.flight.velocityY - baseline.finalState.flight.velocityY),
         ).toBeLessThanOrEqual(FLOATING_POINT_TOLERANCE);
       }
     });
 
-    it('detects collision consistently across all schedules when player climbs into an active pulse with exact input splitting', () => {
-      // Place pulse pattern at distance 550, so hitbox is [550 + 120, 550 + 184] = [670, 734].
-      // Pulse active window is [1.85s, 2.75s].
-      // At speed 350 px/s, player reaches [670, 734] at t in [1.863s, 2.149s].
-      // Player scripts thrust from 1.50s to 2.05s, entering spatial and temporal intersection
-      // with the active lethal pulse.
+    it('detects collision consistently across all schedules when player climbs into a burning laser with exact input splitting', () => {
+      // The lethal window is [2.50s, 3.20s], and the beam ends at y = 207.
+      // Player rests on the floor and scripts thrust from 2.15s to 2.70s, so she reaches the beam
+      // from below at about 2.66s, while it is lethal.
       const scheduleResult = scheduleNextPattern({
-        catalog: [PROTOTYPE_TIMED_PULSE_PATTERN],
-        patternStartDistance: 550,
-        state: createRunGenerationState('active-pulse-collision-seed'),
+        catalog: [PROTOTYPE_LASER_PATTERN],
+        patternStartDistance: 0,
+        state: createRunGenerationState('active-laser-collision-seed'),
       });
 
       if (scheduleResult.status !== 'accepted') {
-        throw new Error('Expected PROTOTYPE_TIMED_PULSE_PATTERN to be accepted.');
+        throw new Error('Expected PROTOTYPE_LASER_PATTERN to be accepted.');
       }
 
-      const totalDuration = 2.3;
+      const totalDuration = 2.95;
       const inputScript: ReadonlyArray<ScriptedInputTransition> = [
-        { thrustHeld: true, time: 1.5 },
-        { thrustHeld: false, time: 2.05 },
+        { thrustHeld: true, time: 2.15 },
+        { thrustHeld: false, time: 2.7 },
       ];
 
       const results = Object.fromEntries(
         SCHEDULE_ENTRIES.map(([name, schedule]) => [
           name,
-          runScriptedTelegraphedSimulation({
-            flightBounds: FLIGHT_BOUNDS,
-            initialRunState: createPrototypeRunState(FLIGHT_BOUNDS),
-            inputScript,
-            schedule,
-            telegraphedSpawns: scheduleResult.spawns,
-            totalDuration,
-          }),
+          flyPastTelegraphs(schedule, totalDuration, scheduleResult.spawns, inputScript),
         ]),
       );
 
       // All schedules detect collision during the active window:
       for (const [_name, result] of Object.entries(results)) {
-        expect(result.finalRunState.phase).toBe('dead');
+        expect(result.finalState.phase).toBe('dead');
         expect(result.deathRecordedAtTime).not.toBeNull();
         if (result.deathRecordedAtTime !== null) {
-          expect(result.deathRecordedAtTime).toBeGreaterThanOrEqual(1.85);
-          expect(result.deathRecordedAtTime).toBeLessThanOrEqual(2.15);
+          expect(result.deathRecordedAtTime).toBeGreaterThanOrEqual(2.5);
+          expect(result.deathRecordedAtTime).toBeLessThanOrEqual(2.8);
         }
       }
 

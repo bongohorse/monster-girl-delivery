@@ -13,11 +13,12 @@ const createDragon = () => {
   const render = (seconds: number, overrides: Partial<DragonMountFrame> = {}): void => {
     for (let elapsed = 0; elapsed < seconds; elapsed += 1 / 60) {
       dragon.render({
+        breathReady: false,
         courierX: 260,
         courierY: 200,
         elapsedSeconds: 1 / 60,
         lantern: null,
-        projection: { offsetY: 0, scaleY: 1 },
+        projection: 0,
         riding: false,
         runDistance: 4_600,
         viewportWidth: 1_040,
@@ -106,7 +107,7 @@ describe('dragon mount presentation', () => {
   });
 
   it('falls apart after the hit, disappears and can be called again', () => {
-    const { dragon, objects, render, shown } = createDragon();
+    const { dragon, render, shown } = createDragon();
     render(1, { riding: true });
     render(0.2);
     expect(shown('dragon-head')).toHaveLength(1);
@@ -116,7 +117,5 @@ describe('dragon mount presentation', () => {
     expect(shown('dragon-head')[0]).toMatchObject({ alpha: 1 });
     dragon.reset();
     expect(shown('dragon-body')).toHaveLength(0);
-    dragon.destroy();
-    expect(objects.every(({ destroyed }) => destroyed)).toBe(true);
   });
 });

@@ -104,9 +104,4 @@ export class StreetLifePresentation {
     this.people.finish();
     this.shadows.finish();
   }
-
-  destroy(): void {
-    this.people.destroy();
-    this.shadows.destroy();
-  }
 }

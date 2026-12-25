@@ -6,6 +6,7 @@ import {
   evaluatePrototypeCollectibleStep,
 } from '../../src/systems/PrototypeCollectibles';
 import type { VerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
+import { motionAt } from '../support/AirborneRunState';
 
 const HORIZONTAL_RADIUS = 32;
 const VERTICAL_RADIUS = 38;
@@ -36,8 +37,8 @@ interface VerticalCase {
 }
 
 const horizontalCases: ReadonlyArray<Readonly<HorizontalCase>> = Object.freeze([
-  Object.freeze({ name: 'stationary-inside', initialDistance: 0, speed: 0, coinX: 0 }),
-  Object.freeze({ name: 'stationary-edge', initialDistance: 0, speed: 0, coinX: 32 }),
+  Object.freeze({ name: 'creeping-inside', initialDistance: 0, speed: 1, coinX: 0 }),
+  Object.freeze({ name: 'leaving-from-edge', initialDistance: 0, speed: 25, coinX: -32 }),
   Object.freeze({ name: 'canonical-pass', initialDistance: 0, speed: 100, coinX: 100 }),
   Object.freeze({ name: 'translated-slow-pass', initialDistance: 20, speed: 25, coinX: 80 }),
   Object.freeze({ name: 'sub-unit-inside', initialDistance: 100, speed: 0.5, coinX: 100 }),
@@ -96,7 +97,6 @@ const collectible = (
   y: number,
 ): Readonly<LogicalCollectibleSpawnInstance> =>
   Object.freeze({
-    intent: 'safe-guide',
     pathId: id,
     pathPointIndex: 0,
     patternId: 'gate-5c-reference',
@@ -213,7 +213,7 @@ const evaluate = (
 ) =>
   evaluatePrototypeCollectibleStep(
     EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
-    Object.freeze({ distance: horizontal.initialDistance }),
+    motionAt(horizontal.initialDistance),
     createTrajectory(vertical),
     ELAPSED_SECONDS,
     Object.freeze({ baseScrollSpeed: horizontal.speed }),

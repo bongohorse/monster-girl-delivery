@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_DELIVERY_TUNING } from '../../src/config/DeliveryTuning';
 import {
   createFirstDeliveryRoute,
-  FIRST_DELIVERY_PROTECTED_INTERVAL,
   FIRST_DELIVERY_PROTECTED_INTERVALS,
 } from '../../src/generation/FirstDeliveryRoute';
 
@@ -20,12 +19,10 @@ describe('spaced parcel routes', () => {
     expect(second.pickup.runDistance).toBe(28_830);
     expect(second.recipient.runDistance).toBe(32_130);
     expect(second.recipient.runDistance - second.pickup.runDistance).toBe(3_300);
-    expect(FIRST_DELIVERY_PROTECTED_INTERVAL.repeatDistance).toBe(
-      second.pickup.runDistance - first.pickup.runDistance,
-    );
-    expect(FIRST_DELIVERY_PROTECTED_INTERVALS).toMatchObject([
-      { start: 7_140, end: 7_290 },
-      { start: 10_050, end: 10_690 },
+    const repeatDistance = second.pickup.runDistance - first.pickup.runDistance;
+    expect(FIRST_DELIVERY_PROTECTED_INTERVALS).toEqual([
+      { start: 7_140, end: 7_290, repeatDistance },
+      { start: 10_050, end: 10_690, repeatDistance },
     ]);
   });
 

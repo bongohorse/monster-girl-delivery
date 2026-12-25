@@ -9,6 +9,7 @@ import type { LogicalCollectibleSpawnInstance } from '../../src/generation/Gener
 import { createCoinBurst } from '../../src/systems/CoinBurst';
 import {
   createPiggyBank,
+  EMPTY_PIGGY_BANK_RUN_STATE,
   getPiggyBankPosition,
   PIGGY_BANK_PATTERN_ID,
   PIGGY_BANK_THREAD_ID,
@@ -20,7 +21,6 @@ const coin = (
   runDistance: number,
   patternId = PIGGY_BANK_PATTERN_ID,
 ): LogicalCollectibleSpawnInstance => ({
-  intent: 'safe-guide',
   pathId: PIGGY_BANK_THREAD_ID,
   pathPointIndex: 0,
   patternId,
@@ -47,14 +47,14 @@ describe('isBankCoinDrawn', () => {
 
   it('leaves all other coins alone', () => {
     expect(isBankCoinDrawn(coin(bank.runDistance + 900, 'other'), state, 0)).toBe(true);
-    expect(isBankCoinDrawn(coin(bank.runDistance), undefined, 0)).toBe(true);
+    expect(isBankCoinDrawn(coin(bank.runDistance), EMPTY_PIGGY_BANK_RUN_STATE, 0)).toBe(true);
   });
 });
 
 describe('PiggyBankPresentation', () => {
   const createFrame = (overrides: Partial<PiggyBankFrame>): PiggyBankFrame => ({
     courierX: 300,
-    projection: { offsetY: 0, scaleY: 1 },
+    projection: 0,
     runDistance: bank.runDistance - 100,
     seconds: 10,
     simulationSeconds: 20.5,
@@ -104,10 +104,8 @@ describe('PiggyBankPresentation', () => {
       expect(entry.scaleY).toBe(entry.scaleX);
     }
 
-    presentation.render(createFrame({ state: undefined }));
+    presentation.render(createFrame({ state: EMPTY_PIGGY_BANK_RUN_STATE }));
     expect(countShown()).toBe(0);
-    presentation.destroy();
-    expect(objects.every(({ destroyed, parent }) => destroyed || parent !== null)).toBe(true);
   });
 
   it('shows a super bank as a 3D body and lets its giant coins stand on the street', () => {

@@ -1,8 +1,5 @@
 import type { GameObjects, Scene } from 'phaser';
-import {
-  type PrototypeVerticalProjection,
-  projectLogicalYToScreen,
-} from '../game/PrototypeFlightLayout';
+import { projectLogicalYToScreen } from '../game/PrototypeFlightLayout';
 import type { LogicalCollectibleSpawnInstance } from '../generation/GeneratedCollectibles';
 import { getLooseCoinPlace, type LooseCoin } from '../systems/CoinBurst';
 import {
@@ -43,21 +40,21 @@ const clamp = (value: number): number => Math.max(0, Math.min(1, value));
 /** The thread appears behind the flying bank; everything else is always there. */
 export const isBankCoinDrawn = (
   spawn: Readonly<LogicalCollectibleSpawnInstance>,
-  state: Readonly<PiggyBankRunState> | undefined,
+  state: Readonly<PiggyBankRunState>,
   courierDistance: number,
 ): boolean =>
-  !state?.bank ||
+  !state.bank ||
   spawn.patternId !== PIGGY_BANK_PATTERN_ID ||
   getPiggyBankPosition(state.bank, courierDistance).runDistance >= spawn.runDistance;
 
 export interface PiggyBankFrame {
   readonly courierX: number;
-  readonly projection: Readonly<PrototypeVerticalProjection>;
+  readonly projection: number;
   readonly runDistance: number;
   readonly seconds: number;
   /** Clock of the run, which the coins of a broken bank follow. */
   readonly simulationSeconds: number;
-  readonly state: Readonly<PiggyBankRunState> | undefined;
+  readonly state: Readonly<PiggyBankRunState>;
   readonly viewportWidth: number;
 }
 
@@ -69,6 +66,7 @@ export class PiggyBankPresentation {
   private readonly looseCoins: GameObjects.Image[] = [];
   private readonly superPig: SuperPigPresentation;
   private readonly wings: ReadonlyArray<GameObjects.Image>;
+  private shown = true;
 
   constructor(private readonly scene: Scene) {
     this.glow = addArt(scene, 'glow', BANK_DEPTH - 1).setTint(0xffd84a);
@@ -85,32 +83,20 @@ export class PiggyBankPresentation {
 
   render(frame: Readonly<PiggyBankFrame>): void {
     const { state } = frame;
-    if (!state?.bank) {
-      this.hide();
+    if (!state.bank) {
+      if (this.shown) this.hide();
       return;
     }
+    this.shown = true;
     if (state.burst) this.hideBank();
     else this.renderBank(frame, state.bank);
     this.renderLooseCoins(frame);
   }
 
-  hide(): void {
+  private hide(): void {
+    this.shown = false;
     this.hideBank();
     this.hideCoins();
-  }
-
-  destroy(): void {
-    for (const image of [
-      this.glow,
-      this.bank,
-      ...this.wings,
-      ...this.flyingCoins,
-      ...this.looseCoins,
-    ]) {
-      image.destroy();
-    }
-    this.superPig.destroy();
-    this.looseCoins.length = 0;
   }
 
   private hideCoins(): void {
@@ -160,7 +146,7 @@ export class PiggyBankPresentation {
     state,
     viewportWidth,
   }: Readonly<PiggyBankFrame>): void {
-    const burst = state?.burst;
+    const { burst } = state;
     if (!burst) {
       this.hideCoins();
       return;

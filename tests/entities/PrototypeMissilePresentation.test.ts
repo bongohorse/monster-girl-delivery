@@ -1,36 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { PrototypeHazardPresentation } from '../../src/entities/PrototypeHazardPresentation';
-import { createHazardPattern } from '../../src/generation/HazardPattern';
+import { PrototypeMissilePresentation } from '../../src/entities/PrototypeMissilePresentation';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import { PROTOTYPE_MISSILE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
 import { createRunGenerationState } from '../../src/generation/RunGenerationState';
-import { isTargetLockStrikeHazardBehavior } from '../../src/hazards/HazardArchetype';
-import { isPrototypeMissileBehavior } from '../../src/hazards/PrototypeMissileHazard';
 import {
   createTelegraphedHazardSimulationState,
   getPrototypeMissileLaunchRelativeLeft,
   getTelegraphedHazardLifecycle,
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
+import { motionAt } from '../support/AirborneRunState';
 import { createDisplayScene } from '../support/DisplayObjectFake';
 
-const createMissileSpawn = (launchSide: 'left' | 'right' = 'right') => {
-  const pattern = createHazardPattern({
-    ...PROTOTYPE_MISSILE_PATTERN,
-    entries: PROTOTYPE_MISSILE_PATTERN.entries.map((entry) => {
-      if (
-        !isTargetLockStrikeHazardBehavior(entry.behavior) ||
-        !isPrototypeMissileBehavior(entry.behavior)
-      )
-        throw new Error('Expected Missile fixture.');
-      return {
-        ...entry,
-        behavior: { ...entry.behavior, missile: { ...entry.behavior.missile, launchSide } },
-      };
-    }),
-  });
+const createMissileSpawn = () => {
   const schedule = scheduleNextPattern({
-    catalog: [pattern],
+    catalog: [PROTOTYPE_MISSILE_PATTERN],
     patternStartDistance: 0,
     state: createRunGenerationState('missile-presentation'),
   });
@@ -40,18 +24,18 @@ const createMissileSpawn = (launchSide: 'left' | 'right' = 'right') => {
   return schedule.spawns[0];
 };
 
-const createMissile = (launchSide?: 'left' | 'right') => {
-  const camera = { height: 390, width: 400, zoom: 1 };
-  const display = createDisplayScene(camera);
-  const spawn = createMissileSpawn(launchSide);
+const createMissile = () => {
+  const display = createDisplayScene();
+  const spawn = createMissileSpawn();
+  const presentation = new PrototypeMissilePresentation(display.scene, spawn);
   const rocket = () => display.shown('red-monster-missile')[0];
-  return {
-    ...display,
-    camera,
-    presentation: new PrototypeHazardPresentation(display.scene, spawn),
-    rocket,
-    spawn,
-  };
+  const render = (
+    distance: number,
+    state: ReturnType<typeof observe>,
+    playerScreenX = 100,
+    viewWidth = 400,
+  ): void => presentation.render(motionAt(distance), playerScreenX, state, 0, viewWidth);
+  return { ...display, presentation, render, rocket, spawn };
 };
 
 type MissileSpawn = ReturnType<typeof createMissileSpawn>;
@@ -73,29 +57,21 @@ const lock = (state: ReturnType<typeof observe>, spawn: Readonly<MissileSpawn>) 
   );
 
 describe('missile presentation', () => {
-  it.each(['left', 'right'] as const)(
-    'waits with its warning at the edge it launches from: %s',
-    (launchSide) => {
-      const { presentation, rocket, shown, spawn } = createMissile(launchSide);
-      presentation.render(
-        { distance: 0 },
-        100,
-        getTelegraphedHazardLifecycle(observe(spawn), spawn),
-      );
-      expect(rocket()).toBeUndefined();
-      const x = shown('missile-warning')[0]?.x ?? Number.NaN;
-      expect(launchSide === 'left' ? x < 60 : x > 340).toBe(true);
-    },
-  );
+  it('waits with its warning at the edge it launches from', () => {
+    const { render, rocket, shown, spawn } = createMissile();
+    render(0, observe(spawn));
+    expect(rocket()).toBeUndefined();
+    expect(shown('missile-warning')[0]?.x).toBeGreaterThan(340);
+  });
 
   it('follows the courier with its warning, locks, then crosses that lane as a rocket', () => {
-    const { presentation, rocket, shown, spawn } = createMissile();
+    const { objects, render, rocket, shown, spawn } = createMissile();
     let state = observe(spawn);
-    presentation.render({ distance: 0 }, 100, getTelegraphedHazardLifecycle(state, spawn));
+    render(0, state);
     expect(shown('missile-warning')[0]?.y).toBeCloseTo(100);
 
     state = lock(state, spawn);
-    presentation.render({ distance: 490 }, 100, getTelegraphedHazardLifecycle(state, spawn));
+    render(490, state);
     expect(shown('missile-warning')).toHaveLength(0);
     expect(shown('missile-lock')[0]?.y).toBeCloseTo(170);
 
@@ -103,7 +79,7 @@ describe('missile presentation', () => {
       positionY: 72,
       runDistance: 630,
     });
-    presentation.render({ distance: 630 }, 100, getTelegraphedHazardLifecycle(state, spawn));
+    render(630, state);
     expect(shown('missile-lock')).toHaveLength(0);
     expect(rocket()?.x).toBeCloseTo(480);
     expect(Math.abs((rocket()?.y ?? 0) - 170)).toBeLessThan(2);
@@ -115,46 +91,51 @@ describe('missile presentation', () => {
       positionY: 60,
       runDistance: 805,
     });
-    presentation.render({ distance: 805 }, 100, getTelegraphedHazardLifecycle(state, spawn));
+    render(805, state);
     expect(rocket()?.x).toBeCloseTo(130);
+
+    state = stepTelegraphedHazardSimulation(state, [spawn], 3, {
+      positionY: 60,
+      runDistance: 1_855,
+    });
+    render(1_855, state);
+    expect(objects.filter(({ visible }) => visible)).toEqual([]);
   });
 
   it('moves a locked warning with the screen edge without changing the committed target', () => {
-    const { camera, presentation, shown, spawn } = createMissile();
+    const { render, shown, spawn } = createMissile();
     const state = lock(observe(spawn), spawn);
-    const locked = getTelegraphedHazardLifecycle(state, spawn);
-    presentation.render({ distance: 490 }, 100, locked);
+    render(490, state);
     const before = { ...shown('missile-lock')[0] };
 
-    camera.width = 640;
-    presentation.render({ distance: 490 }, 100, locked);
+    render(490, state, 100, 640);
     expect((shown('missile-lock')[0]?.x ?? 0) - (before.x ?? 0)).toBeCloseTo(240);
     expect(shown('missile-lock')[0]?.y).toBe(before.y);
-    expect(locked?.lockedTarget?.positionY).toBeCloseTo(170, 9);
+    expect(getTelegraphedHazardLifecycle(state, spawn)?.lockedTarget?.positionY).toBeCloseTo(
+      170,
+      9,
+    );
   });
 
   it('keeps a flying rocket on its trajectory when a resize moves the player anchor', () => {
-    const { camera, presentation, rocket, spawn } = createMissile();
+    const { render, rocket, spawn } = createMissile();
     let state = stepTelegraphedHazardSimulation(
       lock(observe(spawn), spawn),
       [spawn],
       0.8,
       { positionY: 72, runDistance: 630 },
       undefined,
-      { playerRunDistance: 630, playerScreenX: 100, viewportLeft: 0, viewportRight: 400 },
+      { playerRunDistance: 630, playerScreenX: 100, viewportRight: 400 },
     );
     state = stepTelegraphedHazardSimulation(state, [spawn], 0.5, {
       positionY: 60,
       runDistance: 805,
     });
-    const active = getTelegraphedHazardLifecycle(state, spawn);
-    const launchRelativeLeft = getPrototypeMissileLaunchRelativeLeft(state, spawn);
-    expect(launchRelativeLeft).toBe(348);
+    expect(getPrototypeMissileLaunchRelativeLeft(state, spawn)).toBe(348);
 
-    presentation.render({ distance: 805 }, 100, active, 0, launchRelativeLeft);
+    render(805, state);
     const before = rocket()?.x ?? 0;
-    camera.width = 640;
-    presentation.render({ distance: 805 }, 160, active, 0, launchRelativeLeft);
+    render(805, state, 160, 640);
     expect((rocket()?.x ?? 0) - before).toBeCloseTo(60);
   });
 

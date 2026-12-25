@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createEncounterVarietyHistoryState,
-  createEncounterVarietyPolicy,
+  EMPTY_ENCOUNTER_VARIETY_HISTORY,
   type EncounterVarietyHistoryState,
-  PROTOTYPE_ENCOUNTER_VARIETY_POLICY,
+  RECENT_FAMILY_WINDOW_SIZE,
   recordAcceptedEncounterForVariety,
   selectPatternsForVariety,
 } from '../../src/generation/EncounterVarietyPolicy';
@@ -14,6 +13,7 @@ import {
   type RunGenerationState,
 } from '../../src/generation/RunGenerationState';
 import { filterPatternsForPacing } from '../../src/pacing/PacingPatternSelection';
+import { calculatePacing } from '../../src/pacing/PacingSystem';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
 const createPattern = (
@@ -37,7 +37,6 @@ const createPattern = (
     })),
   });
 
-const WINDOW = PROTOTYPE_ENCOUNTER_VARIETY_POLICY.recentFamilyWindowSize;
 const FAMILY_A_PATTERN = createPattern('family-a-pattern', 'family-a');
 const FAMILY_A_ALTERNATIVE = createPattern('family-a-alternative', 'family-a');
 const FAMILY_B_PATTERN = createPattern('family-b-pattern', 'family-b');
@@ -67,7 +66,7 @@ interface ReplayState {
 
 const createReplay = (): ReplayState => {
   let generation = createRunGenerationState('variety-replay');
-  let variety = createEncounterVarietyHistoryState(['family-a']);
+  let variety: Readonly<EncounterVarietyHistoryState> = { recentFamilyIds: ['family-a'] };
   let patternStartDistance = 1_000;
   const patternIds: string[] = [];
 
@@ -101,47 +100,21 @@ describe('encounter variety policy', () => {
   it('suppresses immediate and near-immediate family repetition when alternatives exist', () => {
     const immediate = selectPatternsForVariety(
       [FAMILY_A_PATTERN, FAMILY_A_ALTERNATIVE, FAMILY_B_PATTERN],
-      createEncounterVarietyHistoryState(['family-a']),
+      { recentFamilyIds: ['family-a'] },
     );
-    const nearImmediate = selectPatternsForVariety(
-      CATALOG,
-      createEncounterVarietyHistoryState(['family-a', 'family-b']),
-    );
+    const nearImmediate = selectPatternsForVariety(CATALOG, {
+      recentFamilyIds: ['family-a', 'family-b'],
+    });
 
     expect(immediate.candidateCatalog).toEqual([FAMILY_B_PATTERN]);
     expect(immediate.deferredCatalog).toEqual([FAMILY_A_PATTERN, FAMILY_A_ALTERNATIVE]);
-    expect(immediate.evaluations).toEqual([
-      {
-        patternId: 'family-a-pattern',
-        preferred: false,
-        recentlyUsed: true,
-        repeatable: false,
-        selectionsSinceLastUse: 1,
-        varietyFamilyId: 'family-a',
-      },
-      {
-        patternId: 'family-a-alternative',
-        preferred: false,
-        recentlyUsed: true,
-        repeatable: false,
-        selectionsSinceLastUse: 1,
-        varietyFamilyId: 'family-a',
-      },
-      {
-        patternId: 'family-b-pattern',
-        preferred: true,
-        recentlyUsed: false,
-        repeatable: false,
-        selectionsSinceLastUse: null,
-        varietyFamilyId: 'family-b',
-      },
-    ]);
+    expect(immediate.recentlyUsedCount).toBe(2);
     expect(nearImmediate.candidateCatalog).toEqual([FAMILY_C_PATTERN]);
     expect(nearImmediate.deferredCatalog).toEqual([FAMILY_A_PATTERN, FAMILY_B_PATTERN]);
   });
 
   it('records accepted families in bounded immutable history', () => {
-    const initial = createEncounterVarietyHistoryState();
+    const initial = EMPTY_ENCOUNTER_VARIETY_HISTORY;
     const afterA = recordAcceptedEncounterForVariety(initial, FAMILY_A_PATTERN);
     const afterB = recordAcceptedEncounterForVariety(afterA, FAMILY_B_PATTERN);
     const afterC = recordAcceptedEncounterForVariety(afterB, FAMILY_C_PATTERN);
@@ -157,23 +130,20 @@ describe('encounter variety policy', () => {
     for (let index = 0; index < 100; index += 1) {
       repeated = recordAcceptedEncounterForVariety(repeated, FAMILY_A_PATTERN);
     }
-    expect(repeated.recentFamilyIds).toEqual(Array.from({ length: WINDOW }, () => 'family-a'));
+    expect(repeated.recentFamilyIds).toEqual(
+      Array.from({ length: RECENT_FAMILY_WINDOW_SIZE }, () => 'family-a'),
+    );
   });
 
   it('prefers a fresh family over the most recent accepted ones', () => {
-    const state = createEncounterVarietyHistoryState([
-      'family-a',
-      'family-b',
-      'family-c',
-      'family-d',
-    ]);
+    const state = { recentFamilyIds: ['family-a', 'family-b', 'family-c', 'family-d'] };
     const selection = selectPatternsForVariety(
       [FAMILY_A_PATTERN, FAMILY_B_PATTERN, FAMILY_C_PATTERN, FAMILY_D_PATTERN, FAMILY_E_PATTERN],
       state,
     );
 
     // Three waves pass before an encounter may return.
-    expect(WINDOW).toBeGreaterThanOrEqual(12);
+    expect(RECENT_FAMILY_WINDOW_SIZE).toBeGreaterThanOrEqual(12);
     expect(selection.candidateCatalog).toEqual([FAMILY_E_PATTERN]);
     expect(selection.deferredCatalog).toEqual([
       FAMILY_A_PATTERN,
@@ -185,11 +155,8 @@ describe('encounter variety policy', () => {
   });
 
   it('falls back deterministically for one-entry and fully recent small catalogs', () => {
-    const single = selectPatternsForVariety(
-      [FAMILY_A_PATTERN],
-      createEncounterVarietyHistoryState(['family-a']),
-    );
-    const state = createEncounterVarietyHistoryState(['family-a', 'family-b']);
+    const single = selectPatternsForVariety([FAMILY_A_PATTERN], { recentFamilyIds: ['family-a'] });
+    const state = { recentFamilyIds: ['family-a', 'family-b'] };
     const small = selectPatternsForVariety([FAMILY_A_PATTERN, FAMILY_B_PATTERN], state);
     const replay = selectPatternsForVariety([FAMILY_A_PATTERN, FAMILY_B_PATTERN], state);
 
@@ -228,27 +195,31 @@ describe('encounter variety policy', () => {
       expect(first.patternIds[index]).not.toBe(first.patternIds[index - 1]);
       expect(first.patternIds[index]).not.toBe(first.patternIds[index - 2]);
     }
-    expect(first.variety.recentFamilyIds).toHaveLength(WINDOW);
+    expect(first.variety.recentFamilyIds).toHaveLength(RECENT_FAMILY_WINDOW_SIZE);
   });
 
   it('never reintroduces pacing-ineligible content and defers repetition behind hard fairness', () => {
     const highPressurePattern = createPattern('high-pressure-pattern', 'high-pressure', 3);
-    const pacingEligible = filterPatternsForPacing([FAMILY_A_PATTERN, highPressurePattern], {
-      intensity: 'breather',
-      maximumHazardsPer1000Distance: 2,
-      maximumPatternEntries: 1,
-      maximumRunLength: 1_000,
-    });
-    const breatherSelection = selectPatternsForVariety(
-      pacingEligible,
-      createEncounterVarietyHistoryState(['family-a']),
+    const pacingEligible = filterPatternsForPacing(
+      [FAMILY_A_PATTERN, highPressurePattern],
+      {
+        ...calculatePacing(0),
+        intensity: 'breather',
+        maximumHazardsPer1000Distance: 2,
+        maximumPatternEntries: 1,
+        phaseEndDistance: 1_000,
+      },
+      0,
     );
+    const breatherSelection = selectPatternsForVariety(pacingEligible, {
+      recentFamilyIds: ['family-a'],
+    });
 
     expect(pacingEligible).toEqual([FAMILY_A_PATTERN]);
     expect(breatherSelection.candidateCatalog).toEqual([FAMILY_A_PATTERN]);
     expect(breatherSelection.fallbackUsed).toBe(true);
 
-    const varietyState = createEncounterVarietyHistoryState(['family-a']);
+    const varietyState = { recentFamilyIds: ['family-a'] };
     const fairnessSelection = selectPatternsForVariety(
       [BLOCKED_PATTERN, FAMILY_A_PATTERN],
       varietyState,
@@ -258,7 +229,6 @@ describe('encounter variety policy', () => {
 
     const rejected = scheduleNextPattern({
       catalog: fairnessSelection.candidateCatalog,
-      maxCandidateAttempts: 1,
       patternStartDistance: 0,
       state: createRunGenerationState('fairness-before-variety'),
     });
@@ -267,7 +237,6 @@ describe('encounter variety policy', () => {
 
     const fallback = scheduleNextPattern({
       catalog: fairnessSelection.deferredCatalog,
-      maxCandidateAttempts: 1,
       patternStartDistance: 0,
       state: rejected.state,
     });
@@ -277,78 +246,23 @@ describe('encounter variety policy', () => {
     ).toEqual(['family-a', 'family-a']);
   });
 
-  it('preserves explicitly allowed family recurrence as a primary choice', () => {
-    const policy = createEncounterVarietyPolicy({
-      recentFamilyWindowSize: 2,
-      repeatableFamilyIds: ['family-a'],
-    });
-    const selection = selectPatternsForVariety(
-      [FAMILY_A_PATTERN, FAMILY_B_PATTERN],
-      createEncounterVarietyHistoryState(['family-a'], policy),
-      policy,
-    );
-
-    expect(selection.candidateCatalog).toEqual([FAMILY_A_PATTERN, FAMILY_B_PATTERN]);
-    expect(selection.deferredCatalog).toEqual([]);
-    expect(selection.fallbackUsed).toBe(false);
-    expect(selection.evaluations[0]).toMatchObject({
-      preferred: true,
-      recentlyUsed: true,
-      repeatable: true,
-    });
-  });
-
   it('handles an empty upstream catalog without relaxing requirements', () => {
-    expect(selectPatternsForVariety([], createEncounterVarietyHistoryState())).toEqual({
+    expect(selectPatternsForVariety([], EMPTY_ENCOUNTER_VARIETY_HISTORY)).toEqual({
       candidateCatalog: [],
       deferredCatalog: [],
-      evaluations: [],
       fallbackUsed: false,
+      recentlyUsedCount: 0,
     });
   });
 
-  it('is serializable, deeply immutable, and independent of viewport dimensions', () => {
-    const state = createEncounterVarietyHistoryState(['family-a']);
-    const evaluateForViewport = (_width: number, _height: number) =>
-      selectPatternsForVariety(CATALOG, state);
-    const first = evaluateForViewport(640, 360);
-    const wide = evaluateForViewport(2_560, 1_080);
+  it('is serializable and deeply immutable', () => {
+    const state = { recentFamilyIds: ['family-a'] };
+    const first = selectPatternsForVariety(CATALOG, state);
 
-    expect(wide).toEqual(first);
+    expect(selectPatternsForVariety(CATALOG, state)).toEqual(first);
     expect(JSON.parse(JSON.stringify(first))).toEqual(first);
-    expect(Object.isFrozen(PROTOTYPE_ENCOUNTER_VARIETY_POLICY)).toBe(true);
-    expect(Object.isFrozen(PROTOTYPE_ENCOUNTER_VARIETY_POLICY.repeatableFamilyIds)).toBe(true);
     expect(Object.isFrozen(first)).toBe(true);
     expect(Object.isFrozen(first.candidateCatalog)).toBe(true);
     expect(Object.isFrozen(first.deferredCatalog)).toBe(true);
-    expect(Object.isFrozen(first.evaluations)).toBe(true);
-    expect(first.evaluations.every(Object.isFrozen)).toBe(true);
-    expect(first).not.toHaveProperty('viewport');
-  });
-
-  it('rejects malformed policy, history, and catalog inputs', () => {
-    for (const recentFamilyWindowSize of [-1, 1.5, 65]) {
-      expect(() =>
-        createEncounterVarietyPolicy({ recentFamilyWindowSize, repeatableFamilyIds: [] }),
-      ).toThrow(RangeError);
-    }
-    expect(() =>
-      createEncounterVarietyPolicy({
-        recentFamilyWindowSize: 2,
-        repeatableFamilyIds: ['family-a', 'family-a'],
-      }),
-    ).toThrow(TypeError);
-    expect(() =>
-      createEncounterVarietyHistoryState(
-        Array.from({ length: WINDOW + 1 }, (_, index) => `family-${index}`),
-      ),
-    ).toThrow(RangeError);
-    expect(() => createEncounterVarietyHistoryState([' family-a'])).toThrow(TypeError);
-    expect(() =>
-      selectPatternsForVariety(
-        [FAMILY_A_PATTERN, { ...FAMILY_B_PATTERN, id: FAMILY_A_PATTERN.id }],
-        createEncounterVarietyHistoryState(),
-      ),
-    ).toThrow(TypeError);
   });
 });

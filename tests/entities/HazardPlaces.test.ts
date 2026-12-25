@@ -41,7 +41,6 @@ describe('HazardPlaces', () => {
       const frameOfView = {
         playerRunDistance: runDistance,
         playerScreenX: COURIER_X,
-        viewportLeft: 0,
         viewportRight: WIDTH,
       };
       telegraphed = stepTelegraphedHazardSimulation(
@@ -54,8 +53,7 @@ describe('HazardPlaces', () => {
       );
       const spans = getHazardSpans(spawns, telegraphed, {
         courierX: COURIER_X,
-        height: 480,
-        projection: { offsetY: 0, scaleY: 1 },
+        projection: 0,
         runDistance,
         simulationSeconds: seconds,
         width: WIDTH,
@@ -108,8 +106,7 @@ describe('HazardPlaces', () => {
     );
     const stage = {
       courierX: COURIER_X,
-      height: 480,
-      projection: { offsetY: 0, scaleY: 1 },
+      projection: 0,
       runDistance: START,
       simulationSeconds: seconds,
       width: WIDTH,

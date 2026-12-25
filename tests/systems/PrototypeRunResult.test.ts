@@ -1,31 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { PROTOTYPE_PLACEHOLDER_HAZARD } from '../../src/hazards/PrototypeHazard';
 import {
   calculateDeliveryBonus,
   calculateDeliveryReward,
-  calculatePrototypeRunScore,
-  createPrototypeRunResultSnapshot,
 } from '../../src/systems/PrototypeRunResult';
 import {
   createPrototypeRunState,
+  endPrototypeRun,
   type PrototypeRunState,
   stepPrototypeRun,
 } from '../../src/systems/PrototypeRunSimulation';
+import { createRunResult, createRunState } from '../support/AirborneRunState';
+import { TEST_BARRIER } from '../support/HazardContacts';
 import { TEST_FLIGHT_TUNING, TEST_RUN_MOTION } from '../support/SimulationTuning';
 
 const FLIGHT_BOUNDS = Object.freeze({ ceilingY: 28, floorY: 362 });
 const BASE_CONTEXT = Object.freeze({
   flightBounds: FLIGHT_BOUNDS,
   flightTuning: TEST_FLIGHT_TUNING,
-  hazards: [PROTOTYPE_PLACEHOLDER_HAZARD],
+  hazards: [TEST_BARRIER],
   runMotionTuning: TEST_RUN_MOTION,
   thrustHeld: false,
 });
-const COLLISION_STATE: PrototypeRunState = {
-  phase: 'running',
-  motion: { distance: 1_180 },
-  flight: { positionY: 195, velocityY: 0 },
-};
+const COLLISION_STATE: PrototypeRunState = createRunState(1_180, 195);
 
 describe('prototype run results', () => {
   it('captures one immutable snapshot at the authoritative run-end transition', () => {
@@ -35,9 +31,6 @@ describe('prototype run results', () => {
     expect(result.state.phase).toBe('dead');
     expect(result.state.finalResult).toEqual({
       finalDistance: 1_197.5,
-      score: 1_197,
-      collectedCount: 0,
-      collectedValue: 0,
       deliveryCount: 0,
       deliveryReward: 0,
       earnedReward: 0,
@@ -46,43 +39,30 @@ describe('prototype run results', () => {
     expect(Object.isFrozen(result.state.finalResult)).toBe(true);
 
     const finalized = result.state.finalResult;
-    const repeated = stepPrototypeRun(result.state, 10, {
-      ...BASE_CONTEXT,
-      resultTotals: {
-        collectedCount: 99,
-        collectedValue: 99,
-        earnedReward: 99,
-        grazeCount: 99,
-      },
-    });
+    const repeated = stepPrototypeRun(result.state, 10, BASE_CONTEXT);
 
     expect(repeated.enteredDead).toBe(false);
     expect(repeated.state).toBe(result.state);
     expect(repeated.state.finalResult).toBe(finalized);
   });
 
-  it('keeps current score authority distance-only while retaining future skill totals for consumers', () => {
-    const result = stepPrototypeRun(COLLISION_STATE, 0.05, {
-      ...BASE_CONTEXT,
-      resultTotals: {
-        collectedCount: 3,
-        collectedValue: 42,
-        earnedReward: 7,
-        grazeCount: 4,
-      },
-    });
+  it('ends any run where it stands and counts what it has gathered', () => {
+    const state: PrototypeRunState = {
+      ...COLLISION_STATE,
+      collectibles: { collectedCount: 3, collectedValue: 42, consumedCollectibleIds: [] },
+      graze: { consumedOccurrenceIds: [], count: 4, pendingOccurrenceIds: [] },
+    };
 
-    expect(result.state.finalResult).toEqual({
-      finalDistance: 1_197.5,
-      score: 1_197,
-      collectedCount: 3,
-      collectedValue: 42,
+    const dead = endPrototypeRun(state);
+
+    expect(dead).toEqual({ ...state, phase: 'dead', finalResult: dead.finalResult });
+    expect(dead.finalResult).toEqual({
+      finalDistance: 1_180,
       deliveryCount: 0,
       deliveryReward: 0,
-      earnedReward: 7,
+      earnedReward: 42,
       grazeCount: 4,
     });
-    expect(calculatePrototypeRunScore(1_197.5)).toBe(1_197);
   });
 
   it('produces equivalent snapshots for equivalent deterministic logical runs', () => {
@@ -98,20 +78,10 @@ describe('prototype run results', () => {
     expect([0, 1, 2, 3, 5, 10].map(calculateDeliveryReward)).toEqual([
       0, 100, 250, 475, 1_213, 3_213,
     ]);
-    expect(
-      createPrototypeRunResultSnapshot(1_000, {
-        collectedCount: 42,
-        collectedValue: 42,
-        earnedReward: 42,
-        grazeCount: 0,
-        deliveryCount: 3,
-      }),
-    ).toMatchObject({
-      collectedValue: 42,
+    expect(createRunResult(1_000, { earnedReward: 42, deliveryCount: 3 })).toMatchObject({
       deliveryCount: 3,
       deliveryReward: 475,
       earnedReward: 517,
-      score: 1_000,
     });
     expect(() => calculateDeliveryReward(-1)).toThrow(RangeError);
   });
@@ -130,22 +100,8 @@ describe('prototype run results', () => {
   });
 
   it('rejects invalid result inputs instead of silently normalizing non-authoritative values', () => {
-    expect(() => createPrototypeRunResultSnapshot(-1)).toThrow(RangeError);
-    expect(() =>
-      createPrototypeRunResultSnapshot(100, {
-        collectedCount: 1.5,
-        collectedValue: 0,
-        earnedReward: 0,
-        grazeCount: 0,
-      }),
-    ).toThrow(RangeError);
-    expect(() =>
-      createPrototypeRunResultSnapshot(100, {
-        collectedCount: 0,
-        collectedValue: 0,
-        earnedReward: Number.NaN,
-        grazeCount: 0,
-      }),
-    ).toThrow(RangeError);
+    expect(() => createRunResult(-1)).toThrow(RangeError);
+    expect(() => createRunResult(100, { grazeCount: 1.5 })).toThrow(RangeError);
+    expect(() => createRunResult(100, { earnedReward: Number.NaN })).toThrow(RangeError);
   });
 });

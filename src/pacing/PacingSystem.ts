@@ -1,17 +1,17 @@
+import { assertPositiveFinite } from '../config/NumberChecks';
 import { validateOnce } from '../config/ValidateOnce';
 
-export type PacingIntensity = 'breather' | 'low' | 'medium' | 'high' | 'peak';
+export type PacingIntensity = 'breather' | 'low' | 'medium' | 'high';
 
 export const PACING_INTENSITIES: ReadonlyArray<PacingIntensity> = Object.freeze([
   'breather',
   'low',
   'medium',
   'high',
-  'peak',
 ]);
 
 /** Pressure ceilings narrow allowed content; they never raise difficulty or waive fairness. */
-export interface PacingPressureLimits {
+interface PacingPressureLimits {
   readonly maximumHazardsPer1000Distance: number;
   readonly maximumPatternEntries: number;
 }
@@ -27,16 +27,12 @@ export interface PacingConfig {
   readonly phases: ReadonlyArray<Readonly<PacingPhaseDefinition>>;
 }
 
-/** Complete serializable pacing state for encounter requests, replay, and Director diagnostics. */
+/** The phase a distance lies in. It holds until `phaseEndDistance`. */
 export interface PacingSnapshot extends PacingPressureLimits {
   readonly cycleIndex: number;
-  readonly cycleLength: number;
   readonly intensity: PacingIntensity;
   readonly phaseEndDistance: number;
-  readonly phaseIndex: number;
   readonly phaseStartDistance: number;
-  readonly remainingPhaseDistance: number;
-  readonly runDistance: number;
 }
 
 const createPhase = (phase: PacingPhaseDefinition): Readonly<PacingPhaseDefinition> =>
@@ -89,20 +85,18 @@ export const PROTOTYPE_PACING_CONFIG: Readonly<PacingConfig> = Object.freeze({
   ]),
 });
 
-export const assertValidPacingPressureLimits = (limits: Readonly<PacingPressureLimits>): void => {
+const assertValidPacingPressureLimits = (limits: Readonly<PacingPressureLimits>): void => {
   if (!Number.isSafeInteger(limits.maximumPatternEntries) || limits.maximumPatternEntries <= 0) {
     throw new RangeError('Pacing maximumPatternEntries must be a positive safe integer.');
   }
 
-  if (
-    !Number.isFinite(limits.maximumHazardsPer1000Distance) ||
-    limits.maximumHazardsPer1000Distance <= 0
-  ) {
-    throw new RangeError('Pacing maximumHazardsPer1000Distance must be positive and finite.');
-  }
+  assertPositiveFinite(
+    limits.maximumHazardsPer1000Distance,
+    'Pacing maximumHazardsPer1000Distance',
+  );
 };
 
-export const assertValidPacingConfig = validateOnce<PacingConfig>((config) => {
+const assertValidPacingConfig = validateOnce<PacingConfig>((config) => {
   if (!config.phases.some((phase) => phase.intensity === 'breather')) {
     throw new RangeError('Pacing config must contain an explicit breather phase.');
   }
@@ -149,7 +143,7 @@ export const calculatePacing = (
   const cycleIndex = Math.floor(runDistance / cycleLength);
   let phaseOffset = 0;
 
-  for (const [phaseIndex, phase] of config.phases.entries()) {
+  for (const phase of config.phases) {
     const phaseEndOffset = phaseOffset + phase.distanceLength;
 
     if (cycleOffset < phaseEndOffset) {
@@ -162,15 +156,11 @@ export const calculatePacing = (
 
       return Object.freeze({
         cycleIndex,
-        cycleLength,
         intensity: phase.intensity,
         maximumHazardsPer1000Distance: phase.maximumHazardsPer1000Distance,
         maximumPatternEntries: phase.maximumPatternEntries,
         phaseEndDistance,
-        phaseIndex,
         phaseStartDistance,
-        remainingPhaseDistance: phaseEndDistance - runDistance,
-        runDistance,
       });
     }
 

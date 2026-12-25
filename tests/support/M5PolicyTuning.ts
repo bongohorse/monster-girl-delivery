@@ -55,7 +55,7 @@ export const M5_PACING_CONFIG: Readonly<PacingConfig> = Object.freeze({
       maximumHazardsPer1000Distance: 2,
     }),
     Object.freeze({
-      intensity: 'peak',
+      intensity: 'high',
       distanceLength: 2_300,
       maximumPatternEntries: 2,
       maximumHazardsPer1000Distance: 4,

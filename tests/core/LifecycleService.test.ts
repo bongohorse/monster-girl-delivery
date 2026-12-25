@@ -12,7 +12,7 @@ describe('LifecycleService', () => {
 
     lifecycle.pause('hidden');
 
-    expect(time.isPaused()).toBe(true);
+    expect(time.update(16)).toBe(0);
     expect(input.isThrustHeld()).toBe(false);
     expect(lifecycle.getSnapshot()).toEqual({ pauseReasons: ['hidden'], paused: true });
   });
@@ -26,12 +26,13 @@ describe('LifecycleService', () => {
     lifecycle.resume('blur');
 
     expect(lifecycle.isPaused()).toBe(true);
-    expect(time.isPaused()).toBe(true);
+    // Only the first frame of a paused clock would be dropped without the second reason.
+    for (let frame = 0; frame < 3; frame += 1) expect(time.update(16)).toBe(0);
 
     lifecycle.resume('hidden');
     expect(lifecycle.isPaused()).toBe(false);
-    expect(time.isPaused()).toBe(false);
     expect(time.update(1_000)).toBe(0);
+    expect(time.update(16)).toBeCloseTo(0.016);
   });
 
   it('keeps a user pause through a background round trip and reports every change', () => {
@@ -52,8 +53,5 @@ describe('LifecycleService', () => {
       [true, 'hidden'],
       [false, 'user'],
     ]);
-    lifecycle.setListener(null);
-    lifecycle.pause('user');
-    expect(changes).toHaveLength(4);
   });
 });

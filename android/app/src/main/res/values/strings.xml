@@ -2,6 +2,4 @@
 <resources>
     <string name="app_name">MGD</string>
     <string name="title_activity_main">MGD</string>
-    <string name="package_name">com.bongohorse.monstergirldelivery</string>
-    <string name="custom_url_scheme">com.bongohorse.monstergirldelivery</string>
 </resources>

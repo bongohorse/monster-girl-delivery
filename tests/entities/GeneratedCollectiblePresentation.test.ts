@@ -9,6 +9,7 @@ import {
   type LogicalCollectibleSpawnInstance,
   PROTOTYPE_GEM_VALUE,
 } from '../../src/generation/GeneratedCollectibles';
+import { motionAt } from '../support/AirborneRunState';
 import { createDisplayScene } from '../support/DisplayObjectFake';
 
 const createSpawn = (
@@ -17,7 +18,6 @@ const createSpawn = (
   value = 1,
 ): Readonly<LogicalCollectibleSpawnInstance> =>
   Object.freeze({
-    intent: 'safe-guide',
     pathId,
     pathPointIndex: 0,
     patternId: `pattern-${pathId}`,
@@ -28,7 +28,7 @@ const createSpawn = (
   });
 
 const visible = (objects: ReturnType<typeof createDisplayScene>['objects']) =>
-  objects.filter((entry) => entry.visible && !entry.destroyed);
+  objects.filter((entry) => entry.visible);
 
 describe('GeneratedCollectiblePresentation', () => {
   it('places every coin at its authoritative position and shows precious ones as gems', () => {
@@ -37,11 +37,11 @@ describe('GeneratedCollectiblePresentation', () => {
     const safe = createSpawn('safe', 500);
     const gem = createSpawn('gem', 650, PROTOTYPE_GEM_VALUE);
 
-    presentation.sync([safe, gem], [], { distance: 100 }, 200, { offsetY: 10, scaleY: 0.5 });
+    presentation.sync([safe, gem], [], motionAt(100), 200, 10, null);
 
     const [safeCoin, gemSprite] = visible(objects);
-    expect(safeCoin).toMatchObject({ x: 600, y: 107.5 });
-    expect(gemSprite).toMatchObject({ x: 750, y: 107.5 });
+    expect(safeCoin).toMatchObject({ x: 600, y: 205 });
+    expect(gemSprite).toMatchObject({ x: 750, y: 205 });
     expect(safeCoin?.texture).toMatch(/^coin-/);
     expect(gemSprite?.texture).toBe('gem');
     expect(presentation.getPresentedCollectibleCount()).toBe(2);
@@ -55,13 +55,13 @@ describe('GeneratedCollectiblePresentation', () => {
 
     const frames = new Set<string | undefined>();
     for (let frame = 0; frame < 10; frame += 1) {
-      presentation.sync(spawns, consumed, { distance: 120, simulationSeconds: 2 }, 200);
+      presentation.sync(spawns, consumed, { distance: 120, simulationSeconds: 2 }, 200, 0, null);
       frames.add(objects[0]?.texture);
     }
     expect(frames.size).toBe(1);
     for (let frame = 0; frame < 90; frame += 1) {
       const simulationSeconds = 2 + frame / 60;
-      presentation.sync(spawns, consumed, { distance: 270, simulationSeconds }, 200);
+      presentation.sync(spawns, consumed, { distance: 270, simulationSeconds }, 200, 0, null);
       frames.add(objects[0]?.texture);
     }
     expect(frames).toEqual(new Set(COIN_FRAMES));
@@ -108,7 +108,7 @@ describe('GeneratedCollectiblePresentation', () => {
     const presentation = new GeneratedCollectiblePresentation(scene);
     const spawns = [createSpawn('near', 160), createSpawn('distant', 700)];
 
-    presentation.sync(spawns, [], { distance: 100 }, 200, 0, { riding: true, screenY: 250 });
+    presentation.sync(spawns, [], motionAt(100), 200, 0, { riding: true, screenY: 250 });
 
     expect(objects[0]?.x).toBeLessThan(260);
     expect(objects[0]?.y).toBeGreaterThan(195);
@@ -121,15 +121,15 @@ describe('GeneratedCollectiblePresentation', () => {
     const spawn = createSpawn('safe', 130);
     const taken = [getLogicalCollectibleSpawnIdentity(spawn)];
     const courier = { riding: false, screenY: 240 };
-    presentation.sync([spawn], [], { distance: 100 }, 200, 0, courier);
-    presentation.sync([spawn], taken, { distance: 104 }, 200, 0, courier);
+    presentation.sync([spawn], [], motionAt(100), 200, 0, courier);
+    presentation.sync([spawn], taken, motionAt(104), 200, 0, courier);
     const [start] = visible(objects).map(({ x, y }) => ({ x, y }));
-    presentation.sync([spawn], taken, { distance: 134 }, 200, 0, courier);
+    presentation.sync([spawn], taken, motionAt(134), 200, 0, courier);
     const [late] = visible(objects).map(({ x, y }) => ({ x, y }));
     expect(Math.abs((late?.x ?? 0) - 200)).toBeLessThan(Math.abs((start?.x ?? 0) - 200));
     expect(late?.y).toBeGreaterThan(start?.y ?? Number.POSITIVE_INFINITY);
 
-    presentation.sync([spawn], taken, { distance: 0 }, 200, 0, courier);
+    presentation.sync([spawn], taken, motionAt(0), 200, 0, courier);
     expect(visible(objects)).toHaveLength(0);
   });
 
@@ -139,28 +139,20 @@ describe('GeneratedCollectiblePresentation', () => {
     const spawn = createSpawn('safe', 500);
     const spawns = Object.freeze([spawn]);
 
-    presentation.sync(spawns, [], { distance: 100 }, 200);
-    presentation.sync(spawns, [getLogicalCollectibleSpawnIdentity(spawn)], { distance: 120 }, 200);
+    presentation.sync(spawns, [], motionAt(100), 200, 0, null);
+    presentation.sync(
+      spawns,
+      [getLogicalCollectibleSpawnIdentity(spawn)],
+      motionAt(120),
+      200,
+      0,
+      null,
+    );
     expect(visible(objects)).toHaveLength(0);
     expect(presentation.getPresentedCollectibleCount()).toBe(0);
 
-    presentation.sync([createSpawn('later', 900)], [], { distance: 300 }, 200);
+    presentation.sync([createSpawn('later', 900)], [], motionAt(300), 200, 0, null);
     expect(objects).toHaveLength(1);
     expect(visible(objects)[0]?.x).toBe(800);
-  });
-
-  it('releases its sprites and ignores later synchronization', () => {
-    const { objects, scene } = createDisplayScene();
-    const presentation = new GeneratedCollectiblePresentation(scene);
-    const spawn = createSpawn('safe', 500);
-
-    presentation.sync([spawn], [], { distance: 100 }, 200);
-    presentation.destroy();
-    presentation.destroy();
-    presentation.sync([spawn], [], { distance: 120 }, 200);
-
-    expect(objects).toHaveLength(1);
-    expect(objects[0]?.destroyed).toBe(true);
-    expect(presentation.getPresentedCollectibleCount()).toBe(0);
   });
 });

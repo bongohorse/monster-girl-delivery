@@ -19,12 +19,12 @@ import {
 const zapperBeams = (length: number, suffix: string): Sprite[] =>
   [0, 1, 2, 3].map((frame) =>
     sprite(`zapper-beam-${suffix}-${frame}`, length, 44, (paint) => {
-      const random = createRandom(700 + frame * 31 + length);
+      const between = createRandom(700 + frame * 31 + length);
       const bolt = (amplitude: number, steps: number): string => {
         let d = `M${-length / 2} 0`;
         for (let step = 1; step < steps; step += 1) {
-          const x = -length / 2 + (length * step) / steps + random.between(-4, 4);
-          const y = (step % 2 === 0 ? 1 : -1) * random.between(amplitude * 0.45, amplitude);
+          const x = -length / 2 + (length * step) / steps + between(-4, 4);
+          const y = (step % 2 === 0 ? 1 : -1) * between(amplitude * 0.45, amplitude);
           d += `L${x.toFixed(1)} ${y.toFixed(1)}`;
         }
         return `${d}L${length / 2} 0`;
@@ -171,24 +171,22 @@ const spark = sprite('spark', 20, 8, (paint) =>
 );
 const twinkle = sprite('twinkle', 26, 26, () => path(starPath(4, 12, 2.6), '#ffffff'));
 const puff = sprite('puff', 40, 40, (paint) =>
-  [
-    circle(
-      0,
-      0,
-      18,
-      paint.radial(
-        [
-          [0, '#ffffff', 0.95],
-          [0.6, '#ffffff', 0.8],
-          [0.92, '#ffffff', 0.35],
-          [1, '#ffffff', 0],
-        ],
-        0.42,
-        0.38,
-        0.6,
-      ),
+  circle(
+    0,
+    0,
+    18,
+    paint.radial(
+      [
+        [0, '#ffffff', 0.95],
+        [0.6, '#ffffff', 0.8],
+        [0.92, '#ffffff', 0.35],
+        [1, '#ffffff', 0],
+      ],
+      0.42,
+      0.38,
+      0.6,
     ),
-  ].join(''),
+  ),
 );
 const ring = sprite('ring', 96, 96, () =>
   circle(0, 0, 42, 'none', { stroke: '#ffffff', 'stroke-width': 7 }),
@@ -230,9 +228,9 @@ const shadow = sprite('shadow', 80, 20, (paint) =>
 
 const flames = [0, 1, 2, 3].map((frame) =>
   sprite(`flame-${frame}`, 34, 62, (paint) => {
-    const random = createRandom(90 + frame * 7);
+    const between = createRandom(90 + frame * 7);
     const tongue = (width: number, length: number): string => {
-      const bend = random.between(-3, 3);
+      const bend = between(-3, 3);
       return `M${-width} -28Q${-width * 1.25} ${-28 + length * 0.45} ${bend} ${-28 + length}Q${width * 1.25} ${-28 + length * 0.45} ${width} -28Q0 -33 ${-width} -28Z`;
     };
     return [

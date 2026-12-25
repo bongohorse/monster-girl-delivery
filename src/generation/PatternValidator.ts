@@ -1,11 +1,12 @@
-import { getHazardSweptHitbox, isPlayerSeekingHazard } from '../hazards/HazardArchetype';
+import { getHazardSweptHitbox, isTargetLockStrikeHazardBehavior } from '../hazards/HazardArchetype';
+import type { LogicalHitbox } from '../systems/HazardCollision';
 import {
   type CollectiblePathValidationIssue,
   validateCollectiblePaths,
 } from './CollectiblePathValidator';
 import {
-  evaluateFlightReachability,
-  type FlightReachabilityResult,
+  getReachableCenterRange,
+  isAnyCorridorReachable,
   type PatternReachabilityContext,
   PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
   type VerticalCorridor,
@@ -19,7 +20,7 @@ export interface PatternValidationConstraints {
   readonly playableTop: number;
 }
 
-/** Prototype logical-space values only; later playtesting may tune them through focused work. */
+/** PROTOTYPE logical-space values. The difficulty sets spacing and corridor of a run. */
 export const PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS: Readonly<PatternValidationConstraints> =
   Object.freeze({
     playableTop: 48,
@@ -28,7 +29,7 @@ export const PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS: Readonly<PatternValidatio
     minimumReactionSpacing: 96,
   });
 
-export type PatternValidationIssueCode =
+type PatternValidationIssueCode =
   | CollectiblePathValidationIssue['code']
   | 'insufficient-reaction-spacing'
   | 'vertical-corridor-too-narrow'
@@ -42,7 +43,7 @@ interface PatternValidationIssueBase {
   readonly runStart: number;
 }
 
-export interface PatternThresholdValidationIssue extends PatternValidationIssueBase {
+interface PatternThresholdValidationIssue extends PatternValidationIssueBase {
   readonly actual: number;
   readonly code: Exclude<
     PatternValidationIssueCode,
@@ -51,9 +52,8 @@ export interface PatternThresholdValidationIssue extends PatternValidationIssueB
   readonly required: number;
 }
 
-export interface PatternReachabilityValidationIssue extends PatternValidationIssueBase {
+interface PatternReachabilityValidationIssue extends PatternValidationIssueBase {
   readonly code: 'vertical-corridor-unreachable';
-  readonly reachability: Readonly<FlightReachabilityResult>;
 }
 
 export type PatternValidationIssue =
@@ -71,35 +71,6 @@ interface HorizontalEncounterGroup {
   readonly entryIds: string[];
   readonly start: number;
 }
-
-export const assertValidPatternValidationConstraints = (
-  constraints: Readonly<PatternValidationConstraints>,
-): void => {
-  if (
-    !Number.isFinite(constraints.playableTop) ||
-    !Number.isFinite(constraints.playableBottom) ||
-    constraints.playableBottom <= constraints.playableTop
-  ) {
-    throw new RangeError('Pattern validation playable bounds must be finite and non-empty.');
-  }
-
-  if (
-    !Number.isFinite(constraints.minimumVerticalCorridor) ||
-    constraints.minimumVerticalCorridor <= 0 ||
-    constraints.minimumVerticalCorridor > constraints.playableBottom - constraints.playableTop
-  ) {
-    throw new RangeError(
-      'minimumVerticalCorridor must be positive, finite, and no larger than the playable band.',
-    );
-  }
-
-  if (
-    !Number.isFinite(constraints.minimumReactionSpacing) ||
-    constraints.minimumReactionSpacing < 0
-  ) {
-    throw new RangeError('minimumReactionSpacing must be a non-negative finite number.');
-  }
-};
 
 const createIssue = <Issue extends PatternValidationIssue>(issue: Issue): Readonly<Issue> =>
   Object.freeze({
@@ -138,22 +109,42 @@ export const getSafeVerticalCorridors = (
   return Object.freeze(corridors);
 };
 
-const collectVerticalCorridorIssues = (
+/**
+ * What closes part of the playable height, with all the room it sweeps. A missile commits to one
+ * height only when it locks, so the heights it might take are no wall: warning and lock keep it fair.
+ */
+export const getPatternWalls = (
   pattern: Readonly<HazardPattern>,
   constraints: Readonly<PatternValidationConstraints>,
-  reachabilityContext: Readonly<PatternReachabilityContext>,
-): ReadonlyArray<Readonly<PatternValidationIssue>> => {
-  const verticallyRelevantEntries = pattern.entries
-    .filter((entry) => !isPlayerSeekingHazard(entry))
+): ReadonlyArray<
+  Readonly<{ entry: Readonly<HazardPatternEntry>; swept: Readonly<LogicalHitbox> }>
+> =>
+  pattern.entries
+    .filter(({ behavior }) => !isTargetLockStrikeHazardBehavior(behavior))
     .map((entry) => ({ entry, swept: getHazardSweptHitbox(entry) }))
     .filter(
       ({ swept }) =>
         swept.bottom > constraints.playableTop && swept.top < constraints.playableBottom,
     );
-  const runBoundaries = [
-    ...new Set(verticallyRelevantEntries.flatMap(({ swept }) => [swept.left, swept.right])),
-  ].sort((first, second) => first - second);
+
+const collectVerticalCorridorIssues = (
+  pattern: Readonly<HazardPattern>,
+  constraints: Readonly<PatternValidationConstraints>,
+  reachabilityContext: Readonly<PatternReachabilityContext>,
+): ReadonlyArray<Readonly<PatternValidationIssue>> => {
+  const walls = getPatternWalls(pattern, constraints);
+  const runBoundaries = [...new Set(walls.flatMap(({ swept }) => [swept.left, swept.right]))].sort(
+    (first, second) => first - second,
+  );
   const issues: Array<Readonly<PatternValidationIssue>> = [];
+  const { playerExtents } = reachabilityContext;
+  const reachable = getReachableCenterRange(
+    {
+      ceilingY: constraints.playableTop + playerExtents.top,
+      floorY: constraints.playableBottom - playerExtents.bottom,
+    },
+    reachabilityContext,
+  );
 
   for (let index = 0; index < runBoundaries.length - 1; index += 1) {
     const runStart = runBoundaries[index];
@@ -163,7 +154,7 @@ const collectVerticalCorridorIssues = (
       continue;
     }
 
-    const activeEntries = verticallyRelevantEntries
+    const activeEntries = walls
       .filter(({ swept }) => swept.left < runEnd && swept.right > runStart)
       .map(({ entry }) => entry);
 
@@ -203,62 +194,25 @@ const collectVerticalCorridorIssues = (
           runEnd,
         }),
       );
-    } else {
-      const reachability = evaluateFlightReachability(
-        eligibleCorridors,
-        {
-          ceilingY: constraints.playableTop + reachabilityContext.playerExtents.top,
-          floorY: constraints.playableBottom - reachabilityContext.playerExtents.bottom,
-        },
-        reachabilityContext,
+    } else if (!isAnyCorridorReachable(eligibleCorridors, reachable, playerExtents)) {
+      issues.push(
+        createIssue({ code: 'vertical-corridor-unreachable', entryIds, runStart, runEnd }),
       );
-
-      if (!reachability.reachable) {
-        issues.push(
-          createIssue({
-            code: 'vertical-corridor-unreachable',
-            entryIds,
-            reachability,
-            runStart,
-            runEnd,
-          }),
-        );
-      }
     }
   }
 
   return issues;
 };
 
-interface EntryRunSpan {
-  readonly id: string;
-  readonly left: number;
-  readonly right: number;
-}
-
-const compareRunSpans = (first: Readonly<EntryRunSpan>, second: Readonly<EntryRunSpan>): number => {
-  const positionComparison = first.left - second.left || first.right - second.right;
-
-  if (positionComparison !== 0) {
-    return positionComparison;
-  }
-
-  if (first.id === second.id) {
-    return 0;
-  }
-
-  return first.id < second.id ? -1 : 1;
-};
-
 const collectHorizontalEncounterGroups = (
   pattern: Readonly<HazardPattern>,
 ): HorizontalEncounterGroup[] => {
   const spans = pattern.entries
-    .map((entry): EntryRunSpan => {
+    .map((entry) => {
       const { left, right } = getHazardSweptHitbox(entry);
       return { id: entry.id, left, right };
     })
-    .sort(compareRunSpans);
+    .sort((first, second) => first.left - second.left || first.right - second.right);
   const groups: HorizontalEncounterGroup[] = [];
 
   for (const { id, left, right } of spans) {
@@ -316,8 +270,6 @@ export const validatePattern = (
   constraints: Readonly<PatternValidationConstraints> = PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
   reachabilityContext: Readonly<PatternReachabilityContext> = PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
 ): Readonly<PatternValidationResult> => {
-  assertValidPatternValidationConstraints(constraints);
-
   const issues = Object.freeze([
     ...collectVerticalCorridorIssues(pattern, constraints, reachabilityContext),
     ...collectReactionSpacingIssues(pattern, constraints),

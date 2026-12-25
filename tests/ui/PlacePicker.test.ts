@@ -15,7 +15,6 @@ const createPicker = () => {
   const listeners: Array<(...args: unknown[]) => void> = [];
   let listening = false;
   const zone: Record<string, unknown> & { setPosition: Mock; width: number } = {
-    destroy: vi.fn(),
     disableInteractive: () => {
       listening = false;
     },

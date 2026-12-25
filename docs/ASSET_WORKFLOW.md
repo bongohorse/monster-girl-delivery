@@ -102,7 +102,7 @@ A confirmed dead owner PID on the same host can be recovered automatically only 
 
 ## Toolchain and evidence
 
-Sharp 0.35.5 is a pinned development dependency. Candidate preparation has been exercised on Linux with Bun 1.4.2. CI also runs one Windows native-installation/processing job when image tooling, recipes or dependencies change; its report records the actual platform and Sharp context. Physical device presentation remains separate pilot evidence. Matching input produces reproducible outputs within the recorded toolchain context; no cross-encoder, cross-platform or APK byte-identity promise follows.
+Sharp is a pinned development dependency. Candidate preparation has been exercised on Linux with Bun 1.4.2. CI also runs one Windows native-installation/processing job when image tooling, recipes or dependencies change; its report records the actual platform and Sharp context. Physical device presentation remains separate pilot evidence. Matching input produces reproducible outputs within the recorded toolchain context; no cross-encoder, cross-platform or APK byte-identity promise follows.
 
 A preview proves processing/identity, not subjective style, fair danger, touch behavior or device quality. Keep normal interim reports ignored. When an actual visual acceptance needs durable evidence, preserve a compact accepted comparison and, for integrated assets, representative in-game evidence under `docs/asset-evidence/<id>/<fingerprint>/`, with tested integration/build identity, device/render context, scoped decision and review link. Do not manufacture acceptance records for every candidate. Relevant changes require updated evidence; editorial changes alone do not.
 

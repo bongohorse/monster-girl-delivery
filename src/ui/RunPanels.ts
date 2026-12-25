@@ -65,11 +65,6 @@ class ActionPrompt {
   setResolution(resolution: number): void {
     this.text.setResolution(resolution);
   }
-
-  destroy(): void {
-    this.scene.tweens.killTweensOf(this.container);
-    this.container.destroy();
-  }
 }
 
 /** Trophy and best distance, centered as one line. It stays empty until there is a record. */
@@ -157,12 +152,6 @@ export class TitlePanel {
     const center = getSafeCenter(viewport);
     // The courier runs on the left quarter, so the title sits in the free space beside her.
     this.container.setPosition(center.x + viewport.width * 0.11, center.y - 8);
-  }
-
-  destroy(): void {
-    this.scene.tweens.killTweensOf([this.container, this.logo]);
-    this.prompt.destroy();
-    this.container.destroy();
   }
 }
 
@@ -283,12 +272,6 @@ export class ResultPanel {
     this.scene.tweens.killTweensOf(this.container);
     this.container.setPosition(center.x, center.y).setScale(1).setAlpha(1);
   }
-
-  destroy(): void {
-    this.scene.tweens.killTweensOf(this.container);
-    this.prompt.destroy();
-    this.container.destroy();
-  }
 }
 
 /**
@@ -358,13 +341,5 @@ export class PausePanel {
     this.title.setPosition(center.x, center.y - 142);
     this.sounds.setPosition(center.x, center.y - 62);
     this.prompt.container.setPosition(center.x, center.y + 92);
-  }
-
-  destroy(): void {
-    this.count.destroy();
-    this.prompt.destroy();
-    this.shade.destroy();
-    this.sounds.destroy();
-    this.title.destroy();
   }
 }

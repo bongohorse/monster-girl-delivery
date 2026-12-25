@@ -32,7 +32,7 @@ export const resolveStageSize = (cssWidth: number, cssHeight: number): Readonly<
   return Object.freeze({ cssScale, height: height / cssScale, width: width / cssScale });
 };
 
-/** Screen position of the corridor's top edge. */
+/** Screen position of the corridor's top edge, which is logical height 0. */
 export const getCorridorTop = (stageHeight: number): number =>
   STAGE_HEADROOM + Math.max(0, stageHeight - STAGE_HEIGHT) * EXTRA_HEIGHT_ABOVE;
 

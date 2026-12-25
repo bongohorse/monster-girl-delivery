@@ -17,7 +17,7 @@ describe('DiagnosticsGestureOverlay', () => {
       add: { text: () => lines[nextLine++] },
     } as unknown as Scene;
     const overlay = new DiagnosticsGestureOverlay(scene);
-    const access = new DiagnosticsAccess(null);
+    const access = new DiagnosticsAccess();
     access.setEligible(true);
     overlay.layout(20, 30);
     expect(lines[0]?.setPosition).toHaveBeenCalledWith(30, 38);
