@@ -9,11 +9,7 @@ import {
   PROTOTYPE_DIFFICULTY_CONFIG,
   scaleRunMotionForDifficulty,
 } from '../difficulty/DifficultySystem';
-import {
-  getHazardSweptHitbox,
-  isPlayerSeekingHazard,
-  isTelegraphedHazardBehavior,
-} from '../hazards/HazardArchetype';
+import { getHazardSweptHitbox, isTelegraphedHazardBehavior } from '../hazards/HazardArchetype';
 import {
   createPacingPatternRequest,
   filterPatternsForPacing,
@@ -26,7 +22,11 @@ import {
   PROTOTYPE_PACING_CONFIG,
 } from '../pacing/PacingSystem';
 import type { PrototypePlayerCollisionExtents } from '../systems/HazardCollision';
-import { stepVerticalFlight, type VerticalFlightBounds } from '../systems/VerticalFlightSimulation';
+import {
+  stepVerticalFlight,
+  type VerticalFlightBounds,
+  type VerticalFlightState,
+} from '../systems/VerticalFlightSimulation';
 import {
   createEncounterReadabilityBudgetState,
   createEncounterReadabilityCandidate,
@@ -44,6 +44,11 @@ import {
   createEncounterExitStateEnvelope,
   type EncounterExitStateEnvelope,
   type EncounterTransitionContext,
+  leavesCorridorUnderBeams,
+  lightsEveryGuide,
+  type PlacedHazard,
+  placeBeams,
+  placeWalls,
 } from './EncounterTransitionValidator';
 import { selectEncounterVariants } from './EncounterVariants';
 import {
@@ -98,6 +103,8 @@ export const getEncounterRestSeconds = (
   Math.min(1, config.fullRestSpeedMultiplier / difficulty.scrollSpeedMultiplier) ** 2;
 
 export interface LiveEncounterPolicyState {
+  /** Beams of admitted encounters that have not gone out yet; they outlast the encounter itself. */
+  readonly beams: ReadonlyArray<PlacedHazard>;
   readonly difficulty: Readonly<DifficultySnapshot>;
   readonly flightTuning: Readonly<FlightTuningValues>;
   readonly exitEnvelope: Readonly<EncounterExitStateEnvelope>;
@@ -105,6 +112,8 @@ export interface LiveEncounterPolicyState {
   readonly readability: Readonly<EncounterReadabilityBudgetState>;
   readonly variety: Readonly<EncounterVarietyHistoryState>;
 }
+
+type LiveEncounterReachability = Omit<PatternReachabilityContext, 'availableReactionTimeSeconds'>;
 
 export interface LiveEncounterCandidateSelection {
   readonly variety: Readonly<EncounterVarietySelection>;
@@ -166,10 +175,11 @@ const getNextPolicyBoundaryDistance = (
 
 export const createLiveEncounterPolicyState = (
   runDistance: number,
-  reachability: Readonly<Omit<PatternReachabilityContext, 'availableReactionTimeSeconds'>>,
+  reachability: Readonly<LiveEncounterReachability>,
   config: Readonly<LiveEncounterPolicyConfig> = PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
 ): Readonly<LiveEncounterPolicyState> =>
   Object.freeze({
+    beams: Object.freeze([]),
     flightTuning: Object.freeze({ ...reachability.flightTuning }),
     difficulty: calculateDifficulty(runDistance, config.difficulty),
     exitEnvelope: createEncounterExitStateEnvelope({
@@ -190,6 +200,9 @@ export const stepLiveEncounterPolicyState = (
 ): Readonly<LiveEncounterPolicyState> => {
   const difficulty = calculateDifficulty(runDistance, config.difficulty);
   const pacing = calculatePacing(runDistance, config.pacing);
+  const beams = state.beams.some(({ hitbox }) => hitbox.right <= runDistance)
+    ? Object.freeze(state.beams.filter(({ hitbox }) => hitbox.right > runDistance))
+    : state.beams;
   const readability = stepEncounterReadabilityBudget(
     state.readability,
     elapsedSeconds,
@@ -200,12 +213,13 @@ export const stepLiveEncounterPolicyState = (
     difficulty.tierIndex === state.difficulty.tierIndex &&
     difficulty.runDistance === state.difficulty.runDistance &&
     pacing.runDistance === state.pacing.runDistance &&
+    beams === state.beams &&
     readability === state.readability
   ) {
     return state;
   }
 
-  return Object.freeze({ ...state, difficulty, pacing, readability });
+  return Object.freeze({ ...state, beams, difficulty, pacing, readability });
 };
 
 /** Fewer fresh encounters than this, and a wave borrows from the ingredients it leaves out. */
@@ -371,19 +385,19 @@ export const evaluateLiveEncounterReadability = (
       );
       const candidateLimits = createReadabilityLimits(pacing.intensity);
       const requestedLimits = intersectReadabilityLimits(candidateLimits, occupiedLimits);
+      const decision = reserveEncounterReadabilityBudget(
+        state.readability,
+        { candidate: reservation, requestedLimits },
+        config.readability,
+      );
       return Object.freeze({
-        decision: reserveEncounterReadabilityBudget(
-          state.readability,
-          { candidate: reservation, requestedLimits },
-          config.readability,
-        ),
+        decision,
+        // What fits beside pending content under stricter limits also fits alone.
         intrinsicallyEligible:
+          decision.status === 'reserved' ||
           reserveEncounterReadabilityBudget(
             createEncounterReadabilityBudgetState([], config.readability),
-            {
-              candidate: reservation,
-              requestedLimits: createReadabilityLimits(pacing.intensity),
-            },
+            { candidate: reservation, requestedLimits: candidateLimits },
             config.readability,
           ).status === 'reserved',
         pattern,
@@ -391,6 +405,40 @@ export const evaluateLiveEncounterReadability = (
       });
     }),
   );
+
+/**
+ * The candidates that may be admitted now. A beam closes its height across the whole screen, also
+ * over encounters that know nothing of it, so all of them together have to leave the corridor one
+ * encounter has to leave alone. Those whose coin line would lead through a beam only step in when
+ * nothing else is left.
+ */
+export const selectAdmissibleEncounters = (
+  evaluations: ReadonlyArray<Readonly<LiveEncounterReadabilityEvaluation>>,
+  state: Readonly<LiveEncounterPolicyState>,
+  pendingWalls: ReadonlyArray<PlacedHazard>,
+  patternStartDistance: number,
+  runDistance: number,
+  scrollSpeed: number,
+  playerExtents: Readonly<PrototypePlayerCollisionExtents>,
+  constraints: Readonly<PatternValidationConstraints>,
+): ReadonlyArray<Readonly<LiveEncounterReadabilityEvaluation>> => {
+  const lit = new Set<Readonly<LiveEncounterReadabilityEvaluation>>();
+  const admissible = evaluations.filter((evaluation) => {
+    const { decision, intrinsicallyEligible, pattern } = evaluation;
+    if (!intrinsicallyEligible || decision.status !== 'reserved') return false;
+    const beams = [...state.beams, ...placeBeams(pattern, runDistance, scrollSpeed, playerExtents)];
+    if (beams.length === 0) return true;
+    if (lightsEveryGuide(beams, pattern, patternStartDistance, playerExtents)) lit.add(evaluation);
+    return leavesCorridorUnderBeams(
+      beams,
+      [...pendingWalls, ...placeWalls(pattern, patternStartDistance)],
+      constraints,
+      playerExtents,
+    );
+  });
+  const unlit = admissible.filter((evaluation) => !lit.has(evaluation));
+  return unlit.length > 0 ? unlit : admissible;
+};
 
 const intersectReadabilityLimits = (
   first: Readonly<EncounterReadabilityLimits>,
@@ -482,161 +530,188 @@ const GUIDED_DRIFT_SECONDS = 0.13;
 /** How early a pilot starts to follow the line; an early start wins where a gate comes soon. */
 const GUIDED_LEAD_SECONDS = [0.13, 0.26, 0.39] as const;
 
+/** A hazard as the pilot meets it: a closed height for a stretch of time. */
+interface FlightWall {
+  readonly bottom: number;
+  readonly endSeconds: number;
+  readonly startSeconds: number;
+  readonly top: number;
+}
+
+const createFlightWalls = (
+  hazards: ReadonlyArray<PlacedHazard>,
+  fromDistance: number,
+  scrollSpeed: number,
+  playerExtents: Readonly<PrototypePlayerCollisionExtents>,
+): ReadonlyArray<FlightWall> =>
+  hazards.map((hazard) => {
+    const { bottom, left, right, top } = getHazardSweptHitbox(hazard);
+    return {
+      bottom,
+      endSeconds: (right + playerExtents.left - fromDistance) / scrollSpeed,
+      startSeconds: (left - playerExtents.right - fromDistance) / scrollSpeed,
+      top,
+    };
+  });
+
+interface FlightRules {
+  readonly bounds: Readonly<VerticalFlightBounds>;
+  readonly flightTuning: Readonly<FlightTuningValues>;
+  readonly playerExtents: Readonly<PrototypePlayerCollisionExtents>;
+}
+
+const createFlightRules = (
+  { playableBottom, playableTop }: Readonly<PatternValidationConstraints>,
+  { flightTuning, playerExtents }: Readonly<Omit<FlightRules, 'bounds'>>,
+): Readonly<FlightRules> => ({
+  bounds: {
+    ceilingY: playableTop + playerExtents.top,
+    floorY: playableBottom - playerExtents.bottom,
+  },
+  flightTuning,
+  playerExtents,
+});
+
+/** Checks one stretch of held or released thrust against every wall, turning points included. */
+const clearsWalls = (
+  initial: Readonly<VerticalFlightState>,
+  startSeconds: number,
+  endSeconds: number,
+  thrust: boolean,
+  walls: ReadonlyArray<FlightWall>,
+  { bounds, flightTuning, playerExtents }: Readonly<FlightRules>,
+): boolean => {
+  const acceleration = flightTuning.gravity - (thrust ? flightTuning.thrust : 0);
+  const initialVelocity = Math.min(
+    flightTuning.maxFallVelocity,
+    Math.max(-flightTuning.maxRiseVelocity, initial.velocityY),
+  );
+  const turningTime = startSeconds - initialVelocity / acceleration;
+  return walls.every((wall) => {
+    const from = Math.max(startSeconds, wall.startSeconds);
+    const to = Math.min(endSeconds, wall.endSeconds);
+    if (to <= from) return true;
+    const times = [from, to];
+    if (turningTime > from && turningTime < to) times.push(turningTime);
+    const positions = times.map(
+      (time) =>
+        stepVerticalFlight(initial, time - startSeconds, thrust, flightTuning, bounds).positionY,
+    );
+    return (
+      Math.max(...positions) + playerExtents.bottom <= wall.top ||
+      Math.min(...positions) - playerExtents.top >= wall.bottom
+    );
+  });
+};
+
+/** Where the courier can end up with thrust held or released all the way. */
+const flyWithoutSwitch = (
+  start: Readonly<VerticalFlightState>,
+  startSeconds: number,
+  endSeconds: number,
+  walls: ReadonlyArray<FlightWall>,
+  rules: Readonly<FlightRules>,
+): ReadonlyArray<Readonly<VerticalFlightState>> =>
+  [true, false]
+    .filter((thrust) => clearsWalls(start, startSeconds, endSeconds, thrust, walls, rules))
+    .map((thrust) =>
+      stepVerticalFlight(
+        start,
+        endSeconds - startSeconds,
+        thrust,
+        rules.flightTuning,
+        rules.bounds,
+      ),
+    );
+
+/** Where she can end up with a single press or release, tried at evenly spread moments. */
+const flyWithOneSwitch = (
+  start: Readonly<VerticalFlightState>,
+  seconds: number,
+  walls: ReadonlyArray<FlightWall>,
+  rules: Readonly<FlightRules>,
+): ReadonlyArray<Readonly<VerticalFlightState>> => {
+  const { bounds, flightTuning } = rules;
+  const ends: Array<Readonly<VerticalFlightState>> = [];
+  for (let index = 0; index <= 32; index += 1) {
+    const switchSeconds = (seconds * index) / 32;
+    for (const thrust of [true, false]) {
+      if (!clearsWalls(start, 0, switchSeconds, thrust, walls, rules)) continue;
+      const turned = stepVerticalFlight(start, switchSeconds, thrust, flightTuning, bounds);
+      if (clearsWalls(turned, switchSeconds, seconds, !thrust, walls, rules)) {
+        ends.push(
+          stepVerticalFlight(turned, seconds - switchSeconds, !thrust, flightTuning, bounds),
+        );
+      }
+    }
+  }
+  return ends;
+};
+
 /**
  * Flies the coin line of an encounter with short taps. Tunnels and zigzags have no way through with
  * a single switch, but the authored line shows one; it still has to survive every swept hazard.
  */
 const flyAlongGuide = (
-  start: Readonly<{ positionY: number; velocityY: number }>,
+  start: Readonly<VerticalFlightState>,
   pattern: Readonly<HazardPattern>,
   offsetDistance: number,
   targetDistance: number,
   scrollSpeed: number,
-  {
-    flightTuning,
-    playerExtents,
-  }: Readonly<Omit<PatternReachabilityContext, 'availableReactionTimeSeconds'>>,
-  bounds: Readonly<VerticalFlightBounds>,
+  walls: ReadonlyArray<FlightWall>,
+  rules: Readonly<FlightRules>,
   leadSeconds: number,
-): Readonly<{ positionY: number; velocityY: number }> | null => {
+): Readonly<VerticalFlightState> | null => {
   const guide = pattern.collectiblePaths?.find(({ intent }) => intent === 'safe-guide')?.points;
   if (!guide?.length) return null;
-  const hazards = pattern.entries
-    .filter((entry) => !isPlayerSeekingHazard(entry))
-    .map(getHazardSweptHitbox);
+  const flightSeconds = (targetDistance - offsetDistance) / scrollSpeed;
   let flight = start;
   let next = 0;
-  for (let distance = offsetDistance; distance < targetDistance; ) {
-    const step = Math.min(GUIDED_STEP_SECONDS, (targetDistance - distance) / scrollSpeed);
-    const ahead = distance + leadSeconds * scrollSpeed;
+  for (let seconds = 0; seconds < flightSeconds; seconds += GUIDED_STEP_SECONDS) {
+    const step = Math.min(GUIDED_STEP_SECONDS, flightSeconds - seconds);
+    const ahead = offsetDistance + (seconds + leadSeconds) * scrollSpeed;
     while (next < guide.length - 1 && (guide[next]?.runDistance ?? 0) < ahead) next += 1;
     const target = guide[next]?.y ?? flight.positionY;
     const thrust = flight.positionY + flight.velocityY * GUIDED_DRIFT_SECONDS > target;
-    const after = stepVerticalFlight(flight, step, thrust, flightTuning, bounds);
-    const reached = distance + step * scrollSpeed;
-    const top = Math.min(flight.positionY, after.positionY) - playerExtents.top;
-    const bottom = Math.max(flight.positionY, after.positionY) + playerExtents.bottom;
-    const collides = hazards.some(
-      (hitbox) =>
-        hitbox.left < reached + playerExtents.right &&
-        hitbox.right > distance - playerExtents.left &&
-        hitbox.top < bottom &&
-        hitbox.bottom > top,
-    );
-    if (collides) return null;
-    flight = after;
-    if (reached <= distance) break;
-    distance = reached;
+    if (!clearsWalls(flight, seconds, seconds + step, thrust, walls, rules)) {
+      return null;
+    }
+    flight = stepVerticalFlight(flight, step, thrust, rules.flightTuning, rules.bounds);
   }
   return flight;
 };
 
 /**
- * Bounded one-switch trajectories, checked against every swept hazard slab. Correlated
- * samples must survive the accepted geometry; failure to find a sample is fail-closed.
+ * Bounded one-switch trajectories, checked against every swept hazard slab and every beam that is on
+ * during the encounter. Correlated samples must survive the accepted geometry; failure to find a
+ * sample is fail-closed.
  */
 export const deriveLiveEncounterExitEnvelope = (
   envelope: Readonly<EncounterExitStateEnvelope>,
   pattern: Readonly<HazardPattern>,
   patternStartDistance: number,
   scrollSpeed: number,
-  reachability: Readonly<Omit<PatternReachabilityContext, 'availableReactionTimeSeconds'>>,
+  reachability: Readonly<LiveEncounterReachability>,
   constraints: Readonly<PatternValidationConstraints>,
+  beams: ReadonlyArray<PlacedHazard> = [],
 ): Readonly<EncounterExitStateEnvelope> | null => {
-  const bounds: Readonly<VerticalFlightBounds> = {
-    ceilingY: constraints.playableTop + reachability.playerExtents.top,
-    floorY: constraints.playableBottom - reachability.playerExtents.bottom,
-  };
+  const { playerExtents } = reachability;
+  const rules = createFlightRules(constraints, reachability);
   const lastRight = Math.max(...pattern.entries.map((entry) => getHazardSweptHitbox(entry).right));
-  const clearanceDistance = patternStartDistance + lastRight + reachability.playerExtents.left;
+  const clearanceDistance = patternStartDistance + lastRight + playerExtents.left;
   const targetRunDistance = Math.max(patternStartDistance + pattern.runLength, clearanceDistance);
   const elapsedSeconds = (clearanceDistance - envelope.runDistance) / scrollSpeed;
   if (elapsedSeconds <= 0) return null;
-  const fixedEntries = pattern.entries.filter((entry) => !isPlayerSeekingHazard(entry));
-  const states = envelope.states.flatMap((state) => {
-    const samples = [];
-    for (let index = 0; index <= 32; index += 1) {
-      for (const thrustFirst of [true, false]) {
-        const firstSeconds = (elapsedSeconds * index) / 32;
-        const intermediate = stepVerticalFlight(
-          state,
-          firstSeconds,
-          thrustFirst,
-          reachability.flightTuning,
-          bounds,
-        );
-        const exit = stepVerticalFlight(
-          intermediate,
-          elapsedSeconds - firstSeconds,
-          !thrustFirst,
-          reachability.flightTuning,
-          bounds,
-        );
-        const survives = fixedEntries.every((entry) => {
-          const hitbox = getHazardSweptHitbox(entry);
-          const collisionStart =
-            (patternStartDistance +
-              hitbox.left -
-              reachability.playerExtents.right -
-              envelope.runDistance) /
-            scrollSpeed;
-          const collisionEnd =
-            (patternStartDistance +
-              hitbox.right +
-              reachability.playerExtents.left -
-              envelope.runDistance) /
-            scrollSpeed;
-          return [
-            { initial: state, start: 0, end: firstSeconds, thrust: thrustFirst },
-            {
-              initial: intermediate,
-              start: firstSeconds,
-              end: elapsedSeconds,
-              thrust: !thrustFirst,
-            },
-          ].every((segment) => {
-            const from = Math.max(segment.start, collisionStart);
-            const to = Math.min(segment.end, collisionEnd);
-            if (to <= from) return true;
-            const acceleration =
-              reachability.flightTuning.gravity -
-              (segment.thrust ? reachability.flightTuning.thrust : 0);
-            const initialVelocity = Math.min(
-              reachability.flightTuning.maxFallVelocity,
-              Math.max(-reachability.flightTuning.maxRiseVelocity, segment.initial.velocityY),
-            );
-            const turningTime = segment.start - initialVelocity / acceleration;
-            const times = [from, to];
-            if (turningTime > from && turningTime < to) times.push(turningTime);
-            const positions = times.map(
-              (time) =>
-                stepVerticalFlight(
-                  segment.initial,
-                  time - segment.start,
-                  segment.thrust,
-                  reachability.flightTuning,
-                  bounds,
-                ).positionY,
-            );
-            return (
-              Math.max(...positions) + reachability.playerExtents.bottom <= hitbox.top ||
-              Math.min(...positions) - reachability.playerExtents.top >= hitbox.bottom
-            );
-          });
-        });
-        if (survives) {
-          const recoverySeconds = (targetRunDistance - clearanceDistance) / scrollSpeed;
-          samples.push(
-            stepVerticalFlight(exit, recoverySeconds, true, reachability.flightTuning, bounds),
-          );
-          samples.push(
-            stepVerticalFlight(exit, recoverySeconds, false, reachability.flightTuning, bounds),
-          );
-        }
-      }
-    }
-    return samples;
-  });
+  const targetSeconds = (targetRunDistance - envelope.runDistance) / scrollSpeed;
+  const walls = createFlightWalls(
+    [...placeWalls(pattern, patternStartDistance), ...beams],
+    envelope.runDistance,
+    scrollSpeed,
+    playerExtents,
+  );
+  const states = envelope.states
+    .flatMap((state) => flyWithOneSwitch(state, elapsedSeconds, walls, rules))
+    .flatMap((exit) => flyWithoutSwitch(exit, elapsedSeconds, targetSeconds, walls, rules));
   if (states.length === 0) {
     for (const state of envelope.states) {
       for (const leadSeconds of GUIDED_LEAD_SECONDS) {
@@ -646,8 +721,8 @@ export const deriveLiveEncounterExitEnvelope = (
           envelope.runDistance - patternStartDistance,
           targetRunDistance - patternStartDistance,
           scrollSpeed,
-          reachability,
-          bounds,
+          walls,
+          rules,
           leadSeconds,
         );
         if (exit) states.push(exit);
@@ -664,7 +739,7 @@ export const deriveLiveEncounterExitEnvelope = (
 
 export const createLiveEncounterTransitionContext = (
   state: Readonly<LiveEncounterPolicyState>,
-  reachability: Readonly<Omit<PatternReachabilityContext, 'availableReactionTimeSeconds'>>,
+  reachability: Readonly<LiveEncounterReachability>,
   scrollSpeed: number,
 ): Readonly<EncounterTransitionContext> =>
   Object.freeze({
@@ -674,28 +749,35 @@ export const createLiveEncounterTransitionContext = (
     scrollSpeed,
   });
 
-/** Rebase the historical exit through free recovery using the parameters that actually applied. */
+/**
+ * Rebase the historical exit through free recovery using the parameters that actually applied.
+ * Nothing but a beam can stand in the way there; `null` when it leaves no way on.
+ */
 export const rebaseLiveEncounterExitEnvelope = (
-  state: Readonly<LiveEncounterPolicyState>,
+  {
+    beams,
+    exitEnvelope,
+    flightTuning,
+  }: Readonly<Pick<LiveEncounterPolicyState, 'beams' | 'exitEnvelope' | 'flightTuning'>>,
   runDistance: number,
   scrollSpeed: number,
-  reachability: Readonly<Omit<PatternReachabilityContext, 'availableReactionTimeSeconds'>>,
+  { playerExtents }: Readonly<LiveEncounterReachability>,
   constraints: Readonly<PatternValidationConstraints>,
-): Readonly<EncounterExitStateEnvelope> => {
-  if (runDistance <= state.exitEnvelope.runDistance || scrollSpeed === 0) return state.exitEnvelope;
-  const elapsedSeconds = (runDistance - state.exitEnvelope.runDistance) / scrollSpeed;
-  const bounds = {
-    ceilingY: constraints.playableTop + reachability.playerExtents.top,
-    floorY: constraints.playableBottom - reachability.playerExtents.bottom,
-  };
+): Readonly<EncounterExitStateEnvelope> | null => {
+  if (runDistance <= exitEnvelope.runDistance || scrollSpeed === 0) return exitEnvelope;
+  const seconds = (runDistance - exitEnvelope.runDistance) / scrollSpeed;
+  const rules = createFlightRules(constraints, { flightTuning, playerExtents });
+  const walls = createFlightWalls(beams, exitEnvelope.runDistance, scrollSpeed, playerExtents);
+  let states = exitEnvelope.states.flatMap((state) =>
+    flyWithoutSwitch(state, 0, seconds, walls, rules),
+  );
+  if (states.length === 0) {
+    states = exitEnvelope.states.flatMap((state) => flyWithOneSwitch(state, seconds, walls, rules));
+  }
+  if (states.length === 0) return null;
   return createEncounterExitStateEnvelope({
     runDistance,
-    states: selectRepresentativeExitStates(
-      state.exitEnvelope.states.flatMap((flight) => [
-        stepVerticalFlight(flight, elapsedSeconds, true, state.flightTuning, bounds),
-        stepVerticalFlight(flight, elapsedSeconds, false, state.flightTuning, bounds),
-      ]),
-    ),
+    states: selectRepresentativeExitStates(states),
   });
 };
 
@@ -704,29 +786,17 @@ export const recordAcceptedLiveEncounter = (
   state: Readonly<LiveEncounterPolicyState>,
   pattern: Readonly<HazardPattern>,
   readability: Readonly<EncounterReadabilityBudgetDecision>,
-  patternStartDistance: number,
-  scrollSpeed: number,
-  reachability: Readonly<Omit<PatternReachabilityContext, 'availableReactionTimeSeconds'>>,
-  constraints: Readonly<PatternValidationConstraints>,
+  exitEnvelope: Readonly<EncounterExitStateEnvelope>,
+  beams: ReadonlyArray<PlacedHazard>,
   config: Readonly<LiveEncounterPolicyConfig> = PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
 ): Readonly<LiveEncounterPolicyState> => {
   if (readability.status !== 'reserved') {
     throw new TypeError('Only a readability-reserved encounter may enter the live stream.');
   }
-  const exitEnvelope = deriveLiveEncounterExitEnvelope(
-    state.exitEnvelope,
-    pattern,
-    patternStartDistance,
-    scrollSpeed,
-    reachability,
-    constraints,
-  );
-  if (exitEnvelope === null) {
-    throw new TypeError('Accepted encounter must have a representative exit state.');
-  }
 
   return Object.freeze({
     ...state,
+    beams: Object.freeze([...beams]),
     exitEnvelope,
     readability: readability.state,
     variety: recordAcceptedEncounterForVariety(state.variety, pattern, config.variety),

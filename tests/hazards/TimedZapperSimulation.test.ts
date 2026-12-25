@@ -112,7 +112,7 @@ describe('Timed Zapper simulation', () => {
 
   it('uses the authoritative identity index for lifecycle and collision lookups', () => {
     const spawn = createTimedSpawn();
-    const state = stepTimedZapperSimulation(createTimedZapperSimulationState(), [spawn], 2.2);
+    const state = stepTimedZapperSimulation(createTimedZapperSimulationState(), [spawn], 2.2, 0);
     const identity = getLogicalHazardSpawnIdentity(spawn);
     const indexedInstance = state.instanceByIdentity?.[identity];
 
@@ -143,13 +143,13 @@ describe('Timed Zapper simulation', () => {
     expect(
       getCollisionHazardsForTimedZapperSimulation(noLinearFindState, [missingSpawn]),
     ).toHaveLength(1);
-    expect(() => stepTimedZapperSimulation(noLinearFindState, [spawn], 0.1)).not.toThrow();
+    expect(() => stepTimedZapperSimulation(noLinearFindState, [spawn], 0.1, 0)).not.toThrow();
   });
 
   it('uses only the true ON slice when a coarse step crosses CHARGE -> ON', () => {
     const spawn = createTimedSpawn();
-    let state = stepTimedZapperSimulation(createTimedZapperSimulationState(), [spawn], 1.8);
-    state = stepTimedZapperSimulation(state, [spawn], 0.4);
+    let state = stepTimedZapperSimulation(createTimedZapperSimulationState(), [spawn], 1.8, 0);
+    state = stepTimedZapperSimulation(state, [spawn], 0.4, 0);
 
     const lifecycle = getTimedZapperLifecycle(state, spawn);
     expect(lifecycle?.phase).toBe('on');
@@ -167,9 +167,9 @@ describe('Timed Zapper simulation', () => {
 
   it('keeps epsilon-snapped ON intervals valid for exact collision evaluation', () => {
     const spawn = createTimedSpawn();
-    let state = stepTimedZapperSimulation(createTimedZapperSimulationState(), [spawn], 2);
+    let state = stepTimedZapperSimulation(createTimedZapperSimulationState(), [spawn], 2, 0);
     const delta = 1.2 - 5e-13;
-    state = stepTimedZapperSimulation(state, [spawn], delta);
+    state = stepTimedZapperSimulation(state, [spawn], delta, 0);
 
     const hazard = requireSingleHazard(getCollisionHazardsForTimedZapperSimulation(state, [spawn]));
     expect(hazard.collisionInterval?.endSeconds).toBe(delta);
@@ -181,8 +181,8 @@ describe('Timed Zapper simulation', () => {
 
   it('cannot remain lethal after an ON -> OFF boundary inside a coarse step', () => {
     const spawn = createTimedSpawn();
-    let state = stepTimedZapperSimulation(createTimedZapperSimulationState(), [spawn], 3);
-    state = stepTimedZapperSimulation(state, [spawn], 0.4);
+    let state = stepTimedZapperSimulation(createTimedZapperSimulationState(), [spawn], 3, 0);
+    state = stepTimedZapperSimulation(state, [spawn], 0.4, 0);
 
     const hazards = getCollisionHazardsForTimedZapperSimulation(state, [spawn]);
     expect(hazards).toHaveLength(1);
@@ -198,13 +198,13 @@ describe('Timed Zapper simulation', () => {
   it('keeps timed OFF distinct from external disabled/destroyed state and never reactivates destroyed collision', () => {
     const spawn = createTimedSpawn();
     const identity = getLogicalHazardSpawnIdentity(spawn);
-    let timedState = stepTimedZapperSimulation(createTimedZapperSimulationState(), [spawn], 0.2);
+    let timedState = stepTimedZapperSimulation(createTimedZapperSimulationState(), [spawn], 0.2, 0);
     let reactionState = createHazardReactionState();
 
     expect(getTimedZapperLifecycle(timedState, spawn)?.phase).toBe('off');
     expect(getHazardGameplayState(reactionState, identity)).toBe('active');
 
-    timedState = stepTimedZapperSimulation(timedState, [spawn], 2);
+    timedState = stepTimedZapperSimulation(timedState, [spawn], 2, 0);
     reactionState = applyHazardExternalEffect(reactionState, identity, { kind: 'disable' });
     const disabledHazards = getCollisionHazardsForTimedZapperSimulation(timedState, [spawn], () =>
       getHazardGameplayState(reactionState, identity),
@@ -221,7 +221,7 @@ describe('Timed Zapper simulation', () => {
     ).toBe(false);
 
     reactionState = applyHazardExternalEffect(reactionState, identity, { kind: 'destroy' });
-    timedState = stepTimedZapperSimulation(timedState, [spawn], 5.2);
+    timedState = stepTimedZapperSimulation(timedState, [spawn], 5.2, 0);
     const destroyedHazards = getCollisionHazardsForTimedZapperSimulation(timedState, [spawn], () =>
       getHazardGameplayState(reactionState, identity),
     );
@@ -240,9 +240,9 @@ describe('Timed Zapper simulation', () => {
 
   it('does not advance phase or expose collision candidates on zero-delta pause/resize updates', () => {
     const spawn = createTimedSpawn();
-    const on = stepTimedZapperSimulation(createTimedZapperSimulationState(), [spawn], 2.2);
+    const on = stepTimedZapperSimulation(createTimedZapperSimulationState(), [spawn], 2.2, 0);
     const before = getTimedZapperLifecycle(on, spawn);
-    const paused = stepTimedZapperSimulation(on, [spawn], 0);
+    const paused = stepTimedZapperSimulation(on, [spawn], 0, 0);
 
     expect(getTimedZapperLifecycle(paused, spawn)).toBe(before);
     expect(paused.stepElapsedSeconds).toBe(0);
@@ -256,7 +256,7 @@ describe('Timed Zapper simulation', () => {
     let runState: RunMotionState = { distance: 280, simulationSeconds: 0 };
 
     const evaluate = (delta: number) => {
-      timedState = stepTimedZapperSimulation(timedState, [spawn], delta);
+      timedState = stepTimedZapperSimulation(timedState, [spawn], delta, 0);
       const result = evaluatePrototypeGrazeStep(
         grazeState,
         runState,
@@ -297,7 +297,7 @@ describe('Timed Zapper simulation', () => {
 
       while (elapsed < 3.6) {
         const delta = Math.min(schedule.getNextDelta(elapsed, stepIndex), 3.6 - elapsed);
-        timedState = stepTimedZapperSimulation(timedState, [spawn], delta);
+        timedState = stepTimedZapperSimulation(timedState, [spawn], delta, 0);
         const hazards = getCollisionHazardsForTimedZapperSimulation(timedState, [spawn]);
         collided ||= hazards.some((hazard) =>
           collides(hazard, { distance: 280, simulationSeconds: elapsed }, delta, 0),

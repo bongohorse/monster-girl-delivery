@@ -1,3 +1,4 @@
+import { getSecondsSinceAdmission } from '../generation/HazardApproachTiming';
 import {
   getLogicalHazardSpawnIdentity,
   type LogicalHazardSpawnInstance,
@@ -71,13 +72,15 @@ const getTimedZapperInstanceByIdentity = (
 
 /**
  * Synchronizes per-spawn Timed Zapper lifecycle state to the currently retained spawn set. Timing is
- * advanced only from the caller-supplied simulation delta. A zero delta may register a newly spawned
- * Timed Zapper in OFF, but it cannot advance phase or create a lethal interval.
+ * advanced only from the caller-supplied simulation delta. A newly spawned Timed Zapper starts in OFF
+ * where it was admitted; `runDistance` is where the courier is at the start of this step. A zero delta
+ * cannot create a lethal interval.
  */
 export const stepTimedZapperSimulation = (
   state: Readonly<TimedZapperSimulationState>,
   spawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>,
   elapsedSeconds: number,
+  runDistance: number,
 ): Readonly<TimedZapperSimulationState> => {
   if (!Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
     throw new RangeError('Timed Zapper simulation elapsedSeconds must be non-negative and finite.');
@@ -102,7 +105,12 @@ export const stepTimedZapperSimulation = (
 
     const existing = existingByIdentity[spawnIdentity];
     const lifecycleStep = stepTimedZapperLifecycle(
-      existing?.lifecycle ?? createTimedZapperLifecycleState(),
+      existing?.lifecycle ??
+        stepTimedZapperLifecycle(
+          createTimedZapperLifecycleState(),
+          getSecondsSinceAdmission(spawn.approachTiming, runDistance),
+          config,
+        ).state,
       elapsedSeconds,
       config,
     );

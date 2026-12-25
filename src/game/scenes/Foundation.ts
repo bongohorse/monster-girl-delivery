@@ -7,6 +7,7 @@ import {
   readSafeAreaInsets,
   ViewportService,
   type ViewportSnapshot,
+  watchSafeAreaInsets,
 } from '../../core/ViewportService';
 import { DiagnosticsAccess } from '../../devtools/DiagnosticsAccess';
 import { DiagnosticsGestureOverlay } from '../../devtools/DiagnosticsGestureOverlay';
@@ -112,6 +113,7 @@ import {
   DRAGON_LANTERN_HALF_SIZE,
   getDragonLantern,
   isShieldedByDragon,
+  splitMotionAtLantern,
 } from '../../systems/DragonMount';
 import {
   createPrototypePlayerHitbox,
@@ -143,6 +145,7 @@ import {
 import { type RunMotionState, stepRunMotion } from '../../systems/RunMotionSimulation';
 import { stepVerticalFlight } from '../../systems/VerticalFlightSimulation';
 import {
+  BEHIND_COURIER_DISTANCE,
   getPrototypePlayerX,
   getPrototypeVerticalProjection,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
@@ -266,6 +269,7 @@ export class Foundation extends Scene {
   private diagnosticsTouchRetryPending = false;
   private productionDiagnosticsEnabled = false;
   private viewportService?: ViewportService;
+  private stopWatchingSafeArea?: () => void;
   private directorDebugOverlay?: DirectorDebugOverlay;
   private directorPanel?: DirectorPanel;
   private directorPerformanceHud?: DirectorPerformanceHud;
@@ -412,6 +416,7 @@ export class Foundation extends Scene {
       createTimedZapperSimulationState(),
       initialHazards,
       0,
+      this.runState.motion.distance,
     );
     this.services.input.releaseAll();
     this.startPlace = new StartPlace(DISTRICTS.length);
@@ -448,9 +453,10 @@ export class Foundation extends Scene {
     this.syncDiagnosticsBadge();
 
     this.scale.on(Scale.Events.RESIZE, this.handleResize);
-    if (typeof window !== 'undefined') {
-      window.addEventListener('orientationchange', this.handleOrientationChange);
-    }
+    this.stopWatchingSafeArea = watchSafeAreaInsets(
+      document.getElementById('safe-area-probe'),
+      this.handleSafeAreaChange,
+    );
     this.events.once(Scenes.Events.SHUTDOWN, this.handleShutdown);
     this.layout(viewport);
   }
@@ -502,6 +508,28 @@ export class Foundation extends Scene {
       this.deathRetryState = stepPrototypeDeathRetryState(
         this.deathRetryState,
         simulationDeltaSeconds,
+      );
+      // For the picture only the world goes on: rockets fly, lasers burn out, zappers blink.
+      const { flight, motion } = this.runState;
+      const hazards = this.getActiveHazardSpawns();
+      this.telegraphedHazardState = stepTelegraphedHazardSimulation(
+        this.telegraphedHazardState,
+        hazards,
+        simulationDeltaSeconds,
+        { positionY: flight.positionY, runDistance: motion.distance },
+        undefined,
+        {
+          playerRunDistance: motion.distance,
+          playerScreenX: getPrototypePlayerX(viewport),
+          viewportLeft: 0,
+          viewportRight: viewport.width,
+        },
+      );
+      this.timedZapperState = stepTimedZapperSimulation(
+        this.timedZapperState,
+        hazards,
+        simulationDeltaSeconds,
+        motion.distance,
       );
 
       const lifecyclePaused = this.services.lifecycle.isPaused();
@@ -601,6 +629,7 @@ export class Foundation extends Scene {
         hazardStreamContext,
         requestedRunMotion,
         simulationDeltaSeconds,
+        this.directorAutoHazardsEnabled,
       );
       let plannedStream = motionPlan.stream;
       let enteredDead = false;
@@ -609,7 +638,12 @@ export class Foundation extends Scene {
       // Run each constant-parameter slice through the existing authoritative simulation. This
       // preserves continuous collision/Graze/collectible math while making difficulty/safety speed
       // and flight-authority boundaries independent of renderer frame partitioning.
-      for (const motionSegment of motionPlan.segments) {
+      for (const motionSegment of splitMotionAtLantern(
+        motionPlan.segments,
+        () => this.runState,
+        thrustHeld,
+        flightBounds,
+      )) {
         const activeFlightTuning = motionSegment.flightTuning;
         const initialFlight = this.runState.flight;
         const initialMotion = this.runState.motion;
@@ -651,6 +685,7 @@ export class Foundation extends Scene {
           this.timedZapperState,
           activeHazards,
           motionSegment.durationSeconds,
+          initialMotion.distance,
         );
         const telegraphedCollisionHazards = getCollisionHazardsForTelegraphedSimulation(
           this.telegraphedHazardState,
@@ -695,11 +730,14 @@ export class Foundation extends Scene {
           if (hasDragonBlasted(initialMount, mount)) {
             const blast = (stream: Readonly<GeneratedHazardStreamState>) =>
               blastHazardStream(stream, mount);
-            this.blastPoints = this.destroyHazards(
-              (spawn) => isDestroyedByDragonBlast(mount, spawn),
-              blast,
-              viewport,
-            );
+            this.blastPoints = [
+              ...this.blastPoints,
+              ...this.destroyHazards(
+                (spawn) => isDestroyedByDragonBlast(mount, spawn),
+                blast,
+                viewport,
+              ),
+            ];
             plannedStream = blast(plannedStream);
             if (this.hazardStream) {
               this.collectibleSpawns = keepCoinsBeforeNextEncounter(
@@ -717,7 +755,7 @@ export class Foundation extends Scene {
               burnt.has(getLogicalHazardSpawnIdentity(spawn));
             const burn = (stream: Readonly<GeneratedHazardStreamState>) =>
               removeStreamHazards(stream, isBurnt, null);
-            this.burnPoints = this.destroyHazards(isBurnt, burn, viewport);
+            this.burnPoints = [...this.burnPoints, ...this.destroyHazards(isBurnt, burn, viewport)];
             plannedStream = burn(plannedStream);
           }
           if (
@@ -750,8 +788,8 @@ export class Foundation extends Scene {
       }
 
       if (!enteredDead) {
-        // The planner already aged policy/readability through the completed frame without admitting
-        // encounters. Adopt that state, then perform one real end-of-frame scheduling commit at t=0.
+        // The planner already aged the stream through the completed frame and admitted what came due
+        // on the way. Adopt that state; the commit at t=0 fills what a blast has just made free.
         const generatedBeforeCommit = this.hazardStream.spawns;
         this.hazardStream = plannedStream;
         this.hazardStream = advanceGeneratedHazardStream(
@@ -776,6 +814,7 @@ export class Foundation extends Scene {
           this.timedZapperState,
           committedHazards,
           0,
+          this.runState.motion.distance,
         );
       }
     }
@@ -799,7 +838,7 @@ export class Foundation extends Scene {
     this.refreshViewport(gameSize.width, gameSize.height);
   };
 
-  private readonly handleOrientationChange = (): void => {
+  private readonly handleSafeAreaChange = (): void => {
     // A 180° landscape rotation can move a display cutout from left to right without changing
     // viewport dimensions. Re-read CSS safe-area env() values even when Phaser has no resize.
     this.refreshViewport(this.scale.width, this.scale.height);
@@ -920,6 +959,8 @@ export class Foundation extends Scene {
       return;
     }
 
+    // The system took the touch away, for example for an edge swipe. That is no wish to fly again.
+    if (pointer.wasCanceled) this.diagnosticsTouchRetryPending = false;
     this.diagnosticsAccess?.pointerUp(pointer.id);
     this.renderDiagnosticsGesture();
   };
@@ -1445,6 +1486,7 @@ export class Foundation extends Scene {
   }
 
   private readonly clearDirectorHazards = (): void => {
+    this.assistedRun = true;
     this.directorPerformancePresetId = null;
     this.retainedGeneratedTelegraphedHazards = Object.freeze([]);
     this.directorManualHazards = Object.freeze([]);
@@ -1577,7 +1619,12 @@ export class Foundation extends Scene {
       0,
       { positionY: this.runState.flight.positionY, runDistance: this.runState.motion.distance },
     );
-    this.timedZapperState = stepTimedZapperSimulation(this.timedZapperState, activeHazards, 0);
+    this.timedZapperState = stepTimedZapperSimulation(
+      this.timedZapperState,
+      activeHazards,
+      0,
+      this.runState.motion.distance,
+    );
     this.renderRun(viewport);
   }
 
@@ -1690,7 +1737,7 @@ export class Foundation extends Scene {
       return;
     }
 
-    const cutoff = this.runState.motion.distance - 160;
+    const cutoff = this.runState.motion.distance - BEHIND_COURIER_DISTANCE;
     const retained = this.directorManualHazards.filter((spawn) => {
       const lifecycle = getTelegraphedHazardLifecycle(this.telegraphedHazardState, spawn);
       if (lifecycle && lifecycle.phase !== 'expired') {
@@ -1746,7 +1793,6 @@ export class Foundation extends Scene {
       ...this.runState,
       motion: { ...motion, distance: motion.distance + DIRECTOR_SKIP_DISTANCE },
     };
-    this.assistedRun = true;
     this.clearDirectorHazards();
   };
 
@@ -1859,6 +1905,7 @@ export class Foundation extends Scene {
         createTimedZapperSimulationState(),
         this.hazardStream.spawns,
         0,
+        this.runState.motion.distance,
       );
     } else {
       this.clearDirectorHazards();
@@ -1987,7 +2034,7 @@ export class Foundation extends Scene {
         crashSeconds: this.runState.phase === 'dead' ? this.aftermathSeconds : null,
         height: getStreetTop(viewport.height) - courierScreenY,
       },
-      (x) => this.cityBackdropPresentation?.isWaterAt(x) ?? false,
+      this.cityBackdropPresentation?.waterRange,
     );
     if (this.timedZapperState.instances.length > 0) {
       this.generatedHazardPresentation?.sync(
@@ -2273,9 +2320,13 @@ export class Foundation extends Scene {
         return;
       }
     }
-    // Every further interruption ends a count that is already running.
+    // Every further interruption ends a count that is already running and a retry that is pending.
     this.resumeBeats = null;
+    if (paused) this.diagnosticsTouchRetryPending = false;
     this.services.audio.setPaused(paused);
+    if (paused && running && !this.assistedRun) {
+      this.showcase?.saveRecord(this.runState.motion.distance);
+    }
     this.showcase?.setPaused(running && this.services.lifecycle.isPausedBy('user'));
   };
 
@@ -2286,9 +2337,8 @@ export class Foundation extends Scene {
 
     this.shutdownHandled = true;
     this.scale.off(Scale.Events.RESIZE, this.handleResize);
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('orientationchange', this.handleOrientationChange);
-    }
+    this.stopWatchingSafeArea?.();
+    this.stopWatchingSafeArea = undefined;
     this.destroyDirectorTools();
     this.destroyProductionDiagnosticsInput();
     this.destroyDiagnosticsGestureOverlay();

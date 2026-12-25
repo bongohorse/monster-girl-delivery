@@ -377,7 +377,7 @@ const BACKBONE_SEGMENTS: ReadonlyArray<Readonly<HazardPattern>> = [
     readability: 3,
     tags: ['timed-pulse'],
     runLength: 480,
-    entries: [laser('ceiling-laser', 70), laser('floor-laser', 330)],
+    entries: [laser('ceiling-laser', 62), laser('floor-laser', 330)],
     route: [
       [40, 200],
       [440, 200],

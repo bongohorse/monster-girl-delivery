@@ -32,7 +32,8 @@ export class CityBackdropPresentation {
   private firstDistrict = 0;
   /** The district she is in, and the next one once it comes into view. */
   private shown: DistrictScenery[] = [];
-  private waterRange: readonly [number, number] = [0, 0];
+  /** The lake on the screen, from its left to its right edge; empty without one. */
+  waterRange: readonly [number, number] = [0, 0];
 
   constructor(
     private readonly scene: Scene,
@@ -111,6 +112,7 @@ export class CityBackdropPresentation {
     this.renderFrame(
       mixColor(here.frame.ceiling, there.frame.ceiling, share),
       mixColor(here.frame.floor, there.frame.floor, share),
+      here.canopy ?? false,
       viewport,
     );
   }
@@ -189,6 +191,7 @@ export class CityBackdropPresentation {
       edge: [left - BLEND, left + BLEND, right - BLEND, right + BLEND],
       feetY: view.feetY,
       moon: { x: width * (moon?.x ?? 0.5), y: getCorridorTop(height) + (moon?.y ?? 0) },
+      overscan: OVERSCAN,
       parallax: { far: LAYER_SPECS.far.parallax, mid: LAYER_SPECS.mid.parallax },
       seconds,
       width,
@@ -199,15 +202,18 @@ export class CityBackdropPresentation {
   private renderFrame(
     ceilingColor: number,
     floorColor: number,
+    canopy: boolean,
     { height, width }: Readonly<StageView>,
   ): void {
-    const ceilingHeight = getCorridorTop(height) - STAGE_HEADROOM + 1;
+    const ceilingHeight = getCorridorTop(height) - STAGE_HEADROOM;
     const floorTop = getStreetTop(height) - STREET_BOTTOM - 1;
     const [ceiling, floor] = this.fills;
     ceiling
       ?.setFillStyle(ceilingColor)
       .setPosition(-OVERSCAN, -OVERSCAN)
-      .setSize(width + OVERSCAN * 2, OVERSCAN + ceilingHeight);
+      .setSize(width + OVERSCAN * 2, OVERSCAN + ceilingHeight + 1)
+      // Without a frame in sight a shaken picture shows a little more sky instead.
+      .setVisible(canopy || ceilingHeight >= 1);
     floor
       ?.setFillStyle(floorColor)
       .setPosition(-OVERSCAN, floorTop)

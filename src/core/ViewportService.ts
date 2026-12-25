@@ -80,3 +80,17 @@ export const readSafeAreaInsets = (element: HTMLElement | null): SafeAreaInsets 
     left: parseInset(style.paddingLeft),
   };
 };
+
+/**
+ * Reports changed insets when the browser really applies them. That may be after the rotation events,
+ * and turning a phone by 180 degrees changes nothing else.
+ */
+export const watchSafeAreaInsets = (
+  element: HTMLElement | null,
+  onChange: () => void,
+): (() => void) => {
+  if (!element || typeof ResizeObserver === 'undefined') return () => undefined;
+  const observer = new ResizeObserver(onChange);
+  observer.observe(element);
+  return () => observer.disconnect();
+};

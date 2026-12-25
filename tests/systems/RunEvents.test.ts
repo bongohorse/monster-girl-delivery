@@ -5,7 +5,9 @@ import { EMPTY_DRAGON_MOUNT_RUN_STATE } from '../../src/systems/DragonMount';
 import type { ParcelDeliveryRunState } from '../../src/systems/ParcelDelivery';
 import { EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE } from '../../src/systems/PrototypeCollectibles';
 import { EMPTY_PROTOTYPE_GRAZE_RUN_STATE } from '../../src/systems/PrototypeGraze';
+import { type PrototypeRunState, stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
 import { readRunEvents } from '../../src/systems/RunEvents';
+import { createAirborneRunState } from '../support/AirborneRunState';
 
 const delivery = (
   phase: ParcelDeliveryRunState['phase'],
@@ -97,4 +99,43 @@ describe('readRunEvents', () => {
       readRunEvents({ delivery: delivery('carrying') }, { delivery: delivery('missed') }),
     ).toEqual([{ kind: 'missed' }]);
   });
+
+  it.each([
+    ['delivered', 100, { kind: 'delivered', completedCount: 1 }],
+    ['missed', 340, { kind: 'missed' }],
+  ])(
+    'tells that a parcel was %s although the same frame went on to the next route',
+    (phase, y, event) => {
+      const bounds = { ceilingY: 28, floorY: 362 };
+      const route = {
+        customerIndex: 0,
+        id: 'delivery-1',
+        pickup: { runDistance: 100, y: 100 },
+        recipient: { runDistance: 500, y: 100 },
+      };
+      const nextRoute = {
+        customerIndex: 1,
+        id: 'delivery-2',
+        pickup: { runDistance: 9_000, y: 100 },
+        recipient: { runDistance: 12_000, y: 100 },
+      };
+      const step = {
+        flightBounds: bounds,
+        flightTuning: { gravity: 0, thrust: 0, maxFallVelocity: 0, maxRiseVelocity: 0 },
+        hazards: [],
+        runMotionTuning: { baseScrollSpeed: 300 },
+        thrustHeld: false,
+      };
+      const start: PrototypeRunState = {
+        ...createAirborneRunState(bounds),
+        delivery: delivery('carrying'),
+        flight: { positionY: y, velocityY: 0 },
+        motion: { distance: 400, simulationSeconds: 0 },
+      };
+      const first = stepPrototypeRun(start, 1, { ...step, deliveryRoute: route }).state;
+      expect(first.delivery?.phase).toBe(phase);
+      const frameEnd = stepPrototypeRun(first, 0.01, { ...step, deliveryRoute: nextRoute }).state;
+      expect(readRunEvents(start, frameEnd)).toEqual([event]);
+    },
+  );
 });

@@ -10,4 +10,5 @@ export const createCityBackdropFake = () =>
     openGate: vi.fn<CityBackdropPresentation['openGate']>(),
     render: vi.fn<CityBackdropPresentation['render']>(),
     startIn: vi.fn<CityBackdropPresentation['startIn']>(),
+    waterRange: [0, 0],
   }) satisfies Record<keyof CityBackdropPresentation, unknown>;

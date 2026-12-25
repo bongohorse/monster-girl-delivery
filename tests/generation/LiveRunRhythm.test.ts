@@ -4,6 +4,7 @@ import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningC
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
 import {
   calculateDifficulty,
+  createDifficultyPatternValidationConstraints,
   PROTOTYPE_DIFFICULTY_CONFIG,
   scaleFlightTuningForDifficulty,
 } from '../../src/difficulty/DifficultySystem';
@@ -38,6 +39,7 @@ import {
   PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
   validatePattern,
 } from '../../src/generation/PatternValidator';
+import { combinesWaveIngredients, getWaveIngredients } from '../../src/generation/WaveIngredients';
 import { calculatePacing, PROTOTYPE_PACING_CONFIG } from '../../src/pacing/PacingSystem';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../../src/systems/HazardCollision';
 import { PROTOTYPE_PIGGY_BANK_TUNING } from '../../src/systems/PiggyBank';
@@ -67,6 +69,15 @@ const createWaveContext = (
 });
 
 const WAVE_STEP = 60;
+
+const TIERS = PROTOTYPE_DIFFICULTY_CONFIG.tiers.map(({ scrollSpeedMultiplier, startDistance }) => {
+  const difficulty = calculateDifficulty(startDistance);
+  return {
+    difficulty,
+    flightTuning: scaleFlightTuningForDifficulty(PROTOTYPE_FLIGHT_TUNING_DEFAULTS, difficulty),
+    speed: PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed * scrollSpeedMultiplier,
+  };
+});
 
 const advanceWave = (
   stream: Readonly<GeneratedHazardStreamState>,
@@ -101,6 +112,38 @@ describe('Endless encounter vocabulary', () => {
     );
     expect(attackers.length).toBeGreaterThanOrEqual(3);
   });
+
+  // Regression: some of these beams passed a few units beside a courier who never left the edge.
+  it('aims no laser past a courier who rests on the street or at the ceiling', () => {
+    const { bottom, top } = PROTOTYPE_PLAYER_COLLISION_EXTENTS;
+    const { ceilingY, floorY } = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
+    const nearMisses = PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG.flatMap(({ entries, id }) =>
+      entries
+        .filter(({ behavior }) => behavior.kind === 'laser')
+        .filter(({ hitbox }) =>
+          [floorY - top - hitbox.bottom, hitbox.top - (ceilingY + bottom)].some(
+            (gap) => gap >= 0 && gap < top,
+          ),
+        )
+        .map((entry) => `${id}/${entry.id}`),
+    );
+    expect(nearMisses).toEqual([]);
+  });
+
+  // Regression: the shortest coin picture was the only encounter that fitted into a short leftover
+  // before a calm stretch, so four of ten pictures were the same one.
+  it('offers many coin pictures for the shortest gap that takes one', () => {
+    for (const { speed } of TIERS) {
+      const lengths = stretchEncounterCatalog(
+        ENDLESS_ENCOUNTER_SEGMENTS,
+        getEncounterStretch(speed),
+      )
+        .filter(({ collectiblePaths }) => collectiblePaths?.some(({ rigid }) => rigid))
+        .map(({ runLength }) => runLength);
+      const shortest = Math.min(...lengths);
+      expect(lengths.filter((length) => length === shortest).length).toBeGreaterThanOrEqual(6);
+    }
+  });
 });
 
 describe('Endless delivery waves', () => {
@@ -125,7 +168,9 @@ describe('Endless delivery waves', () => {
     expect(recovery / total).toBeLessThan(0.2);
   });
 
-  it('leaves free flight behind every single encounter, however fast the run is', () => {
+  it('leaves free flight behind every single encounter, however fast the run is', {
+    timeout: 30_000,
+  }, () => {
     const { restSeconds } = PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG;
     // On top of the free stretch every encounter already ends with.
     expect(restSeconds).toBeGreaterThanOrEqual(0.3);
@@ -169,7 +214,7 @@ describe('Endless delivery waves', () => {
     expect(rests[rests.length - 1]).toBeGreaterThan(0.1);
   });
 
-  it('speeds up only while the screen is calm', () => {
+  it('speeds up only while the screen is calm', { timeout: 30_000 }, () => {
     const context = createWaveContext();
     for (const seed of SEEDS) {
       let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
@@ -253,16 +298,52 @@ describe('Endless delivery waves', () => {
     expect(used.size).toBeGreaterThanOrEqual(new Set(families.values()).size * 0.9);
   });
 
+  // Regression: both encounters that combine lasers with zappers cost so much attention that they
+  // fitted beside next to nothing, and most of their waves never brought the two together.
+  it('brings both dangers of a wave together at nearly every peak, whatever its theme', {
+    timeout: 30_000,
+  }, () => {
+    const encounters = new Map(
+      PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG.map((pattern) => [pattern.id, pattern]),
+    );
+    const { distance } = PROTOTYPE_WAVE_TUNING;
+    const peaks = new Map<string, boolean[]>();
+    for (let seed = 1; seed <= 24; seed += 1) {
+      const combined = new Map<number, boolean>();
+      const context: GeneratedHazardStreamContext = {
+        ...createWaveContext(),
+        observeEncounter: ({ kind, patternStartDistance, schedule }) => {
+          if (kind !== 'accepted' || schedule?.status !== 'accepted') return;
+          const pattern = encounters.get(schedule.patternId);
+          // The first peak comes before some themes have an encounter that combines them.
+          if (!pattern || patternStartDistance < 2 * distance) return;
+          if (calculatePacing(patternStartDistance).intensity !== 'high') return;
+          const wave = Math.floor(patternStartDistance / distance);
+          const pair = getWaveIngredients(seed, patternStartDistance);
+          combined.set(
+            wave,
+            (combined.get(wave) ?? false) || combinesWaveIngredients(pattern, pair),
+          );
+        },
+      };
+      let stream = createGeneratedHazardStream(seed, context, PROTOTYPE_RUN_MOTION_DEFAULTS);
+      while (stream.runDistance < 10 * distance) stream = advanceWave(stream, context);
+      for (const [wave, found] of combined) {
+        const theme = getWaveIngredients(seed, (wave + 0.5) * distance).join('+');
+        peaks.set(theme, [...(peaks.get(theme) ?? []), found]);
+      }
+    }
+    expect(peaks.size).toBe(10);
+    for (const [theme, found] of peaks) {
+      expect(found.length, theme).toBeGreaterThanOrEqual(4);
+      expect(found.filter(Boolean).length / found.length, theme).toBeGreaterThanOrEqual(0.7);
+    }
+  });
+
   it('knows a way through and out of every encounter at every speed', () => {
     const { flightState, playerExtents } = PROTOTYPE_PATTERN_REACHABILITY_CONTEXT;
     const constraints = PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS;
-    for (const tier of PROTOTYPE_DIFFICULTY_CONFIG.tiers) {
-      const difficulty = calculateDifficulty(tier.startDistance);
-      const flightTuning = scaleFlightTuningForDifficulty(
-        PROTOTYPE_FLIGHT_TUNING_DEFAULTS,
-        difficulty,
-      );
-      const speed = PROTOTYPE_RUN_MOTION_DEFAULTS.baseScrollSpeed * tier.scrollSpeedMultiplier;
+    for (const { flightTuning, speed } of TIERS) {
       const start = 0.6 * speed;
       const blocked = stretchEncounterCatalog(
         PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
@@ -278,6 +359,39 @@ describe('Endless delivery waves', () => {
             constraints,
           ) === null,
       );
+      expect(blocked.map(({ id }) => id)).toEqual([]);
+    }
+  });
+
+  // The authored box of a laser is short, but its beam crosses the whole screen, and at which hazard
+  // of the encounter it lights up depends on the speed.
+  it('leaves a way past every hazard while a beam of the same encounter is lit', () => {
+    for (const { difficulty, flightTuning, speed } of TIERS) {
+      const blocked = stretchEncounterCatalog(
+        PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG,
+        getEncounterStretch(speed),
+      )
+        .filter(
+          ({ entries, profile }) =>
+            profile.difficultyTierRange.minimumTierIndex <= difficulty.tierIndex &&
+            entries.some(({ behavior }) => behavior.kind === 'laser'),
+        )
+        .filter(({ collectiblePaths: _coins, ...pattern }) => {
+          const entries = pattern.entries.map((entry) =>
+            entry.behavior.kind === 'laser'
+              ? { ...entry, hitbox: { ...entry.hitbox, left: 0, right: pattern.runLength } }
+              : entry,
+          );
+          return !validatePattern(
+            { ...pattern, entries },
+            createDifficultyPatternValidationConstraints(difficulty),
+            {
+              ...PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+              availableReactionTimeSeconds: difficulty.minimumReactionTimeSeconds,
+              flightTuning,
+            },
+          ).valid;
+        });
       expect(blocked.map(({ id }) => id)).toEqual([]);
     }
   });

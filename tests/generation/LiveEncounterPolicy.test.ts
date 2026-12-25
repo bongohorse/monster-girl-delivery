@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
-import { createEncounterExitStateEnvelope } from '../../src/generation/EncounterTransitionValidator';
+import { laser } from '../../src/generation/EncounterParts';
+import {
+  createEncounterExitStateEnvelope,
+  placeBeams,
+} from '../../src/generation/EncounterTransitionValidator';
 import { createEncounterVarietyHistoryState } from '../../src/generation/EncounterVarietyPolicy';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../src/generation/FlightReachability';
 import {
@@ -13,9 +17,11 @@ import {
   createLiveEncounterTransitionContext,
   evaluateLiveEncounterReadability,
   type LiveEncounterPolicyState,
+  selectAdmissibleEncounters,
   selectLiveEncounterCandidates,
 } from '../../src/generation/LiveEncounterPolicy';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
+import { PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS } from '../../src/generation/PatternValidator';
 import {
   PROTOTYPE_M4_HAZARD_PATTERN_FIXTURES,
   PROTOTYPE_OFFSET_PAIR_PATTERN,
@@ -431,5 +437,89 @@ describe('live encounter policy integration', () => {
 
     expect(wide).toEqual(narrow);
     expect(JSON.stringify(narrow)).not.toMatch(/viewport|screen|phaser/i);
+  });
+
+  it('admits nothing that a pending beam would close and prefers coins outside the beam', () => {
+    const speed = 600;
+    const admissionDistance = 6_400;
+    const startDistance = 7_800;
+    const constraints = PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS;
+    const beamPattern = createHazardPattern({
+      id: 'middle-beam',
+      runLength: 400,
+      profile: TEST_ENCOUNTER_PROFILE,
+      entries: [laser('beam', 195)],
+    });
+    // Leaves 170 units in the middle on its own, but only 73 on either side of the beam.
+    const gate = createHazardPattern({
+      id: 'wide-gate',
+      runLength: 400,
+      profile: TEST_ENCOUNTER_PROFILE,
+      entries: [
+        { top: 48, bottom: 110 },
+        { top: 280, bottom: 342 },
+      ].map((height, index) => ({
+        id: `wall-${index}`,
+        type: 'placeholder-barrier',
+        hitbox: { left: 200, right: 248, ...height },
+      })),
+    });
+    const createGuided = (id: string, y: number) =>
+      createHazardPattern({
+        ...createVarietyPattern(id, id),
+        collectiblePaths: [
+          {
+            id: 'guide',
+            intent: 'safe-guide',
+            points: [100, 200, 300].map((runDistance) => ({ runDistance, y })),
+          },
+        ],
+        entries: [
+          {
+            id: 'floor',
+            type: 'placeholder-barrier',
+            hitbox: { left: 200, right: 248, top: 300, bottom: 342 },
+          },
+        ],
+      });
+    const throughBeam = createGuided('coins-through-beam', 195);
+    const aboveBeam = createGuided('coins-above-beam', 100);
+    const select = (beams: LiveEncounterPolicyState['beams'], ...catalog: Array<typeof gate>) => {
+      const state = {
+        ...createLiveEncounterPolicyState(admissionDistance, REACHABILITY, M5_POLICY_CONFIG),
+        beams,
+      };
+      const evaluations = evaluateLiveEncounterReadability(
+        catalog,
+        state,
+        calculatePacing(startDistance, M5_PACING_CONFIG),
+        1,
+        startDistance,
+        admissionDistance,
+        speed,
+        REACHABILITY.playerExtents,
+        M5_POLICY_CONFIG,
+      );
+      return selectAdmissibleEncounters(
+        evaluations,
+        state,
+        [],
+        startDistance,
+        admissionDistance,
+        speed,
+        REACHABILITY.playerExtents,
+        constraints,
+      ).map(({ pattern }) => pattern.id);
+    };
+    const beams = placeBeams(beamPattern, admissionDistance, speed, REACHABILITY.playerExtents);
+
+    expect(select([], gate, throughBeam, aboveBeam)).toEqual([
+      gate.id,
+      throughBeam.id,
+      aboveBeam.id,
+    ]);
+    expect(select(beams, gate, throughBeam, aboveBeam)).toEqual([aboveBeam.id]);
+    expect(select(beams, gate, throughBeam)).toEqual([throughBeam.id]);
+    expect(select(beams, gate)).toEqual([]);
   });
 });

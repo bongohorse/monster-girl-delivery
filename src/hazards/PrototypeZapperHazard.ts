@@ -482,8 +482,10 @@ export const getPrototypeZapperGrazePadding = (
   if (!isPrototypeZapperHazard(hazard)) {
     return PROTOTYPE_ZAPPER_LETHAL_PADDING;
   }
-  return Object.freeze({
-    beam: hazard.behavior.grazeBeamPadding,
-    endpoints: hazard.behavior.grazeEndpointPadding,
-  });
+  const { grazeBeamPadding: beam, grazeEndpointPadding: endpoints } = hazard.behavior;
+  // Collision takes its shortcut for turning zappers only for the shared constant itself.
+  return beam === PROTOTYPE_ZAPPER_GRAZE_PADDING.beam &&
+    endpoints === PROTOTYPE_ZAPPER_GRAZE_PADDING.endpoints
+    ? PROTOTYPE_ZAPPER_GRAZE_PADDING
+    : Object.freeze({ beam, endpoints });
 };

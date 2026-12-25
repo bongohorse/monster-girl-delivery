@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAppServices } from '../../../src/core/AppServices';
+import type { LifecycleListener } from '../../../src/core/LifecycleService';
 import { ViewportService } from '../../../src/core/ViewportService';
 import { DiagnosticsAccess } from '../../../src/devtools/DiagnosticsAccess';
 import { Foundation } from '../../../src/game/scenes/Foundation';
@@ -10,12 +11,21 @@ import {
   PROTOTYPE_LIVE_RUN_SEED,
 } from '../../../src/generation/GeneratedHazardStream';
 import { PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG } from '../../../src/generation/LiveEncounterPolicy';
+import { scheduleNextPattern } from '../../../src/generation/PatternSpawnScheduler';
+import {
+  PROTOTYPE_LASER_PATTERN,
+  PROTOTYPE_MISSILE_PATTERN,
+} from '../../../src/generation/PrototypeHazardPatternFixtures';
+import { PROTOTYPE_TIMED_ZAPPER_PATTERN } from '../../../src/generation/PrototypeTimedZapperFixture';
+import { createRunGenerationState } from '../../../src/generation/RunGenerationState';
 import * as TelegraphedHazardSimulation from '../../../src/hazards/TelegraphedHazardSimulation';
 import {
   createTelegraphedHazardSimulationState,
+  getTelegraphedHazardLifecycle,
   stepTelegraphedHazardSimulation,
   type TelegraphedHazardSimulationState,
 } from '../../../src/hazards/TelegraphedHazardSimulation';
+import { getTimedZapperLifecycle } from '../../../src/hazards/TimedZapperSimulation';
 import { EMPTY_DRAGON_MOUNT_RUN_STATE } from '../../../src/systems/DragonMount';
 import {
   enterPrototypeFailState,
@@ -365,6 +375,40 @@ describe('Foundation M5 death-to-retry flow', () => {
     expect(getRunState(foundation).phase).toBe('running');
   });
 
+  it('keeps the result when the system takes the touch away or the app is left', () => {
+    const { foundation, services } = createHarness();
+    forceLethalCollision(foundation);
+    for (let frame = 0; frame < FRAMES_UNTIL_RETRY; frame += 1) foundation.update(0, 50);
+    Reflect.set(foundation, 'diagnosticsAccess', new DiagnosticsAccess(null));
+    services.lifecycle.setListener(Reflect.get(foundation, 'handleLifecycleChange'));
+    const pointerUp = Reflect.get(foundation, 'handleDiagnosticsPointerUp') as (
+      pointer: unknown,
+    ) => void;
+    const touch = () => {
+      services.input.pressPointer(1, 'touch');
+      foundation.update(0, 16);
+    };
+
+    touch();
+    services.input.cancelPointer(1);
+    pointerUp({ button: 0, id: 1, wasCanceled: true, wasTouch: true });
+    foundation.update(0, 16);
+    expect(getRunState(foundation).phase).toBe('dead');
+
+    touch();
+    services.lifecycle.pause('hidden');
+    foundation.update(0, 16);
+    services.lifecycle.resume('hidden');
+    foundation.update(0, 16);
+    expect(getRunState(foundation).phase).toBe('dead');
+
+    touch();
+    services.input.releasePointer(1);
+    pointerUp({ button: 0, id: 1, wasCanceled: false, wasTouch: true });
+    foundation.update(0, 16);
+    expect(getRunState(foundation).phase).toBe('running');
+  });
+
   it('freezes authoritative run truth through aftermath and accepts exactly one fresh post-ready retry action', () => {
     const {
       foundation,
@@ -445,6 +489,98 @@ describe('Foundation M5 death-to-retry flow', () => {
     expect(showcase.beginRun).toHaveBeenCalledExactlyOnceWith(false);
   });
 
+  it.each([
+    ['rocket', PROTOTYPE_MISSILE_PATTERN, 10],
+    ['rocket', PROTOTYPE_MISSILE_PATTERN, 50],
+    ['laser', PROTOTYPE_LASER_PATTERN, 10],
+    ['laser', PROTOTYPE_LASER_PATTERN, 50],
+  ])(
+    'lets a live %s run out after the crash without touching the result (%#)',
+    (_, pattern, frameMilliseconds) => {
+      const { foundation, services } = createHarness();
+      const schedule = scheduleNextPattern({
+        catalog: [pattern],
+        patternStartDistance: 0,
+        state: createRunGenerationState('live-hazard-after-crash'),
+      });
+      const spawn = schedule.status === 'accepted' ? schedule.spawns[0] : undefined;
+      if (!spawn) throw new Error('Expected a hazard.');
+      const lifecycle = () => {
+        const current = getTelegraphedHazardLifecycle(getTelegraphedState(foundation), spawn);
+        if (!current) throw new Error('Expected a lifecycle.');
+        return current;
+      };
+      const target = { positionY: 195, runDistance: 800 };
+      let live = createTelegraphedHazardSimulationState();
+      while (getTelegraphedHazardLifecycle(live, spawn)?.phase !== 'active') {
+        live = stepTelegraphedHazardSimulation(live, [spawn], 0.05, target);
+      }
+      const result = createPrototypeRunResultSnapshot(800);
+      const deadState: PrototypeRunState = {
+        phase: 'dead',
+        motion: { distance: 800 },
+        flight: { positionY: 195, velocityY: 0 },
+        finalResult: result,
+      };
+      Reflect.set(foundation, 'directorManualHazards', Object.freeze([spawn]));
+      Reflect.set(foundation, 'telegraphedHazardState', live);
+      Reflect.set(foundation, 'runState', deadState);
+      Reflect.set(foundation, 'deathRetryState', enterPrototypeFailState(result));
+      const pass = (seconds: number) => {
+        const frames = Math.round((seconds * 1_000) / frameMilliseconds);
+        for (let frame = 0; frame < frames; frame += 1) foundation.update(0, frameMilliseconds);
+      };
+
+      const { elapsedPhaseSeconds } = lifecycle();
+      pass(0.1);
+      expect(lifecycle().elapsedPhaseSeconds).toBeCloseTo(elapsedPhaseSeconds + 0.1, 9);
+      services.lifecycle.pause('hidden');
+      pass(1);
+      expect(lifecycle().elapsedPhaseSeconds).toBeCloseTo(elapsedPhaseSeconds + 0.1, 9);
+      services.lifecycle.resume('hidden');
+      pass(5);
+      expect(lifecycle().phase).toBe('expired');
+      expect(getRunState(foundation)).toBe(deadState);
+      expect(getDeathRetryState(foundation).result).toBe(result);
+    },
+  );
+
+  it.each([10, 50])('lets a blinking zapper blink on after the crash (%s ms frames)', (frame) => {
+    const { foundation, services } = createHarness();
+    const schedule = scheduleNextPattern({
+      catalog: [PROTOTYPE_TIMED_ZAPPER_PATTERN],
+      patternStartDistance: 800,
+      state: createRunGenerationState('blinking-zapper-after-crash'),
+    });
+    const spawn = schedule.status === 'accepted' ? schedule.spawns[0] : undefined;
+    if (!spawn) throw new Error('Expected a hazard.');
+    const phase = () =>
+      getTimedZapperLifecycle(Reflect.get(foundation, 'timedZapperState'), spawn)?.phase;
+    const pass = (seconds: number) => {
+      for (let time = 0; time < seconds * 1_000 - 1; time += frame) foundation.update(0, frame);
+    };
+    const deadState = { ...getRunState(foundation), phase: 'dead' as const };
+    Reflect.set(foundation, 'directorManualHazards', Object.freeze([spawn]));
+    Reflect.set(foundation, 'runState', deadState);
+    Reflect.set(
+      foundation,
+      'deathRetryState',
+      enterPrototypeFailState(createPrototypeRunResultSnapshot(100)),
+    );
+
+    pass(0.5);
+    expect(phase()).toBe('off');
+    pass(1);
+    expect(phase()).toBe('charge');
+    services.lifecycle.pause('hidden');
+    pass(1);
+    expect(phase()).toBe('charge');
+    services.lifecycle.resume('hidden');
+    pass(1);
+    expect(phase()).toBe('on');
+    expect(getRunState(foundation)).toBe(deadState);
+  });
+
   it('does not advance fail-state time while paused or on the first resume frame', () => {
     const { foundation, services } = createHarness();
     forceLethalCollision(foundation);
@@ -519,6 +655,45 @@ describe('Foundation M5 death-to-retry flow', () => {
     (Reflect.get(foundation, 'handleDirectorDeath') as () => void)();
     expect(getRunState(foundation).phase).toBe('dead');
     expect(showcase.endRun).toHaveBeenCalledOnce();
+  });
+
+  it.each(['user', 'hidden', 'suspended'] as const)(
+    'saves how far she got once when the run is interrupted (%s), unless a tool helped',
+    (reason) => {
+      const { foundation, services, showcase } = createHarness();
+      services.lifecycle.setListener(
+        Reflect.get(foundation, 'handleLifecycleChange') as LifecycleListener,
+      );
+      foundation.update(0, 16);
+      expect(showcase.saveRecord).not.toHaveBeenCalled();
+      services.lifecycle.pause(reason);
+      foundation.update(0, 16);
+      expect(showcase.saveRecord).toHaveBeenCalledExactlyOnceWith(
+        getRunState(foundation).motion.distance,
+      );
+
+      services.lifecycle.resume(reason);
+      services.lifecycle.resume('user');
+      Reflect.set(foundation, 'directorGodModeEnabled', true);
+      foundation.update(0, 16);
+      foundation.update(0, 16);
+      showcase.saveRecord.mockClear();
+      services.lifecycle.pause(reason);
+      expect(showcase.saveRecord).not.toHaveBeenCalled();
+    },
+  );
+
+  it('keeps a run out of the records once its hazards were cleared', () => {
+    const { foundation, showcase } = createHarness();
+    (Reflect.get(foundation, 'clearDirectorHazards') as () => void)();
+    foundation.update(0, 16);
+    (Reflect.get(foundation, 'handleDirectorDeath') as () => void)();
+    expect(showcase.endRun.mock.lastCall?.[3]).toBe(false);
+
+    (Reflect.get(foundation, 'handleRestartSameSeed') as () => void)();
+    foundation.update(0, 16);
+    (Reflect.get(foundation, 'handleDirectorDeath') as () => void)();
+    expect(showcase.endRun.mock.lastCall?.[3]).toBe(true);
   });
 
   it.each(['directorGodModeEnabled', 'directorAutoHazardsEnabled'])(

@@ -16,6 +16,7 @@ import {
 import {
   getPrototypeMissileLaunchRelativeLeft,
   getTelegraphedHazardLifecycle,
+  getTimedLaserLifecycle,
   type TelegraphedHazardSimulationState,
 } from '../hazards/TelegraphedHazardSimulation';
 
@@ -60,6 +61,9 @@ const getVisibleSpan = (
   });
   const { behavior, hitbox } = hazard;
   if (isLaserHazardBehavior(behavior)) {
+    const laser = getTimedLaserLifecycle(telegraphed, hazard);
+    // Nothing of it is drawn before its emitters slide in and after they are gone.
+    if (!laser || laser.complete || laser.phase === 'off') return null;
     const { x, y } = toScreen((hitbox.left + hitbox.right) / 2, (hitbox.top + hitbox.bottom) / 2);
     const radius = Math.max(EMITTER_RADIUS, (behavior.lethalThickness / 2) * DRAWN.beam);
     const half = (behavior.finiteLength ?? 0) / 2;

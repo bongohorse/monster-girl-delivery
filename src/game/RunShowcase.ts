@@ -103,6 +103,7 @@ export class RunShowcase {
   private readonly resultPanel: ResultPanel;
   private readonly titlePanel: TitlePanel;
   private bestBeforeRun: number;
+  /** This run is the best so far; a pause may have saved it before it ends. */
   private newRecord = false;
   private recordPassed = false;
   private observed: Readonly<PrototypeRunState> | null = null;
@@ -136,8 +137,9 @@ export class RunShowcase {
     this.hud = new RunHud(scene, {
       onMuteToggle: this.toggleMute,
       onPauseToggle: () => {
-        services.audio.play('tap');
         actions.onPauseToggle();
+        // After the toggle, because a click cut off by the pause would sound when the run goes on.
+        services.audio.play('tap');
       },
     });
     this.placePicker = new PlacePicker(scene, (index) => {
@@ -188,6 +190,7 @@ export class RunShowcase {
     this.crashKnocked = false;
     this.effects.scrape(false, 0, 0);
     this.hud.setRunning(true);
+    this.services.audio.preload();
     this.services.audio.setMood('run', 0);
     this.services.audio.play('start');
   }
@@ -272,13 +275,22 @@ export class RunShowcase {
     });
   }
 
+  /** Keeps a best distance even if the app never comes back from a pause. */
+  saveRecord(distance: number): void {
+    const { save } = this.services;
+    save.recordRunDistance(distance);
+    // Another open tab may have flown further since this run saved its record.
+    this.newRecord = distance > this.bestBeforeRun && distance >= save.getSnapshot().bestDistance;
+  }
+
   endRun(
     result: Readonly<PrototypeRunResultSnapshot>,
     courierX: number,
     courierY: number,
     countsForRecord: boolean,
   ): void {
-    this.newRecord = countsForRecord && this.services.save.recordRunDistance(result.finalDistance);
+    if (countsForRecord) this.saveRecord(result.finalDistance);
+    else this.newRecord = false;
     this.effects.death(courierX, courierY);
     this.services.audio.setThrust(false);
     this.services.audio.setMood('calm');
@@ -297,7 +309,9 @@ export class RunShowcase {
     this.placePicker.show('top');
     this.resultPanel.show({
       newRecord: this.newRecord,
-      previousBest: this.bestBeforeRun,
+      previousBest: this.newRecord
+        ? this.bestBeforeRun
+        : this.services.save.getSnapshot().bestDistance,
       result,
       retryReady,
       revealedDeliveries,
@@ -347,22 +361,32 @@ export class RunShowcase {
   }
 
   private readonly chooseSong = (song: Song): void => {
-    this.services.save.setSong(song);
-    this.services.audio.setSong(song);
-    this.previewSounds('tap');
+    this.keepSong(song);
+    this.services.audio.setSong(song, this.keepSong);
+    // The player hears a choice at once, although the paused run stays silent.
+    this.services.audio.preview('tap');
   };
 
   private readonly chooseSoundSet = (set: SoundSet): void => {
-    this.services.save.setSoundSet(set);
-    this.services.audio.setSoundSet(set);
-    this.previewSounds('jackpot');
+    this.keepSoundSet(set);
+    this.services.audio.setSoundSet(set, this.keepSoundSet);
+    this.services.audio.preview('jackpot');
   };
 
-  /** The player hears a choice at once, although the paused run stays silent. */
-  private previewSounds(cue: SoundCue): void {
+  /** Saves and lights a choice, or the song that plays on because a choice could not be loaded. */
+  private readonly keepSong = (song: Song): void => {
+    this.services.save.setSong(song);
+    this.markSounds();
+  };
+
+  private readonly keepSoundSet = (set: SoundSet): void => {
+    this.services.save.setSoundSet(set);
+    this.markSounds();
+  };
+
+  private markSounds(): void {
     const { song, soundSet } = this.services.save.getSnapshot();
     this.pausePanel.markSounds(soundSet, song);
-    this.services.audio.preview(cue);
   }
 
   private readonly toggleMute = (): void => {

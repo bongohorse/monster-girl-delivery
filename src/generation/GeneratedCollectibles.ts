@@ -42,6 +42,7 @@ const resolveCollectibleValue = (path: Readonly<CollectiblePath>, pointIndex: nu
 const materializeCurrentPatternOccurrences = (
   hazardSpawns: ReadonlyArray<Readonly<LogicalHazardSpawnInstance>>,
   catalog: ReadonlyArray<Readonly<HazardPattern>>,
+  minimumRunDistance: number,
 ): ReadonlyArray<Readonly<LogicalCollectibleSpawnInstance>> => {
   const patternsById = new Map(catalog.map((pattern) => [pattern.id, pattern] as const));
   const occurrenceStarts = new Map<string, { pattern: Readonly<HazardPattern>; start: number }>();
@@ -73,6 +74,7 @@ const materializeCurrentPatternOccurrences = (
         if (!Number.isFinite(runDistance)) {
           throw new RangeError('Collectible run distance must remain finite.');
         }
+        if (runDistance < minimumRunDistance) return;
 
         materialized.push(
           Object.freeze({
@@ -123,14 +125,20 @@ export const reconcileGeneratedCollectibles = (
     throw new RangeError('Collectible retention distance must be non-negative and finite.');
   }
 
+  const minimumRunDistance = runDistance - retainBehindDistance;
   const retained = new Map<string, Readonly<LogicalCollectibleSpawnInstance>>();
   for (const spawn of state) {
-    if (spawn.runDistance >= runDistance - retainBehindDistance) {
+    if (spawn.runDistance >= minimumRunDistance) {
       retained.set(getLogicalCollectibleSpawnIdentity(spawn), spawn);
     }
   }
 
-  for (const spawn of materializeCurrentPatternOccurrences(hazardSpawns, catalog)) {
+  // An encounter outlives its first coins; those must not come back for as long as it is listed.
+  for (const spawn of materializeCurrentPatternOccurrences(
+    hazardSpawns,
+    catalog,
+    minimumRunDistance,
+  )) {
     const identity = getLogicalCollectibleSpawnIdentity(spawn);
     if (!retained.has(identity)) {
       retained.set(identity, spawn);

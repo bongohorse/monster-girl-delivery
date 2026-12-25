@@ -1,5 +1,5 @@
 import type { GameObjects, Scene } from 'phaser';
-import { getCorridorTop, STAGE_HEADROOM } from '../game/Stage';
+import { getCorridorTop, LARGEST_SHAKE, STAGE_HEADROOM } from '../game/Stage';
 import {
   BuildingRowPresentation,
   type GroundView,
@@ -43,8 +43,8 @@ export const WATER_DEPTH = -100;
 const BUILDING_DEPTHS = { ground: -97.5, lights: -96, things: -97 } as const;
 const FURNITURE_DEPTHS = { ground: -65, lights: -63, things: -64 } as const;
 
-/** Distant scenery starts higher than the corridor, so it also shows between ceiling parts. */
-const FAR_RISE = 40;
+/** Distant scenery starts higher than the corridor and, on phones, above the shaken screen. */
+const FAR_RISE = STAGE_HEADROOM + LARGEST_SHAKE + 1;
 /** Buildings stand slightly behind the edge of the pavement. */
 const SINK = 2;
 /** Scenery beyond every screen edge, so a camera shake never uncovers the empty canvas. */

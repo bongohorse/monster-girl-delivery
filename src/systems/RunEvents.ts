@@ -75,15 +75,16 @@ export const readRunEvents = (
     }
   }
 
-  const before = previous.delivery?.phase;
-  const after = next.delivery?.phase;
-  if (before !== after) {
-    if (after === 'carrying') events.push({ kind: 'pickup' });
-    if (after === 'delivered') {
-      events.push({ kind: 'delivered', completedCount: next.delivery?.completedCount ?? 0 });
-    }
+  const carried = previous.delivery?.phase === 'carrying';
+  const carries = next.delivery?.phase === 'carrying';
+  const completedCount = next.delivery?.completedCount ?? 0;
+  if (carries && !carried) events.push({ kind: 'pickup' });
+  // The same frame may already wait for the next parcel, so the phase alone does not tell the end.
+  if (completedCount > (previous.delivery?.completedCount ?? 0)) {
+    events.push({ kind: 'delivered', completedCount });
+  } else if (carried && !carries) {
     // Passing an uncollected parcel is only a lost chance; losing one that was aboard is a miss.
-    if (after === 'missed' && before === 'carrying') events.push({ kind: 'missed' });
+    events.push({ kind: 'missed' });
   }
   return events;
 };

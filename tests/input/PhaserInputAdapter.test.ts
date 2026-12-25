@@ -36,8 +36,11 @@ const createScene = () => {
   return { events, input, keyboard, scene };
 };
 
-const pointer = (id: number, options: { wasCanceled?: boolean; wasTouch?: boolean } = {}) => ({
-  button: 0,
+const pointer = (
+  id: number,
+  options: { button?: number; wasCanceled?: boolean; wasTouch?: boolean } = {},
+) => ({
+  button: options.button ?? 0,
   id,
   wasCanceled: options.wasCanceled ?? false,
   wasTouch: options.wasTouch ?? true,
@@ -95,6 +98,21 @@ describe('PhaserInputAdapter', () => {
       pointerSource: null,
       thrustHeld: false,
     });
+  });
+
+  it('keeps thrust while the left mouse button is held, whatever the other buttons do', () => {
+    const { input, scene } = createScene();
+    const inputService = new InputService();
+    new PhaserInputAdapter(scene, inputService);
+    const mouse = (button: number) => pointer(0, { button, wasTouch: false });
+
+    input.emit('pointerdown', mouse(2));
+    expect(inputService.isThrustHeld()).toBe(false);
+    input.emit('pointerdown', mouse(0));
+    input.emit('pointerup', mouse(2));
+    expect(inputService.isThrustHeld()).toBe(true);
+    input.emit('pointerupoutside', mouse(0));
+    expect(inputService.isThrustHeld()).toBe(false);
   });
 
   it('removes every listener, uncaptures SPACE, and releases held input when the scene shuts down', () => {

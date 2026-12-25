@@ -43,9 +43,11 @@ describe('MissileSmoke', () => {
     expect(shown()).toHaveLength(0);
   });
 
-  it('is gone as soon as a retry starts the clock again', () => {
+  it('is gone for good as soon as a retry starts the clock again', () => {
     const { shown, smoke } = fly(60);
-    smoke.render({ distance: 0, simulationSeconds: 0 }, PLAYER_X);
-    expect(shown().length).toBeLessThanOrEqual(1);
+    for (const simulationSeconds of [0, 0.3, 0.8, 1.2, 2]) {
+      smoke.render({ distance: 0, simulationSeconds }, PLAYER_X);
+      expect(shown()).toHaveLength(0);
+    }
   });
 });

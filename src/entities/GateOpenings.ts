@@ -1,4 +1,4 @@
-import type { HazardSpan } from './HazardPlaces';
+import type { HazardSpan, ScreenPoint } from './HazardPlaces';
 
 /** The most places that open on their own; more of them at once open the whole pillar. */
 export const GATE_OPENING_LIMIT = 8;
@@ -42,3 +42,16 @@ export const resolveGateOpenings = (
     radii: places.map((place) => place?.radius ?? 0),
   };
 };
+
+/** How far `point` is from the edge of the nearest span; 0 inside of one. */
+export const getGapToSpans = (
+  point: Readonly<ScreenPoint>,
+  spans: ReadonlyArray<Readonly<HazardSpan>>,
+): number =>
+  spans.reduce((gap, { from, radius, to }) => {
+    const way = { x: to.x - from.x, y: to.y - from.y };
+    const along = (point.x - from.x) * way.x + (point.y - from.y) * way.y;
+    const share = Math.max(0, Math.min(1, along / (way.x ** 2 + way.y ** 2 || 1)));
+    const near = { x: from.x + way.x * share, y: from.y + way.y * share };
+    return Math.min(gap, Math.max(0, Math.hypot(point.x - near.x, point.y - near.y) - radius));
+  }, Number.POSITIVE_INFINITY);

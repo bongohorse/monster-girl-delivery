@@ -83,6 +83,28 @@ describe('dragon mount presentation', () => {
     expect(dragon.getMouth()).toBeNull();
   });
 
+  it('tumbles apart equally fast at every frame rate and stands still in a pause', () => {
+    const tumbled = (framesPerSecond: number) => {
+      const { render, shown } = createDragon();
+      render(1, { riding: true });
+      const elapsedSeconds = 1 / framesPerSecond;
+      const read = () => shown('dragon-body').map(({ rotation, x, y }) => ({ rotation, x, y }));
+      for (let frame = 0; frame < framesPerSecond / 2; frame += 1) {
+        render(1 / 60, { elapsedSeconds });
+      }
+      const links = read();
+      render(0.5, { elapsedSeconds: 0 });
+      expect(read()).toEqual(links);
+      return links;
+    };
+    const links = tumbled(60);
+    for (const framesPerSecond of [30, 120]) {
+      tumbled(framesPerSecond).forEach(({ rotation }, index) => {
+        expect(rotation).toBeCloseTo(links[index]?.rotation ?? Number.NaN, 6);
+      });
+    }
+  });
+
   it('falls apart after the hit, disappears and can be called again', () => {
     const { dragon, objects, render, shown } = createDragon();
     render(1, { riding: true });

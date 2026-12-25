@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_FLIGHT_TUNING_DEFAULTS } from '../../src/config/FlightTuningConfig';
+import { PROTOTYPE_RUN_MOTION_DEFAULTS } from '../../src/config/RunMotionConfig';
+import { laser } from '../../src/generation/EncounterParts';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT as REACHABILITY } from '../../src/generation/FlightReachability';
 import {
   advanceGeneratedHazardStream,
+  clearHazardStream,
   createGeneratedHazardStream,
   type GeneratedHazardStreamContext,
+  PROTOTYPE_MINIMUM_ADMISSION_DISTANCE,
+  planGeneratedHazardMotion,
 } from '../../src/generation/GeneratedHazardStream';
 import { createHazardPattern } from '../../src/generation/HazardPattern';
 import type { LiveEncounterPolicyConfig } from '../../src/generation/LiveEncounterPolicy';
@@ -12,6 +17,7 @@ import {
   PROTOTYPE_TIMED_PULSE_PATTERN,
   PROTOTYPE_ZAPPER_PATTERN,
 } from '../../src/generation/PrototypeHazardPatternFixtures';
+import { LIVE_STREAM_CONTEXT } from '../support/LiveCourseHarness';
 import { M5_POLICY_CONFIG } from '../support/M5PolicyTuning';
 import { TEST_ENCOUNTER_PROFILE } from '../support/TestEncounterProfile';
 
@@ -242,4 +248,80 @@ describe('live stream recovery regressions', () => {
       );
     },
   );
+
+  it.each([
+    ['slower scroll', { baseScrollSpeed: 875 }, PROTOTYPE_FLIGHT_TUNING_DEFAULTS],
+    [
+      'stronger gravity',
+      { baseScrollSpeed: 900 },
+      { ...PROTOTYPE_FLIGHT_TUNING_DEFAULTS, gravity: 830 },
+    ],
+  ])(
+    'starts afresh ahead of the courier when a late laser held back a %s',
+    (_name, motion, flightTuning) => {
+      const [tier] = POLICY.difficulty.tiers;
+      if (!tier) throw new Error('Expected one test tier.');
+      const context: GeneratedHazardStreamContext = {
+        catalog: [
+          createHazardPattern({
+            id: 'late-laser',
+            runLength: 400,
+            profile: TEST_ENCOUNTER_PROFILE,
+            entries: [laser('floor-laser', 336)],
+          }),
+        ],
+        policy: {
+          ...POLICY,
+          difficulty: { tiers: [{ ...tier, minimumReactionTimeSeconds: 1.15 }] },
+        },
+        reachability: REACHABILITY,
+      };
+      let state = createGeneratedHazardStream('late-tuning', context, { baseScrollSpeed: 900 });
+      const tuned = {
+        ...context,
+        catalog: [HIGH_ENTRY],
+        reachability: { ...REACHABILITY, flightTuning },
+      };
+      const planned = state.nextPatternStartDistance;
+      // The beam outlasts the encounter, so the run passes the next start while the change waits.
+      for (let frame = 0; frame < 400 && state.scheduledPatternCount === 1; frame += 1) {
+        const plan = planGeneratedHazardMotion(state, tuned, motion, 1 / 60);
+        state = advanceGeneratedHazardStream(plan.stream, plan.endRunDistance, tuned, motion);
+      }
+
+      expect(state.runDistance).toBeGreaterThan(planned);
+      const admitted = state.spawns[state.spawns.length - 1];
+      expect(state.scheduledPatternCount).toBe(2);
+      expect(
+        (admitted?.patternStartDistance ?? 0) -
+          (admitted?.approachTiming.observedAtRunDistance ?? 0),
+      ).toBeGreaterThanOrEqual(PROTOTYPE_MINIMUM_ADMISSION_DISTANCE);
+    },
+  );
+
+  // Seen with the Director panel: one step up on the climb speed, taken back two seconds later.
+  it('starts afresh ahead of the courier when a held back change is taken back', () => {
+    const motion = PROTOTYPE_RUN_MOTION_DEFAULTS;
+    const flightTuning = { ...PROTOTYPE_FLIGHT_TUNING_DEFAULTS, maxRiseVelocity: 625 };
+    const tuned: GeneratedHazardStreamContext = {
+      ...LIVE_STREAM_CONTEXT,
+      baseFlightTuning: flightTuning,
+      reachability: { ...REACHABILITY, flightTuning },
+    };
+    let state = clearHazardStream(
+      createGeneratedHazardStream(12, LIVE_STREAM_CONTEXT, motion),
+      140_000,
+    );
+    for (let frame = 0; frame < 15 * 60; frame += 1) {
+      const context = frame >= 10 * 60 && frame < 12 * 60 ? tuned : LIVE_STREAM_CONTEXT;
+      const { scheduledPatternCount } = state;
+      const plan = planGeneratedHazardMotion(state, context, motion, 1 / 60);
+      state = advanceGeneratedHazardStream(plan.stream, plan.endRunDistance, context, motion);
+      if (state.scheduledPatternCount === scheduledPatternCount || frame < 10 * 60) continue;
+      const admitted = state.spawns[state.spawns.length - 1];
+      expect((admitted?.patternStartDistance ?? 0) - state.runDistance).toBeGreaterThan(
+        PROTOTYPE_MINIMUM_ADMISSION_DISTANCE - state.schedulingWindow.scrollSpeed / 60,
+      );
+    }
+  });
 });

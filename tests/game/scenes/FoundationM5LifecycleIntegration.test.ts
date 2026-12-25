@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAppServices } from '../../../src/core/AppServices';
 import { ViewportService } from '../../../src/core/ViewportService';
+import { PROTOTYPE_LOGICAL_FLIGHT_BOUNDS } from '../../../src/game/PrototypeFlightLayout';
 import { Foundation } from '../../../src/game/scenes/Foundation';
 import { PROTOTYPE_PATTERN_REACHABILITY_CONTEXT } from '../../../src/generation/FlightReachability';
 import {
@@ -20,6 +21,15 @@ import {
   type TelegraphedHazardSimulationState,
 } from '../../../src/hazards/TelegraphedHazardSimulation';
 import {
+  DRAGON_FIRE_EXTENTS,
+  PROTOTYPE_DRAGON_FLIGHT_TUNING,
+} from '../../../src/systems/DragonBreath';
+import {
+  DRAGON_LANTERN_HALF_SIZE,
+  EMPTY_DRAGON_MOUNT_RUN_STATE,
+  getDragonLantern,
+} from '../../../src/systems/DragonMount';
+import {
   type LogicalHitbox,
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
 } from '../../../src/systems/HazardCollision';
@@ -28,6 +38,7 @@ import {
   type PrototypeDeathRetryState,
 } from '../../../src/systems/PrototypeDeathRetryFlow';
 import type { PrototypeRunState } from '../../../src/systems/PrototypeRunSimulation';
+import { stepVerticalFlight } from '../../../src/systems/VerticalFlightSimulation';
 import { createCityBackdropFake } from '../../support/CityBackdropFake';
 import { createCourierPresentationFake } from '../../support/CourierPresentationFake';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../../support/FramePartitionHarness';
@@ -202,6 +213,7 @@ const createHarness = () => {
     playerPresentation,
     cityBackdropPresentation,
     services,
+    showcase,
   };
 };
 
@@ -391,5 +403,84 @@ describe('Foundation integrated M5 arcade lifecycle', () => {
     expect(distanceSpread).toBeLessThanOrEqual(
       maximumObservedSpeed * MAX_PARTITION_DELTA_SECONDS + EPSILON,
     );
+  });
+});
+
+describe('Foundation frames with several motion segments', () => {
+  it.each(SCHEDULE_ENTRIES)(
+    'begins a ride where she touches the lantern at %s',
+    (_name, schedule) => {
+      const { foundation, initialStream } = createHarness();
+      const lantern = getDragonLantern(0, PROTOTYPE_LOGICAL_FLIGHT_BOUNDS);
+      const distance = lantern.runDistance - 100;
+      Reflect.set(foundation, 'hazardStream', {
+        ...initialStream,
+        runDistance: distance,
+        spawns: Object.freeze([]),
+      });
+      Reflect.set(foundation, 'runState', {
+        flight: { positionY: PLAYER_Y, velocityY: 0 },
+        motion: { distance, simulationSeconds: 60 },
+        phase: 'running',
+      } satisfies PrototypeRunState);
+      const seconds = 0.4;
+      for (let elapsed = 0, index = 0; elapsed < seconds - EPSILON; index += 1) {
+        const delta = Math.min(schedule.getNextDelta(elapsed, index), seconds - elapsed);
+        foundation.update(0, delta * 1_000);
+        elapsed += delta;
+      }
+      const { flight, motion, mount } = getRunState(foundation);
+      const speed = getHazardStream(foundation).schedulingWindow.scrollSpeed;
+      const touch = lantern.runDistance - DRAGON_LANTERN_HALF_SIZE;
+      const rideSeconds =
+        (motion.distance + PROTOTYPE_PLAYER_COLLISION_EXTENTS.right - touch) / speed;
+      expect(mount?.riding).toBe(true);
+      expect(flight.positionY).toBeCloseTo(
+        stepVerticalFlight(
+          { positionY: PLAYER_Y, velocityY: 0 },
+          rideSeconds,
+          true,
+          PROTOTYPE_DRAGON_FLIGHT_TUNING,
+          PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
+        ).positionY,
+        2,
+      );
+    },
+  );
+
+  it('shows every hazard that burns', () => {
+    const { foundation, initialStream, services, showcase } = createHarness();
+    const distance = 100;
+    const reach = distance + DRAGON_FIRE_EXTENTS.right;
+    const mine = (id: string, index: number, left: number, top: number) =>
+      createStaticSpawn(
+        id,
+        index,
+        { left, right: left + 48, top, bottom: top + 40 },
+        initialStream,
+      );
+    // Passing the first one, far below the flames, ends a motion segment within the frame.
+    const passed = distance + PROTOTYPE_PLAYER_COLLISION_EXTENTS.right + 5;
+    Reflect.set(foundation, 'hazardStream', {
+      ...initialStream,
+      runDistance: distance,
+      spawns: Object.freeze([
+        mine('passed', 0, passed, 330),
+        mine('near', 1, reach + 2, 100),
+        mine('far', 2, reach + 8, 100),
+      ]),
+    });
+    Reflect.set(foundation, 'runState', {
+      flight: { positionY: 100, velocityY: 0 },
+      motion: { distance, simulationSeconds: 10 },
+      mount: { ...EMPTY_DRAGON_MOUNT_RUN_STATE, riding: true },
+      phase: 'running',
+    } satisfies PrototypeRunState);
+    services.input.setSpaceHeld(true);
+
+    foundation.update(0, 1_000 / 30);
+
+    expect(getHazardStream(foundation).spawns.map(({ entryId }) => entryId)).toEqual(['passed']);
+    expect(showcase.update.mock.lastCall?.[0].burnPoints).toHaveLength(2);
   });
 });

@@ -101,6 +101,15 @@ describe('delivery presentation', () => {
     expect(shown('parcel')).toHaveLength(0);
   });
 
+  it('keeps the customer happy when the same frame already waits for the next parcel', () => {
+    const { render, shown } = createPresentation();
+    render(route, carrying, DROP - 20);
+    render(nextRoute, { phase: 'available', completedCount: 1, routeId: null }, DROP + 10);
+
+    expect(shown(residentFrame(0, 'happy'))).toHaveLength(1);
+    expect(shown(residentFrame(0, 'sad'))).toHaveLength(0);
+  });
+
   it('shows no heart when the parcel was not handed over', () => {
     const { render, shown } = createPresentation();
     render(route, carrying, DROP - 20);

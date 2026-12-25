@@ -3,6 +3,7 @@ import {
   type FlightTuningValues,
 } from '../config/FlightTuningConfig';
 import { assertValidBaseScrollSpeed, type RunMotionValues } from '../config/RunMotionConfig';
+import { validateOnce } from '../config/ValidateOnce';
 import type { HazardReactionTimeConstraint } from '../generation/HazardApproachTiming';
 import type { HazardPattern } from '../generation/HazardPattern';
 import {
@@ -232,7 +233,7 @@ const assertMonotonicProgression = (
   }
 };
 
-export const assertValidDifficultyConfig = (config: Readonly<DifficultyConfig>): void => {
+export const assertValidDifficultyConfig = validateOnce<DifficultyConfig>((config) => {
   if (config.tiers.length === 0) {
     throw new RangeError('Difficulty config must contain at least one tier.');
   }
@@ -260,7 +261,7 @@ export const assertValidDifficultyConfig = (config: Readonly<DifficultyConfig>):
       assertMonotonicProgression(previous, tier);
     }
   }
-};
+});
 
 /** Derives the complete deterministic difficulty state from logical run distance alone. */
 export const calculateDifficulty = (

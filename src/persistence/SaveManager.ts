@@ -70,7 +70,7 @@ export class SaveManager {
   recordRunDistance(distance: number): boolean {
     if (!Number.isFinite(distance) || distance <= this.data.bestDistance) return false;
     this.write({ ...this.data, bestDistance: distance });
-    return true;
+    return this.data.bestDistance === distance;
   }
 
   setMuted(muted: boolean): void {
@@ -95,8 +95,10 @@ export class SaveManager {
   }
 
   private write(data: SaveData): void {
-    this.data = Object.freeze({ ...data });
-    const stored: StoredSave = { version: SAVE_VERSION, ...data };
+    // Another open tab may have saved a longer run since this one read the storage.
+    const bestDistance = Math.max(data.bestDistance, this.read().bestDistance);
+    this.data = Object.freeze({ ...data, bestDistance });
+    const stored: StoredSave = { version: SAVE_VERSION, ...this.data };
     try {
       this.storage?.setItem(SAVE_STORAGE_KEY, JSON.stringify(stored));
     } catch {

@@ -45,6 +45,22 @@ describe('SaveManager', () => {
     expect(save.getSnapshot().bestDistance).toBe(500);
   });
 
+  it('never replaces a longer run that another open tab has saved', () => {
+    const { storage } = createStorage();
+    const [older, newer] = [new SaveManager(storage), new SaveManager(storage)];
+    expect(newer.recordRunDistance(12_000)).toBe(true);
+    older.setSong('pop');
+    expect(new SaveManager(storage).getSnapshot()).toMatchObject({
+      bestDistance: 12_000,
+      song: 'pop',
+    });
+
+    expect(newer.recordRunDistance(15_000)).toBe(true);
+    expect(older.recordRunDistance(13_000)).toBe(false);
+    expect(older.getSnapshot().bestDistance).toBe(15_000);
+    expect(new SaveManager(storage).getSnapshot().bestDistance).toBe(15_000);
+  });
+
   it.each(['', 'not json', '[]', 'null', '{"version":99,"bestDistance":900}'])(
     'starts fresh from the unusable payload %j',
     (payload) => {

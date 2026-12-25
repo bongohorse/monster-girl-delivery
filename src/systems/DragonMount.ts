@@ -1,13 +1,19 @@
 import { PROTOTYPE_WAVE_TUNING } from '../config/DeliveryTuning';
 import type { RunMotionValues } from '../config/RunMotionConfig';
+import type { GeneratedHazardMotionSegment } from '../generation/GeneratedHazardStream';
 import {
   type LogicalHazard,
   type LogicalHitbox,
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
 } from './HazardCollision';
 import { getFirstPlayerContactSeconds } from './PrototypeCollectibles';
+import type { PrototypeRunState } from './PrototypeRunSimulation';
 import type { RunMotionState } from './RunMotionSimulation';
-import type { VerticalFlightBounds, VerticalFlightTrajectory } from './VerticalFlightSimulation';
+import {
+  createVerticalFlightTrajectory,
+  type VerticalFlightBounds,
+  type VerticalFlightTrajectory,
+} from './VerticalFlightSimulation';
 
 /**
  * PROTOTYPE monster mount. Touching a lantern calls the lantern dragon. It climbs on its own, dives
@@ -98,6 +104,21 @@ export const DRAGON_LANTERN_REACH =
   DRAGON_LANTERN_HALF_SIZE +
   Math.max(PROTOTYPE_PLAYER_COLLISION_EXTENTS.left, PROTOTYPE_PLAYER_COLLISION_EXTENTS.right);
 
+/** The lantern that a step can touch, unless it has been taken before. */
+const getLanternInReach = (
+  { takenLanternIndex }: Readonly<DragonMountRunState>,
+  { distance }: Readonly<RunMotionState>,
+  bounds: Readonly<VerticalFlightBounds>,
+  elapsedSeconds: number,
+  scrollSpeed: number,
+): Readonly<DragonLantern> | null => {
+  const lantern = getDragonLantern(distance, bounds, DRAGON_LANTERN_REACH);
+  return lantern.index <= takenLanternIndex ||
+    lantern.runDistance - DRAGON_LANTERN_REACH > distance + scrollSpeed * elapsedSeconds
+    ? null
+    : lantern;
+};
+
 /** A riding or freshly thrown-off courier survives every hit of this step. */
 export const isShieldedByDragon = (
   state: Readonly<DragonMountRunState> | undefined,
@@ -135,14 +156,8 @@ export const stepDragonMount = (
       : state;
   }
 
-  const lantern = getDragonLantern(motion.distance, bounds, DRAGON_LANTERN_REACH);
-  const travelled = tuning.baseScrollSpeed * elapsedSeconds;
-  if (
-    lantern.index <= state.takenLanternIndex ||
-    lantern.runDistance - DRAGON_LANTERN_REACH > motion.distance + travelled
-  ) {
-    return state;
-  }
+  const lantern = getLanternInReach(state, motion, bounds, elapsedSeconds, tuning.baseScrollSpeed);
+  if (!lantern) return state;
   const contact = getFirstPlayerContactSeconds(
     motion.distance,
     tuning.baseScrollSpeed,
@@ -160,3 +175,47 @@ export const stepDragonMount = (
         takenLanternIndex: lantern.index,
       });
 };
+
+/** A step has to go a little past the first touch to contain the contact. */
+const TOUCH_SECONDS = 1e-6;
+
+/**
+ * Ends a motion segment where the courier touches a lantern. The finger does the opposite from there
+ * on, so the ride has to begin at the touch and not with the next frame. `readRun` is asked again for
+ * every segment, because the segments before it have moved her.
+ */
+export function* splitMotionAtLantern(
+  segments: ReadonlyArray<Readonly<GeneratedHazardMotionSegment>>,
+  readRun: () => Readonly<Pick<PrototypeRunState, 'flight' | 'motion' | 'mount'>>,
+  thrustHeld: boolean,
+  bounds: Readonly<VerticalFlightBounds>,
+): Generator<Readonly<GeneratedHazardMotionSegment>> {
+  for (const segment of segments) {
+    const { durationSeconds, flightTuning, scrollSpeed } = segment;
+    const { flight, motion, mount = EMPTY_DRAGON_MOUNT_RUN_STATE } = readRun();
+    const lantern = mount.riding
+      ? null
+      : getLanternInReach(mount, motion, bounds, durationSeconds, scrollSpeed);
+    const contact =
+      lantern &&
+      getFirstPlayerContactSeconds(
+        motion.distance,
+        scrollSpeed,
+        createVerticalFlightTrajectory(flight, durationSeconds, thrustHeld, flightTuning, bounds),
+        getLanternHitbox(lantern),
+        durationSeconds,
+      );
+    const touch = contact === null ? durationSeconds : contact + TOUCH_SECONDS;
+    if (touch >= durationSeconds) {
+      yield segment;
+      continue;
+    }
+    const touchDistance = segment.startRunDistance + scrollSpeed * touch;
+    yield { ...segment, durationSeconds: touch, endRunDistance: touchDistance };
+    yield {
+      ...segment,
+      durationSeconds: durationSeconds - touch,
+      startRunDistance: touchDistance,
+    };
+  }
+}

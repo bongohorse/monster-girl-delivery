@@ -236,7 +236,8 @@ Supported sources:
 Requirements:
 
 - touch/pointer handling tracks active pointer identity where needed;
-- cancellation/lifecycle interruption releases held input safely;
+- thrust lasts as long as any finger is down that began on the game, so a player can change thumbs;
+- cancellation/lifecycle interruption releases held input safely, and neither starts nor repeats a run;
 - UI/debug interaction can block gameplay input explicitly;
 - gameplay entities do not create parallel raw device-input paths.
 
@@ -385,7 +386,7 @@ The live run repeats one **wave** of 5,400 logical units: pressure builds up and
 
 A **delivery** is a rare event inside these waves. The first parcel waits in the second wave, about 20 seconds into a run, and three waves without any parcel follow each handoff. Handoffs always fall into a calm stretch. The courier carries the parcel in front of her with both hands.
 
-The live AUTO catalog in `EndlessEncounterCatalog` replaces the M5 single-decision segments. It holds segments with Zappers, spikes, drifting mines, screen lasers and Missiles, plus coin shapes with a single hazard: about 160 variants in more than 60 families. Many encounters also appear upside down, and woven encounters are built around a fixed, reviewable way through. Three authoring rules hold: the floor and ceiling lanes are attacked like every other lane, so resting there is never safe; every segment asks for a movement decision; coins trace the intended arc. All segments remain subject to the existing fairness, difficulty, pacing, readability, transition, reachability and seeded scheduling authorities. A live Missile uses a shorter lifecycle than the Director baseline, 1.5 s scan, 0.6 s lock and 1.4 s flight: it aims long and then comes fast. It commits to one height, so route checks skip its target range and rely on warning and lock instead.
+The live AUTO catalog in `EndlessEncounterCatalog` replaces the M5 single-decision segments. It holds segments with Zappers, spikes, drifting mines, screen lasers and Missiles, plus coin shapes with a single hazard: about 160 variants in more than 60 families. Many encounters also appear upside down, and woven encounters are built around a fixed, reviewable way through. Three authoring rules hold: the floor and ceiling lanes are attacked like every other lane, so resting there is never safe; every segment asks for a movement decision; coins trace the intended arc. All segments remain subject to the existing fairness, difficulty, pacing, readability, transition, reachability and seeded scheduling authorities. A screen laser counts where its beam fires: late in a run that is inside one of the next encounters, so an encounter is admitted only if everything the courier passes while a beam is on still leaves the free corridor of that difficulty tier and a way to reach it. An encounter whose coins would lead her through a beam waits while another one fits. A live Missile uses a shorter lifecycle than the Director baseline, 1.5 s scan, 0.6 s lock and 1.4 s flight: it aims long and then comes fast. It commits to one height, so route checks skip its target range and rely on warning and lock instead.
 
 Each wave is built around two **ingredients**, two kinds of danger such as mines and lasers. All ten pairs appear before one returns, and the seed decides their order. When the pressure peaks, encounters that combine both ingredients come first. Every encounter is flown 1.2 times as wide as it was authored (`PROTOTYPE_ENCOUNTER_BASE_STRETCH`), and at higher speed its hazards move further apart (`PROTOTYPE_ENCOUNTER_STRETCH_EXPONENT`), so a fast run stays the harder one without asking for impossible reactions.
 
@@ -475,7 +476,7 @@ Random paid rewards/gacha are not approved current roadmap requirements.
 
 ### PROTOTYPE — local record
 
-`SaveManager` stores the best run distance, the mute and the chosen sounds and song in local storage with a schema version. This is the small local-first record permitted in section 11, not the M7 meta architecture. A run that used god mode or switched AUTO hazards off at any point never counts.
+`SaveManager` stores the best run distance, the mute and the chosen sounds and song in local storage with a schema version. This is the small local-first record permitted in section 11, not the M7 meta architecture. The record is saved when a run ends or is interrupted by a pause. A run that used god mode, skipped ahead, cleared its hazards or switched AUTO hazards off at any point never counts.
 
 ### FUTURE
 
@@ -552,7 +553,7 @@ Visual references, scoped acceptance and working profiles live in [`docs/ART_DIR
 
 `AudioService` is the application-level audio boundary. It plays looping music, a jetpack loop, warnings for lasers and Missiles, the hum of nearby Zappers and one effect per game event. The music speeds up slightly with every difficulty tier. Sound starts after the first user gesture, pauses with the application and has a saved mute.
 
-The pause panel lets the player compare. `Sounds` switches all effects between `New`, recordings made with OpenAI's sound generation, and `Old`, the effects composed in code up to 0.5.16. `Music` offers `Swing`, `Folk`, `Pop` and `Funk`, each a generated song for the run that shares one calm menu song, and `Old`, the composed theme with its calm and driving layers. A choice is heard at once and saved. New players start with `New` and `Swing`; which sounds and songs stay is **TBD** until the Director has listened in play. [`assets/source/audio/README.md`](assets/source/audio/README.md) records where the recordings come from.
+The pause panel lets the player compare. `Sounds` switches all effects between `New`, recordings made with OpenAI's sound generation, and `Old`, the effects composed in code up to 0.5.16. `Music` offers `Swing`, `Folk`, `Pop` and `Funk`, each a generated song for the run that shares one calm menu song, and `Old`, the composed theme with its calm and driving layers. A choice is heard at once and saved; if it cannot be loaded, the picker goes back to what is still playing. New players start with `New` and `Swing`; which sounds and songs stay is **TBD** until the Director has listened in play. [`assets/source/audio/README.md`](assets/source/audio/README.md) records where the recordings come from.
 
 ### FUTURE
 

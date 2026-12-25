@@ -1,7 +1,7 @@
 {
   "name": "monster-girl-delivery",
   "description": "Mobile-first Phaser 4 game foundation.",
-  "version": "0.5.17",
+  "version": "0.5.18",
   "private": true,
   "type": "module",
   "repository": {

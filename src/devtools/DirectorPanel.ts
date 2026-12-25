@@ -188,8 +188,7 @@ export class DirectorPanel {
     _y: number,
     event: { stopPropagation(): void },
   ): void => {
-    event.stopPropagation();
-    if (!this.finishInteraction('page', pointer.id)) return;
+    if (!this.finishInteraction('page', pointer.id, event)) return;
     this.page = (this.page + 1) % DIRECTOR_DIAGNOSTIC_PAGES.length;
     this.text.setText('');
     this.refreshTitle();
@@ -211,8 +210,7 @@ export class DirectorPanel {
     _y: number,
     event: { stopPropagation(): void },
   ): void => {
-    event.stopPropagation();
-    if (!this.finishInteraction('visibility', pointer.id)) return;
+    if (!this.finishInteraction('visibility', pointer.id, event)) return;
     this.setHidden(!this.hidden);
   };
 
@@ -228,8 +226,14 @@ export class DirectorPanel {
     this.inputService.setGameplayBlocked(true);
   }
 
-  private finishInteraction(control: DirectorPanelControl, pointerId: number): boolean {
+  /** A release that began elsewhere belongs to the game, where that finger may hold the thrust. */
+  private finishInteraction(
+    control: DirectorPanelControl,
+    pointerId: number,
+    event: { stopPropagation(): void },
+  ): boolean {
     if (pointerId !== this.activePointerId || control !== this.activeControl) return false;
+    event.stopPropagation();
     this.cancelInteraction();
     return true;
   }

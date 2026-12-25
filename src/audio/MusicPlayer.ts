@@ -98,13 +98,15 @@ export class MusicPlayer {
   private mood: MusicMood = 'calm';
   private parts: ReadonlyArray<LoadedPart> = [];
   private playing: Song | null = null;
+  /** The choice that is still loading. */
+  private request: Readonly<{ song: Song }> | null = null;
   private tier = 0;
-  private wanted: Song | null = null;
 
   constructor(
     private readonly context: AudioContext,
     output: AudioNode,
-    private readonly load: (file: string) => Promise<AudioBuffer | null>,
+    /** May skip the work once `isWanted` says that nobody waits for the file any more. */
+    private readonly load: (file: string, isWanted: () => boolean) => Promise<AudioBuffer | null>,
   ) {
     this.filter = context.createBiquadFilter();
     this.filter.type = 'lowpass';
@@ -118,25 +120,43 @@ export class MusicPlayer {
     this.apply();
   }
 
-  /** The running song goes on until the new one is ready, and stays if that cannot be loaded. */
-  async choose(song: Song): Promise<void> {
-    if (this.wanted === song) return;
-    this.wanted = song;
-    if (this.playing === song) return;
-    const loaded = await Promise.all(
-      SCORES[song].parts.map(async (part): Promise<LoadedPart | null> => {
-        const buffer = await this.load(part.file);
-        return buffer && { ...part, buffer, voice: null };
+  /**
+   * Loads what is still missing of a song. The running one goes on until the run part of the new one
+   * is ready; resolves to its name if it stays because that part cannot be loaded.
+   */
+  async choose(song: Song): Promise<Song | null> {
+    if (this.request?.song === song) return null;
+    // Only the latest choice goes on loading.
+    const request = { song };
+    this.request = request;
+    const isWanted = () => this.request === request;
+    const { layered, parts } = SCORES[song];
+    const ready: LoadedPart[] = [];
+    await Promise.all(
+      parts.map(async (part) => {
+        // The new songs share the one of the menu, which is loaded and may even be playing.
+        const known = this.parts.find(({ file }) => file === part.file);
+        const buffer = known ? null : await this.load(part.file, isWanted);
+        if (!isWanted()) return;
+        if (known) ready.push(known);
+        else if (buffer) ready.push({ ...part, buffer, voice: null });
+        // Layers have to start together; the pieces of a song never wait for each other.
+        if (!layered) this.take(song, ready);
       }),
     );
-    if (this.wanted !== song || this.playing === song) return;
-    const parts = loaded.filter((part) => part !== null);
-    if (parts.length < loaded.length) {
-      this.wanted = this.playing;
-      return;
-    }
-    for (const part of this.parts) this.release(part);
-    this.parts = parts;
+    if (!isWanted()) return null;
+    this.request = null;
+    if (layered) this.take(song, ready);
+    return this.playing === song ? null : this.playing;
+  }
+
+  private take(song: Song, ready: ReadonlyArray<LoadedPart>): void {
+    if (ready.every((part) => this.parts.includes(part))) return;
+    const isOther = this.playing !== null && this.playing !== song;
+    if (isOther && !ready.some(({ gains }) => gains.run > 0)) return;
+    const { layered } = SCORES[song];
+    for (const part of this.parts) if (layered || !ready.includes(part)) this.release(part);
+    this.parts = [...ready];
     this.playing = song;
     this.apply();
   }

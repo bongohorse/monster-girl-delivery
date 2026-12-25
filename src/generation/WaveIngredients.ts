@@ -56,10 +56,8 @@ const drawBelow = (state: number, limit: number): Readonly<{ index: number; stat
   return { index: Math.floor((step.value / 0x1_0000_0000) * limit), state: step.state };
 };
 
-/** Pair of one wave. All ten pairs appear before one returns; the seed decides their order. */
-export const getWaveIngredients = (seed: number, runDistance: number): Pair => {
-  const wave = Math.max(0, Math.floor(runDistance / PROTOTYPE_WAVE_TUNING.distance));
-  const round = Math.floor(wave / WAVE_PAIRS.length);
+/** All ten pairs in the order of one round, before its start is fitted to the round before. */
+const shufflePairs = (seed: number, round: number): Pair[] => {
   const deck = [...WAVE_PAIRS];
   let state = (seed + Math.imul(round + 1, 0x51ed_270b)) >>> 0;
   let from = 0;
@@ -79,6 +77,22 @@ export const getWaveIngredients = (seed: number, runDistance: number): Pair => {
       deck[last] = moved;
       deck[other] = kept;
     }
+  }
+  return deck;
+};
+
+/**
+ * Pair of one wave. All ten pairs appear before one returns; the seed decides their order. A round
+ * that would open with the pair the last one closed with starts with its second pair instead.
+ */
+export const getWaveIngredients = (seed: number, runDistance: number): Pair => {
+  const wave = Math.max(0, Math.floor(runDistance / PROTOTYPE_WAVE_TUNING.distance));
+  const round = Math.floor(wave / WAVE_PAIRS.length);
+  const deck = shufflePairs(seed, round);
+  const [first, second] = deck;
+  if (first && second && round > 0 && first === shufflePairs(seed, round - 1)[deck.length - 1]) {
+    deck[0] = second;
+    deck[1] = first;
   }
   return deck[wave % deck.length] ?? ['mine', 'zapper'];
 };

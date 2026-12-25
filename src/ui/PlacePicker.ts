@@ -1,10 +1,12 @@
 import type { GameObjects, Input, Scene, Types } from 'phaser';
 import type { ViewportSnapshot } from '../core/ViewportService';
 import { ART_UNIT, addArt, DISTRICTS } from '../entities/GameArt';
+import { soundButtonLeft } from './RunHud';
 
 const DEPTH = 310;
 const SCALE = 0.9;
 const PITCH = 92;
+const ROW_WIDTH = DISTRICTS.length * PITCH;
 /** A finger needs more height than the pictures have. */
 const TOUCH_HEIGHT = 68;
 /** From the edge of the screen to the middle of the pictures. */
@@ -30,9 +32,8 @@ export class PlacePicker {
     private readonly scene: Scene,
     onChoice: (index: number) => void,
   ) {
-    const width = DISTRICTS.length * PITCH;
     const place = (image: GameObjects.Image, index: number) =>
-      image.setScale(ART_UNIT * SCALE).setPosition((index + 0.5) * PITCH - width / 2, 0);
+      image.setScale(ART_UNIT * SCALE).setPosition((index + 0.5) * PITCH - ROW_WIDTH / 2, 0);
     this.pictures = DISTRICTS.map((district, index) =>
       place(addArt(scene, `place-${district}`, 0), index),
     );
@@ -41,7 +42,7 @@ export class PlacePicker {
       .container(0, 0, [...this.pictures, ...this.frames])
       .setDepth(DEPTH)
       .setVisible(false);
-    this.zone = scene.add.zone(0, 0, width, TOUCH_HEIGHT).setDepth(DEPTH + 1);
+    this.zone = scene.add.zone(0, 0, ROW_WIDTH, TOUCH_HEIGHT).setDepth(DEPTH + 1);
     this.zone.on(
       'pointerdown',
       (_pointer: Input.Pointer, x: number, _y: number, event: Types.Input.EventData) => {
@@ -93,10 +94,14 @@ export class PlacePicker {
   private place(): void {
     if (!this.viewport) return;
     const { height, safeArea, width } = this.viewport;
-    const x = (safeArea.left + width - safeArea.right) / 2;
+    const right = width - safeArea.right;
+    // Wide insets push the sound button into the row, so the row makes room and shrinks if it must.
+    const end = this.atTop ? soundButtonLeft(this.viewport) : right;
+    const scale = Math.min(1, (end - safeArea.left) / ROW_WIDTH);
+    const x = Math.min((safeArea.left + right) / 2, end - (ROW_WIDTH * scale) / 2);
     const y = this.atTop ? safeArea.top + EDGE : height - safeArea.bottom - EDGE;
-    this.container.setPosition(x, y);
-    this.zone.setPosition(x, y);
+    this.container.setPosition(x, y).setScale(scale);
+    this.zone.setPosition(x, y).setScale(scale);
   }
 
   private pop(index: number): void {

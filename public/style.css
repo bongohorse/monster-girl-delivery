@@ -199,11 +199,16 @@ body {
   color: #ff5b68;
 }
 
+/* Its padding holds the insets. Its size changes with every one of them, also when a turned phone only
+   swaps left and right, so that a ResizeObserver notices. */
 #safe-area-probe {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
   visibility: hidden;
   pointer-events: none;
+  width: calc(2 * env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px));
+  height: calc(2 * env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
   padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0)
     env(safe-area-inset-left, 0);
 }

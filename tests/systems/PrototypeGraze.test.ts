@@ -256,7 +256,7 @@ describe('prototype Graze skill layer', () => {
 
     const lethal = stepPrototypeRun(START, 1, context([hazard('lethal', 20, 30)]));
     expect(lethal.enteredDead).toBe(true);
-    expect(lethal.state.graze).toBeUndefined();
+    expect(lethal.state.graze?.count ?? 0).toBe(0);
     expect(lethal.state.finalResult?.grazeCount).toBe(0);
   });
 
@@ -275,7 +275,7 @@ describe('prototype Graze skill layer', () => {
 
     const coreInside = stepPrototypeRun(START, 1, context([hazard('core-inside', 23.999, 30)]));
     expect(coreInside.enteredDead).toBe(true);
-    expect(coreInside.state.graze).toBeUndefined();
+    expect(coreInside.state.graze?.count ?? 0).toBe(0);
   });
 
   it('does not duplicate one occurrence and allows a second occurrence independently', () => {
@@ -300,8 +300,24 @@ describe('prototype Graze skill layer', () => {
     );
 
     expect(result.enteredDead).toBe(true);
-    expect(result.state.graze).toBeUndefined();
+    expect(result.state.graze?.count ?? 0).toBe(0);
     expect(result.state.finalResult?.grazeCount).toBe(0);
+  });
+
+  it('never counts the first hazard that hit her once god mode carries her through it', () => {
+    const wall = hazard('wall', -10, 10);
+    const hit = stepPrototypeRun(START, 0.6, context([wall]));
+    expect(hit.enteredDead).toBe(true);
+
+    // The Director's god mode puts exactly this state back into the run.
+    const { finalResult: _finalResult, ...survived } = hit.state;
+    const throughOuterZone = stepPrototypeRun(
+      { ...survived, flight: { positionY: 40, velocityY: 0 }, phase: 'running' },
+      0.6,
+      context([wall]),
+    ).state;
+    expect(throughOuterZone.phase).toBe('running');
+    expect(throughOuterZone.graze?.count ?? 0).toBe(0);
   });
 
   it('retains an earlier completed different-hazard Graze before a later lethal opportunity', () => {

@@ -35,6 +35,12 @@ const CONTROLS: readonly ControlDefinition[] = [
   { key: 'baseScrollSpeed', label: 'Scroll', step: 25, unit: 'px/s' },
 ];
 
+/** Hazards are planned from the time she needs to reach them, so a run must never stand still. */
+const MINIMUM_SCROLL_SPEED = 25;
+
+const getMinimum = (key: TuningKey): number =>
+  key === 'baseScrollSpeed' ? MINIMUM_SCROLL_SPEED : 0;
+
 /**
  * Temporary Director controls for live PROTOTYPE flight and run-motion tuning.
  * The shared runtime configs remain the single sources of truth.
@@ -106,7 +112,7 @@ export class DirectorTuningControls {
 
   /** Rejects invalid values instead of allowing non-finite simulation configuration. */
   setValue(key: TuningKey, value: number): boolean {
-    if (this.destroyed || !Number.isFinite(value) || value < 0) {
+    if (this.destroyed || !Number.isFinite(value) || value < getMinimum(key)) {
       return false;
     }
 
@@ -199,7 +205,7 @@ export class DirectorTuningControls {
       event?.stopPropagation?.();
       blockGameplay();
       const current = this.getValue(definition.key);
-      const next = Math.max(0, current + definition.step * direction);
+      const next = Math.max(getMinimum(definition.key), current + definition.step * direction);
       this.setValue(definition.key, next);
     };
     const release = (
@@ -238,8 +244,9 @@ export class DirectorTuningControls {
     _localY?: unknown,
     event?: PointerEventData,
   ): void => {
-    event?.stopPropagation?.();
+    // A release that began elsewhere belongs to the game, where that finger may hold the thrust.
     if (pointer.id !== this.visibilityPointerId) return;
+    event?.stopPropagation?.();
     this.cancelVisibilityInteraction();
     this.setHidden(!this.hidden);
   };

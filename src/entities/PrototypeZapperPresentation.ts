@@ -144,7 +144,7 @@ export class PrototypeZapperPresentation {
         geometry.endpointA.radius,
         sample,
         // Neighbours flicker out of step; the offset only depends on the authored position.
-        simulationSeconds + (geometry.endpointA.center.x % 97) * 0.013,
+        simulationSeconds + (spawn.runDistance % 97) * 0.013,
       );
     }
     this.finish();
