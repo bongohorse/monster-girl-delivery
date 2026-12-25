@@ -1,6 +1,7 @@
 import type { GameObjects, Scene } from 'phaser';
 import { ART_ATLAS_KEY, addArt, SUPER_COIN_FRAMES } from './GameArt';
-import { createSuperPig, type PigShape, type SuperPig } from './SuperPigGeometry';
+import { hideWorld } from './HiddenWorld';
+import { createSuperPig, type PigShape } from './SuperPigGeometry';
 
 /** Side of the square picture around the pig, wings and coin included. */
 const SIZE = 300;
@@ -13,9 +14,6 @@ const LOOK = { ambient: 0xd2ccd8, power: 0.32, sun: 0xfff0c8 } as const;
 const WING = { height: 67, shoulder: [-8, 26, 30], width: 110 } as const;
 /** The coin that turns above the slot. */
 const COIN = { height: 56, size: 44, x: -10 } as const;
-
-/** Modelled once: the loading screen rehearses the same pig that later flies in the run. */
-let model: Readonly<SuperPig> | null = null;
 
 /** The super piggy bank: a real body that rolls and turns in the air. It decides nothing. */
 export class SuperPigPresentation {
@@ -39,8 +37,7 @@ export class SuperPigPresentation {
     world
       .setAmbientColor(LOOK.ambient)
       .setDirectionalLight(0.45, -0.85, -0.5, LOOK.sun, LOOK.power);
-    model ??= createSuperPig();
-    const { body, outline } = model;
+    const { body, outline } = createSuperPig();
     const addShape = (key: string, { colors, indices, normals, vertices }: PigShape) => {
       world.createGeometry(key, vertices, undefined, indices, normals, colors);
       return world.addMesh(0, 0, 0, key);
@@ -102,7 +99,7 @@ export class SuperPigPresentation {
 
   hide(): void {
     this.glow.setVisible(false);
-    this.world.setVisible(false);
+    hideWorld(this.world);
   }
 
   destroy(): void {

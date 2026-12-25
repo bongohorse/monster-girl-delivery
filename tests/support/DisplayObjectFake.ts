@@ -7,6 +7,8 @@ export interface DisplayObjectFake {
   displayWidth: number;
   depth: number;
   displayHeight: number;
+  /** Of a 3D world; 0 until it was drawn for the first time. */
+  drawCalls: number;
   readonly frame: Readonly<{ height: number; name: string; width: number }>;
   readonly key: string;
   readonly kind:
@@ -86,6 +88,7 @@ export const createDisplayScene = (
       destroyed: false,
       displayHeight: 0,
       displayWidth: 0,
+      drawCalls: 1,
       get frame() {
         return { height: TEXTURE_SIZE, name: state.texture, width: TEXTURE_SIZE };
       },

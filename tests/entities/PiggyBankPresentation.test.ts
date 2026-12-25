@@ -5,6 +5,7 @@ import {
   type PiggyBankFrame,
   PiggyBankPresentation,
 } from '../../src/entities/PiggyBankPresentation';
+import { LARGEST_SHAKE } from '../../src/game/Stage';
 import type { LogicalCollectibleSpawnInstance } from '../../src/generation/GeneratedCollectibles';
 import { createCoinBurst } from '../../src/systems/CoinBurst';
 import {
@@ -106,6 +107,21 @@ describe('PiggyBankPresentation', () => {
 
     presentation.render(createFrame({ state: EMPTY_PIGGY_BANK_RUN_STATE }));
     expect(countShown()).toBe(0);
+  });
+
+  it('draws the super bank once beside the screen before a run needs it', () => {
+    const { objects, scene } = createDisplayScene();
+    const presentation = new PiggyBankPresentation(scene);
+    const world = objects.find(({ kind }) => kind === 'world3D');
+    if (!world) throw new Error('Expected the super bank to be a 3D picture.');
+    world.drawCalls = 0;
+    presentation.render(createFrame({ state: EMPTY_PIGGY_BANK_RUN_STATE }));
+    expect(world.visible).toBe(true);
+    expect(world.x + world.width).toBeLessThan(-LARGEST_SHAKE);
+
+    world.drawCalls = 1;
+    presentation.render(createFrame({ state: EMPTY_PIGGY_BANK_RUN_STATE }));
+    expect(world.visible).toBe(false);
   });
 
   it('shows a super bank as a 3D body and lets its giant coins stand on the street', () => {

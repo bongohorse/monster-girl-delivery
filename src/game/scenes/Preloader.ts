@@ -13,7 +13,6 @@ import { CityBackdropPresentation } from '../../entities/CityBackdropPresentatio
 import { resolveDistrictStretch } from '../../entities/DistrictPlan';
 import { ART_HERO_KEY, ART_LOGO_KEY, loadGameArt, loadTitleArt } from '../../entities/GameArt';
 import { StreetLights } from '../../entities/StreetLights';
-import { SuperPigPresentation } from '../../entities/SuperPigPresentation';
 import { ASSET_RED_MONSTER_MISSILE } from '../../generated/assets';
 import { GAME_TEXT } from '../../ui/GameText';
 import { createGameText, GAME_FONT_KEY, GAME_FONT_URL, UI_COLORS } from '../../ui/GameTextStyle';
@@ -92,7 +91,7 @@ export class Preloader extends Scene {
     if (!this.hero) this.reportPicture();
     const rehearsal = this.rehearse();
     this.game.events.once(Core.Events.POST_RENDER, () => {
-      for (const part of rehearsal) part.destroy();
+      rehearsal.destroy();
       this.scene.start('Foundation');
     });
   }
@@ -116,10 +115,10 @@ export class Preloader extends Scene {
   }
 
   /**
-   * Draws the scenery and the super pig once behind the loading picture. Compiling their shaders
-   * takes many frames, which nobody notices here and everybody would notice during a run.
+   * Draws the scenery once behind the loading picture. Compiling its shaders takes many frames,
+   * which nobody notices here and everybody would notice during a run.
    */
-  private rehearse(): ReadonlyArray<Readonly<{ destroy: () => void }>> {
+  private rehearse(): CityBackdropPresentation {
     const viewport = getLogicalViewportFromBacking(
       this.scale.width,
       this.scale.height,
@@ -135,9 +134,7 @@ export class Preloader extends Scene {
     const backdrop = new CityBackdropPresentation(this, REHEARSAL);
     const border = resolveDistrictStretch(0, 0, REHEARSAL).end;
     backdrop.render(border, 0, 0, viewport.width / 2, viewport, new StreetLights());
-    const superPig = new SuperPigPresentation(this, 0);
-    superPig.render(viewport.width / 2, viewport.height / 2, 0, 0);
-    return [backdrop, superPig];
+    return backdrop;
   }
 
   private readonly handleProgress = (progress: number): void => {
