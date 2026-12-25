@@ -1,17 +1,14 @@
 /** All player-facing copy in one place. Gameplay rules never import this file. */
 
 /** PROTOTYPE display conversion: ten logical run units read as one meter. */
-export const RUN_UNITS_PER_METER = 10;
+const RUN_UNITS_PER_METER = 10;
 
 const groupDigits = (value: number): string => String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
-export const toMeters = (runDistance: number): number =>
-  Math.floor(Math.max(0, runDistance) / RUN_UNITS_PER_METER);
+export const formatCount = (value: number): string => groupDigits(Math.max(0, Math.floor(value)));
 
 export const formatMeters = (runDistance: number): string =>
-  `${groupDigits(toMeters(runDistance))} m`;
-
-export const formatCount = (value: number): string => groupDigits(Math.max(0, Math.floor(value)));
+  `${formatCount(runDistance / RUN_UNITS_PER_METER)} m`;
 
 /** English, and as few words as possible: pictures and numbers come first. */
 export const GAME_TEXT = Object.freeze({

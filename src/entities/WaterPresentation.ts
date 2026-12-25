@@ -183,7 +183,7 @@ export class WaterPresentation {
     const { bottom, distance, edge, feetY, moon, overscan, parallax, seconds, width } = view;
     const fullWidth = width + overscan * 2;
     const top = feetY - WATER_HORIZON;
-    const height = Math.max(1, bottom - top);
+    const height = bottom - top;
     const leftEdge = distance - width / 2;
     this.feetY = feetY;
     this.distance = distance;
