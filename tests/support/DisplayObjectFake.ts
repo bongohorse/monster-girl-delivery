@@ -221,8 +221,14 @@ export const createDisplayScene = (
         shake: () => undefined,
       }),
     },
-    // Fonts of ready-made digits count as drawn: tests describe the text, not its pixels.
-    textures: { addDynamicTexture: () => null, exists: () => true, remove: () => undefined },
+    // Ready-made digits are never drawn: tests describe the text, not its pixels.
+    cache: { bitmapFont: { get: () => undefined } },
+    textures: {
+      addDynamicTexture: () => null,
+      createCanvas: () => null,
+      exists: () => false,
+      remove: () => undefined,
+    },
     tweens: { add: () => undefined, killTweensOf: () => undefined },
   } as unknown as Scene;
   return {
