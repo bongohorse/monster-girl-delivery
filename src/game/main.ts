@@ -25,6 +25,8 @@ const StartGame = (parent: string, options: StartGameOptions) => {
     antialiasGL: false,
     pixelArt: false,
     disableContextMenu: true,
+    // AudioService plays everything; Phaser would only open a second, silent audio device.
+    audio: { noAudio: true },
     input: {
       activePointers: 6,
       keyboard: true,

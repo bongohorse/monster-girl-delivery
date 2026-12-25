@@ -183,7 +183,8 @@ export class AudioService {
       // A new context runs at once, although the game may have been paused before it existed.
       if (this.isSilent()) this.suspendContext();
     }
-    if (!this.isSilent()) this.resumeContext();
+    // Every press comes through here, but only an interrupted context needs waking.
+    if (!this.isSilent() && this.graph.context.state !== 'running') this.resumeContext();
   };
 
   setMuted(muted: boolean): void {

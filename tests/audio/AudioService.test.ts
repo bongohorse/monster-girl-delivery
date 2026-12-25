@@ -396,6 +396,17 @@ describe('AudioService', () => {
     expect(context.resume).toHaveBeenCalledOnce();
   });
 
+  it('wakes an interrupted device with the next tap and leaves a running one alone', async () => {
+    const { audio, context } = await createUnlockedDevice();
+    context.resume.mockClear();
+    context.state = 'running';
+    audio.unlock();
+    expect(context.resume).not.toHaveBeenCalled();
+    context.state = 'interrupted';
+    audio.unlock();
+    expect(context.resume).toHaveBeenCalledOnce();
+  });
+
   it('stays silent after a first tap behind the rotate hint until the phone is turned', async () => {
     const { audio, context } = createDevice();
     audio.setPaused(true);
