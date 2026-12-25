@@ -127,3 +127,7 @@ The current core game is **Landscape**, left-to-right, with one-button flight. T
 Portrait remains a **FUTURE** separate-mode/variant possibility, not current core gameplay.
 
 For live project progress, use the [GitHub Milestones](https://github.com/bongohorse/monster-girl-delivery/milestones) view. Completed milestone evidence is archived under [`docs/milestones/`](docs/milestones/README.md).
+
+## License
+
+All rights reserved, see [`LICENSE`](LICENSE). Parts made by others keep their own licenses: [`public/third-party-notices.txt`](public/third-party-notices.txt).

@@ -8,9 +8,8 @@
     "type": "git",
     "url": "git+https://github.com/bongohorse/monster-girl-delivery.git"
   },
-  "author": "Phaser Studio <support@phaser.io> (https://phaser.io/)",
-  "license": "MIT",
-  "licenseUrl": "http://www.opensource.org/licenses/mit-license.php",
+  "author": "bongohorse",
+  "license": "UNLICENSED",
   "bugs": {
     "url": "https://github.com/bongohorse/monster-girl-delivery/issues"
   },

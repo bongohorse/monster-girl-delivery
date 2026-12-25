@@ -134,7 +134,7 @@ NP normalizes the measurement setup in one action:
 - disables collision wireframes;
 - resets the bounded frame-time sampler, Zapper work counters, and run broadphase work counters;
 - discards the first post-setup game step and uses it only to establish a fresh wall-clock timestamp baseline so synchronous restart/setup work is not measured;
-- restarts the real generated run at distance/time zero with the fixed live-run seed.
+- restarts the real generated run at distance/time zero with the fixed reference seed.
 
 Unlike ZP, NP does not inject manual hazards. It uses the normal generated hazard, collectible, lifecycle, collision, Graze, presentation, pruning, and run-motion paths. Current tuning values are intentionally not rewritten; they are recorded in the evidence so captures with mismatched tuning can be rejected rather than silently compared.
 
@@ -151,7 +151,7 @@ ZP normalizes the benchmark setup in one action:
 - resumes the simulation if it was frozen;
 - disables collision wireframes;
 - resets the bounded frame-time sampler, Zapper work counters, and run broadphase work counters;
-- restarts the run at distance/time zero with the fixed live-run seed;
+- restarts the run at distance/time zero with the fixed reference seed;
 - spawns the fixed `zapper-heavy-v1` pattern fully beyond the right edge.
 
 The pattern contains 14 real Zappers spread across a 2,320 px run: static, diagonal, timed, plus clockwise/counterclockwise rotating Zappers at 30/60/90 degrees per second. It intentionally uses the normal hazard, lifecycle, collision, Graze, presentation, pruning, and run-motion paths rather than a benchmark-only simulation.
@@ -172,6 +172,6 @@ A valid standard Zapper capture should report `performancePresetId: "zapper-heav
 
 ## Memory benchmark preset
 
-The **MEM** control records 60 seconds of active wall-clock time at 60 FPS with GOD and AUTO on the fixed live-run seed, then exports a JSON report. Do not touch the game while it runs: thrust, resize, tuning or HUD changes cancel the capture.
+The **MEM** control records 60 seconds of active wall-clock time at 60 FPS with GOD and AUTO on the fixed reference seed, then exports a JSON report. Do not touch the game while it runs: thrust, resize, tuning or HUD changes cancel the capture.
 
 Frame intervals are reported as average/P95/P99/worst plus slow frames. Chromium `performance.memory`, when available, is sampled once per second; otherwise the report says `source: "unavailable"`. Heap differences between samples are a coarse trend, not allocated bytes or garbage-collection events. Use Chrome DevTools allocation or performance traces for those questions, and compare instrumented traces only with each other.
