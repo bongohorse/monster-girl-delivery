@@ -52,7 +52,6 @@ export interface LogicalHazardSpawnInstance
   /** The realized encounter this hazard came from; its coins are placed from the same geometry. */
   readonly pattern?: Readonly<HazardPattern>;
   readonly patternStartDistance?: number;
-  /** Optional authored override; omission uses the shared default hazard reaction policy. */
   readonly type: HazardPatternEntryType;
 }
 

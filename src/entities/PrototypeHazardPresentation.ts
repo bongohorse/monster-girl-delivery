@@ -10,10 +10,7 @@ import {
   resolveHazardHitboxAtRunDistance,
   resolveTargetLockStrikeHitbox,
 } from '../hazards/HazardArchetype';
-import {
-  PROTOTYPE_PLACEHOLDER_HAZARD,
-  projectHazardHitboxToScreen,
-} from '../hazards/PrototypeHazard';
+import { projectHazardHitboxToScreen } from '../hazards/PrototypeHazard';
 import {
   isPrototypeMissileBehavior,
   PROTOTYPE_MISSILE_WARNING_BLINK_SECONDS,
@@ -123,7 +120,7 @@ export class PrototypeHazardPresentation {
 
   constructor(
     private readonly scene: Scene,
-    private readonly hazard: Readonly<LogicalHazard> = PROTOTYPE_PLACEHOLDER_HAZARD,
+    private readonly hazard: Readonly<LogicalHazard>,
   ) {
     const graphics = scene.add.graphics().setDepth(-50);
     const moving = isBehavioralLogicalHazard(hazard) && hazard.behavior.kind === 'vertical-patrol';

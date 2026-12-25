@@ -1,6 +1,7 @@
 import type { Scene } from 'phaser';
 import { describe, expect, it, vi } from 'vitest';
 import { PrototypeHazardPresentation } from '../../src/entities/PrototypeHazardPresentation';
+import { TEST_BARRIER } from '../support/HazardContacts';
 
 const createSceneFake = () => {
   const graphics = {
@@ -38,7 +39,7 @@ describe('PrototypeHazardPresentation', () => {
   it('draws a visible primitive barrier using the logical hazard dimensions', () => {
     const { addGraphics, graphics, scene } = createSceneFake();
 
-    new PrototypeHazardPresentation(scene);
+    new PrototypeHazardPresentation(scene, TEST_BARRIER);
 
     expect(addGraphics).toHaveBeenCalledOnce();
     expect(graphics.setDepth).toHaveBeenCalledWith(-50);
@@ -49,7 +50,7 @@ describe('PrototypeHazardPresentation', () => {
 
   it('renders solely from authoritative run distance and the screen anchor', () => {
     const { graphics, scene } = createSceneFake();
-    const presentation = new PrototypeHazardPresentation(scene);
+    const presentation = new PrototypeHazardPresentation(scene, TEST_BARRIER);
 
     presentation.render({ distance: 400 }, 200);
     presentation.render({ distance: 500 }, 200);
@@ -60,7 +61,7 @@ describe('PrototypeHazardPresentation', () => {
 
   it('destroys its Phaser object once and ignores later renders', () => {
     const { graphics, scene } = createSceneFake();
-    const presentation = new PrototypeHazardPresentation(scene);
+    const presentation = new PrototypeHazardPresentation(scene, TEST_BARRIER);
 
     presentation.destroy();
     presentation.destroy();
