@@ -26,6 +26,8 @@ const residentOf = (block: number): number => {
 export class StreetLifePresentation {
   private readonly people: ArtPool;
   private readonly shadows: ArtPool;
+  /** Where the run ended; `null` while she flies. */
+  private crashDistance: number | null = null;
 
   constructor(scene: Scene) {
     this.shadows = new ArtPool(scene, DEPTH - 1);
@@ -43,7 +45,11 @@ export class StreetLifePresentation {
     this.people.begin();
     this.shadows.begin();
     const streetTop = getStreetTop(viewport.height);
-    const left = distance - playerScreenX - MARGIN;
+    const { crashSeconds } = courier;
+    this.crashDistance = crashSeconds === null ? null : (this.crashDistance ?? distance);
+    // Whoever was in sight at the crash stays to the end, wherever the street slides and she runs.
+    const left = (this.crashDistance ?? distance) - playerScreenX - MARGIN;
+    const strollSeconds = seconds - (crashSeconds ?? 0);
     const right = left + viewport.width + MARGIN * 2;
     for (
       let block = Math.floor((left - BLOCK_LENGTH) / BLOCK_LENGTH);
@@ -52,8 +58,8 @@ export class StreetLifePresentation {
     ) {
       const strolls = hash(block * 3 + 1) > 0.4;
       const phase = hash(block * 3 + 3) * 20;
-      const offset = strolls ? Math.sin((seconds + phase) * 0.25) * 90 : 0;
-      const forward = Math.cos((seconds + phase) * 0.25) >= 0 ? 1 : -1;
+      const offset = strolls ? Math.sin((strollSeconds + phase) * 0.25) * 90 : 0;
+      const forward = Math.cos((strollSeconds + phase) * 0.25) >= 0 ? 1 : -1;
       const at = block * BLOCK_LENGTH + hash(block * 3 + 4) * (BLOCK_LENGTH - BLOCK_GAP) + offset;
       if (at < left || at > right) continue;
       const reaction = resolveResidentReaction(at - distance, courier, seconds * 9 + phase);
