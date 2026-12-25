@@ -1,6 +1,6 @@
 import type { Scene } from 'phaser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AudioService } from '../../src/audio/AudioService';
+import { AudioService } from '../../src/audio/AudioService';
 import { SILENT_SOUNDSCAPE } from '../../src/audio/HazardSoundscape';
 import { Haptics } from '../../src/core/Haptics';
 import { ViewportService } from '../../src/core/ViewportService';
@@ -16,6 +16,7 @@ import type { PrototypeRunState } from '../../src/systems/PrototypeRunSimulation
 import { PlacePicker } from '../../src/ui/PlacePicker';
 import { RunHud } from '../../src/ui/RunHud';
 import { PausePanel, ResultPanel } from '../../src/ui/RunPanels';
+import { createAudioDevice, settle } from '../support/AudioDeviceFake';
 
 vi.mock('../../src/entities/RunEffects');
 vi.mock('../../src/entities/RecordMark', async (original) => {
@@ -72,8 +73,8 @@ const createShowcase = (save = new SaveManager(null)) => {
     setHum: vi.fn(),
     setMood: vi.fn(),
     setMuted: vi.fn(),
-    setSong: vi.fn(),
-    setSoundSet: vi.fn(),
+    setSong: vi.fn<AudioService['setSong']>(),
+    setSoundSet: vi.fn<AudioService['setSoundSet']>(),
     setThrust: vi.fn(),
   };
   const showcase = new RunShowcase(
@@ -111,13 +112,52 @@ describe('RunShowcase', () => {
     const { audio, save } = createShowcase();
     const actions = vi.mocked(PausePanel).mock.lastCall?.[1];
     actions?.onSong('pop');
-    expect(audio.setSong).toHaveBeenLastCalledWith('pop');
+    expect(audio.setSong).toHaveBeenLastCalledWith('pop', expect.any(Function));
     expect(audio.preview).toHaveBeenCalledTimes(1);
     actions?.onSoundSet('old');
-    expect(audio.setSoundSet).toHaveBeenLastCalledWith('old');
+    expect(audio.setSoundSet).toHaveBeenLastCalledWith('old', expect.any(Function));
     expect(audio.preview).toHaveBeenCalledTimes(2);
     expect(latest(PausePanel).markSounds).toHaveBeenLastCalledWith('old', 'pop');
     expect(save.getSnapshot()).toMatchObject({ song: 'pop', soundSet: 'old' });
+  });
+
+  it('goes back to the sounds that play on when a choice cannot be loaded', () => {
+    const { audio, save } = createShowcase();
+    const actions = vi.mocked(PausePanel).mock.lastCall?.[1];
+    actions?.onSong('pop');
+    actions?.onSoundSet('old');
+    audio.setSong.mock.lastCall?.[1]?.('swing');
+    expect(latest(PausePanel).markSounds).toHaveBeenLastCalledWith('old', 'swing');
+    audio.setSoundSet.mock.lastCall?.[1]?.('new');
+    expect(latest(PausePanel).markSounds).toHaveBeenLastCalledWith('new', 'swing');
+    expect(save.getSnapshot()).toMatchObject({ song: 'swing', soundSet: 'new' });
+  });
+
+  it('asks for missing sounds with every run start', () => {
+    const { audio, showcase } = createShowcase();
+    audio.preload.mockClear();
+    showcase.beginRun(true);
+    showcase.beginRun(false);
+    expect(audio.preload).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves no click behind that a pause would hold back until the run goes on', async () => {
+    const { context, sources } = createAudioDevice();
+    const audio = new AudioService({
+      createContext: () => context as unknown as AudioContext,
+      fetchFile: () => Promise.resolve(new ArrayBuffer(8)),
+    });
+    new RunShowcase(
+      {} as Scene,
+      { audio, haptics: new Haptics({}), save: new SaveManager(null) },
+      { onPauseToggle: () => audio.setPaused(true), onPlaceChoice: vi.fn() },
+    );
+    audio.unlock();
+    await settle();
+    sources.length = 0;
+    vi.mocked(RunHud).mock.lastCall?.[1].onPauseToggle();
+    audio.setPaused(false);
+    expect(sources).toHaveLength(0);
   });
 
   it('mentions the next parcel only once it is close', () => {

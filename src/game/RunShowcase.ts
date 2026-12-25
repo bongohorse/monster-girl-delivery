@@ -137,8 +137,9 @@ export class RunShowcase {
     this.hud = new RunHud(scene, {
       onMuteToggle: this.toggleMute,
       onPauseToggle: () => {
-        services.audio.play('tap');
         actions.onPauseToggle();
+        // After the toggle, because a click cut off by the pause would sound when the run goes on.
+        services.audio.play('tap');
       },
     });
     this.placePicker = new PlacePicker(scene, (index) => {
@@ -189,6 +190,7 @@ export class RunShowcase {
     this.crashKnocked = false;
     this.effects.scrape(false, 0, 0);
     this.hud.setRunning(true);
+    this.services.audio.preload();
     this.services.audio.setMood('run', 0);
     this.services.audio.play('start');
   }
@@ -354,22 +356,32 @@ export class RunShowcase {
   }
 
   private readonly chooseSong = (song: Song): void => {
-    this.services.save.setSong(song);
-    this.services.audio.setSong(song);
-    this.previewSounds('tap');
+    this.keepSong(song);
+    this.services.audio.setSong(song, this.keepSong);
+    // The player hears a choice at once, although the paused run stays silent.
+    this.services.audio.preview('tap');
   };
 
   private readonly chooseSoundSet = (set: SoundSet): void => {
-    this.services.save.setSoundSet(set);
-    this.services.audio.setSoundSet(set);
-    this.previewSounds('jackpot');
+    this.keepSoundSet(set);
+    this.services.audio.setSoundSet(set, this.keepSoundSet);
+    this.services.audio.preview('jackpot');
   };
 
-  /** The player hears a choice at once, although the paused run stays silent. */
-  private previewSounds(cue: SoundCue): void {
+  /** Saves and lights a choice, or the song that plays on because a choice could not be loaded. */
+  private readonly keepSong = (song: Song): void => {
+    this.services.save.setSong(song);
+    this.markSounds();
+  };
+
+  private readonly keepSoundSet = (set: SoundSet): void => {
+    this.services.save.setSoundSet(set);
+    this.markSounds();
+  };
+
+  private markSounds(): void {
     const { song, soundSet } = this.services.save.getSnapshot();
     this.pausePanel.markSounds(soundSet, song);
-    this.services.audio.preview(cue);
   }
 
   private readonly toggleMute = (): void => {

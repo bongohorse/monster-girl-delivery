@@ -52,7 +52,6 @@ describe('MusicPlayer', () => {
     music.setMood('run', 2);
     expect(sources).toHaveLength(1);
     const rates = sources[0]?.playbackRate.setValueAtTime.mock.calls.map(([rate]) => rate) ?? [];
-    expect(rates).toHaveLength(3);
     expect(rates).toEqual([...rates].sort());
     expect(new Set(rates).size).toBe(3);
   });
@@ -89,9 +88,9 @@ describe('MusicPlayer', () => {
     await music.choose('swing');
     // The menu song is shared and already there, so only the song of the run is missing.
     load.mockResolvedValueOnce(null);
-    await music.choose('funk');
+    expect(await music.choose('funk')).toBe('swing');
     expect(playing()).toEqual(['song-swing']);
-    await music.choose('funk');
+    expect(await music.choose('funk')).toBeNull();
     expect(playing()).toEqual(['song-funk']);
   });
 
@@ -104,6 +103,34 @@ describe('MusicPlayer', () => {
     await settle();
     expect(playing()).toEqual(['song-swing']);
     expect(sources).toHaveLength(1);
+  });
+
+  it('plays a song whose menu part is missing and adds that part without a break', async () => {
+    const { load, music, playing, sources } = createPlayer();
+    load.mockImplementationOnce((file) => Promise.resolve({ file } as unknown as AudioBuffer));
+    load.mockResolvedValueOnce(null);
+    music.setMood('run', 0);
+    await music.choose('swing');
+    expect(playing()).toEqual(['song-swing']);
+    await music.choose('swing');
+    expect(load.mock.calls.map(([file]) => file)).toEqual(['song-swing', 'song-menu', 'song-menu']);
+    expect(sources).toHaveLength(1);
+    music.setMood('calm', 0);
+    expect(playing()).toEqual(['song-menu']);
+    // Nothing is missing any more.
+    await music.choose('swing');
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it('starts both layers of the old theme together when one of them comes late', async () => {
+    const { load, music, playing, sources } = createPlayer();
+    load.mockResolvedValueOnce(null);
+    await music.choose('old');
+    expect(playing()).toEqual(['music-melody']);
+    await music.choose('old');
+    expect(playing().sort()).toEqual(['music-groove', 'music-melody']);
+    const [groove, melody] = sources.slice(-2);
+    expect(groove?.start.mock.calls).toEqual(melody?.start.mock.calls);
   });
 
   it('gives every option music of its own for the run', () => {

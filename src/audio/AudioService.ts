@@ -65,13 +65,18 @@ export interface AudioEnvironment {
   readonly fetchFile: (url: string) => Promise<ArrayBuffer>;
 }
 
+/** A download that hangs has to fail some time, or no later run could ask for the file again. */
+const DOWNLOAD_TIMEOUT_MILLISECONDS = 60_000;
+
 const browserEnvironment: AudioEnvironment = {
   createContext: () =>
     typeof window === 'undefined' || typeof window.AudioContext !== 'function'
       ? null
       : new window.AudioContext({ latencyHint: 'interactive' }),
   fetchFile: async (url) => {
-    const response = await fetch(url);
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MILLISECONDS),
+    });
     if (!response.ok) throw new Error(`Sound file ${url} answered ${response.status}.`);
     return response.arrayBuffer();
   },
@@ -102,23 +107,39 @@ export class AudioService {
 
   constructor(private readonly environment: AudioEnvironment = browserEnvironment) {}
 
-  /** Starts the downloads of the chosen sounds. Playback still waits for the first gesture. */
+  /**
+   * Asks for every chosen sound that is still missing, so each run start gives a failed download
+   * another chance. Safe to repeat. Playback still waits for the first gesture.
+   */
   preload(): void {
-    for (const name of [EFFECTS[this.soundSet].file, ...listMusicFiles(this.song)]) {
-      void this.download(name);
+    const { graph } = this;
+    if (!graph) {
+      for (const name of [EFFECTS[this.soundSet].file, ...listMusicFiles(this.song)]) {
+        void this.download(name);
+      }
+      return;
     }
+    // Effects are asked for first, because they are needed first, but nothing waits for them.
+    if (!this.loadingEffects && graph.loaded?.set !== this.soundSet) void this.loadEffects(graph);
+    void graph.music.choose(this.song);
   }
 
-  setSoundSet(set: SoundSet): void {
+  /** `onKept` hears which set stays in use if the chosen one cannot be loaded. */
+  setSoundSet(set: SoundSet, onKept?: (set: SoundSet) => void): void {
     this.soundSet = set;
     if (!this.graph) return;
     if (this.graph.loaded?.set === set) this.loadingEffects = false;
-    else void this.loadEffects(this.graph);
+    else void this.loadEffects(this.graph, onKept);
   }
 
-  setSong(song: Song): void {
+  /** `onKept` hears which song goes on if the chosen one cannot be loaded. */
+  setSong(song: Song, onKept?: (song: Song) => void): void {
     this.song = song;
-    void this.graph?.music.choose(song);
+    void this.graph?.music.choose(song).then((kept) => {
+      if (!kept) return;
+      this.song = kept;
+      onKept?.(kept);
+    });
   }
 
   /** Plays music and one cue even though the game is paused, until it resumes or pauses again. */
@@ -143,7 +164,8 @@ export class AudioService {
         return;
       }
       this.preload();
-      void this.connect(this.graph);
+      // A new context runs at once, although the game may have been paused before it existed.
+      if (this.isSilent()) this.suspendContext();
     }
     if (!this.isSilent()) this.resumeContext();
   };
@@ -159,7 +181,7 @@ export class AudioService {
     this.paused = paused;
     this.previewing = false;
     this.pendingCue = null;
-    if (paused) void this.graph?.context.suspend().catch(() => undefined);
+    if (paused) this.suspendContext();
     else {
       if (this.graph) this.graph.loops.gain.value = 1;
       this.resumeContext();
@@ -226,6 +248,10 @@ export class AudioService {
     return this.paused && !this.previewing;
   }
 
+  private suspendContext(): void {
+    void this.graph?.context.suspend().catch(() => undefined);
+  }
+
   private resumeContext(): void {
     void this.graph?.context.resume().catch(() => undefined);
   }
@@ -254,7 +280,10 @@ export class AudioService {
     effects.connect(master);
     const loops = context.createGain();
     loops.connect(effects);
-    const music = new MusicPlayer(context, master, (name) => this.decode(context, name));
+    const music = new MusicPlayer(context, master, (name, isWanted) =>
+      this.decode(context, name, isWanted),
+    );
+    music.setMood(this.mood, this.tier);
     return { context, effects, loaded: null, loops, master, music };
   }
 
@@ -271,30 +300,30 @@ export class AudioService {
     });
   }
 
-  private async decode(context: AudioContext, name: string): Promise<AudioBuffer | null> {
+  private async decode(
+    context: AudioContext,
+    name: string,
+    isWanted: () => boolean,
+  ): Promise<AudioBuffer | null> {
     const file = await this.download(name);
+    // A decoded song takes about twenty megabytes, so a choice that is already over gets none.
+    if (!file || !isWanted()) return null;
     try {
       // Decoding detaches its input, and a later choice may need the download again.
-      return file ? await context.decodeAudioData(file.slice(0)) : null;
+      return await context.decodeAudioData(file.slice(0));
     } catch {
+      // Whatever arrived was no sound, so the next attempt has to download it again.
+      this.files.delete(name);
       return null;
     }
   }
 
-  /** Effects come first, because they are needed first. */
-  private async connect(graph: Graph): Promise<void> {
-    await this.loadEffects(graph);
-    if (this.graph !== graph) return;
-    graph.music.setMood(this.mood, this.tier);
-    await graph.music.choose(this.song);
-  }
-
   /** Puts the chosen effects in place of the loaded ones, which stay if the new ones fail. */
-  private async loadEffects(graph: Graph): Promise<void> {
+  private async loadEffects(graph: Graph, onKept?: (set: SoundSet) => void): Promise<void> {
     const set = this.soundSet;
     const { file, markers } = EFFECTS[set];
     this.loadingEffects = true;
-    const buffer = await this.decode(graph.context, file);
+    const buffer = await this.decode(graph.context, file, () => this.soundSet === set);
     // A later choice or a new graph finishes the loading itself.
     if (this.graph !== graph || this.soundSet !== set || graph.loaded?.set === set) return;
     this.loadingEffects = false;
@@ -307,6 +336,9 @@ export class AudioService {
         LOOPS.map((loop) => [loop, this.startLoop(graph, buffer, loop, markers[loop])]),
       );
       graph.loaded = { buffer, loops, markers, set };
+    } else if (graph.loaded) {
+      this.soundSet = graph.loaded.set;
+      onKept?.(graph.loaded.set);
     }
     const cue = this.pendingCue;
     this.pendingCue = null;
