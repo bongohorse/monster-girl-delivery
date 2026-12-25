@@ -65,7 +65,6 @@ export class PrototypeZapperPresentation {
   private readonly beams: ArtPool;
   private readonly halos: ArtPool;
   private readonly nodes: ArtPool;
-  private destroyed = false;
 
   constructor(scene: Scene) {
     this.halos = new ArtPool(scene, ZAPPER_DEPTH - 1);
@@ -81,7 +80,6 @@ export class PrototypeZapperPresentation {
     offsetY: number,
     viewWidth: number,
   ): void {
-    if (this.destroyed) return;
     this.begin();
     const simulationSeconds = runState.simulationSeconds ?? 0;
 
@@ -117,8 +115,6 @@ export class PrototypeZapperPresentation {
   }
 
   destroy(): void {
-    if (this.destroyed) return;
-    this.destroyed = true;
     this.halos.destroy();
     this.beams.destroy();
     this.nodes.destroy();

@@ -13,6 +13,7 @@ const createDragon = () => {
   const render = (seconds: number, overrides: Partial<DragonMountFrame> = {}): void => {
     for (let elapsed = 0; elapsed < seconds; elapsed += 1 / 60) {
       dragon.render({
+        breathReady: false,
         courierX: 260,
         courierY: 200,
         elapsedSeconds: 1 / 60,

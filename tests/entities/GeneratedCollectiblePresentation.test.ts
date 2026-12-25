@@ -156,18 +156,15 @@ describe('GeneratedCollectiblePresentation', () => {
     expect(visible(objects)[0]?.x).toBe(800);
   });
 
-  it('releases its sprites and ignores later synchronization', () => {
+  it('releases its sprites', () => {
     const { objects, scene } = createDisplayScene();
     const presentation = new GeneratedCollectiblePresentation(scene);
     const spawn = createSpawn('safe', 500);
 
     presentation.sync([spawn], [], { distance: 100 }, 200, 0, null);
     presentation.destroy();
-    presentation.destroy();
-    presentation.sync([spawn], [], { distance: 120 }, 200, 0, null);
 
     expect(objects).toHaveLength(1);
     expect(objects[0]?.destroyed).toBe(true);
-    expect(presentation.getPresentedCollectibleCount()).toBe(0);
   });
 });

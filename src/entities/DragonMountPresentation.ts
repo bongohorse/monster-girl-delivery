@@ -38,7 +38,7 @@ const OFFSCREEN_MARGIN = 100;
 
 export interface DragonMountFrame {
   /** The next press lights a fire; its embers already glow between the teeth. */
-  readonly breathReady?: boolean;
+  readonly breathReady: boolean;
   readonly courierX: number;
   readonly courierY: number;
   readonly elapsedSeconds: number;
@@ -110,7 +110,7 @@ export class DragonMountPresentation {
       this.rideSeconds += frame.elapsedSeconds;
       this.recordPath(frame);
       this.renderRide(frame);
-      this.renderEmbers(frame.breathReady ?? false);
+      this.renderEmbers(frame.breathReady);
       return;
     }
     if (this.riding) {

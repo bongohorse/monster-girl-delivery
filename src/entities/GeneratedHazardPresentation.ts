@@ -28,7 +28,6 @@ export class GeneratedHazardPresentation {
   private readonly smoke: MissileSmoke;
   private readonly zapperPresentation: PrototypeZapperPresentation;
   private readonly zapperSpawns: LogicalHazardSpawnInstance[] = [];
-  private destroyed = false;
 
   constructor(private readonly scene: Scene) {
     this.smoke = new MissileSmoke(scene);
@@ -43,8 +42,6 @@ export class GeneratedHazardPresentation {
     offsetY: number,
     timedZappers: Readonly<TimedZapperSimulationState>,
   ): void {
-    if (this.destroyed) return;
-
     const { width, zoom } = this.scene.cameras.main;
     const viewWidth = width / zoom;
     const retained = new Set<string>();
@@ -135,13 +132,9 @@ export class GeneratedHazardPresentation {
   }
 
   destroy(): void {
-    if (this.destroyed) return;
-    this.destroyed = true;
     for (const presentations of [this.lasers, this.missiles, this.spikes]) {
       for (const presentation of presentations.values()) presentation.destroy();
-      presentations.clear();
     }
-    this.zapperSpawns.length = 0;
     this.smoke.destroy();
     this.zapperPresentation.destroy();
   }

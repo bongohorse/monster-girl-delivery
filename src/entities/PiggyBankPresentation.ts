@@ -104,7 +104,6 @@ export class PiggyBankPresentation {
       image.destroy();
     }
     this.superPig.destroy();
-    this.looseCoins.length = 0;
   }
 
   private hide(): void {

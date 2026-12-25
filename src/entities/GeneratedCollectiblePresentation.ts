@@ -67,7 +67,6 @@ export class GeneratedCollectiblePresentation {
   private renderedConsumedIds: ReadonlyArray<string> | null = null;
   private readonly catches: CaughtCoin[] = [];
   private readonly idleCatches: GameObjects.Image[] = [];
-  private destroyed = false;
 
   constructor(private readonly scene: Scene) {}
 
@@ -82,8 +81,6 @@ export class GeneratedCollectiblePresentation {
     /** Lets a scene keep a coin back until something on the screen has brought it. */
     isDrawn?: (spawn: Readonly<LogicalCollectibleSpawnInstance>) => boolean,
   ): void {
-    if (this.destroyed) return;
-
     if (spawns !== this.renderedSpawns || consumedCollectibleIds !== this.renderedConsumedIds) {
       this.renderedSpawns = spawns;
       this.renderedConsumedIds = consumedCollectibleIds;
@@ -125,16 +122,8 @@ export class GeneratedCollectiblePresentation {
   }
 
   destroy(): void {
-    if (this.destroyed) return;
-    this.destroyed = true;
-    this.presented = [];
-    for (const image of this.pool) image.destroy();
-    this.pool.length = 0;
-    for (const image of [...this.idleCatches, ...this.catches.map(({ image }) => image)]) {
-      image.destroy();
-    }
-    this.catches.length = 0;
-    this.idleCatches.length = 0;
+    for (const image of [...this.pool, ...this.idleCatches]) image.destroy();
+    for (const { image } of this.catches) image.destroy();
   }
 
   /** Coins that were on screen a moment ago and now belong to her start their short flight. */
