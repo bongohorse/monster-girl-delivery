@@ -15,6 +15,7 @@ export const SCENERY_UNIT = 1 / SCENERY_ATLAS_SCALE;
 
 export const ART_LOGO_KEY = 'mgd-logo';
 export const ART_HERO_KEY = 'mgd-hero';
+export const ART_MISSILE_KEY = 'red-monster-missile';
 
 /** Districts of a run in their order; every one is painted. */
 export const DISTRICTS = [
@@ -101,6 +102,7 @@ const loadAtlas = (scene: Scene, key: string, picture: string, frames: string): 
 };
 
 export const loadGameArt = (scene: Scene): void => {
+  scene.load.image(ART_MISSILE_KEY, art('missile.webp'));
   loadAtlas(scene, ART_ATLAS_KEY, art('sprites.webp'), art('sprites.json'));
   for (const district of DISTRICTS) {
     const file = (name: string): string => art(`${district}/${name}`);

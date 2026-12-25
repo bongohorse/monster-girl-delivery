@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const PUBLIC_ASSETS = fileURLToPath(new URL('../../public/assets', import.meta.url));
+const PUBLIC_ASSETS = fileURLToPath(new URL('../public/assets', import.meta.url));
 
 /** Fingerprint of the shipped files. It changes with the content of any of them, and only then. */
 export const createAssetRevision = (directory = PUBLIC_ASSETS): string => {

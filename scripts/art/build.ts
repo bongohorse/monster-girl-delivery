@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
+import sharp from 'sharp';
 import { COURIER_TEXTURE_SCALE } from '../../src/entities/CourierRig';
 import { ART_ATLAS_SCALE, DISTRICTS, SCENERY_ATLAS_SCALE } from '../../src/entities/GameArt';
 import { createCourierParts, loadCourierPainting } from './courier';
@@ -14,7 +15,7 @@ import { LOGO_SPRITE, ROTATE_PHONE_SPRITE, UI_SPRITES } from './ui';
 /**
  * Renders the drawn game art into the runtime files below `public/assets/art`. The results are
  * committed, so building or testing the game never needs this step. Run `bun run art:build` after
- * changing a drawing; `atlas`, `title` or the name of a district as argument renders only that part.
+ * changing a drawing; `atlas`, `missile`, `title` or the name of a district renders only that part.
  */
 const OUTPUT = 'public/assets/art';
 const ATLAS_SIZE = 2_048;
@@ -118,9 +119,19 @@ const buildTitleArt = async (): Promise<void> => {
   await encodeWebp(await renderSvg(ROTATE_PHONE_SPRITE.svg, 2), 90, `${OUTPUT}/rotate-phone.webp`);
 };
 
+/** The rocket is one approved painting in a file of its own, so it is not compressed a second time. */
+const buildMissile = async (): Promise<void> => {
+  await sharp('assets/source/painted/hazards/missile.png')
+    .trim({ background: '#0000', threshold: 0 })
+    .resize(512, 330)
+    .webp({ lossless: true })
+    .toFile(`${OUTPUT}/missile.webp`);
+};
+
 await mkdir(OUTPUT, { recursive: true });
 const steps: Readonly<Record<string, () => Promise<void>>> = {
   atlas: buildAtlas,
+  missile: buildMissile,
   title: buildTitleArt,
   ...Object.fromEntries(DISTRICTS.map((name) => [name, () => buildDistrict(name)])),
 };

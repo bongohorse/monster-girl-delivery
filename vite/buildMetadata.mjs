@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { createAssetRevision } from '../scripts/assets/AssetRevision.ts';
+import { createAssetRevision } from './assetRevision.ts';
 
 const readGitCommit = () => {
   const ciCommit = process.env.GITHUB_SHA?.trim();

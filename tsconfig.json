@@ -23,7 +23,6 @@
     "src",
     "tests",
     "scripts/art",
-    "scripts/assets",
     "scripts/audio",
     "scripts/browser",
     "scripts/ci-scope.ts",

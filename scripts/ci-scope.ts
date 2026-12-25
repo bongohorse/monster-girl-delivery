@@ -14,8 +14,6 @@ export interface CiScope {
   publish: boolean;
   /** Assemble the Android app. */
   android: boolean;
-  /** Image tooling on Linux and Windows. */
-  assets: boolean;
   /** Main has a version without an APK. */
   release: boolean;
 }
@@ -25,12 +23,6 @@ const under = (path: string, directories: string[]) =>
 
 /** The pipeline itself: a change here proves every check once, but ships nothing. */
 const pipeline = new Set(['.github/workflows/ci.yml', 'scripts/ci-scope.ts']);
-/** Tools that share a folder with shipped inputs but never influence the package. */
-const checkOnly = new Set([
-  'scripts/assets/AssetCiPreviews.ts',
-  'scripts/assets/ci-previews.ts',
-  'scripts/assets/package-smoke.ts',
-]);
 
 function isDocumentation(path: string): boolean {
   return (
@@ -43,15 +35,13 @@ function isDocumentation(path: string): boolean {
 }
 function isShipped(path: string): boolean {
   return (
-    !checkOnly.has(path) &&
-    (under(path, ['src/', 'public/', 'assets/', 'vite/', 'scripts/assets/']) ||
-      ['index.html', 'package.json', 'bun.lock', '.bun-version', 'tsconfig.json'].includes(path))
+    under(path, ['src/', 'public/', 'vite/']) ||
+    ['index.html', 'package.json', 'bun.lock', '.bun-version', 'tsconfig.json'].includes(path)
   );
 }
 function isBrowserCheck(path: string): boolean {
   return (
-    under(path, ['tests/browser/', 'scripts/browser/']) ||
-    ['scripts/assets/package-smoke.ts', 'scripts/verify-web-package.mjs'].includes(path)
+    under(path, ['tests/browser/', 'scripts/browser/']) || path === 'scripts/verify-web-package.mjs'
   );
 }
 /** Game code reaches the app as the same web package the browser check already proves. */
@@ -112,10 +102,6 @@ export function ciScope(root: string, before: string, after: string): CiScope {
     web: everyCheck || publish || paths.some(isBrowserCheck),
     publish,
     android: everyCheck || otherManifestChange || paths.some(isAndroid),
-    assets:
-      everyCheck ||
-      otherManifestChange ||
-      paths.some((path) => under(path, ['scripts/assets/', 'assets/metadata/'])),
     release: false,
   };
 }
@@ -141,7 +127,7 @@ export function mainScope(root: string, before: string, after: string, live?: st
 function eventScope(root: string): CiScope {
   // A manual run checks and, on main, publishes again. It never releases an APK.
   if (process.env.GITHUB_EVENT_NAME === 'workflow_dispatch')
-    return { code: true, web: true, publish: true, android: false, assets: false, release: false };
+    return { code: true, web: true, publish: true, android: false, release: false };
   const event: {
     before?: unknown;
     pull_request?: { base?: { sha?: unknown }; head?: { sha?: unknown } };

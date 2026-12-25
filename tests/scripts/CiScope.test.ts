@@ -49,7 +49,7 @@ const needs = (scope: CiScope) =>
   Object.entries(scope)
     .filter(([, needed]) => needed)
     .map(([name]) => name);
-const everyCheck: Need[] = ['code', 'web', 'android', 'assets'];
+const everyCheck: Need[] = ['code', 'web', 'android'];
 
 describe('ciScope', () => {
   it('needs nothing for a change that is only documentation', () => {
@@ -62,7 +62,7 @@ describe('ciScope', () => {
       '.agents/skills/mgd-ui/SKILL.md',
       '.github/ISSUE_TEMPLATE/bug.yml',
       '.github/pull_request_template.md',
-      'assets/source/district-01/hazards/README.md',
+      'assets/source/audio/README.md',
     ])
       write(path, 'Documentation fixture');
     expect(needs(ciScope(root, before, commit()))).toEqual([]);
@@ -72,12 +72,11 @@ describe('ciScope', () => {
     ['src/game/scenes/Foundation.ts', ['code', 'web', 'publish']],
     ['public/assets/example.png', ['code', 'web', 'publish']],
     ['index.html', ['code', 'web', 'publish']],
-    ['assets/metadata/example.json', ['code', 'web', 'publish', 'assets']],
-    ['scripts/assets/AssetRuntime.ts', ['code', 'web', 'publish', 'assets']],
     ['vite/config.prod.mjs', ['code', 'web', 'publish', 'android']],
     ['bun.lock', ['code', 'web', 'publish', 'android']],
     ['tests/systems/PiggyBank.test.ts', ['code']],
     ['scripts/art/painted.ts', ['code']],
+    ['assets/source/painted/hazards/missile.png', ['code']],
     ['docs/data.json', ['code']],
     ['tests/browser/runtime-smoke.ts', ['code', 'web']],
     ['scripts/browser/ChromeDom.ts', ['code', 'web']],
@@ -114,13 +113,7 @@ describe('ciScope', () => {
     const { root, before, commit, manifest, write } = fixture();
     manifest.dependencies.phaser = '5.0.0';
     write('package.json', JSON.stringify(manifest));
-    expect(needs(ciScope(root, before, commit()))).toEqual([
-      'code',
-      'web',
-      'publish',
-      'android',
-      'assets',
-    ]);
+    expect(needs(ciScope(root, before, commit()))).toEqual(['code', 'web', 'publish', 'android']);
   });
 });
 
@@ -211,7 +204,7 @@ describe('the scope of a GitHub event', () => {
     commit();
     write('docs/example.md', 'Last commit changes only documentation');
     expect(run(root, 'push', { before }, commit(), before)).toBe(
-      'code=true\nweb=true\npublish=true\nandroid=false\nassets=false\nrelease=false\n',
+      'code=true\nweb=true\npublish=true\nandroid=false\nrelease=false\n',
     );
   });
 

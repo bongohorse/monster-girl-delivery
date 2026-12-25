@@ -187,7 +187,6 @@ One workflow, [`ci.yml`](.github/workflows/ci.yml), owns pull requests and `main
 | `validate` | anything but documentation changed | Biome, types, release version format, Vitest |
 | `web` | the shipped game or its browser checks changed | builds `dist`, verifies it, starts it and the runtime fixture in real Chrome |
 | `android` | PR touches the Android project, its tooling, Vite config or dependencies | tests and assembles the app ([details](docs/ANDROID_DISTRIBUTION.md#canonical-build)) |
-| `assets` | PR touches image tooling, recipes or dependencies | asset previews on Linux and Windows ([details](docs/ASSET_WORKFLOW.md#ci-and-packaged-loader-evidence)) |
 | `CI passed` | every PR | fails if any needed job failed; the only check `main` requires |
 | `deploy` | `main` has a game the website lacks | publishes the tested package to GitHub Pages |
 | `release` | the `package.json` version on `main` has no APK yet | publishes the signed APK |
@@ -244,22 +243,10 @@ Coding-agent scope/merge rules, including continued execution under an existing 
 
 ## 11. Asset commands
 
-Static-image candidates are available after `bun install --frozen-lockfile`:
-
-```bash
-bun run assets:prepare --id molten-spike-trial
-bun run assets:validate --id molten-spike-trial
-bun run assets:preview --id molten-spike-trial
-```
-
-`prepare` builds a checked isolated candidate; `validate` and `preview` check existing current output. The JSON result prints the browser comparison and report paths. New imports and explicit updates use the flags in [ASSET_WORKFLOW.md](docs/ASSET_WORKFLOW.md#prepare-and-inspect); that document owns recipes, limits, identity, locking and evidence.
-
-Candidate commands leave live game exports unchanged. `bun run assets:build` builds the complete active set and generated registry; `bun run assets:validate --runtime` checks published output without repair. The repository dev/typecheck/test/build commands prepare automatically, as do direct Vite and Vitest entrypoints. Bare `tsc` has no preparation hook; use `bun run typecheck`. Stop a running dev server before replacing changed runtime assets, then restart it. The Missile uses this path.
-
 The game art and the sound are rendered by scripts. Run these only after changing a drawing, a painting in `assets/source/painted`, a composed sound or a recording in `assets/source/audio`, then commit the results in `public/assets`:
 
 ```bash
-bun run art:build            # or: art:build atlas | title | <district>, such as forest
+bun run art:build            # or: art:build atlas | missile | title | <district>, such as forest
 bun run audio:build          # or: audio:build composed | generated; needs ffmpeg on the PATH or in FFMPEG
 ```
 

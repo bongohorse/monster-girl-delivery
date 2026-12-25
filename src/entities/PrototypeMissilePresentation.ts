@@ -14,7 +14,7 @@ import {
   type TelegraphedHazardSimulationState,
 } from '../hazards/TelegraphedHazardSimulation';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
-import { ART_UNIT, addArt } from './GameArt';
+import { ART_MISSILE_KEY, ART_UNIT, addArt } from './GameArt';
 import { getFlyingMissileHitbox, type ScreenPoint } from './HazardPlaces';
 import type { SmokeSource } from './MissileSmoke';
 
@@ -46,7 +46,7 @@ export class PrototypeMissilePresentation {
     this.flame = addArt(scene, 'flame-0', MISSILE_DEPTH - 1)
       .setOrigin(0.5, 0.06)
       .setRotation(-Math.PI / 2);
-    this.rocket = scene.add.image(0, 0, 'red-monster-missile').setDepth(MISSILE_DEPTH);
+    this.rocket = scene.add.image(0, 0, ART_MISSILE_KEY).setDepth(MISSILE_DEPTH);
     // Painted flying to the right, like the rocket that will follow.
     this.sign = addArt(scene, 'missile-warning', WARNING_DEPTH).setFlipX(true);
   }

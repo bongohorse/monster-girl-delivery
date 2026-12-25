@@ -1,6 +1,6 @@
 ---
 name: mgd-hazards
-description: "Create or change MGD hazards: movement, spawn, collision, lifecycle or artwork affecting visual fairness. Leads individual hazard requests; encounter-wide rules use mgd-gameplay and standalone image preparation uses the asset workflow."
+description: "Create or change MGD hazards: movement, spawn, collision, lifecycle or artwork affecting visual fairness. Leads individual hazard requests; encounter-wide rules use mgd-gameplay and standalone image work uses mgd-art."
 ---
 
 # MGD Hazards
@@ -11,9 +11,9 @@ Deliver the requested hazard change through the real game path. [AGENTS](../../.
 
 Identify the hazard, intended normal/Director entry point, expected behavior and what must remain unchanged. Read the assigned task, relevant [hazard/fairness rules](../../../MASTER_SPEC.md#8-hazards-and-fairness), [architecture](../../../ARCHITECTURE.md) sections and current implementation/tests. Choose ordinary reversible details from existing patterns; ask only when a missing product decision materially changes the result.
 
-This skill leads a wall-bouncing ball or a Missile-image replacement. Use [mgd-gameplay](../mgd-gameplay/SKILL.md) for encounter-wide pacing/spawn rules, [mgd-asset-integration](../mgd-asset-integration/SKILL.md) for technical image/runtime work and [mgd-art](../mgd-art/SKILL.md) for image creation/restyling. Use supporting diagnosis, tests, design or review guidance when their actual triggers apply. Missing optional skills/tools are not a reason to stop supported work or build substitutes.
+This skill leads a wall-bouncing ball or a Missile-image replacement. Use [mgd-gameplay](../mgd-gameplay/SKILL.md) for encounter-wide pacing/spawn rules and [mgd-art](../mgd-art/SKILL.md) for creating, restyling or exchanging images. Use supporting diagnosis, tests, design or review guidance when their actual triggers apply. Missing optional skills/tools are not a reason to stop supported work or build substitutes.
 
-For image work, locate the actual supplied source and its existing integration under [ASSET_WORKFLOW](../../../docs/ASSET_WORKFLOW.md). A described but absent replacement blocks replacement, not inspection of retained wiring/geometry; do not fabricate substitute artwork or successful exports. Existing or supplied bitmaps stay raster: no automatic SVG conversion or vector recreation, including for Phaser integration. A medium change requires an explicit user request; technical crop, scale, padding, optimization and raster export remain allowed. Edit existing SVG/vector assets in their native medium.
+For image work, locate the actual supplied source and [how it gets into the game](../mgd-art/SKILL.md#bring-an-image-into-the-game). A described but absent replacement blocks replacement, not inspection of retained wiring/geometry; do not fabricate substitute artwork or successful exports. Existing or supplied bitmaps stay raster: no automatic SVG conversion or vector recreation, including for Phaser integration. A medium change requires an explicit user request; technical crop, scale, padding, optimization and raster export remain allowed. Edit existing SVG/vector assets in their native medium.
 
 Useful source entry points, as needed:
 

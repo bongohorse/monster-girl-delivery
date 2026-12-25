@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ART_MISSILE_KEY } from '../../src/entities/GameArt';
 import { PrototypeMissilePresentation } from '../../src/entities/PrototypeMissilePresentation';
 import { scheduleNextPattern } from '../../src/generation/PatternSpawnScheduler';
 import { PROTOTYPE_MISSILE_PATTERN } from '../../src/generation/PrototypeHazardPatternFixtures';
@@ -28,7 +29,7 @@ const createMissile = () => {
   const display = createDisplayScene();
   const spawn = createMissileSpawn();
   const presentation = new PrototypeMissilePresentation(display.scene, spawn);
-  const rocket = () => display.shown('red-monster-missile')[0];
+  const rocket = () => display.shown(ART_MISSILE_KEY)[0];
   const render = (
     distance: number,
     state: ReturnType<typeof observe>,

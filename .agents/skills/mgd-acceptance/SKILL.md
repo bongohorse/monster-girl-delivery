@@ -30,10 +30,10 @@ Missing tools/device access do not stop independent implementation or checks. Ma
 | Change | Focused check |
 |---|---|
 | Hazard behavior | Supported spawn, effective shape, lethal phases, real collision/consequence and relevant shared-path regressions. Compare visible danger with geometry when presentation changes; reset/despawn checks apply where affected. |
-| Image source/export | Verify the preview/export matches current source and processing inputs. Check relevant alpha/pivot/scale and reachable runtime use; preserve gameplay geometry. Use the existing asset conventions/tools, or describe a supported manual path if automation is absent. |
+| Image source/export | Verify that `bun run art:build` renders the committed file from the current original. Check relevant alpha/pivot/scale and reachable runtime use; preserve gameplay geometry. |
 | UI/input | Perform the action and observe its result through supported input. Check propagation/blocking and lifecycle/viewport behavior where affected. Headless success does not prove real touch ergonomics. |
 
-For Android artifacts, read [ANDROID_DISTRIBUTION](../../../docs/ANDROID_DISTRIBUTION.md#canonical-build) when needed: the built commit may differ from the PR head (for example a synthetic merge). A successful Android build is not an Android device test. For asset identity/freshness, use [ASSET_WORKFLOW's current identity contract](../../../docs/ASSET_WORKFLOW.md#identity-isolation-and-concurrent-work).
+For Android artifacts, read [ANDROID_DISTRIBUTION](../../../docs/ANDROID_DISTRIBUTION.md#canonical-build) when needed: the built commit may differ from the PR head (for example a synthetic merge). A successful Android build is not an Android device test.
 
 ## Report in the existing review trail
 

@@ -184,8 +184,7 @@ jobs:
       - name: Start the game of a tag in real Chrome
         if: steps.source.outputs.mode == 'tag'
         run: |
-          bun scripts/assets/check-package.ts dist
-          bun scripts/assets/package-smoke.ts dist
+          bun scripts/browser/package-smoke.ts dist
           bun scripts/browser/runtime-smoke.ts
 
       - name: Verify MGD Android identity
