@@ -303,7 +303,11 @@ describe('Foundation with a Missile in the air', () => {
     const chase = createChase();
     const { foundation, lifecycle, missile, run, scene, stream, telegraphs, viewportService } =
       chase;
-    chase.write('hazardStream', { ...stream(), spawns: [missile] });
+    chase.write('hazardStream', {
+      ...stream(),
+      runDistance: run().motion.distance,
+      spawns: [missile],
+    });
     for (let frame = 0; lifecycle()?.phase !== 'active'; frame += 1) {
       if (frame > 20) throw new Error('Expected the Missile to launch.');
       foundation.update(0, 50);
@@ -343,8 +347,9 @@ describe('Foundation with a Missile in the air', () => {
   });
 
   it('keeps a generated Missile after stream pruning until its authoritative lifecycle expires', () => {
-    const { foundation, hazardDrawing, lifecycle, missile, read, stream, write } = createChase();
-    write('hazardStream', { ...stream(), spawns: [missile] });
+    const { foundation, hazardDrawing, lifecycle, missile, read, run, stream, write } =
+      createChase();
+    write('hazardStream', { ...stream(), runDistance: run().motion.distance, spawns: [missile] });
     write('directorGodModeEnabled', true);
     const drawn = () => hazardDrawing.sync.mock.lastCall?.[0];
     const retained = () => read('retainedTelegraphs');

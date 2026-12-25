@@ -385,17 +385,6 @@ export class Foundation extends Scene {
     this.services.input.consumePrimaryActionPress();
     const requestedRunMotion = this.services.runMotion.getSnapshot();
     const context = this.getHazardStreamContext();
-    // Resolve parameters before movement, without aging or admitting new content.
-    this.adoptHazardStream(
-      advanceGeneratedHazardStream(
-        this.hazardStream,
-        this.runState.motion.distance,
-        context,
-        requestedRunMotion,
-        0,
-        false,
-      ),
-    );
     const motionPlan = planGeneratedHazardMotion(
       this.hazardStream,
       context,

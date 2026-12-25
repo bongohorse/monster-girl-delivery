@@ -50,16 +50,17 @@ describe('Foundation Director mode boundary', () => {
   });
 
   it('keeps a spawned hazard until it has left the screen', () => {
-    const { click, foundation, manualHazards, run, write } = createFoundation({ director: true });
+    const { click, foundation, manualHazards, run, stream, write } = createFoundation({
+      director: true,
+    });
     click('Godmode');
     click('Automatic encounter');
     click(SPIKE);
     const right = manualHazards()[0]?.hitbox.right ?? 0;
     const flyPast = (distanceBehind: number) => {
-      write('runState', {
-        ...run(),
-        motion: { distance: right + distanceBehind, simulationSeconds: 0 },
-      });
+      const distance = right + distanceBehind;
+      write('runState', { ...run(), motion: { distance, simulationSeconds: 0 } });
+      write('hazardStream', { ...stream(), runDistance: distance });
       foundation.update(0, 16);
     };
     // Its right edge is still 20 units inside the left edge of the widest stage.
