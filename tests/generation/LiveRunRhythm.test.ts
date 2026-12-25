@@ -113,6 +113,23 @@ describe('Endless encounter vocabulary', () => {
     expect(attackers.length).toBeGreaterThanOrEqual(3);
   });
 
+  // Regression: some of these beams passed a few units beside a courier who never left the edge.
+  it('aims no laser past a courier who rests on the street or at the ceiling', () => {
+    const { bottom, top } = PROTOTYPE_PLAYER_COLLISION_EXTENTS;
+    const { ceilingY, floorY } = PROTOTYPE_LOGICAL_FLIGHT_BOUNDS;
+    const nearMisses = PROTOTYPE_M6_TRIAL_HAZARD_PATTERN_CATALOG.flatMap(({ entries, id }) =>
+      entries
+        .filter(({ behavior }) => behavior.kind === 'laser')
+        .filter(({ hitbox }) =>
+          [floorY - top - hitbox.bottom, hitbox.top - (ceilingY + bottom)].some(
+            (gap) => gap >= 0 && gap < top,
+          ),
+        )
+        .map((entry) => `${id}/${entry.id}`),
+    );
+    expect(nearMisses).toEqual([]);
+  });
+
   // Regression: the shortest coin picture was the only encounter that fitted into a short leftover
   // before a calm stretch, so four of ten pictures were the same one.
   it('offers many coin pictures for the shortest gap that takes one', () => {

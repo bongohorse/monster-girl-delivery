@@ -437,7 +437,7 @@ const LASER_SEGMENTS: Patterns = [
     readability: 2,
     tags: ['timed-pulse'],
     runLength: 440,
-    entries: [laser('floor-laser', 320)],
+    entries: [laser('floor-laser', 328)],
     route: [
       [40, 170],
       [400, 170],
@@ -452,7 +452,7 @@ const LASER_SEGMENTS: Patterns = [
     readability: 2,
     tags: ['timed-pulse'],
     runLength: 440,
-    entries: [laser('ceiling-laser', 70)],
+    entries: [laser('ceiling-laser', 62)],
     route: [
       [40, 220],
       [400, 220],
@@ -485,7 +485,7 @@ const LASER_SEGMENTS: Patterns = [
       readability: 3,
       tags: ['timed-pulse'],
       runLength: 620,
-      entries: [laser('floor-laser', 322), laser('middle-laser', 226, 0.9)],
+      entries: [laser('floor-laser', 328), laser('middle-laser', 226, 0.9)],
       route: [
         [60, 200],
         [220, 120],
