@@ -17,7 +17,11 @@ import {
   type VerticalCorridor,
 } from './FlightReachability';
 import type { HazardPattern, HazardPatternEntry } from './HazardPattern';
-import { getSafeVerticalCorridors, type PatternValidationConstraints } from './PatternValidator';
+import {
+  getPatternWalls,
+  getSafeVerticalCorridors,
+  type PatternValidationConstraints,
+} from './PatternValidator';
 
 /** Correlated representative states at the point where the previous encounter releases the player. */
 export interface EncounterExitStateEnvelope {
@@ -53,17 +57,11 @@ const getEntryRequirement = (
   patternStartDistance: number,
   constraints: Readonly<PatternValidationConstraints>,
 ): Readonly<EncounterEntryRequirement> | null => {
-  const relevant = pattern.entries
-    .filter((entry) => !isPlayerSeekingHazard(entry))
-    .map((entry) => ({ entry, swept: getHazardSweptHitbox(entry) }))
-    .filter(
-      ({ swept }) =>
-        swept.bottom > constraints.playableTop && swept.top < constraints.playableBottom,
-    );
-  if (relevant.length === 0) return null;
+  const walls = getPatternWalls(pattern, constraints);
+  if (walls.length === 0) return null;
 
-  const localRunDistance = Math.min(...relevant.map(({ swept }) => swept.left));
-  const atEntry = relevant
+  const localRunDistance = Math.min(...walls.map(({ swept }) => swept.left));
+  const atEntry = walls
     .filter(({ swept }) => swept.left <= localRunDistance && swept.right > localRunDistance)
     .map(({ entry }) => entry);
   return {

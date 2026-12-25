@@ -146,8 +146,8 @@ const flightTuningChanged = (
   state: Readonly<LiveEncounterPolicyState>,
   context: Readonly<GeneratedHazardStreamContext>,
 ): boolean => {
-  // Compare against the one scaling authority. Re-deriving its multipliers here once drifted from the
-  // softened M5 coupling, which reported a permanent change and starved every run past tier zero.
+  // Compare against the one scaling authority. A second copy of its multipliers once drifted, which
+  // reported a permanent change and starved every run past tier zero.
   const expected = scaleFlightTuningForDifficulty(context.baseFlightTuning, state.difficulty);
   return (
     state.flightTuning.gravity !== expected.gravity ||
@@ -185,36 +185,9 @@ const getAdmissionDistance = (
   schedulingWindow: Readonly<HazardReactionWindow>,
 ): number => nextPatternStartDistance - getAdmissionLead(schedulingWindow);
 
-const freezeState = (state: GeneratedHazardStreamState): Readonly<GeneratedHazardStreamState> =>
-  Object.freeze({
-    ...state,
-    // Authoritative stream states already publish a frozen spawn array. Preserve that reference
-    // across metadata-only state changes instead of copying the full retained stream every step.
-    spawns: Object.isFrozen(state.spawns) ? state.spawns : Object.freeze([...state.spawns]),
-  });
-
-const retainGeneratedHazardSpawns = (
-  spawns: ReadonlyArray<Readonly<GeneratedHazardSpawnInstance>>,
-  minimumRetainedRight: number,
-): ReadonlyArray<Readonly<GeneratedHazardSpawnInstance>> => {
-  let retained: Array<Readonly<GeneratedHazardSpawnInstance>> | undefined;
-
-  for (let index = 0; index < spawns.length; index += 1) {
-    const spawn = spawns[index];
-    if (spawn === undefined) {
-      continue;
-    }
-    if (spawn.hitbox.right >= minimumRetainedRight) {
-      retained?.push(spawn);
-      continue;
-    }
-
-    // Allocate only when the first expired spawn is actually removed. Every earlier spawn was
-    // retained, so a single prefix copy is sufficient and later retained entries append in order.
-    retained ??= spawns.slice(0, index);
-  }
-
-  return retained ?? spawns;
+const freezeState = (state: GeneratedHazardStreamState): Readonly<GeneratedHazardStreamState> => {
+  Object.freeze(state.spawns);
+  return Object.freeze(state);
 };
 
 const fillSpawnWindow = (
@@ -225,16 +198,14 @@ const fillSpawnWindow = (
 ): Readonly<GeneratedHazardStreamState> => {
   const policyConfig = context.policy;
   const { flightTuning } = state.policy;
-  const retainedSpawns = retainGeneratedHazardSpawns(
-    state.spawns,
-    runDistance - BEHIND_COURIER_DISTANCE,
-  );
+  const isRetained = ({ hitbox }: Readonly<GeneratedHazardSpawnInstance>): boolean =>
+    hitbox.right >= runDistance - BEHIND_COURIER_DISTANCE;
+  let spawns = state.spawns.every(isRetained) ? state.spawns : state.spawns.filter(isRetained);
   // A faster run gets the same encounters with more room between their hazards.
   const catalog = stretchEncounterCatalog(
     context.catalog,
     getEncounterStretch(schedulingWindow.scrollSpeed),
   );
-  let nextSpawns: Array<Readonly<GeneratedHazardSpawnInstance>> | undefined;
   const windowEnd = getPatternSchedulingBoundary(runDistance, schedulingWindow);
   let generationState = state.generationState;
   let nextPatternStartDistance = state.nextPatternStartDistance;
@@ -306,9 +277,7 @@ const fillSpawnWindow = (
       continue;
     }
 
-    const pendingWalls = (nextSpawns ?? retainedSpawns).filter(
-      ({ behavior }) => !isTelegraphedHazardBehavior(behavior),
-    );
+    const pendingWalls = spawns.filter(({ behavior }) => !isTelegraphedHazardBehavior(behavior));
     const selectAdmissible = (evaluations: typeof primaryEvaluations) =>
       selectAdmissibleEncounters(
         evaluations,
@@ -445,8 +414,7 @@ const fillSpawnWindow = (
       break;
     }
     withoutExit.clear();
-    nextSpawns ??= [...retainedSpawns];
-    nextSpawns.push(...acceptedSpawns);
+    spawns = [...spawns, ...acceptedSpawns];
     context.observeEncounter?.({
       kind: 'accepted',
       runDistance,
@@ -475,7 +443,7 @@ const fillSpawnWindow = (
     runDistance,
     scheduledPatternCount,
     schedulingWindow,
-    spawns: nextSpawns ?? retainedSpawns,
+    spawns,
   });
 };
 

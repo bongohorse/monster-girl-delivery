@@ -154,7 +154,7 @@ const createCollectiblePaths = (
 
 /**
  * Validates and snapshots one Phaser-independent logical hazard pattern.
- * Structural geometry checks here do not replace the focused M3 fairness validator.
+ * The checks here cover its structure only; `validatePattern` decides whether it is fair.
  */
 export const createHazardPattern = (
   definition: Readonly<HazardPatternDefinition>,
