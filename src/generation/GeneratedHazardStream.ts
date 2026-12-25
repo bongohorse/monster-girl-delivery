@@ -6,10 +6,11 @@ import {
   scaleFlightTuningForDifficulty,
 } from '../difficulty/DifficultySystem';
 import { BEHIND_COURIER_DISTANCE } from '../game/PrototypeFlightLayout';
+import { isTelegraphedHazardBehavior } from '../hazards/HazardArchetype';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../systems/HazardCollision';
 import { createEncounterReadabilityBudgetState } from './EncounterReadabilityBudget';
 import type { EncounterStreamObservation } from './EncounterStreamObservation';
-import { createEncounterExitStateEnvelope } from './EncounterTransitionValidator';
+import { createEncounterExitStateEnvelope, placeBeams } from './EncounterTransitionValidator';
 import { getEncounterStretch, stretchEncounterCatalog } from './EncounterVariants';
 import {
   type PatternReachabilityContext,
@@ -35,6 +36,7 @@ import {
   rebaseLiveEncounterExitEnvelope,
   recordAcceptedLiveEncounter,
   scaleLiveEncounterRunMotion,
+  selectAdmissibleEncounters,
   selectLiveEncounterCandidates,
   stepLiveEncounterPolicyState,
 } from './LiveEncounterPolicy';
@@ -598,12 +600,22 @@ const fillPolicySpawnWindow = (
       continue;
     }
 
-    const availablePrimary = primaryEvaluations.filter(
-      (evaluation) => evaluation.intrinsicallyEligible && evaluation.decision.status === 'reserved',
+    const pendingWalls = (nextSpawns ?? retainedSpawns).filter(
+      ({ behavior }) => !isTelegraphedHazardBehavior(behavior),
     );
-    const availableDeferred = deferredEvaluations.filter(
-      (evaluation) => evaluation.intrinsicallyEligible && evaluation.decision.status === 'reserved',
-    );
+    const selectAdmissible = (evaluations: typeof primaryEvaluations) =>
+      selectAdmissibleEncounters(
+        evaluations,
+        policyState,
+        pendingWalls,
+        nextPatternStartDistance,
+        runDistance,
+        schedulingWindow.scrollSpeed,
+        reachabilitySource.playerExtents,
+        selection.constraints,
+      );
+    const availablePrimary = selectAdmissible(primaryEvaluations);
+    const availableDeferred = selectAdmissible(deferredEvaluations);
 
     // Existing active reservations can clear only through normalized simulation time.
     if (availablePrimary.length === 0 && availableDeferred.length === 0) {
@@ -672,14 +684,37 @@ const fillPolicySpawnWindow = (
       throw new TypeError('Accepted live encounter must have a reserved readability decision.');
     }
 
-    const exitEnvelope = deriveLiveEncounterExitEnvelope(
+    const beams = [
+      ...policyState.beams,
+      ...placeBeams(
+        acceptedEvaluation.pattern,
+        runDistance,
+        schedulingWindow.scrollSpeed,
+        reachabilitySource.playerExtents,
+      ),
+    ];
+    const nextStartDistance =
+      acceptedSchedule.nextPatternStartDistance +
+      getEncounterRestSeconds(policyConfig, policyState.difficulty) * schedulingWindow.scrollSpeed;
+    const clearedEnvelope = deriveLiveEncounterExitEnvelope(
       policyState.exitEnvelope,
       acceptedEvaluation.pattern,
       nextPatternStartDistance,
       schedulingWindow.scrollSpeed,
       activeReachabilitySource,
       selection.constraints,
+      beams,
     );
+    // The pilot is free during the rest, so the next encounter may count on a fresh approach.
+    const exitEnvelope =
+      clearedEnvelope &&
+      rebaseLiveEncounterExitEnvelope(
+        { beams, exitEnvelope: clearedEnvelope, flightTuning: policyState.flightTuning },
+        nextStartDistance,
+        schedulingWindow.scrollSpeed,
+        activeReachabilitySource,
+        baseConstraints,
+      );
     if (exitEnvelope === null) {
       context.observeEncounter?.({
         kind: 'trajectory-rejected',
@@ -730,22 +765,10 @@ const fillPolicySpawnWindow = (
       acceptedEvaluation.pattern,
       acceptedEvaluation.decision,
       exitEnvelope,
+      beams,
       policyConfig,
     );
-    nextPatternStartDistance =
-      acceptedSchedule.nextPatternStartDistance +
-      getEncounterRestSeconds(policyConfig, policyState.difficulty) * schedulingWindow.scrollSpeed;
-    // The pilot is free during the rest, so the next encounter may count on a fresh approach.
-    policyState = Object.freeze({
-      ...policyState,
-      exitEnvelope: rebaseLiveEncounterExitEnvelope(
-        policyState,
-        nextPatternStartDistance,
-        schedulingWindow.scrollSpeed,
-        activeReachabilitySource,
-        baseConstraints,
-      ),
-    });
+    nextPatternStartDistance = nextStartDistance;
     scheduledPatternCount += 1;
   }
 
@@ -779,6 +802,7 @@ const reopenStream = (
               runDistance: reopensAt,
               states: state.policy.exitEnvelope.states,
             }),
+            beams: Object.freeze([]),
             readability: createEncounterReadabilityBudgetState(),
           }),
     spawns,
@@ -922,13 +946,14 @@ export const advanceGeneratedHazardStream = (
   if (policy !== null && parametersApplied) {
     policy = Object.freeze({
       ...policy,
-      exitEnvelope: rebaseLiveEncounterExitEnvelope(
-        policy,
-        runDistance,
-        state.schedulingWindow.scrollSpeed,
-        context.reachability ?? PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
-        context.constraints ?? PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
-      ),
+      exitEnvelope:
+        rebaseLiveEncounterExitEnvelope(
+          policy,
+          runDistance,
+          state.schedulingWindow.scrollSpeed,
+          context.reachability ?? PROTOTYPE_PATTERN_REACHABILITY_CONTEXT,
+          context.constraints ?? PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS,
+        ) ?? policy.exitEnvelope,
       flightTuning: scaleFlightTuningForDifficulty(getBaseFlightTuning(context), policy.difficulty),
     });
   }

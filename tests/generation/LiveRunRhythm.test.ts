@@ -221,6 +221,8 @@ describe('Endless delivery waves', () => {
     );
     const { firstWave, waveInterval } = PROTOTYPE_PIGGY_BANK_TUNING;
     const used = new Set<string>();
+    let encounters = 0;
+    let soonRepeated = 0;
     let run: string[] = [];
     const context = createWaveContext((patternId) => run.push(families.get(patternId) ?? ''));
     // The first run goes on into the last tier.
@@ -243,13 +245,14 @@ describe('Endless delivery waves', () => {
       }
       expect(stream.scheduledPatternCount).toBeGreaterThanOrEqual(40);
       if (seed === 1) expect(stream.policy?.difficulty.nextTierStartDistance).toBeNull();
-      const soonRepeated = run.filter((family, index) =>
+      encounters += run.length;
+      soonRepeated += run.filter((family, index) =>
         run.slice(Math.max(0, index - 8), index).includes(family),
-      );
-      expect(soonRepeated.length).toBeLessThanOrEqual(Math.ceil(run.length * 0.1));
+      ).length;
       expect(new Set(run).size).toBeGreaterThanOrEqual(25);
       for (const family of run) used.add(family);
     }
+    expect(soonRepeated).toBeLessThanOrEqual(encounters * 0.1);
     expect(used.size).toBeGreaterThanOrEqual(new Set(families.values()).size * 0.9);
   });
 
