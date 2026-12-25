@@ -4,6 +4,10 @@ import { scaleFlightTuningForDifficulty } from '../difficulty/DifficultySystem';
 import { BEHIND_COURIER_DISTANCE } from '../game/PrototypeFlightLayout';
 import { isTelegraphedHazardBehavior } from '../hazards/HazardArchetype';
 import { PROTOTYPE_PLAYER_COLLISION_EXTENTS } from '../systems/HazardCollision';
+import {
+  deriveLiveEncounterExitEnvelope,
+  rebaseLiveEncounterExitEnvelope,
+} from './EncounterExitSearch';
 import { EMPTY_ENCOUNTER_READABILITY_BUDGET_STATE } from './EncounterReadabilityBudget';
 import type { EncounterStreamObservation } from './EncounterStreamObservation';
 import { placeBeams } from './EncounterTransitionValidator';
@@ -18,12 +22,10 @@ import {
 import type { HazardPattern } from './HazardPattern';
 import {
   createLiveEncounterPolicyState,
-  deriveLiveEncounterExitEnvelope,
   evaluateLiveEncounterReadability,
   getEncounterRestSeconds,
   type LiveEncounterPolicyConfig,
   type LiveEncounterPolicyState,
-  rebaseLiveEncounterExitEnvelope,
   recordAcceptedLiveEncounter,
   selectAdmissibleEncounters,
   selectLiveEncounterCandidates,

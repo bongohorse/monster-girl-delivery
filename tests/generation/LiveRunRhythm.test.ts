@@ -13,6 +13,7 @@ import {
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
 } from '../../src/game/PrototypeFlightLayout';
 import { resolveStageSize } from '../../src/game/Stage';
+import { deriveLiveEncounterExitEnvelope } from '../../src/generation/EncounterExitSearch';
 import {
   getEncounterStretch,
   stretchEncounterCatalog,
@@ -28,7 +29,6 @@ import {
 } from '../../src/generation/GeneratedHazardStream';
 import {
   createLiveEncounterReadabilityReservation,
-  deriveLiveEncounterExitEnvelope,
   getEncounterRestSeconds,
   PROTOTYPE_LIVE_ENCOUNTER_POLICY_CONFIG,
 } from '../../src/generation/LiveEncounterPolicy';
