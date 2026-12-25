@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppServices } from '../../../src/core/AppServices';
+import { ViewportService } from '../../../src/core/ViewportService';
 import { getLogicalHazardSpawnIdentity } from '../../../src/generation/PatternSpawnScheduler';
 
 const directorPanelConstructed = vi.hoisted(() => vi.fn());
@@ -306,6 +307,33 @@ describe('Foundation Director mode boundary', () => {
     expect(
       getPrototypePlayerX(viewport) + (hazards[0]?.hitbox.left ?? 0) - distance,
     ).toBeGreaterThan(viewport.width);
+  });
+
+  it('keeps a spawned hazard until it has left the screen', () => {
+    const foundation = new Foundation(createAppServices(), true);
+    foundation.create();
+    const controls = directorPerformanceHudConstructed.mock.lastCall?.[3] as DirectorTestControls;
+    controls.setGodModeEnabled?.(true);
+    controls.setAutoHazardsEnabled?.(false);
+    controls.spawnSpike?.();
+    const getHazards = () =>
+      Reflect.get(foundation, 'directorManualHazards') as ReadonlyArray<{
+        hitbox: { right: number };
+      }>;
+    const right = getHazards()[0]?.hitbox.right ?? 0;
+    const flyPast = (distanceBehind: number) => {
+      const runState = Reflect.get(foundation, 'runState') as object;
+      Reflect.set(foundation, 'runState', {
+        ...runState,
+        motion: { distance: right + distanceBehind, simulationSeconds: 0 },
+      });
+      foundation.update(0, 16);
+    };
+    // Its right edge is still 20 units inside the left edge of the widest stage.
+    flyPast(getPrototypePlayerX(new ViewportService(1_040, 480).getSnapshot()) - 20);
+    expect(getHazards()).toHaveLength(1);
+    flyPast(500);
+    expect(getHazards()).toHaveLength(0);
   });
 
   it('varies SP heights deterministically without consuming AUTO generation state', () => {

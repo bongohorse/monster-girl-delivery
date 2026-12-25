@@ -143,6 +143,7 @@ import {
 import { type RunMotionState, stepRunMotion } from '../../systems/RunMotionSimulation';
 import { stepVerticalFlight } from '../../systems/VerticalFlightSimulation';
 import {
+  BEHIND_COURIER_DISTANCE,
   getPrototypePlayerX,
   getPrototypeVerticalProjection,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
@@ -1691,7 +1692,7 @@ export class Foundation extends Scene {
       return;
     }
 
-    const cutoff = this.runState.motion.distance - 160;
+    const cutoff = this.runState.motion.distance - BEHIND_COURIER_DISTANCE;
     const retained = this.directorManualHazards.filter((spawn) => {
       const lifecycle = getTelegraphedHazardLifecycle(this.telegraphedHazardState, spawn);
       if (lifecycle && lifecycle.phase !== 'expired') {
