@@ -204,7 +204,7 @@ describe('geometric hazard archetype', () => {
       });
 
       if (schedule.status !== 'accepted' || schedule.patternId !== 'prototype-vertical-patrol') {
-        throw new Error('Expected the live seed to select the prototype moving pattern.');
+        throw new Error('Expected the reference seed to select the prototype moving pattern.');
       }
 
       const spawn = schedule.spawns[0];

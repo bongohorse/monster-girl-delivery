@@ -49,6 +49,14 @@ The adapted principles are a focused design question, reuse of suitable existing
 
 Upstream [`LICENSE` at this commit](https://github.com/mattpocock/skills/blob/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/LICENSE) is MIT, Copyright (c) 2026 Matt Pocock. The complete MIT notice above also applies to this adaptation.
 
+## Phaser skills
+
+These 27 skills are copies from the `skills/` folder of the [`phaser`](https://github.com/phaserjs/phaser) 4.2.1 package. `cameras`, `game-object-components`, `sprites-and-images` and `v4-new-features` are slightly changed here.
+
+`actions-and-utilities`, `animations`, `audio-and-sound`, `cameras`, `curves-and-paths`, `data-manager`, `events-system`, `filters-and-postfx`, `game-object-components`, `game-setup-and-config`, `geometry-and-math`, `graphics-and-shapes`, `groups-and-containers`, `input-keyboard-mouse-touch`, `loading-assets`, `particles`, `physics-arcade`, `physics-matter`, `render-textures`, `scale-and-responsive`, `scenes`, `sprites-and-images`, `text-and-bitmaptext`, `tilemaps`, `time-and-timers`, `tweens`, `v4-new-features`
+
+Phaser is licensed under MIT, Copyright (c) 2026 Richard Davey, Phaser Studio Inc. The complete MIT notice under [Upstream license](#upstream-license) above applies to these copies with this copyright line.
+
 ## Graphify
 
 The committed MGD [`graphify`](graphify/SKILL.md) skill is based on the public behavior and usage documented by [`Graphify-Labs/graphify`](https://github.com/Graphify-Labs/graphify), originally adapted against upstream version `0.9.56`, commit `67f99bd0059dd1bac9e44382907ef9f10098b39f` (2026-09-07).
