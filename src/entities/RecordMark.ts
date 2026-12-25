@@ -2,7 +2,7 @@ import type { GameObjects, Scene } from 'phaser';
 import { ART_UNIT, addArt } from './GameArt';
 
 /** Behind hazards and coins: the mark is a goal to look at, never something to avoid. */
-const MARK_DEPTH = -6;
+const MARK_DEPTH = -55;
 const FLAG_HEIGHT = 262;
 const GOLD = 0xffd84a;
 /** A shorter best is still on the first screen of a run and would only be in the way. */
