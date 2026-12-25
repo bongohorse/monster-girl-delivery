@@ -1717,7 +1717,6 @@ export class Foundation extends Scene {
       this.telegraphedHazardState,
       {
         courierX: getPrototypePlayerX(viewport),
-        height: viewport.height,
         projection: getPrototypeVerticalProjection(viewport),
         runDistance: this.runState.motion.distance,
         simulationSeconds: this.runState.motion.simulationSeconds ?? 0,
@@ -2018,7 +2017,6 @@ export class Foundation extends Scene {
       { from: courier, radius: COURIER_RADIUS, to: courier },
       ...getHazardSpans(activeHazards, this.telegraphedHazardState, {
         courierX: playerScreenX,
-        height: viewport.height,
         projection,
         runDistance: motion.distance,
         simulationSeconds: motion.simulationSeconds ?? 0,
@@ -2036,24 +2034,14 @@ export class Foundation extends Scene {
       },
       this.cityBackdropPresentation?.waterRange,
     );
-    if (this.timedZapperState.instances.length > 0) {
-      this.generatedHazardPresentation?.sync(
-        activeHazards,
-        motion,
-        playerScreenX,
-        this.telegraphedHazardState,
-        projection,
-        { timedZappers: this.timedZapperState },
-      );
-    } else {
-      this.generatedHazardPresentation?.sync(
-        activeHazards,
-        motion,
-        playerScreenX,
-        this.telegraphedHazardState,
-        projection,
-      );
-    }
+    this.generatedHazardPresentation?.sync(
+      activeHazards,
+      motion,
+      playerScreenX,
+      this.telegraphedHazardState,
+      projection,
+      this.timedZapperState,
+    );
     const { piggyBank } = this.runState;
     this.generatedCollectiblePresentation?.sync(
       mergePiggyBankCoins(this.collectibleSpawns, piggyBank?.coins ?? []),

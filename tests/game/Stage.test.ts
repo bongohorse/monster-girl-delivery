@@ -4,7 +4,6 @@ import {
   getPrototypeVerticalProjection,
   PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
   projectLogicalYToScreen,
-  resolveVerticalProjection,
 } from '../../src/game/PrototypeFlightLayout';
 import {
   CORRIDOR_HEIGHT,
@@ -38,7 +37,6 @@ describe('stage', () => {
 
     expect(stage.width).toBeGreaterThanOrEqual(STAGE_MINIMUM_WIDTH - 1e-6);
     expect(stage.width / stage.height).toBeCloseTo(screen.width / screen.height, 9);
-    expect(projection.scaleY).toBe(1);
     expect(projectLogicalYToScreen(0, projection)).toBe(getCorridorTop(stage.height));
     expect(projectLogicalYToScreen(CORRIDOR_HEIGHT, projection)).toBe(getStreetTop(stage.height));
     expect(getCorridorTop(stage.height)).toBeGreaterThan(0);
@@ -69,12 +67,8 @@ describe('flight layout', () => {
   });
 
   it('validates projection inputs', () => {
-    const projection = { offsetY: 20, scaleY: 0.5 };
-
-    expect(projectLogicalYToScreen(100, projection)).toBe(70);
     expect(projectLogicalYToScreen(100, 15)).toBe(115);
-    expect(() => projectLogicalYToScreen(Number.NaN, projection)).toThrow(RangeError);
+    expect(() => projectLogicalYToScreen(Number.NaN, 15)).toThrow(RangeError);
     expect(() => projectLogicalYToScreen(100, Number.NaN)).toThrow(RangeError);
-    expect(() => resolveVerticalProjection({ offsetY: 0, scaleY: 0 })).toThrow(RangeError);
   });
 });

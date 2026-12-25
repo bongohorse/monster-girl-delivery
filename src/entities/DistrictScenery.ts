@@ -108,7 +108,9 @@ export class DistrictScenery {
         ]
       : [];
     const plan = (kinds: typeof look.buildings, seed: number): BuildingRow =>
-      planBuildingRow(kinds, seed + index * 31, LAST_DISTRICT_LENGTH, this.scaleAt);
+      planBuildingRow(kinds, seed + index * 31, LAST_DISTRICT_LENGTH, (rise) =>
+        getGroundScale(look.ground, rise),
+      );
     this.rows = { buildings: plan(look.buildings, 5), furniture: plan(look.furniture, 9) };
     const onWater = look.ground === 'water';
     this.buildings = new BuildingRowPresentation(
@@ -178,7 +180,6 @@ export class DistrictScenery {
       alphaAt,
       from: view.from + BORDER_MARGIN,
       origin: Number.isFinite(view.from) ? view.from : 0,
-      scaleAt: this.scaleAt,
       to: view.to - BORDER_MARGIN,
     };
     this.buildings.render(
@@ -199,9 +200,6 @@ export class DistrictScenery {
     this.buildings.destroy();
     this.furniture.destroy();
   }
-
-  private readonly scaleAt = (rise: number): number =>
-    getGroundScale(DISTRICT_LOOKS[this.district].ground, rise);
 
   /** Hangs strips on their top edge and stands all others on their lower one. */
   private lay(

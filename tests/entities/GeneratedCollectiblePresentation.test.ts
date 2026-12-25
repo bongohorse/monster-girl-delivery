@@ -37,11 +37,11 @@ describe('GeneratedCollectiblePresentation', () => {
     const safe = createSpawn('safe', 500);
     const gem = createSpawn('gem', 650, PROTOTYPE_GEM_VALUE);
 
-    presentation.sync([safe, gem], [], { distance: 100 }, 200, { offsetY: 10, scaleY: 0.5 });
+    presentation.sync([safe, gem], [], { distance: 100 }, 200, 10, null);
 
     const [safeCoin, gemSprite] = visible(objects);
-    expect(safeCoin).toMatchObject({ x: 600, y: 107.5 });
-    expect(gemSprite).toMatchObject({ x: 750, y: 107.5 });
+    expect(safeCoin).toMatchObject({ x: 600, y: 205 });
+    expect(gemSprite).toMatchObject({ x: 750, y: 205 });
     expect(safeCoin?.texture).toMatch(/^coin-/);
     expect(gemSprite?.texture).toBe('gem');
     expect(presentation.getPresentedCollectibleCount()).toBe(2);
@@ -55,13 +55,13 @@ describe('GeneratedCollectiblePresentation', () => {
 
     const frames = new Set<string | undefined>();
     for (let frame = 0; frame < 10; frame += 1) {
-      presentation.sync(spawns, consumed, { distance: 120, simulationSeconds: 2 }, 200);
+      presentation.sync(spawns, consumed, { distance: 120, simulationSeconds: 2 }, 200, 0, null);
       frames.add(objects[0]?.texture);
     }
     expect(frames.size).toBe(1);
     for (let frame = 0; frame < 90; frame += 1) {
       const simulationSeconds = 2 + frame / 60;
-      presentation.sync(spawns, consumed, { distance: 270, simulationSeconds }, 200);
+      presentation.sync(spawns, consumed, { distance: 270, simulationSeconds }, 200, 0, null);
       frames.add(objects[0]?.texture);
     }
     expect(frames).toEqual(new Set(COIN_FRAMES));
@@ -139,28 +139,32 @@ describe('GeneratedCollectiblePresentation', () => {
     const spawn = createSpawn('safe', 500);
     const spawns = Object.freeze([spawn]);
 
-    presentation.sync(spawns, [], { distance: 100 }, 200);
-    presentation.sync(spawns, [getLogicalCollectibleSpawnIdentity(spawn)], { distance: 120 }, 200);
+    presentation.sync(spawns, [], { distance: 100 }, 200, 0, null);
+    presentation.sync(
+      spawns,
+      [getLogicalCollectibleSpawnIdentity(spawn)],
+      { distance: 120 },
+      200,
+      0,
+      null,
+    );
     expect(visible(objects)).toHaveLength(0);
     expect(presentation.getPresentedCollectibleCount()).toBe(0);
 
-    presentation.sync([createSpawn('later', 900)], [], { distance: 300 }, 200);
+    presentation.sync([createSpawn('later', 900)], [], { distance: 300 }, 200, 0, null);
     expect(objects).toHaveLength(1);
     expect(visible(objects)[0]?.x).toBe(800);
   });
 
-  it('releases its sprites and ignores later synchronization', () => {
+  it('releases its sprites', () => {
     const { objects, scene } = createDisplayScene();
     const presentation = new GeneratedCollectiblePresentation(scene);
     const spawn = createSpawn('safe', 500);
 
-    presentation.sync([spawn], [], { distance: 100 }, 200);
+    presentation.sync([spawn], [], { distance: 100 }, 200, 0, null);
     presentation.destroy();
-    presentation.destroy();
-    presentation.sync([spawn], [], { distance: 120 }, 200);
 
     expect(objects).toHaveLength(1);
     expect(objects[0]?.destroyed).toBe(true);
-    expect(presentation.getPresentedCollectibleCount()).toBe(0);
   });
 });

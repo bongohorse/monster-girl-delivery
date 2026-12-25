@@ -1,5 +1,5 @@
 import { Game } from 'phaser';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import StartGame from '../../src/game/main';
 
 vi.mock('phaser', () => {
@@ -17,6 +17,14 @@ vi.mock('phaser', () => {
     },
     Scene: FakeScene,
   };
+});
+
+beforeEach(() => {
+  const parent = { getBoundingClientRect: () => ({ width: 390, height: 844 }) };
+  vi.stubGlobal('document', {
+    getElementById: (id: string) => (id === 'game-container' ? parent : null),
+  });
+  vi.stubGlobal('window', { devicePixelRatio: 3 });
 });
 
 afterEach(() => {
@@ -47,21 +55,6 @@ describe('StartGame browser configuration', () => {
   });
 
   it('creates a capped high-DPI backing buffer without enabling pixel-art filtering', () => {
-    const parent = {
-      clientWidth: 390,
-      clientHeight: 844,
-      getBoundingClientRect: () => ({ width: 390, height: 844 }),
-    };
-    vi.stubGlobal('document', {
-      documentElement: { clientWidth: 390, clientHeight: 844 },
-      getElementById: (id: string) => (id === 'game-container' ? parent : null),
-    });
-    vi.stubGlobal('window', {
-      devicePixelRatio: 3,
-      innerWidth: 390,
-      innerHeight: 844,
-    });
-
     StartGame('game-container', { directorMode: false });
 
     expect(Game).toHaveBeenCalledExactlyOnceWith(

@@ -44,7 +44,6 @@ export class Preloader extends Scene {
   /** Every picture that this visit of the scene asked for. */
   private requested: ReadonlyArray<string> = [];
   private retryText?: GameObjects.Text;
-  private shutdownHandled = false;
   private stall?: Time.TimerEvent;
 
   constructor() {
@@ -53,7 +52,6 @@ export class Preloader extends Scene {
 
   init() {
     this.loadProgress = 0;
-    this.shutdownHandled = false;
     if ([ART_HERO_KEY, ART_LOGO_KEY].every((key) => this.textures.exists(key))) {
       this.hero = this.add.image(0, 0, ART_HERO_KEY);
       this.logo = this.add.image(0, 0, ART_LOGO_KEY);
@@ -187,8 +185,6 @@ export class Preloader extends Scene {
   }
 
   private readonly handleShutdown = (): void => {
-    if (this.shutdownHandled) return;
-    this.shutdownHandled = true;
     this.load.off(Loader.Events.PROGRESS, this.handleProgress);
     this.load.off(Loader.Events.FILE_PROGRESS, this.handleBytes);
     this.load.off(Loader.Events.FILE_LOAD_ERROR, this.handleLoadError);

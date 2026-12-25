@@ -19,8 +19,11 @@ const createCourier = () => {
     for (let elapsed = 0; elapsed < seconds; elapsed += FRAME) {
       courier.animate({
         bounds: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
+        carrying: false,
+        deliveries: 0,
         elapsedSeconds: FRAME,
         positionY: floorY,
+        riding: false,
         scrollSpeed: 320,
         thrusting: false,
         velocityY: 0,
@@ -132,8 +135,11 @@ describe('courier presentation', () => {
     const flying = pose();
     courier.animate({
       bounds: PROTOTYPE_LOGICAL_FLIGHT_BOUNDS,
+      carrying: false,
+      deliveries: 0,
       elapsedSeconds: 0,
       positionY: floorY,
+      riding: false,
       scrollSpeed: 320,
       thrusting: false,
       velocityY: 0,

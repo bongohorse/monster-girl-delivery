@@ -1,7 +1,4 @@
-import {
-  type PrototypeVerticalOffsetOrProjection,
-  projectLogicalYToScreen,
-} from '../game/PrototypeFlightLayout';
+import { projectLogicalYToScreen } from '../game/PrototypeFlightLayout';
 import type { LogicalHitbox } from '../systems/HazardCollision';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
 
@@ -34,7 +31,7 @@ export const projectHazardHitboxToScreen = (
   hazard: Pick<PrototypePlaceholderHazard, 'hitbox'>,
   runState: Readonly<RunMotionState>,
   playerScreenX: number,
-  verticalProjection: PrototypeVerticalOffsetOrProjection = 0,
+  verticalProjection = 0,
 ): LogicalHitbox => {
   if (!Number.isFinite(runState.distance) || !Number.isFinite(playerScreenX)) {
     throw new RangeError('Run distance and player screen position must be finite.');

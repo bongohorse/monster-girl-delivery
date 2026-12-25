@@ -69,14 +69,15 @@ export class RunHud {
     const counter = (size: number, tint: number) => new CounterText(scene, size, tint, HUD_DEPTH);
     const icon = (frame: string, size: number) =>
       addArt(scene, frame, HUD_DEPTH).setScale(ART_UNIT * size);
+    // Neighbours in this order share a texture, and every change of texture costs a draw call.
     this.distance = counter(42, WHITE);
-    this.bestIcon = icon('icon-record', 0.62);
     this.best = createGameText(scene, 17, UI_COLORS.soft).setDepth(HUD_DEPTH).setOrigin(0, 0.5);
+    this.bestIcon = icon('icon-record', 0.62);
     this.coinIcon = icon('coin-0', 0.95);
-    this.coins = counter(26, GOLD).setOrigin(0, 0.5);
     this.deliveryIcon = icon('parcel', 0.62);
-    this.deliveries = counter(26, WHITE).setOrigin(0, 0.5);
     this.stopIcon = icon('parcel', PARCEL_ICON_SIZE);
+    this.coins = counter(26, GOLD).setOrigin(0, 0.5);
+    this.deliveries = counter(26, WHITE).setOrigin(0, 0.5);
     this.stopText = counter(26, WHITE).setOrigin(0, 0.5);
 
     this.pauseButton = addArt(scene, 'button-pause', BUTTON_DEPTH);

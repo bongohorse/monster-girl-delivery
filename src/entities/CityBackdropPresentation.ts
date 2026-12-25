@@ -208,16 +208,18 @@ export class CityBackdropPresentation {
     const ceilingHeight = getCorridorTop(height) - STAGE_HEADROOM;
     const floorTop = getStreetTop(height) - STREET_BOTTOM - 1;
     const [ceiling, floor] = this.fills;
+    const { shakeEffect } = this.scene.cameras.main;
     ceiling
       ?.setFillStyle(ceilingColor)
       .setPosition(-OVERSCAN, -OVERSCAN)
-      .setSize(width + OVERSCAN * 2, OVERSCAN + ceilingHeight + 1)
+      .setDisplaySize(width + OVERSCAN * 2, OVERSCAN + ceilingHeight + 1)
       // Without a frame in sight a shaken picture shows a little more sky instead.
       .setVisible(canopy || ceilingHeight >= 1);
     floor
       ?.setFillStyle(floorColor)
       .setPosition(-OVERSCAN, floorTop)
-      .setSize(width + OVERSCAN * 2, Math.max(1, height + OVERSCAN - floorTop))
-      .setVisible(this.waterRange[1] === 0);
+      .setDisplaySize(width + OVERSCAN * 2, height + OVERSCAN - floorTop)
+      // On phones it lies below the screen, and only a shaken picture shows it.
+      .setVisible(this.waterRange[1] === 0 && (floorTop < height || shakeEffect.isRunning));
   }
 }

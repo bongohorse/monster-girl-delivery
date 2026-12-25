@@ -1,8 +1,5 @@
 import type { GameObjects, Scene } from 'phaser';
-import {
-  type PrototypeVerticalProjection,
-  projectLogicalYToScreen,
-} from '../game/PrototypeFlightLayout';
+import { projectLogicalYToScreen } from '../game/PrototypeFlightLayout';
 import { CORRIDOR_HEIGHT } from '../game/Stage';
 import type { DragonLantern } from '../systems/DragonMount';
 import { ART_UNIT, addArt } from './GameArt';
@@ -41,12 +38,12 @@ const OFFSCREEN_MARGIN = 100;
 
 export interface DragonMountFrame {
   /** The next press lights a fire; its embers already glow between the teeth. */
-  readonly breathReady?: boolean;
+  readonly breathReady: boolean;
   readonly courierX: number;
   readonly courierY: number;
   readonly elapsedSeconds: number;
   readonly lantern: Readonly<DragonLantern> | null;
-  readonly projection: Readonly<PrototypeVerticalProjection>;
+  readonly projection: number;
   readonly riding: boolean;
   readonly runDistance: number;
   readonly viewportWidth: number;
@@ -113,7 +110,7 @@ export class DragonMountPresentation {
       this.rideSeconds += frame.elapsedSeconds;
       this.recordPath(frame);
       this.renderRide(frame);
-      this.renderEmbers(frame.breathReady ?? false);
+      this.renderEmbers(frame.breathReady);
       return;
     }
     if (this.riding) {

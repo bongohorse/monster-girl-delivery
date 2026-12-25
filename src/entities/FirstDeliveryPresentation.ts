@@ -1,9 +1,6 @@
 import type { GameObjects, Scene } from 'phaser';
 import { PROTOTYPE_DELIVERY_TUNING } from '../config/DeliveryTuning';
-import {
-  type PrototypeVerticalProjection,
-  projectLogicalYToScreen,
-} from '../game/PrototypeFlightLayout';
+import { projectLogicalYToScreen } from '../game/PrototypeFlightLayout';
 import {
   PARCEL_HANDOFF_HALF_HEIGHT,
   PARCEL_HANDOFF_HALF_WIDTH,
@@ -28,6 +25,7 @@ class CustomerStop {
   private readonly corners: ReadonlyArray<GameObjects.Image>;
   private readonly customer: GameObjects.Image;
   private readonly glow: GameObjects.Image;
+  private readonly images: ReadonlyArray<GameObjects.Image>;
   private readonly step: GameObjects.Image;
   private readonly wish: GameObjects.Image;
 
@@ -40,14 +38,15 @@ class CustomerStop {
     this.customer = addArt(scene, residentFrame(0, 'wave'), DELIVERY_DEPTH - 1);
     this.bubble = addArt(scene, 'bubble', DELIVERY_DEPTH - 1);
     this.wish = addArt(scene, 'parcel', DELIVERY_DEPTH);
+    this.images = [this.bubble, ...this.corners, this.customer, this.glow, this.step, this.wish];
     this.hide();
   }
 
-  show(variant: number, mood: StopMood, x: number, y: number, scaleY: number, beat: number): void {
+  show(variant: number, mood: StopMood, x: number, y: number, beat: number): void {
     // Only a happy customer hops; the wish bubble breathes while someone still waits.
     const hop = mood === 'happy' ? Math.abs(Math.sin(beat * 2.4)) * 16 : 0;
     const float = Math.sin(beat) * 2.5;
-    const stepY = y + (DOORSTEP_OFFSET_Y + float) * scaleY;
+    const stepY = y + DOORSTEP_OFFSET_Y + float;
     const waiting = mood === 'waiting';
     // The frame is exactly as large as the authoritative handoff footprint.
     const breathe = 1 + Math.sin(beat * 2) * 1.5;
@@ -57,7 +56,7 @@ class CustomerStop {
       corner
         .setPosition(
           x + (right ? 1 : -1) * (PARCEL_HANDOFF_HALF_WIDTH - 4 + breathe),
-          y + (bottom ? 1 : -1) * (PARCEL_HANDOFF_HALF_HEIGHT - 4 + breathe) * scaleY,
+          y + (bottom ? 1 : -1) * (PARCEL_HANDOFF_HALF_HEIGHT - 4 + breathe),
         )
         .setVisible(waiting);
     });
@@ -70,13 +69,13 @@ class CustomerStop {
     this.customer
       .setFrame(residentFrame(variant, mood === 'waiting' ? 'wave' : mood))
       .setScale(ART_UNIT)
-      .setPosition(x, stepY + 3 - hop * scaleY)
+      .setPosition(x, stepY + 3 - hop)
       // The sad one looks after the courier who has passed her.
       .setFlipX(mood === 'sad')
       .setRotation(waiting ? Math.sin(beat * 1.6) * 0.05 : 0)
       .setVisible(true);
     const showsWish = mood !== 'sad';
-    const bubbleY = y + (BUBBLE_OFFSET.y + float) * scaleY;
+    const bubbleY = y + BUBBLE_OFFSET.y + float;
     this.bubble.setPosition(x + BUBBLE_OFFSET.x, bubbleY).setVisible(showsWish);
     this.wish
       .setFrame(mood === 'happy' ? 'heart' : 'parcel')
@@ -86,15 +85,11 @@ class CustomerStop {
   }
 
   hide(): void {
-    for (const image of this.all()) image.setVisible(false);
+    for (const image of this.images) image.setVisible(false);
   }
 
   destroy(): void {
-    for (const image of this.all()) image.destroy();
-  }
-
-  private all(): ReadonlyArray<GameObjects.Image> {
-    return [this.bubble, ...this.corners, this.customer, this.glow, this.step, this.wish];
+    for (const image of this.images) image.destroy();
   }
 }
 
@@ -136,7 +131,7 @@ export class FirstDeliveryPresentation {
     runDistance: number,
     playerScreenX: number,
     viewportWidth: number,
-    projection: Readonly<PrototypeVerticalProjection>,
+    projection: number,
   ): void {
     this.followRoute(route, delivery, runDistance);
     const beat = runDistance / 55;
@@ -152,7 +147,6 @@ export class FirstDeliveryPresentation {
         departed.mood,
         departedX,
         projectLogicalYToScreen(departed.route.recipient.y, projection),
-        projection.scaleY,
         beat,
       );
     } else {
@@ -163,14 +157,7 @@ export class FirstDeliveryPresentation {
     const recipientX = toScreenX(route.recipient.runDistance);
     const recipientY = projectLogicalYToScreen(route.recipient.y, projection);
     if (carrying && isVisible(recipientX)) {
-      this.current.show(
-        route.customerIndex,
-        'waiting',
-        recipientX,
-        recipientY,
-        projection.scaleY,
-        beat,
-      );
+      this.current.show(route.customerIndex, 'waiting', recipientX, recipientY, beat);
     } else {
       this.current.hide();
     }

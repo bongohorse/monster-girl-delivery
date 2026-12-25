@@ -1,7 +1,4 @@
-import {
-  type PrototypeVerticalProjection,
-  projectLogicalYToScreen,
-} from '../game/PrototypeFlightLayout';
+import { projectLogicalYToScreen } from '../game/PrototypeFlightLayout';
 import type { LogicalHazardSpawnInstance } from '../generation/PatternSpawnScheduler';
 import {
   isLaserHazardBehavior,
@@ -13,12 +10,14 @@ import {
   isPrototypeZapperHazard,
   resolvePrototypeZapperGeometry,
 } from '../hazards/PrototypeZapperHazard';
+import type { TelegraphedHazardLifecycleState } from '../hazards/TelegraphedHazardLifecycle';
 import {
   getPrototypeMissileLaunchRelativeLeft,
   getTelegraphedHazardLifecycle,
   getTimedLaserLifecycle,
   type TelegraphedHazardSimulationState,
 } from '../hazards/TelegraphedHazardSimulation';
+import type { LogicalHitbox } from '../systems/HazardCollision';
 
 export interface ScreenPoint {
   readonly x: number;
@@ -34,8 +33,7 @@ export interface HazardSpan {
 
 export interface HazardStage {
   readonly courierX: number;
-  readonly height: number;
-  readonly projection: Readonly<PrototypeVerticalProjection>;
+  readonly projection: number;
   readonly runDistance: number;
   readonly simulationSeconds: number;
   readonly width: number;
@@ -45,16 +43,37 @@ export interface HazardStage {
 const EDGE_INSET = 34;
 const OFFSCREEN_MARGIN = 40;
 /** Drawn size of each hazard compared with its forgiving hitbox. */
-const DRAWN = { beam: 1.6, mine: 1.7, missile: 1.35, zapper: 1.5 } as const;
-/** Emitters at both ends of a beam. */
+const DRAWN = { mine: 1.7, missile: 1.35, zapper: 1.5 } as const;
+/** Emitters at both ends of a beam, which is thinner than they are. */
 const EMITTER_RADIUS = 30;
+
+/** Where a missile is after its launch, in run distance. */
+export const getFlyingMissileHitbox = (
+  hazard: Readonly<LogicalHazardSpawnInstance>,
+  telegraphed: Readonly<TelegraphedHazardSimulationState>,
+  lifecycle: Readonly<TelegraphedHazardLifecycleState>,
+  { courierX, runDistance, width }: Pick<HazardStage, 'courierX' | 'runDistance' | 'width'>,
+): Readonly<LogicalHitbox> =>
+  resolvePrototypeMissileTravelHitbox(
+    hazard,
+    lifecycle.lockedTarget ?? lifecycle.latestObservedTarget,
+    lifecycle.elapsedPhaseSeconds,
+    {
+      playerRunDistance: runDistance,
+      playerScreenX: courierX,
+      viewportLeft: 0,
+      viewportRight: width,
+    },
+    getPrototypeMissileLaunchRelativeLeft(telegraphed, hazard),
+  );
 
 /** Where the player sees `hazard` at this moment; warning signs have no radius. */
 const getVisibleSpan = (
   hazard: Readonly<LogicalHazardSpawnInstance>,
   telegraphed: Readonly<TelegraphedHazardSimulationState>,
-  { courierX, height, projection, runDistance, simulationSeconds, width }: Readonly<HazardStage>,
+  stage: Readonly<HazardStage>,
 ): Readonly<HazardSpan> | null => {
+  const { courierX, projection, runDistance, width } = stage;
   const toScreen = (distance: number, y: number): ScreenPoint => ({
     x: courierX + distance - runDistance,
     y: projectLogicalYToScreen(y, projection),
@@ -64,50 +83,32 @@ const getVisibleSpan = (
     const laser = getTimedLaserLifecycle(telegraphed, hazard);
     // Nothing of it is drawn before its emitters slide in and after they are gone.
     if (!laser || laser.complete || laser.phase === 'off') return null;
-    const { x, y } = toScreen((hitbox.left + hitbox.right) / 2, (hitbox.top + hitbox.bottom) / 2);
-    const radius = Math.max(EMITTER_RADIUS, (behavior.lethalThickness / 2) * DRAWN.beam);
-    const half = (behavior.finiteLength ?? 0) / 2;
-    const screen = behavior.span === 'screen';
-    if (behavior.orientation === 'horizontal') {
-      const ends = screen ? [EDGE_INSET, width - EDGE_INSET] : [x - half, x + half];
-      return { from: { x: ends[0] ?? 0, y }, radius, to: { x: ends[1] ?? 0, y } };
-    }
-    const across = screen ? width * (behavior.screenPositionRatio ?? 0.5) : x;
-    const ends = screen ? [EDGE_INSET, height - EDGE_INSET] : [y - half, y + half];
-    return { from: { x: across, y: ends[0] ?? 0 }, radius, to: { x: across, y: ends[1] ?? 0 } };
+    const y = projectLogicalYToScreen((hitbox.top + hitbox.bottom) / 2, projection);
+    return { from: { x: EDGE_INSET, y }, radius: EMITTER_RADIUS, to: { x: width - EDGE_INSET, y } };
   }
   if (isTargetLockStrikeHazardBehavior(behavior)) {
     const lifecycle = getTelegraphedHazardLifecycle(telegraphed, hazard);
     if (!lifecycle || lifecycle.phase === 'expired') return null;
-    const target = lifecycle.lockedTarget ?? lifecycle.latestObservedTarget;
     if (lifecycle.phase !== 'active') {
-      const sign = {
-        x: behavior.missile?.launchSide === 'left' ? EDGE_INSET : width - EDGE_INSET,
-        y: projectLogicalYToScreen(target.positionY, projection),
-      };
+      const { positionY } = lifecycle.lockedTarget ?? lifecycle.latestObservedTarget;
+      const sign = { x: width - EDGE_INSET, y: projectLogicalYToScreen(positionY, projection) };
       return { from: sign, radius: 0, to: sign };
     }
-    const { bottom, left, right, top } = resolvePrototypeMissileTravelHitbox(
+    const { bottom, left, right, top } = getFlyingMissileHitbox(
       hazard,
-      target,
-      lifecycle.elapsedPhaseSeconds,
-      {
-        playerRunDistance: runDistance,
-        playerScreenX: courierX,
-        viewportLeft: 0,
-        viewportRight: width,
-      },
-      getPrototypeMissileLaunchRelativeLeft(telegraphed, hazard),
+      telegraphed,
+      lifecycle,
+      stage,
     );
     const y = (top + bottom) / 2;
     return {
       from: toScreen(left, y),
-      radius: ((bottom - top) / 2) * DRAWN.missile * projection.scaleY,
+      radius: ((bottom - top) / 2) * DRAWN.missile,
       to: toScreen(right, y),
     };
   }
   if (isPrototypeZapperHazard(hazard)) {
-    const geometry = resolvePrototypeZapperGeometry(hazard, simulationSeconds);
+    const geometry = resolvePrototypeZapperGeometry(hazard, stage.simulationSeconds);
     if (geometry) {
       const { center: a, radius } = geometry.endpointA;
       const { center: b } = geometry.endpointB;

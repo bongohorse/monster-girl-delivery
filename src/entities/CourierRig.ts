@@ -47,7 +47,7 @@ const SHIN_LENGTH = 285;
 const TOE_LENGTH = 84;
 const HEEL_LENGTH = 36;
 /** Hip center above the soles on straight legs, in painting pixels. */
-export const COURIER_LEG_LENGTH = THIGH_LENGTH + SHIN_LENGTH;
+const COURIER_LEG_LENGTH = THIGH_LENGTH + SHIN_LENGTH;
 /**
  * How much lower than in flight the hip hangs while she runs, in painting pixels: until the soles
  * touch the street, and a little further because she runs on its surface, not on its rear edge.
@@ -209,8 +209,8 @@ const TUCKED_POSE: Readonly<CourierPose> = Object.freeze({
  */
 export const resolveHitPose = (
   seconds: number,
-  { landed = 0, restSeconds = 0, tucked = 0 }: Readonly<Partial<HitState>> = {},
-  knockSeconds = -1,
+  { landed, restSeconds, tucked }: Readonly<HitState>,
+  knockSeconds: number,
 ): CourierPose => {
   const knock = knockSeconds < 0 ? 0 : Math.max(0, 1 - knockSeconds * 2.6);
   const shake =
@@ -236,63 +236,52 @@ export const resolveHitPose = (
   return tucked > 0 ? mixCourierPose(pose, TUCKED_POSE, tucked) : pose;
 };
 
-export interface CourierPartTransform {
-  readonly name: CourierPartName;
+/** `x` and `y` are the joint relative to the hip center, in drawing pixels. */
+interface PartTransform {
   readonly rotation: number;
-  /** Joint position relative to the hip center, in drawing pixels. */
   readonly x: number;
   readonly y: number;
 }
 
-/** Turns a point of the upper body around the hip together with the torso. */
-const leanWithTorso = (joint: Readonly<{ x: number; y: number }>, pose: Readonly<CourierPose>) => {
-  const cos = Math.cos(pose.torso);
-  const sin = Math.sin(pose.torso);
-  return {
+/** Attaches a point of the upper body, which turns around the hip together with the torso. */
+const leanWithTorso = ({ bobY, torso }: Readonly<CourierPose>) => {
+  const cos = Math.cos(torso);
+  const sin = Math.sin(torso);
+  return (joint: Readonly<{ x: number; y: number }>, rotation: number): PartTransform => ({
+    rotation: torso + rotation,
     x: joint.x * cos - joint.y * sin,
-    y: joint.x * sin + joint.y * cos + pose.bobY,
-  };
+    y: joint.x * sin + joint.y * cos + bobY,
+  });
 };
 
 /** Where the carried parcel sits, relative to the hip center in painting pixels. */
-export const layoutCourierCargo = (pose: Readonly<CourierPose>) => ({
-  rotation: pose.torso,
-  ...leanWithTorso(CARGO, pose),
-});
+export const layoutCourierCargo = (pose: Readonly<CourierPose>): PartTransform =>
+  leanWithTorso(pose)(CARGO, 0);
 
-const kneeOf = (hip: Readonly<{ x: number; y: number }>, thigh: number) => ({
-  x: hip.x - Math.sin(thigh) * THIGH_LENGTH,
-  y: hip.y + Math.cos(thigh) * THIGH_LENGTH,
-});
-
-/** Forward kinematics, listed back to front. The torso leans around the hip; legs stay under it. */
-export const layoutCourierRig = (
-  pose: Readonly<CourierPose>,
-): ReadonlyArray<CourierPartTransform> => {
-  const attach = (
-    name: CourierPartName,
-    joint: Readonly<{ x: number; y: number }>,
-    rotation: number,
-  ): CourierPartTransform => ({
-    name,
-    rotation: pose.torso + rotation,
-    ...leanWithTorso(joint, pose),
+/** Forward kinematics in `COURIER_PART_ORDER`. The torso leans around the hip; legs stay under it. */
+export const layoutCourierRig = (pose: Readonly<CourierPose>): ReadonlyArray<PartTransform> => {
+  const attach = leanWithTorso(pose);
+  const thigh = (hip: Readonly<{ x: number; y: number }>, rotation: number): PartTransform => ({
+    rotation,
+    x: hip.x,
+    y: hip.y + pose.bobY,
   });
-  const nearHip = { x: JOINTS.nearHip.x, y: JOINTS.nearHip.y + pose.bobY };
-  const farHip = { x: JOINTS.farHip.x, y: JOINTS.farHip.y + pose.bobY };
+  const shin = ({ rotation, x, y }: PartTransform, knee: number): PartTransform => ({
+    rotation: rotation + knee,
+    x: x - Math.sin(rotation) * THIGH_LENGTH,
+    y: y + Math.cos(rotation) * THIGH_LENGTH,
+  });
+  const farThigh = thigh(JOINTS.farHip, pose.farThigh);
+  const nearThigh = thigh(JOINTS.nearHip, pose.nearThigh);
   return [
-    attach('tail', JOINTS.tail, pose.tail),
-    attach('farArm', JOINTS.farArm, pose.farArm),
-    { name: 'farShin', rotation: pose.farThigh + pose.farKnee, ...kneeOf(farHip, pose.farThigh) },
-    { name: 'farThigh', rotation: pose.farThigh, ...farHip },
-    {
-      name: 'nearShin',
-      rotation: pose.nearThigh + pose.nearKnee,
-      ...kneeOf(nearHip, pose.nearThigh),
-    },
-    { name: 'nearThigh', rotation: pose.nearThigh, ...nearHip },
-    attach('body', { x: 0, y: 0 }, 0),
-    attach('head', JOINTS.head, pose.head),
-    attach('nearArm', JOINTS.nearArm, pose.nearArm),
+    attach(JOINTS.tail, pose.tail),
+    attach(JOINTS.farArm, pose.farArm),
+    shin(farThigh, pose.farKnee),
+    farThigh,
+    shin(nearThigh, pose.nearKnee),
+    nearThigh,
+    attach({ x: 0, y: 0 }, 0),
+    attach(JOINTS.head, pose.head),
+    attach(JOINTS.nearArm, pose.nearArm),
   ];
 };

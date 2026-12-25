@@ -1,8 +1,5 @@
 import type { GameObjects, Scene } from 'phaser';
-import {
-  type PrototypeVerticalOffsetOrProjection,
-  resolveVerticalProjection,
-} from '../game/PrototypeFlightLayout';
+import { projectLogicalYToScreen } from '../game/PrototypeFlightLayout';
 import type { LogicalHazardSpawnInstance } from '../generation/PatternSpawnScheduler';
 import { resolveHazardHitboxAtRunDistance } from '../hazards/HazardArchetype';
 import type { RunMotionState } from '../systems/RunMotionSimulation';
@@ -28,15 +25,10 @@ export class MoltenSpikePresentation {
     this.image = addArt(scene, MINES[face] ?? MINES[0], -50);
   }
 
-  render(
-    runState: Readonly<RunMotionState>,
-    playerScreenX: number,
-    verticalProjection: PrototypeVerticalOffsetOrProjection = 0,
-  ): void {
-    const projection = resolveVerticalProjection(verticalProjection);
+  render(runState: Readonly<RunMotionState>, playerScreenX: number, offsetY: number): void {
     const hitbox = resolveHazardHitboxAtRunDistance(this.hazard, runState.distance);
     const x = playerScreenX + (hitbox.left + hitbox.right) / 2 - runState.distance;
-    const y = projection.offsetY + ((hitbox.top + hitbox.bottom) / 2) * projection.scaleY;
+    const y = projectLogicalYToScreen((hitbox.top + hitbox.bottom) / 2, offsetY);
     const scale = (ART_UNIT * (hitbox.right - hitbox.left)) / DRAWN_BODY_SIZE;
     const beat = (runState.simulationSeconds ?? 0) * 4;
     this.image

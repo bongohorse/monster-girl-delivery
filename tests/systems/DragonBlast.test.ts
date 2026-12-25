@@ -104,9 +104,8 @@ describe('DragonBlast', () => {
       { positionY: 180, runDistance: LANTERN },
     );
     const points = getBlastPoints(spawns, telegraphed, {
-      height: 480,
       courierX: 200,
-      projection: { offsetY: 0, scaleY: 1 },
+      projection: 0,
       runDistance: LANTERN,
       simulationSeconds: 3,
       width: 1_000,

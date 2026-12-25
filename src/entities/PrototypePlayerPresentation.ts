@@ -49,13 +49,13 @@ const STILL_UPRIGHT: Readonly<HitState> = Object.freeze({ landed: 0, restSeconds
 export interface CourierMotion {
   readonly bounds: Readonly<VerticalFlightBounds>;
   /** A parcel is aboard; she holds it in front of her with both hands. */
-  readonly carrying?: boolean;
+  readonly carrying: boolean;
   /** Parcels handed over in this run; each new one earns a wink. */
-  readonly deliveries?: number;
+  readonly deliveries: number;
   readonly elapsedSeconds: number;
   readonly positionY: number;
   /** Sitting on a mount instead of running or hanging from the pack. */
-  readonly riding?: boolean;
+  readonly riding: boolean;
   readonly scrollSpeed: number;
   readonly thrusting: boolean;
   readonly velocityY: number;
@@ -95,7 +95,7 @@ export class PrototypePlayerPresentation {
   private stride = 0;
   private winkSeconds = 0;
 
-  constructor(scene: Scene, x = 0, y = 0) {
+  constructor(scene: Scene, x: number, y: number) {
     this.flameGlow = addArt(scene, 'glow', 0).setTint(0xff9a3c).setAlpha(0);
     this.flame = addArt(scene, 'flame-0', 0).setOrigin(0.5, 0.06).setAlpha(0);
     this.parts = COURIER_PART_ORDER.map((name) => addArt(scene, `courier-${name}`, 0));
@@ -139,15 +139,22 @@ export class PrototypePlayerPresentation {
 
   /** Advances the animation from the current flight state; a frozen run passes zero seconds. */
   animate(motion: Readonly<CourierMotion>): void {
-    const { bounds, elapsedSeconds, positionY, scrollSpeed, thrusting, velocityY } = motion;
-    const riding = motion.riding ?? false;
+    const {
+      bounds,
+      carrying,
+      deliveries,
+      elapsedSeconds,
+      positionY,
+      riding,
+      scrollSpeed,
+      thrusting,
+      velocityY,
+    } = motion;
     if (!Number.isFinite(elapsedSeconds) || elapsedSeconds <= 0) return;
     this.seconds += elapsedSeconds;
-    const deliveries = motion.deliveries ?? 0;
     this.winkSeconds =
       deliveries > this.deliveries ? WINK_SECONDS : Math.max(0, this.winkSeconds - elapsedSeconds);
     this.deliveries = deliveries;
-    const carrying = motion.carrying ?? false;
     this.cargo.setVisible(carrying);
     this.carry = approach(this.carry, carrying ? 1 : 0, CARRY_RESPONSE, elapsedSeconds);
     const grounded = !riding && !thrusting && positionY >= bounds.floorY - GROUND_TOLERANCE;
