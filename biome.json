@@ -1,18 +1,13 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
   "files": {
     "ignoreUnknown": true,
-    "includes": [
-      "**",
-      "!dist",
-      "!node_modules",
-      "!reports/assets",
-      "!reports/browser-runtime-smoke",
-      "!assets/processed",
-      "!src/generated/assets.ts",
-      "!**/*.md",
-      "!**/*.yml"
-    ]
+    "includes": ["**", "!**/*.md", "!**/*.yml"]
   },
   "formatter": {
     "enabled": true,
