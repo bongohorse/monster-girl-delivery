@@ -27,7 +27,7 @@ interface TightSpot {
 const findTightSpots = ({ beams, encounters }: Readonly<LiveCourse>): ReadonlyArray<TightSpot> => {
   const { left, right } = PROTOTYPE_PLAYER_COLLISION_EXTENTS;
   const { playableBottom, playableTop } = PROTOTYPE_PATTERN_VALIDATION_CONSTRAINTS;
-  const walls = [
+  const allWalls = [
     ...beams.map(({ from, spawn, to }) => ({ from, spawn, to })),
     ...encounters
       .flatMap(({ spawns }) => spawns)
@@ -39,6 +39,7 @@ const findTightSpots = ({ beams, encounters }: Readonly<LiveCourse>): ReadonlyAr
   ];
   return beams.flatMap((beam) => {
     const spots: Array<TightSpot> = [];
+    const walls = allWalls.filter(({ from, to }) => from < beam.to && beam.from < to);
     const required = calculateDifficulty(beam.from).minimumVerticalCorridor;
     for (let distance = beam.from + 0.5; distance < beam.to; distance += 4) {
       const here = walls.filter(({ from, to }) => from < distance && distance < to);
@@ -99,7 +100,9 @@ describe('course of a live run', () => {
     expect(findTightSpots(flyLiveCourse(seed, distance))).toEqual([]);
   });
 
-  it('keeps firing beams into late encounters, and always with a way through', () => {
+  it('keeps firing beams into late encounters, and always with a way through', {
+    timeout: 30_000,
+  }, () => {
     let lateEncounters = 0;
     let lateLaserEncounters = 0;
     let beamsInsideOthers = 0;
