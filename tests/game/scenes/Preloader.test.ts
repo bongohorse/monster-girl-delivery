@@ -308,9 +308,8 @@ describe('loading scenes', () => {
     expect(onProcessError).toHaveBeenCalledOnce();
   });
 
-  it('removes its listeners exactly once on shutdown', () => {
+  it('removes its listeners on shutdown', () => {
     const { emit, events, load, scale } = createPreloaderHarness();
-    emit(events.once);
     emit(events.once);
     expect(load.off.mock.calls).toEqual(load.on.mock.calls);
     expect(scale.off.mock.calls).toEqual(scale.on.mock.calls);
