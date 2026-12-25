@@ -240,6 +240,7 @@ export const evaluatePrototypeGrazeStep = (
   if (
     awarded.length === 0 &&
     consumed.length === state.consumedOccurrenceIds.length &&
+    state.consumedOccurrenceIds.every((occurrenceId) => consumed.includes(occurrenceId)) &&
     pending.size === state.pendingOccurrenceIds.length &&
     state.pendingOccurrenceIds.every((occurrenceId) => pending.has(occurrenceId))
   ) {

@@ -4,6 +4,7 @@ import { createPrototypeBroadphaseWorkCounters } from '../../src/systems/Prototy
 import {
   EMPTY_PROTOTYPE_GRAZE_RUN_STATE,
   evaluatePrototypeGrazeStep,
+  type PrototypeGrazeRunState,
 } from '../../src/systems/PrototypeGraze';
 import {
   createPrototypeRunState,
@@ -266,6 +267,28 @@ describe('prototype Graze skill layer', () => {
     ).state;
     expect(throughOuterZone.phase).toBe('running');
     expect(throughOuterZone.graze?.count ?? 0).toBe(0);
+  });
+
+  it('remembers a survived hit even in the step in which an older hazard leaves the run', () => {
+    const wall = hazard('wall', -10, 10);
+    const step = (state: Readonly<PrototypeGrazeRunState>, positionY: number, distance: number) =>
+      evaluatePrototypeGrazeStep(
+        state,
+        { distance },
+        createVerticalFlightTrajectory({ positionY, velocityY: 0 }, 0.6, false, FLIGHT, BOUNDS),
+        0.6,
+        MOTION,
+        [wall],
+      );
+
+    const hit = step(
+      { consumedOccurrenceIds: [occurrenceIdOf('gone')], count: 0, pendingOccurrenceIds: [] },
+      0,
+      0,
+    );
+    expect(hit.lethalHazards).toEqual([wall]);
+    expect(hit.state.consumedOccurrenceIds).toEqual([occurrenceIdOf('wall')]);
+    expect(step(hit.state, 40, 60).state.count).toBe(0);
   });
 
   it('retains an earlier completed different-hazard Graze before a later lethal opportunity', () => {
