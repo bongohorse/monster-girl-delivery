@@ -10,7 +10,7 @@ import {
 } from '../../src/systems/PrototypeCollectibles';
 import { stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
 import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
-import { createAirborneRunState } from '../support/AirborneRunState';
+import { createAirborneRunState, motionAt } from '../support/AirborneRunState';
 
 const FLIGHT_TUNING = Object.freeze({
   gravity: 0,
@@ -79,7 +79,7 @@ describe('PrototypeCollectibles Gate 5 analytical contact references', () => {
   ) =>
     evaluatePrototypeCollectibleStep(
       EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
-      Object.freeze({ distance: 0 }),
+      motionAt(0),
       trajectory,
       elapsedSeconds,
       runMotionTuning,
@@ -232,7 +232,7 @@ describe('PrototypeCollectibles Gate 5B multi-segment references', () => {
   ) =>
     evaluatePrototypeCollectibleStep(
       EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
-      Object.freeze({ distance: 0 }),
+      motionAt(0),
       trajectory,
       elapsedSeconds,
       CREEPING_RUN_MOTION,
@@ -401,19 +401,19 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
         thrustHeld: false,
       }).state;
 
-    expect(run(horizontalTouch).collectibles).toBeUndefined();
-    expect(run(horizontalInside).collectibles?.collectedCount).toBe(1);
-    expect(run(horizontalOutside).collectibles).toBeUndefined();
-    expect(run(horizontalTouchBehind).collectibles).toBeUndefined();
-    expect(run(horizontalInsideBehind).collectibles?.collectedCount).toBe(1);
-    expect(run(horizontalOutsideBehind).collectibles).toBeUndefined();
+    expect(run(horizontalTouch).collectibles).toBe(EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE);
+    expect(run(horizontalInside).collectibles.collectedCount).toBe(1);
+    expect(run(horizontalOutside).collectibles).toBe(EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE);
+    expect(run(horizontalTouchBehind).collectibles).toBe(EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE);
+    expect(run(horizontalInsideBehind).collectibles.collectedCount).toBe(1);
+    expect(run(horizontalOutsideBehind).collectibles).toBe(EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE);
 
-    expect(run(verticalTouch).collectibles).toBeUndefined();
-    expect(run(verticalInside).collectibles?.collectedCount).toBe(1);
-    expect(run(verticalOutside).collectibles).toBeUndefined();
-    expect(run(verticalTouchAbove).collectibles).toBeUndefined();
-    expect(run(verticalInsideAbove).collectibles?.collectedCount).toBe(1);
-    expect(run(verticalOutsideAbove).collectibles).toBeUndefined();
+    expect(run(verticalTouch).collectibles).toBe(EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE);
+    expect(run(verticalInside).collectibles.collectedCount).toBe(1);
+    expect(run(verticalOutside).collectibles).toBe(EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE);
+    expect(run(verticalTouchAbove).collectibles).toBe(EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE);
+    expect(run(verticalInsideAbove).collectibles.collectedCount).toBe(1);
+    expect(run(verticalOutsideAbove).collectibles).toBe(EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE);
   });
 
   it('preserves the same pickup boundary after translating the run origin', () => {
@@ -444,7 +444,7 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
     }).state;
 
     expect(result.motion.distance).toBe(200);
-    expect(result.collectibles?.collectedCount).toBe(1);
+    expect(result.collectibles.collectedCount).toBe(1);
   });
 
   it('keeps the horizontal overlap window correct for valid sub-unit run speeds', () => {
@@ -475,7 +475,7 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
 
     const result = evaluatePrototypeCollectibleStep(
       EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
-      Object.freeze({ distance: 10 }),
+      motionAt(10),
       delayedVerticalTrajectory,
       20,
       slowRunMotion,
@@ -517,16 +517,13 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
       collectedCount: 1,
       collectedValue: 1,
     });
-    expect(first.collectibles?.consumedCollectibleIds).toEqual([identity]);
+    expect(first.collectibles.consumedCollectibleIds).toEqual([identity]);
 
     expect(second.collectibles).toMatchObject({
       collectedCount: 1,
       collectedValue: 1,
     });
-    expect(second.collectibles?.consumedCollectibleIds).toEqual([identity]);
-    expect(
-      (second.collectibles?.collectedCount ?? 0) - (first.collectibles?.collectedCount ?? 0),
-    ).toBe(0);
+    expect(second.collectibles.consumedCollectibleIds).toEqual([identity]);
   });
 
   it('awards a pickup whose first positive-overlap boundary is strictly before lethal contact', () => {
@@ -588,7 +585,7 @@ describe('PrototypeCollectibles Gate 2 authority rules', () => {
     });
 
     expect(boundaryOnly.enteredDead).toBe(false);
-    expect(boundaryOnly.state.collectibles).toBeUndefined();
+    expect(boundaryOnly.state.collectibles).toBe(EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE);
 
     const positiveOverlap = stepPrototypeRun(createAirborneRunState(FLIGHT_BOUNDS), 1.320001, {
       collectibles: [tiedCollectible],

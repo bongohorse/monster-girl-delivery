@@ -8,6 +8,7 @@ import {
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
 import { type PrototypeRunState, stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
+import { createRunState } from '../support/AirborneRunState';
 
 const createSpawn = (): Readonly<LogicalHazardSpawnInstance> => {
   const pattern = createHazardPattern({
@@ -75,11 +76,7 @@ describe('Timed Laser Graze lifecycle', () => {
       getCollisionHazardsForTelegraphedSimulation(lifecycle, [spawn], collisionContext),
     ).toEqual([]);
 
-    let runState: PrototypeRunState = {
-      phase: 'running',
-      motion: { distance: 100 },
-      flight: { positionY: 158, velocityY: 0 },
-    };
+    let runState: PrototypeRunState = createRunState(100, 158);
 
     lifecycle = stepTelegraphedHazardSimulation(lifecycle, [spawn], 0.15, target);
     runState = stepPrototypeRun(runState, 0.15, {
@@ -87,8 +84,8 @@ describe('Timed Laser Graze lifecycle', () => {
       hazards: getCollisionHazardsForTelegraphedSimulation(lifecycle, [spawn], collisionContext),
     }).state;
     expect(runState.phase).toBe('running');
-    expect(runState.graze?.count).toBe(0);
-    expect(runState.graze?.pendingOccurrenceIds).toHaveLength(1);
+    expect(runState.graze.count).toBe(0);
+    expect(runState.graze.pendingOccurrenceIds).toHaveLength(1);
 
     lifecycle = stepTelegraphedHazardSimulation(lifecycle, [spawn], 0.65, target);
     const finalOnHazards = getCollisionHazardsForTelegraphedSimulation(
@@ -104,7 +101,7 @@ describe('Timed Laser Graze lifecycle', () => {
     }).state;
 
     expect(runState.phase).toBe('running');
-    expect(runState.graze?.count).toBe(1);
-    expect(runState.graze?.pendingOccurrenceIds).toHaveLength(0);
+    expect(runState.graze.count).toBe(1);
+    expect(runState.graze.pendingOccurrenceIds).toHaveLength(0);
   });
 });

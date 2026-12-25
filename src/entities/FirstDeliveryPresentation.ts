@@ -127,7 +127,7 @@ export class FirstDeliveryPresentation {
 
   render(
     route: Readonly<ParcelDeliveryRoute>,
-    delivery: Readonly<ParcelDeliveryRunState> | undefined,
+    delivery: Readonly<ParcelDeliveryRunState>,
     runDistance: number,
     playerScreenX: number,
     viewportWidth: number,
@@ -153,7 +153,7 @@ export class FirstDeliveryPresentation {
       this.departing.hide();
     }
 
-    const carrying = delivery?.phase === 'carrying';
+    const carrying = delivery.phase === 'carrying';
     const recipientX = toScreenX(route.recipient.runDistance);
     const recipientY = projectLogicalYToScreen(route.recipient.y, projection);
     if (carrying && isVisible(recipientX)) {
@@ -163,7 +163,7 @@ export class FirstDeliveryPresentation {
     }
 
     const parcelX = toScreenX(route.pickup.runDistance);
-    const routeOpen = delivery?.routeId !== route.id;
+    const routeOpen = delivery.routeId !== route.id;
     const parcelVisible = routeOpen && isVisible(parcelX);
     const parcelY = projectLogicalYToScreen(route.pickup.y, projection);
     const bob = Math.sin(beat) * 4;
@@ -205,12 +205,12 @@ export class FirstDeliveryPresentation {
   /** Keeps the last customer on stage after the authority has already planned the next route. */
   private followRoute(
     route: Readonly<ParcelDeliveryRoute>,
-    delivery: Readonly<ParcelDeliveryRunState> | undefined,
+    delivery: Readonly<ParcelDeliveryRunState>,
     runDistance: number,
   ): void {
     const previous = this.route;
     const deliveredBefore = this.completedCount;
-    this.completedCount = delivery?.completedCount ?? 0;
+    this.completedCount = delivery.completedCount;
     if (previous?.id === route.id) return;
     this.route = route;
     if (!previous || route.pickup.runDistance < previous.pickup.runDistance) {

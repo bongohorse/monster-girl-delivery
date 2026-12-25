@@ -13,7 +13,7 @@ import {
   enterPrototypeFailState,
   PROTOTYPE_FAIL_STATE_DURATION_SECONDS,
 } from '../../../src/systems/PrototypeDeathRetryFlow';
-import { createRunResult } from '../../support/AirborneRunState';
+import { createRunResult, createRunState } from '../../support/AirborneRunState';
 import {
   createFoundation,
   type FoundationHarness,
@@ -40,12 +40,7 @@ const endRun = (
   totals?: Parameters<typeof createRunResult>[1],
 ) => {
   const finalResult = createRunResult(distance, totals);
-  const deadState = {
-    phase: 'dead',
-    motion: { distance },
-    flight: { positionY: 195, velocityY: 0 },
-    finalResult,
-  };
+  const deadState = { ...createRunState(distance, 195), phase: 'dead', finalResult };
   write('runState', deadState);
   write('deathRetryState', enterPrototypeFailState(finalResult));
   return { deadState, finalResult };

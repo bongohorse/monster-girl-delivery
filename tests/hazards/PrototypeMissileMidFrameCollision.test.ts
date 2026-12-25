@@ -11,6 +11,7 @@ import {
 } from '../../src/hazards/TelegraphedHazardSimulation';
 import { isPlayerCollidingWithHazardDuringStep } from '../../src/systems/HazardCollision';
 import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
+import { motionAt } from '../support/AirborneRunState';
 
 const MISSILE_LAYOUT = Object.freeze({
   playerRunDistance: 630,
@@ -104,7 +105,7 @@ describe('M5 Missile mid-frame launch collision', () => {
     // A player overlapping the back-extrapolated path during pre-launch (t < 0.8s) must not collide.
     expect(
       isPlayerCollidingWithHazardDuringStep(
-        { distance: 1118 },
+        motionAt(1118),
         trajectory,
         0.9,
         { baseScrollSpeed: 350 },
@@ -115,7 +116,7 @@ describe('M5 Missile mid-frame launch collision', () => {
     // A player overlapping the authoritative path during the Active slice [0.8s, 0.9s] must collide.
     expect(
       isPlayerCollidingWithHazardDuringStep(
-        { distance: 943 },
+        motionAt(943),
         trajectory,
         0.9,
         { baseScrollSpeed: 350 },

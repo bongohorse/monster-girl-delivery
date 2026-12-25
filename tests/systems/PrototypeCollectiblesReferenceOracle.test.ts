@@ -6,6 +6,7 @@ import {
   evaluatePrototypeCollectibleStep,
 } from '../../src/systems/PrototypeCollectibles';
 import type { VerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
+import { motionAt } from '../support/AirborneRunState';
 
 const HORIZONTAL_RADIUS = 32;
 const VERTICAL_RADIUS = 38;
@@ -213,7 +214,7 @@ const evaluate = (
 ) =>
   evaluatePrototypeCollectibleStep(
     EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
-    Object.freeze({ distance: horizontal.initialDistance }),
+    motionAt(horizontal.initialDistance),
     createTrajectory(vertical),
     ELAPSED_SECONDS,
     Object.freeze({ baseScrollSpeed: horizontal.speed }),

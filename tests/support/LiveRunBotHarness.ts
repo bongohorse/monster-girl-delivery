@@ -277,7 +277,7 @@ export const createSkilledBot = (skillSeed: number, limits = ATTENTIVE_LIMITS): 
               score += 0.35;
           }
           const stop =
-            state.delivery?.phase === 'carrying' ? deliveryRoute.recipient : deliveryRoute.pickup;
+            state.delivery.phase === 'carrying' ? deliveryRoute.recipient : deliveryRoute.pickup;
           if (
             Math.abs(stop.runDistance - distance) < 20 &&
             Math.abs(stop.y - flight.positionY) < 36
@@ -339,14 +339,14 @@ export const runLiveBot = (
       previous = arrival;
     }
     return Object.freeze({
-      deliveries: state.delivery?.completedCount ?? 0,
+      deliveries: state.delivery.completedCount,
       died,
       distance: state.motion.distance,
       encounterCount,
       encounters,
-      grazes: state.graze?.count ?? 0,
+      grazes: state.graze.count,
       longestQuietSeconds,
-      pickups: state.collectibles?.collectedCount ?? 0,
+      pickups: state.collectibles.collectedCount,
       jackpotCoins,
       seconds: elapsedSeconds,
     });
@@ -369,10 +369,10 @@ export const runLiveBot = (
       viewportLeft: 0,
       viewportRight: viewport.width,
     };
-    const riding = state.mount?.riding ?? false;
+    const riding = state.mount.riding;
     const climbs = policy({
       bounds,
-      collectibles: mergePiggyBankCoins(collectibles, state.piggyBank?.coins ?? []),
+      collectibles: mergePiggyBankCoins(collectibles, state.piggyBank.coins),
       deliveryRoute: route,
       elapsedSeconds,
       flightTuning: resolveFlightControl(state.mount, false, stream.policy.flightTuning)
@@ -463,9 +463,9 @@ export const runLiveBot = (
         retained = retained.filter((spawn) => !isDestroyedByDragonBlast(arrived, spawn));
         active = [...stream.spawns, ...retained];
       }
-      if (state.piggyBank?.burst && !piggyBank?.burst) events.push(elapsedSeconds);
-      jackpotCoins += countCollectedCoins(piggyBank?.burst, state.piggyBank?.burst).count;
-      if (state.delivery?.phase === 'delivered' || state.delivery?.phase === 'missed') {
+      if (state.piggyBank.burst && !piggyBank.burst) events.push(elapsedSeconds);
+      jackpotCoins += countCollectedCoins(piggyBank.burst, state.piggyBank.burst).count;
+      if (state.delivery.phase === 'delivered' || state.delivery.phase === 'missed') {
         if (state.delivery.routeId === route.id) {
           routeIndex += 1;
           route = createFirstDeliveryRoute(bounds, routeIndex);

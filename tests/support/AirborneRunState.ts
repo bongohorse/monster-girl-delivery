@@ -1,3 +1,4 @@
+import { PROTOTYPE_LOGICAL_FLIGHT_BOUNDS } from '../../src/game/PrototypeFlightLayout';
 import {
   createPrototypeRunResultSnapshot,
   type PrototypeRunResultTotals,
@@ -8,13 +9,23 @@ import {
 } from '../../src/systems/PrototypeRunSimulation';
 import type { VerticalFlightBounds } from '../../src/systems/VerticalFlightSimulation';
 
-/** Contact tests need free flight in the middle of the corridor; real runs start on the street. */
-export const createAirborneRunState = (
-  bounds: Readonly<VerticalFlightBounds>,
+/** Where a run stands while its clock is still at zero. */
+export const motionAt = (distance: number) => ({ distance, simulationSeconds: 0 });
+
+/** A fresh run, except that the courier already flies at this place. */
+export const createRunState = (
+  distance: number,
+  positionY: number,
+  velocityY = 0,
 ): PrototypeRunState => ({
-  ...createPrototypeRunState(bounds),
-  flight: { positionY: (bounds.ceilingY + bounds.floorY) / 2, velocityY: 0 },
+  ...createPrototypeRunState(PROTOTYPE_LOGICAL_FLIGHT_BOUNDS),
+  motion: motionAt(distance),
+  flight: { positionY, velocityY },
 });
+
+/** Contact tests need free flight in the middle of the corridor; real runs start on the street. */
+export const createAirborneRunState = ({ ceilingY, floorY }: Readonly<VerticalFlightBounds>) =>
+  createRunState(0, (ceilingY + floorY) / 2);
 
 export const createRunResult = (
   finalDistance: number,

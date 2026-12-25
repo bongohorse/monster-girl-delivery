@@ -29,8 +29,11 @@ import {
   type LogicalHitbox,
   PROTOTYPE_PLAYER_COLLISION_EXTENTS,
 } from '../../../src/systems/HazardCollision';
+import { EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE } from '../../../src/systems/PrototypeCollectibles';
 import { PROTOTYPE_FAIL_STATE_DURATION_SECONDS } from '../../../src/systems/PrototypeDeathRetryFlow';
+import { EMPTY_PROTOTYPE_GRAZE_RUN_STATE } from '../../../src/systems/PrototypeGraze';
 import { stepVerticalFlight } from '../../../src/systems/VerticalFlightSimulation';
+import { createRunState } from '../../support/AirborneRunState';
 import { createFoundation, type FoundationHarness } from '../../support/FoundationHarness';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../../support/FramePartitionHarness';
 import { PROTOTYPE_LINE_PATTERN } from '../../support/HazardPatternSamples';
@@ -72,12 +75,7 @@ const createCourse = () => {
   // The run keeps the tuning it was generated with, so it has to begin again.
   tap('Restart same seed');
   const fly = (state: object): void => {
-    write('runState', {
-      phase: 'running',
-      flight: { positionY: PLAYER_Y, velocityY: 0 },
-      motion: { distance: 0 },
-      ...state,
-    });
+    write('runState', { ...createRunState(0, PLAYER_Y), ...state });
   };
   const layOut = (distance: number, spawns: ReadonlyArray<GeneratedHazardSpawnInstance>): void => {
     write('hazardStream', { ...stream(), runDistance: distance, spawns, status: 'exhausted' });
@@ -141,8 +139,8 @@ describe('Foundation integrated M5 arcade lifecycle', () => {
         expect(telegraphs()).toBe(dead.telegraphs);
       };
 
-      expect(dead.run.collectibles?.collectedCount).toBe(1);
-      expect(dead.run.graze?.count).toBe(1);
+      expect(dead.run.collectibles.collectedCount).toBe(1);
+      expect(dead.run.graze.count).toBe(1);
       expect(finalResult).toMatchObject({ earnedReward: 1, grazeCount: 1 });
       expect(Object.isFrozen(finalResult)).toBe(true);
       // Every partition ends within one frame of the first possible contact.
@@ -194,8 +192,8 @@ describe('Foundation integrated M5 arcade lifecycle', () => {
 
       expect(run()).toMatchObject({ phase: 'running', motion: { distance: 0 } });
       expect(run().finalResult).toBeUndefined();
-      expect(run().graze).toBeUndefined();
-      expect(run().collectibles).toBeUndefined();
+      expect(run().graze).toBe(EMPTY_PROTOTYPE_GRAZE_RUN_STATE);
+      expect(run().collectibles).toBe(EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE);
       expect(retry()).toEqual({ elapsedSeconds: 0, phase: 'running', result: null });
       expect(stream().generationState.seed).toBe(NEXT_RUN_SEED);
       expect(collectibles().map(getLogicalCollectibleSpawnIdentity)).not.toContain(
@@ -284,11 +282,7 @@ describe('Foundation with a Missile in the air', () => {
     }));
     expect(getTelegraphedHazardLifecycle(state, missile)?.phase).toBe('lock');
     harness.write('telegraphedHazardState', state);
-    harness.write('runState', {
-      phase: 'running',
-      motion: { distance: 630 },
-      flight: { positionY: 60, velocityY: 0 },
-    });
+    harness.write('runState', createRunState(630, 60));
     const lifecycle = () => getTelegraphedHazardLifecycle(harness.telegraphs(), missile);
     return { ...harness, lifecycle, missile };
   };

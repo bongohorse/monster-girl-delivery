@@ -40,10 +40,10 @@ const clamp = (value: number): number => Math.max(0, Math.min(1, value));
 /** The thread appears behind the flying bank; everything else is always there. */
 export const isBankCoinDrawn = (
   spawn: Readonly<LogicalCollectibleSpawnInstance>,
-  state: Readonly<PiggyBankRunState> | undefined,
+  state: Readonly<PiggyBankRunState>,
   courierDistance: number,
 ): boolean =>
-  !state?.bank ||
+  !state.bank ||
   spawn.patternId !== PIGGY_BANK_PATTERN_ID ||
   getPiggyBankPosition(state.bank, courierDistance).runDistance >= spawn.runDistance;
 
@@ -54,7 +54,7 @@ export interface PiggyBankFrame {
   readonly seconds: number;
   /** Clock of the run, which the coins of a broken bank follow. */
   readonly simulationSeconds: number;
-  readonly state: Readonly<PiggyBankRunState> | undefined;
+  readonly state: Readonly<PiggyBankRunState>;
   readonly viewportWidth: number;
 }
 
@@ -83,7 +83,7 @@ export class PiggyBankPresentation {
 
   render(frame: Readonly<PiggyBankFrame>): void {
     const { state } = frame;
-    if (!state?.bank) {
+    if (!state.bank) {
       if (this.shown) this.hide();
       return;
     }
@@ -159,7 +159,7 @@ export class PiggyBankPresentation {
     state,
     viewportWidth,
   }: Readonly<PiggyBankFrame>): void {
-    const burst = state?.burst;
+    const { burst } = state;
     if (!burst) {
       this.hideCoins();
       return;

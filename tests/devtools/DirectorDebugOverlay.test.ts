@@ -16,6 +16,8 @@ import {
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
 import { createTimedZapperSimulationState } from '../../src/hazards/TimedZapperSimulation';
+import { createParcelDeliveryRunState } from '../../src/systems/ParcelDelivery';
+import { motionAt } from '../support/AirborneRunState';
 import { PROTOTYPE_ZAPPER_PATTERN } from '../support/HazardPatternSamples';
 
 const HAZARD: Readonly<LogicalHazardSpawnInstance> = Object.freeze({
@@ -49,10 +51,11 @@ const ROUTE = {
 const createFrame = (consumedCollectibleIds: readonly string[] = []) => ({
   collectibles: [COLLECTIBLE],
   consumedCollectibleIds,
+  delivery: createParcelDeliveryRunState(),
   deliveryRoute: ROUTE,
   flight: { positionY: 100, velocityY: 0 },
   hazards: [HAZARD],
-  motion: { distance: 100 },
+  motion: motionAt(100),
   nextPatternStartDistance: 250,
   telegraphedHazards: createTelegraphedHazardSimulationState(),
   timedZappers: createTimedZapperSimulationState(),
@@ -92,7 +95,7 @@ describe('DirectorDebugOverlay geometry', () => {
     const carrying = createDirectorDebugGeometry({
       ...createFrame(),
       delivery: { phase: 'carrying', completedCount: 0, routeId: ROUTE.id },
-      motion: { distance: 400 },
+      motion: motionAt(400),
     }).boxes;
     expect(carrying).toContainEqual({
       hitbox: { left: 218, right: 322, top: 244, bottom: 388 },
@@ -157,7 +160,7 @@ describe('DirectorDebugOverlay geometry', () => {
       ...createFrame(),
       flight: { positionY: 60, velocityY: 0 },
       hazards: [missile],
-      motion: { distance: 805 },
+      motion: motionAt(805),
       telegraphedHazards,
     });
 
@@ -175,7 +178,7 @@ describe('DirectorDebugOverlay geometry', () => {
       ...createFrame(),
       flight: { positionY: 195, velocityY: 0 },
       hazards: [zapper],
-      motion: { distance: 0 },
+      motion: motionAt(0),
     });
 
     expect(boxes.some(({ kind }) => kind === 'hazard-lethal' || kind === 'hazard-preview')).toBe(

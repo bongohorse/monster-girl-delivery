@@ -258,8 +258,8 @@ export class RunShowcase {
     }
 
     const { delivery, motion } = runState;
-    const carrying = delivery?.phase === 'carrying';
-    const deliveries = delivery?.completedCount ?? 0;
+    const carrying = delivery.phase === 'carrying';
+    const deliveries = delivery.completedCount;
     const stop = carrying ? deliveryRoute?.recipient : deliveryRoute?.pickup;
     const distanceToStop = stop ? stop.runDistance - motion.distance : null;
     const announced =
@@ -267,7 +267,7 @@ export class RunShowcase {
     this.hud.update({
       bestDistance: this.bestBeforeRun,
       carrying,
-      coins: (runState.collectibles?.collectedValue ?? 0) + calculateDeliveryReward(deliveries),
+      coins: runState.collectibles.collectedValue + calculateDeliveryReward(deliveries),
       customerIndex: deliveryRoute?.customerIndex ?? 0,
       deliveries,
       distanceToStop: announced ? distanceToStop : null,

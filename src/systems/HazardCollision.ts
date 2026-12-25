@@ -426,7 +426,7 @@ const ZAPPER_MAX_COLLISION_SAMPLE_SECONDS = 1 / 720;
  */
 const getZapperSampleSeconds = (
   { segments }: Readonly<VerticalFlightTrajectory>,
-  { distance, simulationSeconds = 0 }: Readonly<RunMotionState>,
+  { distance, simulationSeconds }: Readonly<RunMotionState>,
   scrollSpeed: number,
   { endSeconds, startSeconds }: Readonly<LogicalHazardCollisionInterval>,
 ): ReadonlyArray<number> => {
@@ -496,7 +496,7 @@ export const evaluateZapperContactsDuringStep = (
     return contacts;
   }
 
-  const { distance, simulationSeconds = 0 } = initialRunState;
+  const { distance, simulationSeconds } = initialRunState;
   const heights = getFlightHeightRange(trajectory, interval);
   const sweptPlayer: LogicalHitbox = {
     left: distance + baseScrollSpeed * interval.startSeconds - playerExtents.left,

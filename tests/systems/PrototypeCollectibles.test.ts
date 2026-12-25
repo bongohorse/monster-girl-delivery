@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LogicalCollectibleSpawnInstance } from '../../src/generation/GeneratedCollectibles';
 import type { LogicalHazard } from '../../src/systems/HazardCollision';
+import { EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE } from '../../src/systems/PrototypeCollectibles';
 import { type PrototypeRunState, stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
 import { createAirborneRunState } from '../support/AirborneRunState';
 import { type FrameSchedule, STANDARD_FRAME_SCHEDULES } from '../support/FramePartitionHarness';
@@ -69,7 +70,7 @@ describe('PrototypeCollectibles', () => {
 
     expect(zeroDelta.enteredDead).toBe(false);
     expect(zeroDelta.state.motion.distance).toBe(0);
-    expect(zeroDelta.state.collectibles).toBeUndefined();
+    expect(zeroDelta.state.collectibles).toBe(EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE);
   });
 
   it('awards on the first contact frame instead of waiting for the coin to pass the player', () => {
@@ -88,7 +89,7 @@ describe('PrototypeCollectibles', () => {
       collectedCount: 1,
       collectedValue: 1,
     });
-    expect(result.state.collectibles?.consumedCollectibleIds).toHaveLength(1);
+    expect(result.state.collectibles.consumedCollectibleIds).toHaveLength(1);
   });
 
   it('uses a forgiving pickup footprint while preserving a real miss outside its edge', () => {
@@ -112,8 +113,8 @@ describe('PrototypeCollectibles', () => {
       thrustHeld: false,
     }).state;
 
-    expect(collected.collectibles?.collectedCount).toBe(1);
-    expect(missed.collectibles).toBeUndefined();
+    expect(collected.collectibles.collectedCount).toBe(1);
+    expect(missed.collectibles).toBe(EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE);
   });
 
   it('collects exactly once across the standard frame schedules', () => {
@@ -125,7 +126,7 @@ describe('PrototypeCollectibles', () => {
         collectedCount: 1,
         collectedValue: 1,
       });
-      expect(state.collectibles?.consumedCollectibleIds).toHaveLength(1);
+      expect(state.collectibles.consumedCollectibleIds).toHaveLength(1);
     }
   });
 

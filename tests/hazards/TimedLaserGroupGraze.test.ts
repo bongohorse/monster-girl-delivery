@@ -7,6 +7,7 @@ import {
   stepTelegraphedHazardSimulation,
 } from '../../src/hazards/TelegraphedHazardSimulation';
 import { type PrototypeRunState, stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
+import { createRunState } from '../support/AirborneRunState';
 
 const playerTarget = Object.freeze({ positionY: 158, runDistance: 100 });
 const collisionContext = Object.freeze({
@@ -52,11 +53,7 @@ type DeltaSource = (stepIndex: number) => number;
 const simulateSweepGraze = (getDelta: DeltaSource): Readonly<PrototypeRunState> => {
   const spawns = createSweepSpawns();
   let lifecycle = createTelegraphedHazardSimulationState();
-  let runState: PrototypeRunState = {
-    phase: 'running',
-    motion: { distance: 100 },
-    flight: { positionY: 158, velocityY: 0 },
-  };
+  let runState: PrototypeRunState = createRunState(100, 158);
   let elapsedSeconds = 0;
   let stepIndex = 0;
   const simulationEndSeconds = 4.5;
@@ -78,8 +75,8 @@ const simulateSweepGraze = (getDelta: DeltaSource): Readonly<PrototypeRunState> 
 
 const expectOneMiddleBeamGraze = (state: Readonly<PrototypeRunState>): void => {
   expect(state.phase).toBe('running');
-  expect(state.graze?.count).toBe(1);
-  expect(state.graze?.pendingOccurrenceIds).toEqual([]);
+  expect(state.graze.count).toBe(1);
+  expect(state.graze.pendingOccurrenceIds).toEqual([]);
 };
 
 describe('Timed Laser group Graze ordering', () => {

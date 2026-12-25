@@ -44,11 +44,11 @@ export interface FlightControl {
 
 /** On the dragon the same finger does the opposite: hold to dive, let go to climb. */
 export const resolveFlightControl = (
-  mount: Readonly<DragonMountRunState> | undefined,
+  mount: Readonly<DragonMountRunState>,
   held: boolean,
   flightTuning: Readonly<FlightTuningValues>,
 ): Readonly<FlightControl> =>
-  mount?.riding
+  mount.riding
     ? { flightTuning: PROTOTYPE_DRAGON_FLIGHT_TUNING, thrustHeld: !held }
     : { flightTuning, thrustHeld: held };
 
@@ -78,10 +78,10 @@ export const stepDragonBreath = (
 };
 
 export const isDragonBreathingFire = (
-  mount: Readonly<DragonMountRunState> | undefined,
+  mount: Readonly<DragonMountRunState>,
   simulationSeconds: number,
 ): boolean =>
-  mount?.riding === true &&
+  mount.riding &&
   mount.breathEndsAtSeconds !== null &&
   simulationSeconds < mount.breathEndsAtSeconds;
 
@@ -96,7 +96,7 @@ export const findBurntHazards = <Hazard extends Readonly<LogicalHazard>>(
   tuning: Readonly<RunMotionValues>,
   hazards: ReadonlyArray<Hazard>,
 ): ReadonlyArray<Hazard> => {
-  const now = motion.simulationSeconds ?? 0;
+  const now = motion.simulationSeconds;
   if (!isDragonBreathingFire(mount, now)) return NOTHING_BURNT;
   const seconds = Math.min(elapsedSeconds, (mount.breathEndsAtSeconds ?? now) - now);
   const furthest = motion.distance + tuning.baseScrollSpeed * seconds + DRAGON_FIRE_EXTENTS.right;

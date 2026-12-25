@@ -44,43 +44,39 @@ export const readRunEvents = (
   }
 
   const events: RunEvent[] = [];
-  const { superCount } = countCollectedCoins(previous.piggyBank?.burst, next.piggyBank?.burst);
+  const { superCount } = countCollectedCoins(previous.piggyBank.burst, next.piggyBank.burst);
   const superValue = superCount * PROTOTYPE_SUPER_COIN_TUNING.value;
   if (superCount > 0) events.push({ kind: 'super-coins', count: superCount, value: superValue });
   const coins =
-    (next.collectibles?.collectedCount ?? 0) -
-    (previous.collectibles?.collectedCount ?? 0) -
-    superCount;
+    next.collectibles.collectedCount - previous.collectibles.collectedCount - superCount;
   if (coins > 0) {
     const value =
-      (next.collectibles?.collectedValue ?? 0) -
-      (previous.collectibles?.collectedValue ?? 0) -
-      superValue;
+      next.collectibles.collectedValue - previous.collectibles.collectedValue - superValue;
     const surplus = value - coins * PROTOTYPE_COLLECTIBLE_VALUE;
     const gems = Math.round(surplus / (PROTOTYPE_GEM_VALUE - PROTOTYPE_COLLECTIBLE_VALUE));
     events.push({ kind: 'coins', count: coins, gems });
   }
-  const grazes = (next.graze?.count ?? 0) - (previous.graze?.count ?? 0);
+  const grazes = next.graze.count - previous.graze.count;
   if (grazes > 0) events.push({ kind: 'graze', count: grazes });
 
-  const rode = previous.mount?.riding ?? false;
-  const rides = next.mount?.riding ?? false;
-  if (rides !== rode) events.push({ kind: rides ? 'mounted' : 'mount-lost' });
+  if (next.mount.riding !== previous.mount.riding) {
+    events.push({ kind: next.mount.riding ? 'mounted' : 'mount-lost' });
+  }
 
-  if (next.piggyBank?.bank) {
+  if (next.piggyBank.bank) {
     const { isSuper } = next.piggyBank.bank;
-    if (!previous.piggyBank?.bank) events.push({ kind: 'piggy-arrived', isSuper });
-    if (next.piggyBank.burst && !previous.piggyBank?.burst) {
+    if (!previous.piggyBank.bank) events.push({ kind: 'piggy-arrived', isSuper });
+    if (next.piggyBank.burst && !previous.piggyBank.burst) {
       events.push({ kind: 'piggy-broken', isSuper });
     }
   }
 
-  const carried = previous.delivery?.phase === 'carrying';
-  const carries = next.delivery?.phase === 'carrying';
-  const completedCount = next.delivery?.completedCount ?? 0;
+  const carried = previous.delivery.phase === 'carrying';
+  const carries = next.delivery.phase === 'carrying';
+  const { completedCount } = next.delivery;
   if (carries && !carried) events.push({ kind: 'pickup' });
   // The same frame may already wait for the next parcel, so the phase alone does not tell the end.
-  if (completedCount > (previous.delivery?.completedCount ?? 0)) {
+  if (completedCount > previous.delivery.completedCount) {
     events.push({ kind: 'delivered', completedCount });
   } else if (carried && !carries) {
     // Passing an uncollected parcel is only a lost chance; losing one that was aboard is a miss.

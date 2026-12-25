@@ -49,12 +49,11 @@ const spawnAt = (entry: HazardPatternEntryDefinition, left: number): LogicalHaza
 describe('DragonBlast', () => {
   it('goes off when the dragon comes and when it is lost, once each', () => {
     const thrown = { ...MOUNT, riding: false };
-    expect(hasDragonBlasted(undefined, MOUNT)).toBe(true);
+    expect(hasDragonBlasted(EMPTY_DRAGON_MOUNT_RUN_STATE, MOUNT)).toBe(true);
     expect(hasDragonBlasted(thrown, MOUNT)).toBe(true);
     expect(hasDragonBlasted(MOUNT, thrown)).toBe(true);
     expect(hasDragonBlasted(MOUNT, MOUNT)).toBe(false);
     expect(hasDragonBlasted(thrown, thrown)).toBe(false);
-    expect(hasDragonBlasted(undefined, undefined)).toBe(false);
   });
 
   it('destroys everything on the screen and leaves what is still beyond it', () => {

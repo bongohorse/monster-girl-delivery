@@ -11,11 +11,10 @@ import { PROTOTYPE_GEM_VALUE } from '../../src/generation/GeneratedCollectibles'
 import { SaveManager } from '../../src/persistence/SaveManager';
 import { EMPTY_DRAGON_MOUNT_RUN_STATE } from '../../src/systems/DragonMount';
 import { EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE } from '../../src/systems/PrototypeCollectibles';
-import type { PrototypeRunState } from '../../src/systems/PrototypeRunSimulation';
 import { PlacePicker } from '../../src/ui/PlacePicker';
 import { RunHud } from '../../src/ui/RunHud';
 import { PausePanel, ResultPanel } from '../../src/ui/RunPanels';
-import { createRunResult } from '../support/AirborneRunState';
+import { createRunResult, createRunState, motionAt } from '../support/AirborneRunState';
 import { createAudioDevice, settle } from '../support/AudioDeviceFake';
 
 vi.mock('../../src/entities/RunEffects');
@@ -50,11 +49,7 @@ const createFrame = (overrides: Partial<RunShowcaseFrame> = {}): RunShowcaseFram
   fire: null,
   frozen: false,
   onWater: false,
-  runState: {
-    phase: 'running',
-    motion: { distance: 500 },
-    flight: { positionY: 195, velocityY: 0 },
-  } satisfies PrototypeRunState,
+  runState: createRunState(500, 195),
   scrollSpeed: 350,
   soundscape: SILENT_SOUNDSCAPE,
   stepCount: 0,
@@ -166,7 +161,7 @@ describe('RunShowcase', () => {
     const pickup = createFirstDeliveryRoute(BOUNDS).pickup.runDistance;
     const flyAt = (distance: number) => {
       const frame = createFrame();
-      showcase.update({ ...frame, runState: { ...frame.runState, motion: { distance } } });
+      showcase.update({ ...frame, runState: { ...frame.runState, motion: motionAt(distance) } });
     };
     showcase.beginRun(false);
     flyAt(500);
@@ -180,7 +175,7 @@ describe('RunShowcase', () => {
     const effects = latest(RunEffects);
     const flyAt = (distance: number) => {
       const frame = createFrame();
-      showcase.update({ ...frame, runState: { ...frame.runState, motion: { distance } } });
+      showcase.update({ ...frame, runState: { ...frame.runState, motion: motionAt(distance) } });
     };
     showcase.beginRun(false);
     flyAt(4_000);
@@ -387,7 +382,7 @@ describe('RunShowcase', () => {
     showcase.beginRun(false);
     const flyAt = (distance: number) => {
       const frame = createFrame();
-      showcase.update({ ...frame, runState: { ...frame.runState, motion: { distance } } });
+      showcase.update({ ...frame, runState: { ...frame.runState, motion: motionAt(distance) } });
     };
     flyAt(3_900);
     showcase.saveRecord(3_900);

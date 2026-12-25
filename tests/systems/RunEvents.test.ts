@@ -1,32 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import { PROTOTYPE_GEM_VALUE } from '../../src/generation/GeneratedCollectibles';
 import { createCoinBurst, PROTOTYPE_SUPER_COIN_TUNING } from '../../src/systems/CoinBurst';
-import { EMPTY_DRAGON_MOUNT_RUN_STATE } from '../../src/systems/DragonMount';
 import type { ParcelDeliveryRunState } from '../../src/systems/ParcelDelivery';
-import { EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE } from '../../src/systems/PrototypeCollectibles';
-import { EMPTY_PROTOTYPE_GRAZE_RUN_STATE } from '../../src/systems/PrototypeGraze';
 import { type PrototypeRunState, stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
 import { readRunEvents } from '../../src/systems/RunEvents';
-import { createAirborneRunState } from '../support/AirborneRunState';
+import { createRunState } from '../support/AirborneRunState';
 
 const delivery = (
   phase: ParcelDeliveryRunState['phase'],
   completedCount = 0,
 ): Readonly<ParcelDeliveryRunState> => ({ completedCount, phase, routeId: 'delivery-1' });
 
+const START = createRunState(0, 195);
+
 describe('readRunEvents', () => {
   it('reports coins, grazes and the delivery steps exactly once', () => {
-    const start = {};
     const collected = {
+      ...START,
       collectibles: {
-        ...EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
+        ...START.collectibles,
         collectedCount: 3,
         collectedValue: 2 + PROTOTYPE_GEM_VALUE,
       },
       delivery: delivery('carrying'),
-      graze: { ...EMPTY_PROTOTYPE_GRAZE_RUN_STATE, count: 1 },
+      graze: { ...START.graze, count: 1 },
     };
-    expect(readRunEvents(start, collected)).toEqual([
+    expect(readRunEvents(START, collected)).toEqual([
       { kind: 'coins', count: 3, gems: 1 },
       { kind: 'graze', count: 1 },
       { kind: 'pickup' },
@@ -38,9 +37,9 @@ describe('readRunEvents', () => {
   });
 
   it('announces the start and the end of a ride', () => {
-    const ride = { mount: { ...EMPTY_DRAGON_MOUNT_RUN_STATE, riding: true } };
-    const thrown = { mount: { ...ride.mount, riding: false, guardedUntilSeconds: 9 } };
-    expect(readRunEvents({}, ride)).toEqual([{ kind: 'mounted' }]);
+    const ride = { ...START, mount: { ...START.mount, riding: true } };
+    const thrown = { ...START, mount: { ...ride.mount, riding: false, guardedUntilSeconds: 9 } };
+    expect(readRunEvents(START, ride)).toEqual([{ kind: 'mounted' }]);
     expect(readRunEvents(ride, ride)).toEqual([]);
     expect(readRunEvents(ride, thrown)).toEqual([{ kind: 'mount-lost' }]);
   });
@@ -52,9 +51,9 @@ describe('readRunEvents', () => {
       { runDistance: 9_000, scrollSpeed: 400, startSeconds: 20, y: 195 },
       362,
     );
-    const arrived = { piggyBank: { bank, burst: null, coins: [] } };
-    const broken = { piggyBank: { ...arrived.piggyBank, burst } };
-    expect(readRunEvents({}, arrived)).toEqual([{ kind: 'piggy-arrived', isSuper: false }]);
+    const arrived = { ...START, piggyBank: { bank, burst: null, coins: [] } };
+    const broken = { ...START, piggyBank: { ...arrived.piggyBank, burst } };
+    expect(readRunEvents(START, arrived)).toEqual([{ kind: 'piggy-arrived', isSuper: false }]);
     expect(readRunEvents(arrived, broken)).toEqual([{ kind: 'piggy-broken', isSuper: false }]);
     expect(readRunEvents(broken, { ...broken, piggyBank: { ...broken.piggyBank } })).toEqual([]);
   });
@@ -68,16 +67,14 @@ describe('readRunEvents', () => {
       true,
     );
     const supers = burst.coins.flatMap(({ kind }, index) => (kind === 'super' ? [index] : []));
-    const before = {
-      collectibles: EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
-      piggyBank: { bank, burst, coins: [] },
-    };
+    const before = { ...START, piggyBank: { bank, burst, coins: [] } };
     // The gem comes first, then a small coin, then two giants.
     const taken = [0, 1, ...supers.slice(0, 2)];
     const value = taken.reduce((sum, index) => sum + (burst.coins[index]?.value ?? 0), 0);
     const after = {
+      ...START,
       collectibles: {
-        ...EMPTY_PROTOTYPE_COLLECTIBLE_RUN_STATE,
+        ...START.collectibles,
         collectedCount: taken.length,
         collectedValue: value,
       },
@@ -94,10 +91,11 @@ describe('readRunEvents', () => {
   });
 
   it('only mourns a parcel that was aboard', () => {
-    expect(readRunEvents({}, { delivery: delivery('missed') })).toEqual([]);
-    expect(
-      readRunEvents({ delivery: delivery('carrying') }, { delivery: delivery('missed') }),
-    ).toEqual([{ kind: 'missed' }]);
+    const missed = { ...START, delivery: delivery('missed') };
+    expect(readRunEvents(START, missed)).toEqual([]);
+    expect(readRunEvents({ ...START, delivery: delivery('carrying') }, missed)).toEqual([
+      { kind: 'missed' },
+    ]);
   });
 
   it.each([
@@ -127,13 +125,11 @@ describe('readRunEvents', () => {
         thrustHeld: false,
       };
       const start: PrototypeRunState = {
-        ...createAirborneRunState(bounds),
+        ...createRunState(400, y),
         delivery: delivery('carrying'),
-        flight: { positionY: y, velocityY: 0 },
-        motion: { distance: 400, simulationSeconds: 0 },
       };
       const first = stepPrototypeRun(start, 1, { ...step, deliveryRoute: route }).state;
-      expect(first.delivery?.phase).toBe(phase);
+      expect(first.delivery.phase).toBe(phase);
       const frameEnd = stepPrototypeRun(first, 0.01, { ...step, deliveryRoute: nextRoute }).state;
       expect(readRunEvents(start, frameEnd)).toEqual([event]);
     },

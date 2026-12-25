@@ -66,7 +66,7 @@ describe('PrototypeBroadphaseWork evidence', () => {
     });
 
     expect(result.enteredDead).toBe(false);
-    expect(result.state.collectibles?.collectedCount).toBe(1);
+    expect(result.state.collectibles.collectedCount).toBe(1);
     expect(counters).toEqual({
       collectibleCandidateCount: 1,
       collectibleCollisionEvaluationCount: 1,
@@ -96,7 +96,7 @@ describe('PrototypeBroadphaseWork evidence', () => {
     });
 
     expect(result.enteredDead).toBe(false);
-    expect(result.state.collectibles).toBeUndefined();
+    expect(result.state.collectibles.collectedCount).toBe(0);
     expect(counters.collectibleCandidateCount).toBe(1);
     expect(counters.collectibleCollisionEvaluationCount).toBe(1);
     expect(counters.collectibleContactResolutionCount).toBe(0);

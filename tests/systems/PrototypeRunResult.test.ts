@@ -9,7 +9,7 @@ import {
   type PrototypeRunState,
   stepPrototypeRun,
 } from '../../src/systems/PrototypeRunSimulation';
-import { createRunResult } from '../support/AirborneRunState';
+import { createRunResult, createRunState } from '../support/AirborneRunState';
 import { TEST_BARRIER } from '../support/HazardContacts';
 import { TEST_FLIGHT_TUNING, TEST_RUN_MOTION } from '../support/SimulationTuning';
 
@@ -21,11 +21,7 @@ const BASE_CONTEXT = Object.freeze({
   runMotionTuning: TEST_RUN_MOTION,
   thrustHeld: false,
 });
-const COLLISION_STATE: PrototypeRunState = {
-  phase: 'running',
-  motion: { distance: 1_180 },
-  flight: { positionY: 195, velocityY: 0 },
-};
+const COLLISION_STATE: PrototypeRunState = createRunState(1_180, 195);
 
 describe('prototype run results', () => {
   it('captures one immutable snapshot at the authoritative run-end transition', () => {

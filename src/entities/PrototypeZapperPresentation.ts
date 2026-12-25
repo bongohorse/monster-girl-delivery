@@ -81,7 +81,7 @@ export class PrototypeZapperPresentation {
     viewWidth: number,
   ): void {
     this.begin();
-    const simulationSeconds = runState.simulationSeconds ?? 0;
+    const { simulationSeconds } = runState;
 
     for (const spawn of spawns) {
       const geometry = resolvePrototypeZapperGeometry(spawn, simulationSeconds);

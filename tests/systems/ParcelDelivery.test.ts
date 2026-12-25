@@ -7,7 +7,7 @@ import {
 } from '../../src/systems/ParcelDelivery';
 import { endPrototypeRun, stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
 import { createVerticalFlightTrajectory } from '../../src/systems/VerticalFlightSimulation';
-import { createAirborneRunState } from '../support/AirborneRunState';
+import { createAirborneRunState, motionAt } from '../support/AirborneRunState';
 
 const route = Object.freeze({
   customerIndex: 0,
@@ -28,7 +28,7 @@ const advance = (state: Readonly<ParcelDeliveryRunState>, from: number, seconds:
   stepParcelDelivery(
     state,
     route,
-    { distance: from },
+    motionAt(from),
     createVerticalFlightTrajectory(
       { positionY: y, velocityY: 0 },
       seconds,
@@ -83,7 +83,7 @@ describe('one optional parcel in the Endless run', () => {
     const delivered = stepParcelDelivery(
       missed,
       laterRoute,
-      { distance: 600 },
+      motionAt(600),
       createVerticalFlightTrajectory(
         { positionY: 195, velocityY: 0 },
         6,
@@ -164,7 +164,7 @@ describe('one optional parcel in the Endless run', () => {
       runMotionTuning: { baseScrollSpeed: 100 },
       thrustHeld: false,
     }).state;
-    expect(pickedUp.delivery?.phase).toBe('carrying');
+    expect(pickedUp.delivery.phase).toBe('carrying');
     const dead = endPrototypeRun(pickedUp);
     expect(dead.finalResult).toMatchObject({
       deliveryCount: 0,
@@ -184,7 +184,7 @@ describe('one optional parcel in the Endless run', () => {
     );
 
     expect(
-      stepParcelDelivery(carrying, route, { distance: 350 }, rising, 1.5, {
+      stepParcelDelivery(carrying, route, motionAt(350), rising, 1.5, {
         baseScrollSpeed: 100,
       }),
     ).toMatchObject({ phase: 'delivered', completedCount: 1 });

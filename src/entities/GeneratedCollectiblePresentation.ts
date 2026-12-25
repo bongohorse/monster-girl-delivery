@@ -111,7 +111,7 @@ export class GeneratedCollectiblePresentation {
         image.setRotation(Math.sin((distance + spawn.runDistance) / 90) * 0.14);
         return;
       }
-      const frame = resolveCoinFrame(runState.simulationSeconds ?? 0, spawn);
+      const frame = resolveCoinFrame(runState.simulationSeconds, spawn);
       if (image.frame?.name !== frame) image.setFrame(frame);
     });
     this.moveCaughtCoins(distance, playerScreenX, catcher?.screenY ?? null);

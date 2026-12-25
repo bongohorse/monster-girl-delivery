@@ -15,10 +15,9 @@ export const PROTOTYPE_DRAGON_BLAST_REACH = 910;
 
 /** The dragon comes with a blast and leaves with one: both clear the screen. */
 export const hasDragonBlasted = (
-  previous: Readonly<DragonMountRunState> | undefined,
-  next: Readonly<DragonMountRunState> | undefined,
-): next is Readonly<DragonMountRunState> =>
-  next !== undefined && next.riding !== (previous?.riding ?? false);
+  previous: Readonly<DragonMountRunState>,
+  next: Readonly<DragonMountRunState>,
+): boolean => next.riding !== previous.riding;
 
 /**
  * PROTOTYPE. The blast destroys every hazard on the screen. Its reach is measured from a place in

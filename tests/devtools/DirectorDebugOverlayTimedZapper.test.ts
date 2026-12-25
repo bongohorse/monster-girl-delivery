@@ -10,6 +10,8 @@ import {
   stepTimedZapperSimulation,
   type TimedZapperSimulationState,
 } from '../../src/hazards/TimedZapperSimulation';
+import { createParcelDeliveryRunState } from '../../src/systems/ParcelDelivery';
+import { motionAt } from '../support/AirborneRunState';
 
 const createTimedZapperSpawn = () => {
   const selection = DIRECTOR_ZAPPER_VARIANTS.find((candidate) => candidate.label === 'TIMED');
@@ -36,6 +38,7 @@ const createGeometry = (
   createDirectorDebugGeometry({
     collectibles: [],
     consumedCollectibleIds: [],
+    delivery: createParcelDeliveryRunState(),
     deliveryRoute: {
       customerIndex: 0,
       id: 'debug-delivery',
@@ -44,7 +47,7 @@ const createGeometry = (
     },
     flight: { positionY: 195, velocityY: 0 },
     hazards: [zapper],
-    motion: { distance: 0 },
+    motion: motionAt(0),
     nextPatternStartDistance: 0,
     telegraphedHazards: createTelegraphedHazardSimulationState(),
     timedZappers,

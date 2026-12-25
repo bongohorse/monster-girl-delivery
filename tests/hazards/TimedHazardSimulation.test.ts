@@ -10,6 +10,7 @@ import {
   type TelegraphedHazardSimulationState as TimedHazardSimulationState,
 } from '../../src/hazards/TelegraphedHazardSimulation';
 import { stepPrototypeRun } from '../../src/systems/PrototypeRunSimulation';
+import { createRunState, motionAt } from '../support/AirborneRunState';
 import {
   getLethalHazardsForTelegraphedSimulation as getLethalHazardsForTimedSimulation,
   isTouchingHazardNow,
@@ -104,7 +105,7 @@ describe('timed hazard simulation', () => {
 
   it('feeds the shared collision authority only during the configured lethal phase', () => {
     const spawn = createTimedSpawn();
-    const playerMotion = { distance: spawn.hitbox.left + 32 };
+    const playerMotion = motionAt(spawn.hitbox.left + 32);
     const playerFlight = {
       positionY: (spawn.hitbox.top + spawn.hitbox.bottom) / 2,
       velocityY: 0,
@@ -164,31 +165,22 @@ describe('timed hazard simulation', () => {
       runMotionTuning: { baseScrollSpeed: 10_000 },
       thrustHeld: false,
     };
-    const flight = {
-      positionY: (spawn.hitbox.top + spawn.hitbox.bottom) / 2,
-      velocityY: 0,
-    };
+    const positionY = (spawn.hitbox.top + spawn.hitbox.bottom) / 2;
 
-    const beforeActivation = stepPrototypeRun(
-      { phase: 'running', motion: { distance: 950 }, flight },
-      0.04,
-      context,
-    );
+    const beforeActivation = stepPrototypeRun(createRunState(950, positionY), 0.04, context);
     expect(beforeActivation.state.phase).toBe('running');
 
     state = stepTimedHazardSimulation(state, [spawn], 0.87);
     state = stepTimedHazardSimulation(state, [spawn], 0.04);
     const expiryHazards = getCollisionHazardsForTimedSimulation(state, [spawn]);
-    const duringActivePrefix = stepPrototypeRun(
-      { phase: 'running', motion: { distance: 950 }, flight },
-      0.04,
-      { ...context, hazards: expiryHazards },
-    );
-    const afterExpiry = stepPrototypeRun(
-      { phase: 'running', motion: { distance: 800 }, flight },
-      0.04,
-      { ...context, hazards: expiryHazards },
-    );
+    const duringActivePrefix = stepPrototypeRun(createRunState(950, positionY), 0.04, {
+      ...context,
+      hazards: expiryHazards,
+    });
+    const afterExpiry = stepPrototypeRun(createRunState(800, positionY), 0.04, {
+      ...context,
+      hazards: expiryHazards,
+    });
 
     expect(duringActivePrefix.state.phase).toBe('dead');
     expect(afterExpiry.state.phase).toBe('running');

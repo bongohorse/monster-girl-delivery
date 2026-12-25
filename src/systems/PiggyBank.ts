@@ -267,7 +267,7 @@ export const stepPiggyBank = (
           {
             runDistance: bank.runDistance,
             scrollSpeed: bank.speed,
-            startSeconds: (motion.simulationSeconds ?? 0) + contact,
+            startSeconds: motion.simulationSeconds + contact,
             y: bank.y,
           },
           bounds.floorY,
